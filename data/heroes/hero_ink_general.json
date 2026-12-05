@@ -1,0 +1,35 @@
+{
+  "id": "hero_ink_general",
+  "schema_version": 3,
+  "is_hero": true,
+  "name_key": "hero.hero_ink_general.name",
+  "description_key": "hero.hero_ink_general.desc",
+  "faction": "ink_court",
+  "class": "warrior",
+  "rarity": 0,
+  "cost": 0,
+  "stats": {
+    "hp": 30,
+    "atk": 25,
+    "def": 10,
+    "res": 10,
+    "spd": 6,
+    "mov": 3,
+    "rng": 1
+  },
+  "tags": ["hero", "melee", "human"],
+  "abilities": ["basic_attack", "hero_command"],
+  "ai_role": "hero",
+  "visual": {
+    "icon": "res://assets/art/heroes/ink_court/hero_ink_general/icon.png",
+    "portrait": "res://assets/art/heroes/ink_court/hero_ink_general/portrait.png",
+    "theme": "ink"
+  },
+  "flags": {
+    "unique": true,
+    "copyable": false,
+    "shop_eligible": false,
+    "sellable": false,
+    "benchable": false
+  }
+}

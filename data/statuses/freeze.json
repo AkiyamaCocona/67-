@@ -1,0 +1,15 @@
+{
+  "id": "freeze",
+  "schema_version": 3,
+  "name_key": "status.freeze.name",
+  "description_key": "status.freeze.desc",
+  "category": "control",
+  "duration_ticks": 1,
+  "max_stacks": 1,
+  "stack_mode": "refresh",
+  "tick_timing": "owner_turn_end",
+  "effects": [],
+  "modifiers": [],
+  "dispellable": true,
+  "immunity_tags": ["freeze_immune"]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "ink_slash",
+  "schema_version": 3,
+  "name_key": "ability.ink_slash.name",
+  "description_key": "ability.ink_slash.desc",
+  "type": "active",
+  "trigger": "on_activate",
+  "target": { "selector": "enemy", "max_targets": 1 },
+  "range": 1,
+  "requires_los": false,
+  "cooldown": 2,
+  "effects": [
+    {
+      "type": "damage",
+      "target": { "selector": "current_target" },
+      "damage_type": "physical",
+      "power": 1.2,
+      "flat": 0,
+      "can_crit": true
+    }
+  ],
+  "priority": 20,
+  "once_per": "activation"
+}

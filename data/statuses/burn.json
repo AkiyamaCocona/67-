@@ -1,0 +1,23 @@
+{
+  "id": "burn",
+  "schema_version": 3,
+  "name_key": "status.burn.name",
+  "description_key": "status.burn.desc",
+  "category": "dot",
+  "duration_ticks": 2,
+  "max_stacks": 5,
+  "stack_mode": "stack",
+  "tick_timing": "owner_turn_end",
+  "effects": [
+    {
+      "type": "damage",
+      "target": { "selector": "self" },
+      "damage_type": "magic",
+      "flat": 5,
+      "can_crit": false
+    }
+  ],
+  "modifiers": [],
+  "dispellable": true,
+  "immunity_tags": ["burn_immune"]
+}

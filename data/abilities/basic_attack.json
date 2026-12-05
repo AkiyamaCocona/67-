@@ -1,0 +1,17 @@
+{
+  "id": "basic_attack",
+  "schema_version": 3,
+  "name_key": "ability.basic_attack.name",
+  "type": "basic",
+  "target": { "selector": "enemy", "max_targets": 1 },
+  "effects": [
+    {
+      "type": "damage",
+      "target": { "selector": "current_target" },
+      "damage_type": "physical",
+      "power": 1.0,
+      "flat": 0,
+      "can_crit": true
+    }
+  ]
+}

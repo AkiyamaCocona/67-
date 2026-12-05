@@ -1,0 +1,9 @@
+{
+  "id": "jade_court",
+  "schema_version": 1,
+  "name_key": "faction.jade_court.name",
+  "description_key": "faction.jade_court.desc",
+  "color": "#6d9a80",
+  "keywords": ["灵力", "护盾", "控制"],
+  "shop_pool": "standard_pool"
+}

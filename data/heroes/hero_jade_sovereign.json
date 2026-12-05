@@ -1,0 +1,35 @@
+{
+  "id": "hero_jade_sovereign",
+  "schema_version": 3,
+  "is_hero": true,
+  "name_key": "hero.hero_jade_sovereign.name",
+  "description_key": "hero.hero_jade_sovereign.desc",
+  "faction": "jade_court",
+  "class": "mage",
+  "rarity": 0,
+  "cost": 0,
+  "stats": {
+    "hp": 30,
+    "atk": 20,
+    "def": 8,
+    "res": 12,
+    "spd": 7,
+    "mov": 3,
+    "rng": 2
+  },
+  "tags": ["hero", "ranged", "spirit"],
+  "abilities": ["basic_attack", "jade_bolt"],
+  "ai_role": "hero",
+  "visual": {
+    "icon": "res://assets/art/heroes/jade_court/hero_jade_sovereign/icon.png",
+    "portrait": "res://assets/art/heroes/jade_court/hero_jade_sovereign/portrait.png",
+    "theme": "jade"
+  },
+  "flags": {
+    "unique": true,
+    "copyable": false,
+    "shop_eligible": false,
+    "sellable": false,
+    "benchable": false
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "jade_spirit",
+  "schema_version": 3,
+  "name_key": "piece.jade_spirit.name",
+  "description_key": "piece.jade_spirit.desc",
+  "faction": "jade_court",
+  "class": "mage",
+  "rarity": 2,
+  "cost": 2,
+  "stats": {
+    "hp": 80,
+    "atk": 18,
+    "def": 4,
+    "res": 7,
+    "spd": 6,
+    "mov": 3,
+    "rng": 3
+  },
+  "tags": ["ranged", "spirit"],
+  "abilities": ["basic_attack", "jade_bolt"],
+  "ai_role": "backline",
+  "visual": {
+    "icon": "res://assets/art/pieces/jade_court/jade_spirit/icon.png",
+    "portrait": "res://assets/art/pieces/jade_court/jade_spirit/portrait.png",
+    "theme": "jade"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": true,
+    "shop_eligible": true,
+    "sellable": true,
+    "benchable": true
+  }
+}

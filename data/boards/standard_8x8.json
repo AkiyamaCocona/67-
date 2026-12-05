@@ -1,0 +1,16 @@
+{
+  "id": "standard_8x8",
+  "schema_version": 2,
+  "cols": 8,
+  "rows": 8,
+  "deployment": {
+    "player": { "rows": [4, 7] },
+    "enemy": { "rows": [0, 3] }
+  },
+  "hero_start": {
+    "player": { "col": 3, "row": 7 },
+    "enemy": { "col": 4, "row": 0 }
+  },
+  "terrain": [],
+  "visual_theme": "ink"
+}

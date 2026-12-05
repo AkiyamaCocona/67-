@@ -1,0 +1,9 @@
+{
+  "id": "ink_court",
+  "schema_version": 1,
+  "name_key": "faction.ink_court.name",
+  "description_key": "faction.ink_court.desc",
+  "color": "#3f493f",
+  "keywords": ["机关", "连携", "阵地"],
+  "shop_pool": "standard_pool"
+}

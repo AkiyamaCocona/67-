@@ -1,0 +1,21 @@
+key,zh_CN,en
+piece.ink_blade.name,墨刀客,Ink Blade
+piece.ink_blade.desc,墨庭的基础近战单位。,
+piece.jade_spirit.name,玉灵,Jade Spirit
+piece.jade_spirit.desc,玉京的远程法术单位。,
+hero.hero_ink_general.name,墨将,Ink General
+hero.hero_ink_general.desc,墨庭的英雄；死亡即失败。,
+hero.hero_jade_sovereign.name,玉主,Jade Sovereign
+hero.hero_jade_sovereign.desc,玉京的英雄；死亡即失败。,
+ability.basic_attack.name,普攻,Basic Attack
+ability.ink_slash.name,墨斩,Ink Slash
+ability.ink_slash.desc,对目标造成 {power} 倍攻击力的物理伤害。,
+ability.jade_bolt.name,玉矢,Jade Bolt
+ability.jade_bolt.desc,对目标造成 {power} 倍攻击力的法术伤害。,
+ability.hero_command.name,墨令,Hero Command
+status.burn.name,灼烧,Burn
+status.burn.desc,每回合结束受到法术伤害。,
+status.freeze.name,冻结,Freeze
+status.freeze.desc,不能移动或普攻，但可以放技能。,
+faction.ink_court.name,墨庭,Ink Court
+faction.jade_court.name,玉京,Jade Court

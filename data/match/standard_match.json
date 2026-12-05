@@ -1,0 +1,12 @@
+{
+  "id": "standard_match",
+  "schema_version": 3,
+  "first_side": "player",
+  "heroes": {
+    "player": "hero_ink_general",
+    "enemy": "hero_jade_sovereign"
+  },
+  "board_id": "standard_8x8",
+  "economy_id": "test_economy",
+  "shop_pool_id": "standard_pool"
+}
