@@ -81,6 +81,7 @@ var flash_amount := 0.0
 var press_scale := 1.0
 
 var _face: ColorRect
+var _move_highlight: Panel
 var _material: ShaderMaterial
 var _state_tween: Tween
 var _flash_tween: Tween
@@ -101,6 +102,25 @@ func _ready() -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = TILE_SHADER
 	_face.material = _material
+
+	_move_highlight = Panel.new()
+	_move_highlight.name = "MoveHighlight"
+	_move_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_move_highlight.visible = false
+	_move_highlight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var highlight_style := StyleBoxFlat.new()
+	highlight_style.bg_color = Color(0.55, 0.85, 0.65, 0.26)
+	highlight_style.border_color = Color(0.65, 1.0, 0.78, 0.92)
+	highlight_style.border_width_left = 2
+	highlight_style.border_width_top = 2
+	highlight_style.border_width_right = 2
+	highlight_style.border_width_bottom = 2
+	highlight_style.corner_radius_top_left = 4
+	highlight_style.corner_radius_top_right = 4
+	highlight_style.corner_radius_bottom_left = 4
+	highlight_style.corner_radius_bottom_right = 4
+	_move_highlight.add_theme_stylebox_override("panel", highlight_style)
+	add_child(_move_highlight)
 
 	_apply_palette()
 	_sync_face_rect()
@@ -246,6 +266,11 @@ func set_ink_tone(value: bool) -> void:
 func set_selected(value: bool) -> void:
 	selected = value
 	_refresh_state(0.20)
+
+
+func set_move_highlight(value: bool) -> void:
+	if is_instance_valid(_move_highlight):
+		_move_highlight.visible = value
 
 
 func get_side_color() -> Color:

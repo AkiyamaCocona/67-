@@ -10,6 +10,10 @@ const TILE_SCRIPT := preload("res://scripts/jade_tile.gd")
 const ORNAMENT_SCRIPT := preload("res://scripts/board_ornaments.gd")
 const MURAL_ORNAMENT_SCRIPT := preload("res://scripts/dunhuang_ornaments.gd")
 const RIPPLE_SCRIPT := preload("res://scripts/ink_ripple.gd")
+const BATTLE_UNIT_SCRIPT := preload("res://core/model/battle_unit.gd")
+const BOARD_STATE_SCRIPT := preload("res://core/model/board_state.gd")
+const MOVEMENT_RULES := preload("res://core/rules/movement_rules.gd")
+const PIECE_VIEW_SCRIPT := preload("res://scenes/prototype/piece_view.gd")
 
 const FRAME_RATIO := 0.0923
 const LOTUS_PAD_RATIO := 0.040
@@ -50,6 +54,12 @@ var _tiles: Array = []
 var _coord_labels: Array = []
 var _coord_font: SystemFont
 var _selected_index := -1
+
+var _piece_unit
+var _piece_view
+var _piece_board
+var _piece_selected := false
+var _piece_reachable: Dictionary = {}
 
 
 func _ready() -> void:
@@ -99,6 +109,7 @@ func _ready() -> void:
 	_coord_font.font_names = PackedStringArray(["Georgia", "Times New Roman", "Palatino Linotype"])
 
 	_build_tiles()
+	_build_piece()
 	_build_coordinates()
 	_apply_style()
 	resized.connect(_layout)
@@ -203,6 +214,85 @@ func _build_tiles() -> void:
 			_tiles.append(tile)
 
 
+func _build_piece() -> void:
+	_piece_board = BOARD_STATE_SCRIPT.new()
+	_piece_board.setup(8, 8)
+
+	var piece_data: Dictionary = {}
+	var config_db = get_node_or_null("/root/ConfigDB")
+	if config_db != null:
+		piece_data = config_db.get_piece("ink_blade")
+	if piece_data.is_empty():
+		piece_data = {
+			"stats": {"hp": 70, "atk": 12, "def": 3, "res": 3, "spd": 6, "mov": 3, "rng": 1},
+			"rarity": 1,
+			"faction": "ink_court",
+			"attack_pattern": "any",
+			"move_pattern": "orthogonal",
+			"tags": ["melee"],
+			"abilities": [],
+		}
+
+	_piece_unit = BATTLE_UNIT_SCRIPT.new()
+	_piece_unit.setup_from_data("board_piece", "ink_blade", piece_data, "player", Vector2i(3, 5))
+	_piece_board.place(_piece_unit.battle_unit_id, _piece_unit.pos)
+
+	_piece_view = PIECE_VIEW_SCRIPT.new()
+	_piece_view.name = "BoardPiece"
+	_piece_view.setup(_piece_unit, true)
+	_piece_view.z_index = 900
+	_piece_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_piece_view)
+
+
+func _layout_piece(animate := false) -> void:
+	if not is_instance_valid(_piece_view) or _piece_unit == null:
+		return
+	var index: int = _piece_unit.pos.y * 8 + _piece_unit.pos.x
+	if index < 0 or index >= _tiles.size():
+		return
+	var tile = _tiles[index]
+	var target_size: Vector2 = tile.size * 0.82
+	_piece_view.size = target_size
+	_piece_view.pivot_offset = target_size * 0.5
+	var target_position: Vector2 = tile.position + (tile.size - target_size) * 0.5
+	if animate:
+		_piece_view.play_move(target_position, 0.16)
+	else:
+		_piece_view.position = target_position
+
+
+func _select_piece(index: int) -> void:
+	if _selected_index >= 0 and _selected_index < _tiles.size():
+		_tiles[_selected_index].set_selected(false)
+	_selected_index = -1
+
+	_piece_selected = true
+	_piece_reachable = MOVEMENT_RULES.reachable_cells(_piece_board, _piece_unit)
+	for tile in _tiles:
+		tile.set_move_highlight(_piece_reachable.has(tile.grid_position))
+	_piece_view.set_selected(true)
+	_spawn_ripple(index)
+	tile_selected.emit(index)
+
+
+func _clear_piece_selection() -> void:
+	_piece_selected = false
+	_piece_reachable.clear()
+	for tile in _tiles:
+		tile.set_move_highlight(false)
+	if is_instance_valid(_piece_view):
+		_piece_view.set_selected(false)
+
+
+func _move_piece_to(cell: Vector2i) -> void:
+	if not MOVEMENT_RULES.move_unit(_piece_board, _piece_unit, cell):
+		return
+	_clear_piece_selection()
+	_layout_piece(true)
+	_spawn_ripple(cell.y * 8 + cell.x)
+
+
 func _build_coordinates() -> void:
 	for i in range(8):
 		var letter: String = FILE_LETTERS[i]
@@ -264,6 +354,8 @@ func _layout() -> void:
 		tile.size = Vector2(tile_size, tile_size)
 		tile.set_wash_rect(Vector2(pad + col * cell, pad + row * cell) / s, cell / s)
 
+	_layout_piece(false)
+
 	if style != Style.FRAMED and style != Style.DUNHUANG and style != Style.SPLASH and style != Style.SPLASH_CLEAN:
 		return
 
@@ -312,6 +404,21 @@ func _layout() -> void:
 
 
 func _on_tile_clicked(index: int) -> void:
+	var cell: Vector2i = _tiles[index].grid_position
+
+	# 1 星棋子：点击棋子选中；点击绿色可达格移动。
+	if _piece_unit != null and cell == _piece_unit.pos:
+		if _piece_selected:
+			_clear_piece_selection()
+		else:
+			_select_piece(index)
+		return
+	if _piece_selected and _piece_reachable.has(cell):
+		_move_piece_to(cell)
+		return
+	if _piece_selected:
+		_clear_piece_selection()
+
 	# Clicking the already-selected tile toggles it off; clicking another tile
 	# moves the selection across.
 	if _selected_index == index:

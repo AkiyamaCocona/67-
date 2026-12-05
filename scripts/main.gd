@@ -233,7 +233,7 @@ func _build_right_ornament() -> void:
 
 
 func _build_hint() -> void:
-	_hint = _make_chinese_label("点 击 棋 格\n落 子 生 辉\nE S C   设 置", 12, Color(INK.r, INK.g, INK.b, 0.46))
+	_hint = _make_chinese_label("点 击 棋 子\n上 下 左 右 移 动\nE S C   设 置", 12, Color(INK.r, INK.g, INK.b, 0.46))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_hint.add_theme_constant_override("line_spacing", 4)

@@ -12,6 +12,12 @@ godot --headless --path . -s tests/test_runner.gd
 godot --headless --path . -s tests/test_runner.gd -- --filter=damage
 ```
 
+棋盘样式检查（默认棋盘 + 1 星棋子）：
+
+```bash
+godot --headless --path . -s tests/integration/board_style_check.gd
+```
+
 ## 结构
 
 ```text
