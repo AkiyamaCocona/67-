@@ -38,9 +38,9 @@ Godot 4.7，GDScript，Windows PC 优先。
 ## 3. 当前阶段
 
 - 视觉原型已完成：8×8 棋盘、6 套盘面、水墨 UI、设置面板。
-- 已有：`data/` 骨架、`ConfigDB` 校验、headless 测试运行器、`core/model` + `core/rules` 基础。
+- 已有：`data/` 骨架、`ConfigDB` 校验、headless 测试运行器、`core/model` + `core/rules` 基础、1 星棋子 2D 原型。
 - 正在做：设计文档 + 工程框架 + 现有代码拆分。
-- 还没有：英雄/棋子战斗逻辑、商店、回合流程、激活队列、结算、存档。
+- 还没有：商店、完整回合流程、激活队列接入、结算、存档、正式美术。
 
 ## 4. 先读哪些
 

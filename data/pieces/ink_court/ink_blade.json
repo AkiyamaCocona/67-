@@ -18,6 +18,8 @@
   },
   "tags": ["melee", "human"],
   "abilities": ["basic_attack", "ink_slash"],
+  "attack_pattern": "any",
+  "move_pattern": "orthogonal",
   "ai_role": "frontline",
   "visual": {
     "icon": "res://assets/art/pieces/ink_court/ink_blade/icon.png",

@@ -7,6 +7,7 @@ extends RefCounted
 var battle_unit_id := ""
 var def_id := ""
 var side := ""
+var faction := ""
 var is_hero := false
 var pos := Vector2i.ZERO
 
@@ -19,6 +20,13 @@ var spd := 1
 var mov := 0
 var rng := 1
 var rarity := 1
+var attack_pattern := "orthogonal"
+var move_pattern := "orthogonal"
+var damage_bonus := 0.0
+var damage_reduction := 0.0
+var damage_taken_multiplier := 1.0
+var crit_chance := 0.0
+var crit_multiplier := 1.5
 
 var tags: Array[String] = []
 var abilities: Array[String] = []
@@ -41,7 +49,15 @@ func setup_from_data(
 	side = p_side
 	pos = p_pos
 	is_hero = bool(data.get("is_hero", false))
+	faction = str(data.get("faction", ""))
 	rarity = int(data.get("rarity", 1))
+	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
+	move_pattern = str(data.get("move_pattern", "orthogonal"))
+	damage_bonus = float(data.get("damage_bonus", 0.0))
+	damage_reduction = float(data.get("damage_reduction", 0.0))
+	damage_taken_multiplier = float(data.get("damage_taken_multiplier", 1.0))
+	crit_chance = float(data.get("crit_chance", 0.0))
+	crit_multiplier = float(data.get("crit_multiplier", 1.5))
 
 	var stats: Dictionary = data.get("stats", {})
 	max_hp = int(stats.get("hp", 1))
