@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>猴哥 · 棋子原画</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #101010; }
+  #token, #banner { display: block; overflow: hidden; }
+  #token { width: 1024px; height: 1024px; }
+  #banner { width: 2520px; height: 1080px; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute;left:-9999px;top:0" aria-hidden="true">
+  <defs>
+    <radialGradient id="paperGrad" cx="42%" cy="36%" r="78%">
+      <stop offset="0" stop-color="#faf2e0"/>
+      <stop offset="0.55" stop-color="#f2e7d0"/>
+      <stop offset="1" stop-color="#e2d1b1"/>
+    </radialGradient>
+
+    <radialGradient id="vignette" cx="50%" cy="48%" r="72%">
+      <stop offset="0" stop-color="#8d7450" stop-opacity="0"/>
+      <stop offset="0.7" stop-color="#8d7450" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#7a5f3c" stop-opacity="0.22"/>
+    </radialGradient>
+
+    <linearGradient id="maneGrad" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#4a382c"/>
+      <stop offset="0.4" stop-color="#2b2018"/>
+      <stop offset="1" stop-color="#120c08"/>
+    </linearGradient>
+
+    <radialGradient id="faceGrad" cx="40%" cy="30%" r="78%">
+      <stop offset="0" stop-color="#dcae7e"/>
+      <stop offset="0.5" stop-color="#b57c50"/>
+      <stop offset="1" stop-color="#74492c"/>
+    </radialGradient>
+
+    <radialGradient id="muzzleGrad" cx="46%" cy="34%" r="72%">
+      <stop offset="0" stop-color="#eecda2"/>
+      <stop offset="0.66" stop-color="#d2a273"/>
+      <stop offset="1" stop-color="#a97048"/>
+    </radialGradient>
+
+    <radialGradient id="amberGrad" cx="38%" cy="30%" r="72%">
+      <stop offset="0" stop-color="#ffe9ae"/>
+      <stop offset="0.4" stop-color="#f2a52a"/>
+      <stop offset="1" stop-color="#8a4606"/>
+    </radialGradient>
+
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#f5dda0"/>
+      <stop offset="0.45" stop-color="#d9ab5c"/>
+      <stop offset="0.78" stop-color="#a97834"/>
+      <stop offset="1" stop-color="#7a4f1d"/>
+    </linearGradient>
+
+    <linearGradient id="staffGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a6a35"/>
+      <stop offset="0.3" stop-color="#5a3a1b"/>
+      <stop offset="0.6" stop-color="#2d1c0c"/>
+      <stop offset="1" stop-color="#150d05"/>
+    </linearGradient>
+
+    <linearGradient id="armorGrad" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0" stop-color="#5c555a"/>
+      <stop offset="0.38" stop-color="#302c31"/>
+      <stop offset="1" stop-color="#0f0d10"/>
+    </linearGradient>
+
+    <linearGradient id="scarfGrad" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#cf4e33"/>
+      <stop offset="0.5" stop-color="#a62f22"/>
+      <stop offset="1" stop-color="#65130e"/>
+    </linearGradient>
+
+    <radialGradient id="haloGrad" cx="50%" cy="44%" r="50%">
+      <stop offset="0" stop-color="#f0c273" stop-opacity="0.28"/>
+      <stop offset="0.55" stop-color="#e0a95a" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#e0a95a" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="backGlow" cx="50%" cy="47%" r="50%">
+      <stop offset="0" stop-color="#f7edd9" stop-opacity="0.98"/>
+      <stop offset="0.62" stop-color="#f7edd9" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#f7edd9" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="sunGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#a62f22" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#a62f22" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#a62f22" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="wash" x="-40%" y="-40%" width="180%" height="180%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.01" numOctaves="4" seed="5" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="80" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+
+    <filter id="inkEdge" x="-40%" y="-40%" width="180%" height="180%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03 0.04" numOctaves="3" seed="13" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="11" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="0.15"/>
+    </filter>
+
+    <filter id="inkEdgeBig" x="-40%" y="-40%" width="180%" height="180%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="4" seed="7" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="0.3"/>
+    </filter>
+
+    <filter id="roughSoft" x="-30%" y="-30%" width="160%" height="160%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.028" numOctaves="3" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <filter id="blurSoft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+
+    <filter id="grainF" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="11" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+
+    <filter id="fiberF" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.004 0.02" numOctaves="2" seed="21" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+
+    <clipPath id="eyeL"><path d="M396 452 Q424 436 456 444 Q480 450 492 464 Q462 478 434 474 Q410 468 396 452 Z"/></clipPath>
+    <clipPath id="eyeR"><path d="M604 452 Q576 436 544 444 Q520 450 508 464 Q538 478 566 474 Q590 468 604 452 Z"/></clipPath>
+
+    <!-- ================= 猴哥 figure ================= -->
+    <g id="houge">
+      <circle cx="500" cy="480" r="460" fill="url(#backGlow)"/>
+      <circle cx="500" cy="470" r="366" fill="url(#haloGrad)"/>
+
+      <!-- staff -->
+      <g transform="rotate(-41 500 500)">
+        <rect x="-20" y="472" width="1060" height="56" rx="28" fill="url(#staffGrad)" stroke="#0e0905" stroke-width="3"/>
+        <rect x="-36" y="458" width="64" height="84" rx="13" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="2"/>
+        <rect x="992" y="458" width="64" height="84" rx="13" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="2"/>
+        <rect x="220" y="466" width="32" height="68" rx="9" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <rect x="750" y="466" width="32" height="68" rx="9" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <rect x="40" y="480" width="920" height="12" rx="6" fill="#f0cf8a" opacity="0.4"/>
+        <path d="M 300 530 L 326 530 M 680 530 L 706 530" stroke="#000" stroke-opacity="0.4" stroke-width="5"/>
+      </g>
+
+      <!-- staff tassel -->
+      <g>
+        <path d="M902 196 C 918 210 922 228 916 246" stroke="#7c1b12" stroke-width="6" fill="none"/>
+        <circle cx="904" cy="200" r="9" fill="#a62f22" stroke="#5d120c" stroke-width="3"/>
+        <path d="M918 246 C 930 272 932 300 922 326 L 908 320 C 916 296 914 272 904 250 Z" fill="#a62f22"/>
+        <path d="M910 250 C 900 274 898 300 906 322 L 914 320 C 908 296 910 274 918 252 Z" fill="#7c1b12"/>
+        <path d="M916 246 C 928 272 930 300 920 326" stroke="#d55a3e" stroke-width="3" fill="none" opacity="0.6"/>
+      </g>
+
+      <!-- mane base -->
+      <path filter="url(#roughSoft)" fill="url(#maneGrad)" stroke="#0d0906" stroke-width="2"
+        d="M500 196 C 604 190 700 258 744 356 C 786 450 776 568 706 656 C 636 744 520 766 434 736 C 336 702 254 626 246 524 C 238 420 292 300 384 240 C 420 214 458 200 500 196 Z"/>
+
+      <!-- generated mane tufts -->
+      <g id="mane-tufts"></g>
+      <g id="mane-strands"></g>
+
+      <!-- scarf tails -->
+      <path filter="url(#roughSoft)" fill="#7c1b12" opacity="0.97"
+        d="M566 700 C 692 706 818 654 924 570 L 940 600 C 852 680 758 734 650 774 L 638 754 L 618 782 C 592 788 572 764 564 740 Z"/>
+      <path fill="#a62f22" opacity="0.92"
+        d="M586 714 C 700 712 804 666 900 594 L 908 612 C 828 678 744 724 646 758 C 618 768 598 746 586 730 Z"/>
+      <path fill="#5d120c" opacity="0.55" d="M634 758 C 728 718 812 668 892 608 C 826 664 750 716 660 762 Z"/>
+      <path fill="none" stroke="#4f0e08" stroke-width="4" opacity="0.45" d="M652 748 Q734 706 812 650"/>
+      <path fill="none" stroke="#d55a3e" stroke-width="2.5" opacity="0.35" d="M700 726 Q768 688 834 638"/>
+      <path filter="url(#roughSoft)" fill="#701710" opacity="0.95"
+        d="M436 704 C 350 738 292 806 248 888 L 222 868 C 264 786 330 712 404 676 Z"/>
+      <path fill="#a62f22" opacity="0.7" d="M424 714 C 354 750 306 804 270 866 L 254 854 C 290 794 344 736 410 700 Z"/>
+
+      <!-- chest fur -->
+      <path fill="#1b1410" d="M296 766 C 358 732 442 726 500 750 C 558 726 642 732 704 766 L 724 1000 L 276 1000 Z"/>
+
+      <!-- pauldron L -->
+      <g>
+        <path fill="url(#armorGrad)" stroke="#0e0c0e" stroke-width="4"
+          d="M152 810 C 164 730 226 694 300 704 L 388 744 L 418 800 L 398 876 C 382 938 312 964 242 948 C 180 934 150 878 152 810 Z"/>
+        <path fill="#7e241b" stroke="#c89a4c" stroke-width="4"
+          d="M194 808 L 300 760 L 384 806 L 366 872 L 268 906 L 198 866 Z"/>
+        <path fill="#a62f22" opacity="0.7" d="M214 816 L 300 778 L 362 814 L 348 858 L 268 884 L 216 852 Z"/>
+        <path fill="none" stroke="#5f150e" stroke-width="4" opacity="0.7" d="M202 846 L 360 850 M 210 872 L 340 878"/>
+        <path fill="none" stroke="#e8c07a" stroke-width="4" opacity="0.5" d="M164 800 C 176 742 226 710 292 716"/>
+        <path fill="none" stroke="#8b868c" stroke-width="1.6" opacity="0.4" d="M180 760 L 244 800 M 360 760 L 382 800 M 212 900 L 260 924"/>
+        <circle cx="236" cy="786" r="7" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <circle cx="322" cy="768" r="7" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <circle cx="204" cy="892" r="7" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <path d="M224 836 Q252 812 282 830 Q306 846 336 826" stroke="#e8c07a" stroke-width="2.5" fill="none" opacity="0.4"/>
+        <path d="M234 860 Q262 880 292 862 Q318 846 346 864" stroke="#e8c07a" stroke-width="2" fill="none" opacity="0.26"/>
+      </g>
+
+      <!-- pauldron R -->
+      <g>
+        <path fill="url(#armorGrad)" stroke="#0e0c0e" stroke-width="4"
+          d="M848 810 C 836 730 774 694 700 704 L 612 744 L 582 800 L 602 876 C 618 938 688 964 758 948 C 820 934 850 878 848 810 Z"/>
+        <path fill="#7e241b" stroke="#c89a4c" stroke-width="4"
+          d="M806 808 L 700 760 L 616 806 L 634 872 L 732 906 L 802 866 Z"/>
+        <path fill="#a62f22" opacity="0.6" d="M786 816 L 700 778 L 638 814 L 652 858 L 732 884 L 784 852 Z"/>
+        <path fill="none" stroke="#5f150e" stroke-width="4" opacity="0.7" d="M798 846 L 640 850 M 790 872 L 660 878"/>
+        <path fill="none" stroke="#e8c07a" stroke-width="4" opacity="0.32" d="M836 800 C 824 742 774 710 708 716"/>
+        <path fill="none" stroke="#8b868c" stroke-width="1.6" opacity="0.35" d="M820 760 L 756 800 M 640 760 L 618 800 M 788 900 L 740 924"/>
+        <circle cx="764" cy="786" r="7" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <circle cx="678" cy="768" r="7" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <circle cx="796" cy="892" r="7" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="1.5"/>
+        <path d="M776 836 Q748 812 718 830 Q694 846 664 826" stroke="#e8c07a" stroke-width="2.5" fill="none" opacity="0.32"/>
+        <path d="M766 860 Q738 880 708 862 Q682 846 654 864" stroke="#e8c07a" stroke-width="2" fill="none" opacity="0.2"/>
+      </g>
+
+      <!-- chest plate -->
+      <g>
+        <path fill="url(#armorGrad)" stroke="#0e0c0e" stroke-width="4"
+          d="M368 848 C 410 822 590 822 632 848 L 668 1000 L 332 1000 Z"/>
+        <path fill="#6e1f17" stroke="#c89a4c" stroke-width="3.5"
+          d="M500 864 L 584 932 L 500 1000 L 416 932 Z"/>
+        <path fill="#a62f22" opacity="0.9" d="M500 888 L 550 932 L 500 978 L 450 932 Z"/>
+        <path fill="none" stroke="#e8c07a" stroke-width="3" opacity="0.5" d="M388 856 C 430 838 570 838 612 856"/>
+        <path fill="none" stroke="#8b868c" stroke-width="1.6" opacity="0.35" d="M400 892 L 452 910 M 600 892 L 548 910"/>
+        <circle cx="500" cy="932" r="9" fill="url(#goldGrad)" stroke="#5d3d16" stroke-width="2"/>
+      </g>
+
+      <!-- neck fur -->
+      <path fill="#241a13" d="M420 736 L 438 770 L 452 740 L 470 776 L 500 746 L 530 776 L 548 740 L 562 770 L 580 736 L 592 780 L 610 748 L 606 800 L 394 800 Z"/>
+
+      <!-- ears -->
+      <g>
+        <circle cx="356" cy="500" r="54" fill="#2a1d15" stroke="#120c09" stroke-width="3"/>
+        <circle cx="356" cy="500" r="35" fill="#bd8b62"/>
+        <circle cx="356" cy="500" r="22" fill="#7d4e32" opacity="0.8"/>
+        <circle cx="644" cy="500" r="54" fill="#2a1d15" stroke="#120c09" stroke-width="3"/>
+        <circle cx="644" cy="500" r="35" fill="#bd8b62"/>
+        <circle cx="644" cy="500" r="22" fill="#7d4e32" opacity="0.8"/>
+      </g>
+
+      <!-- face -->
+      <path fill="url(#faceGrad)" stroke="#4a2d1c" stroke-width="3"
+        d="M500 328 C 444 328 402 354 386 408 C 374 448 370 490 378 532 C 386 578 404 618 432 646 C 454 668 476 678 500 678 C 524 678 546 668 568 646 C 596 618 614 578 622 532 C 630 490 626 448 614 408 C 598 354 556 328 500 328 Z"/>
+
+      <!-- face shading -->
+      <path fill="#6b4429" opacity="0.45" d="M384 466 C 378 538 394 596 428 628 C 400 598 388 540 394 472 Z"/>
+      <path fill="#5a3620" opacity="0.55" d="M616 462 C 624 536 608 596 574 630 C 602 598 616 540 610 468 Z"/>
+      <path fill="#5d3a24" opacity="0.55" d="M396 436 C 424 408 472 406 494 434 L 488 458 C 462 438 424 438 402 458 Z"/>
+      <path fill="#5d3a24" opacity="0.55" d="M604 436 C 576 408 528 406 506 434 L 512 458 C 538 438 576 438 598 458 Z"/>
+      <path fill="#7a4a2c" opacity="0.4" d="M480 436 L 520 436 L 512 532 L 488 532 Z"/>
+
+      <!-- cheek fur -->
+      <path fill="#6b4529" opacity="0.85" d="M390 536 L 370 546 L 390 556 L 372 574 L 396 576 L 382 598 L 406 590 L 414 610 L 424 584 Z"/>
+      <path fill="#6b4529" opacity="0.85" d="M610 536 L 630 546 L 610 556 L 628 574 L 604 576 L 618 598 L 594 590 L 586 610 L 576 584 Z"/>
+
+      <!-- generated cheek fur -->
+      <g id="cheek-fur"></g>
+
+      <!-- muzzle -->
+      <ellipse cx="500" cy="578" rx="90" ry="66" fill="url(#muzzleGrad)"/>
+      <ellipse cx="500" cy="578" rx="90" ry="66" fill="none" stroke="#7d4e30" stroke-width="2.5" opacity="0.4"/>
+      <path d="M500 498 L 500 560" stroke="#9c6a45" stroke-width="26" opacity="0.32" stroke-linecap="round"/>
+      <ellipse cx="478" cy="552" rx="10" ry="6" fill="#2b190b" transform="rotate(-16 478 552)"/>
+      <ellipse cx="522" cy="552" rx="10" ry="6" fill="#2b190b" transform="rotate(16 522 552)"/>
+      <path d="M470 556 Q462 580 456 596" stroke="#7a4326" stroke-width="3" fill="none" opacity="0.4" stroke-linecap="round"/>
+      <path d="M530 556 Q538 580 544 596" stroke="#7a4326" stroke-width="3" fill="none" opacity="0.4" stroke-linecap="round"/>
+
+      <!-- snarl -->
+      <path d="M436 594 Q500 578 564 594 Q556 628 500 636 Q444 628 436 594 Z" fill="#240c07" stroke="#3a1a0e" stroke-width="2"/>
+      <path d="M446 594 Q500 582 554 594 L550 604 L540 597 L530 605 L520 597 L510 605 L500 597 L490 605 L480 597 L470 605 L460 597 L454 604 Z" fill="#efe3c9"/>
+      <path d="M470 604 L 466 620 L 480 606 Z" fill="#f7efdb"/>
+      <path d="M530 604 L 534 620 L 520 606 Z" fill="#f7efdb"/>
+      <path d="M462 622 Q500 636 538 622 Q526 644 500 644 Q474 644 462 622 Z" fill="#7c1f16" opacity="0.85"/>
+      <path d="M448 596 Q500 614 552 596" stroke="#1c0805" stroke-width="3" fill="none" opacity="0.6"/>
+      <path d="M500 566 L 500 592" stroke="#8a5636" stroke-width="3" opacity="0.38"/>
+
+      <!-- chin fur ruff -->
+      <path fill="#2a1d15" d="M424 646 L 440 690 L 454 654 L 470 698 L 500 660 L 530 698 L 546 654 L 560 690 L 576 646 L 590 686 L 602 656 L 606 722 L 394 722 Z"/>
+      <path fill="#3d2a1d" opacity="0.7" d="M446 664 L 458 700 L 470 668 L 486 704 L 500 672 L 514 704 L 530 668 L 542 700 L 554 664 L 562 710 L 438 710 Z"/>
+
+      <!-- eyes -->
+      <g clip-path="url(#eyeL)">
+        <path d="M396 452 Q424 436 456 444 Q480 450 492 464 Q462 478 434 474 Q410 468 396 452 Z" fill="#2a1207"/>
+        <circle cx="446" cy="458" r="21" fill="#a62f22" opacity="0.28"/>
+        <circle cx="446" cy="458" r="15" fill="url(#amberGrad)"/>
+        <circle cx="446" cy="458" r="5.5" fill="#0c0604"/>
+        <circle cx="441" cy="453" r="3.6" fill="#fff6e2" opacity="0.95"/>
+        <path d="M396 452 Q424 436 456 444 Q480 450 492 464 L492 468 Q462 478 434 474 Q410 468 396 455 Z" fill="#0c0604" opacity="0.4"/>
+      </g>
+      <g clip-path="url(#eyeR)">
+        <path d="M604 452 Q576 436 544 444 Q520 450 508 464 Q538 478 566 474 Q590 468 604 452 Z" fill="#2a1207"/>
+        <circle cx="554" cy="458" r="21" fill="#a62f22" opacity="0.28"/>
+        <circle cx="554" cy="458" r="15" fill="url(#amberGrad)"/>
+        <circle cx="554" cy="458" r="5.5" fill="#0c0604"/>
+        <circle cx="549" cy="453" r="3.6" fill="#fff6e2" opacity="0.95"/>
+        <path d="M604 452 Q576 436 544 444 Q520 450 508 464 L508 468 Q538 478 566 474 Q590 468 604 455 Z" fill="#0c0604" opacity="0.4"/>
+      </g>
+      <path d="M396 452 Q424 436 456 444 Q480 450 492 464 Q462 478 434 474 Q410 468 396 452 Z" fill="none" stroke="#140c08" stroke-width="5"/>
+      <path d="M604 452 Q576 436 544 444 Q520 450 508 464 Q538 478 566 474 Q590 468 604 452 Z" fill="none" stroke="#140c08" stroke-width="5"/>
+
+      <!-- brows -->
+      <path d="M376 412 Q434 398 496 436 L 490 456 Q432 424 382 438 Z" fill="#14100c"/>
+      <path d="M624 412 Q566 398 504 436 L 510 456 Q568 424 618 438 Z" fill="#14100c"/>
+      <path d="M494 436 L 500 410 L 508 438 Z" fill="#14100c"/>
+      <path d="M500 422 L 500 450" stroke="#14100c" stroke-width="5.5" opacity="0.7"/>
+
+      <!-- war paint -->
+      <path d="M416 500 C 432 494 458 495 470 503" stroke="#a62f22" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.45"/>
+      <path d="M584 500 C 568 494 542 495 530 503" stroke="#a62f22" stroke-width="6" fill="none" stroke-linecap="round" opacity="0.45"/>
+
+      <!-- scar -->
+      <path d="M572 390 L 598 464" stroke="#6d3a26" stroke-width="3.5" opacity="0.55" stroke-linecap="round"/>
+      <path d="M566 402 L 580 400 M 590 434 L 604 432" stroke="#d8a97e" stroke-width="2" opacity="0.6"/>
+
+      <!-- forehead fur -->
+
+      <!-- golden circlet -->
+      <g>
+        <path fill="url(#goldGrad)" stroke="#6b4718" stroke-width="2.5"
+          d="M390 402 C 434 372 566 372 610 402 L 602 422 C 562 396 438 396 398 422 Z"/>
+        <path d="M500 348 L 518 381 L 500 400 L 482 381 Z" fill="url(#goldGrad)" stroke="#6b4718" stroke-width="2.5"/>
+        <circle cx="500" cy="380" r="5.5" fill="#a62f22" stroke="#5d120c" stroke-width="1.5"/>
+        <circle cx="390" cy="410" r="8" fill="none" stroke="url(#goldGrad)" stroke-width="5"/>
+        <circle cx="610" cy="410" r="8" fill="none" stroke="url(#goldGrad)" stroke-width="5"/>
+        <path d="M416 394 C 452 378 548 378 584 394" stroke="#f7e3af" stroke-width="3" fill="none" opacity="0.6"/>
+      </g>
+
+      <!-- neck scarf wrap -->
+      <path filter="url(#roughSoft)" fill="url(#scarfGrad)"
+        d="M426 702 C 458 678 542 678 574 702 C 590 726 582 756 552 766 L 448 766 C 418 756 410 726 426 702 Z"/>
+      <path d="M440 722 C 476 740 524 740 560 722" stroke="#6d1710" stroke-width="5" fill="none" opacity="0.65"/>
+      <path d="M436 706 C 470 688 530 688 564 706" stroke="#d55a3e" stroke-width="3" fill="none" opacity="0.5"/>
+      <path d="M568 714 C 590 722 596 740 582 754" stroke="#5d120c" stroke-width="4" fill="none" opacity="0.6"/>
+      <ellipse cx="572" cy="726" rx="24" ry="18" fill="#8f2418" stroke="#5d120c" stroke-width="2"/>
+      <path d="M560 718 Q572 710 584 718" stroke="#d55a3e" stroke-width="3" fill="none" opacity="0.6"/>
+
+      <!-- rim light -->
+      <path d="M384 430 C 372 500 384 560 412 602" stroke="#f2cd8c" stroke-width="5" fill="none" opacity="0.42" filter="url(#blurSoft)"/>
+      <path d="M168 806 C 180 744 228 712 286 714" stroke="#f2cd8c" stroke-width="6" fill="none" opacity="0.35" filter="url(#blurSoft)"/>
+    </g>
+  </defs>
+</svg>
+
+<!-- 1:1 token -->
+<div id="token" role="img" aria-label="houge token">
+  <svg viewBox="0 0 1000 1000" width="1024" height="1024">
+    <rect width="1000" height="1000" fill="url(#paperGrad)"/>
+    <rect width="1000" height="1000" filter="url(#fiberF)" opacity="0.10" style="mix-blend-mode:multiply"/>
+    <g id="ink-token"></g>
+    <g filter="url(#inkEdgeBig)">
+      <path fill="#16110d" opacity="0.82" d="M828 852 C 892 814 952 826 992 872 L 992 910 C 940 874 884 870 834 902 Z"/>
+      <path fill="#a62f22" opacity="0.78" d="M928 616 C 966 600 996 614 1006 646 L 1006 682 C 976 662 950 658 926 670 Z"/>
+    </g>
+    <g transform="translate(0,20) scale(0.98)"><use href="#houge"/></g>
+    <g id="ink-token-front" filter="url(#inkEdge)" opacity="0.95"></g>
+    <rect width="1000" height="1000" filter="url(#grainF)" opacity="0.12" style="mix-blend-mode:multiply"/>
+    <rect width="1000" height="1000" fill="url(#vignette)"/>
+  </svg>
+</div>
+
+<!-- 21:9 banner -->
+<div id="banner" role="img" aria-label="houge banner" style="margin-top:24px">
+  <svg viewBox="0 0 2520 1080" width="2520" height="1080">
+    <rect width="2520" height="1080" fill="url(#paperGrad)"/>
+    <rect width="2520" height="1080" filter="url(#fiberF)" opacity="0.10" style="mix-blend-mode:multiply"/>
+    <g id="ink-banner"></g>
+    <g stroke="#211a15" fill="none" stroke-width="3" opacity="0.28" stroke-linecap="round">
+      <path d="M382 300 Q392 288 402 300 Q412 288 422 300"/>
+      <path d="M452 266 Q460 256 468 266 Q476 256 484 266"/>
+      <path d="M510 312 Q516 304 522 312 Q528 304 534 312"/>
+    </g>
+    <circle cx="630" cy="556" r="356" fill="none" stroke="#211a15" stroke-width="46"
+            opacity="0.13" stroke-linecap="round" stroke-dasharray="1820 420" transform="rotate(-38 630 556)" filter="url(#inkEdgeBig)"/>
+    <g transform="translate(1268,-24) scale(1.12)"><use href="#houge"/></g>
+    <g transform="translate(150 790) rotate(-3)">
+      <rect width="116" height="116" rx="5" fill="#a62f22"/>
+      <rect x="8" y="8" width="100" height="100" rx="2" fill="none" stroke="#f1e0c4" stroke-width="3" opacity="0.85"/>
+      <text x="58" y="90" font-family="KaiTi, STKaiti, 'Microsoft YaHei', serif" font-size="76"
+            fill="#f1e0c4" text-anchor="middle">猴</text>
+    </g>
+    <g id="ink-banner-front" filter="url(#inkEdge)" opacity="0.95"></g>
+    <rect width="2520" height="1080" filter="url(#grainF)" opacity="0.12" style="mix-blend-mode:multiply"/>
+    <rect width="2520" height="1080" fill="url(#vignette)"/>
+  </svg>
+</div>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+
+function rng(seed) {
+  let t = seed >>> 0;
+  return function () {
+    t += 0x6D2B79F5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function el(tag, attrs) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  return n;
+}
+
+/* ---------- mane ---------- */
+function buildMane() {
+  const R = rng(20261205);
+  const tufts = document.getElementById("mane-tufts");
+  const strands = document.getElementById("mane-strands");
+  const cx = 500, cy = 470;
+  const fills = ["#1a120d", "#241a13", "#2e2218", "#1f1610"];
+  const N = 84;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2 + (R() - 0.5) * 0.08;
+    const r0 = 192 + (R() - 0.5) * 22;
+    const down = Math.max(0, Math.sin(a));
+    const len = (26 + Math.pow(R(), 1.4) * 88) * (1 - 0.42 * down);
+    const spread = 0.18 + R() * 0.12;
+    const bend = (R() - 0.5) * 0.22 + 0.07;
+    const tipA = a + bend;
+    const tipR = r0 + len;
+    const p1 = [cx + Math.cos(a - spread) * r0, cy + Math.sin(a - spread) * r0];
+    const p2 = [cx + Math.cos(a + spread) * r0, cy + Math.sin(a + spread) * r0];
+    const tip = [cx + Math.cos(tipA) * tipR, cy + Math.sin(tipA) * tipR];
+    const c1 = [cx + Math.cos(a - spread * 0.28) * (r0 + len * 0.62), cy + Math.sin(a - spread * 0.28) * (r0 + len * 0.62)];
+    const c2 = [cx + Math.cos(a + spread * 0.28) * (r0 + len * 0.56), cy + Math.sin(a + spread * 0.28) * (r0 + len * 0.56)];
+    const d = `M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${tip[0].toFixed(1)} ${tip[1].toFixed(1)} Q ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} Z`;
+    tufts.appendChild(el("path", { d, fill: fills[Math.floor(R() * fills.length)], stroke: "none" }));
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = R() * Math.PI * 2;
+    const r0 = 182 + R() * 14;
+    const len = 16 + R() * 34;
+    const sp = 0.16 + R() * 0.12;
+    const p1 = [cx + Math.cos(a - sp) * r0, cy + Math.sin(a - sp) * r0];
+    const p2 = [cx + Math.cos(a + sp) * r0, cy + Math.sin(a + sp) * r0];
+    const tip = [cx + Math.cos(a + (R() - 0.5) * 0.2) * (r0 + len), cy + Math.sin(a) * (r0 + len)];
+    const c1 = [cx + Math.cos(a) * (r0 + len * 0.6), cy + Math.sin(a) * (r0 + len * 0.6)];
+    tufts.appendChild(el("path", {
+      d: `M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${tip[0].toFixed(1)} ${tip[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} Z`,
+      fill: R() > 0.55 ? "#3d2c20" : "#2a1f16", opacity: 0.85
+    }));
+  }
+  for (let i = 0; i < 11; i++) {
+    const a = -Math.PI / 2 + (R() - 0.5) * 1.9;
+    const r0 = 188 + R() * 12;
+    const len = 70 + R() * 78;
+    const sp = 0.055 + R() * 0.045;
+    const p1 = [cx + Math.cos(a - sp) * r0, cy + Math.sin(a - sp) * r0];
+    const p2 = [cx + Math.cos(a + sp) * r0, cy + Math.sin(a + sp) * r0];
+    const tip = [cx + Math.cos(a + (R() - 0.5) * 0.18) * (r0 + len), cy + Math.sin(a) * (r0 + len)];
+    const c1 = [cx + Math.cos(a) * (r0 + len * 0.55), cy + Math.sin(a) * (r0 + len * 0.55)];
+    tufts.appendChild(el("path", {
+      d: `M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${tip[0].toFixed(1)} ${tip[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} Z`,
+      fill: R() > 0.5 ? "#1a120d" : "#241a13"
+    }));
+  }
+  for (let i = 0; i < 34; i++) {
+    const a = R() * Math.PI * 2;
+    const r1 = 150 + R() * 40;
+    const r2 = r1 + 30 + R() * 70;
+    const aa = a + (R() - 0.5) * 0.3;
+    const x1 = cx + Math.cos(a) * r1, y1 = cy + Math.sin(a) * r1;
+    const x2 = cx + Math.cos(aa) * r2, y2 = cy + Math.sin(aa) * r2;
+    const mx = (x1 + x2) / 2 + (R() - 0.5) * 20;
+    const my = (y1 + y2) / 2 + (R() - 0.5) * 20;
+    strands.appendChild(el("path", {
+      d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+      fill: "none", stroke: R() > 0.5 ? "#6d4c33" : "#7d5a3c",
+      "stroke-width": (1.6 + R() * 2.6).toFixed(1), "stroke-linecap": "round", opacity: (0.28 + R() * 0.3).toFixed(2)
+    }));
+  }
+}
+
+function buildCheekFur() {
+  const R = rng(5551);
+  const g = document.getElementById("cheek-fur");
+  const cx = 500, cy = 500;
+  const groups = [[2.55, 3.75], [-0.59, 0.59]];
+  for (const [a0, a1] of groups) {
+    for (let i = 0; i < 9; i++) {
+      const a = a0 + (a1 - a0) * (i / 8) + (R() - 0.5) * 0.08;
+      const r0 = 116 + R() * 16;
+      const len = 24 + R() * 30;
+      const sp = 0.045 + R() * 0.05;
+      const p1 = [cx + Math.cos(a - sp) * r0, cy + Math.sin(a - sp) * r0];
+      const p2 = [cx + Math.cos(a + sp) * r0, cy + Math.sin(a + sp) * r0];
+      const tip = [cx + Math.cos(a + (R() - 0.5) * 0.15) * (r0 + len), cy + Math.sin(a) * (r0 + len)];
+      const c1 = [cx + Math.cos(a) * (r0 + len * 0.6), cy + Math.sin(a) * (r0 + len * 0.6)];
+      g.appendChild(el("path", {
+        d: `M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${tip[0].toFixed(1)} ${tip[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} Z`,
+        fill: R() > 0.5 ? "#6b4529" : "#7a5334", opacity: 0.9
+      }));
+    }
+  }
+}
+
+/* ---------- ink ---------- */
+function blobPath(R, cx, cy, rad, n) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rr = rad * (0.70 + R() * 0.42);
+    pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+  }
+  let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d + " Z";
+}
+
+function streakPath(x, y, ang, len, w) {
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  const px = -dy, py = dx;
+  const p1 = [x + px * w / 2, y + py * w / 2];
+  const p2 = [x - px * w / 2, y - py * w / 2];
+  const tip = [x + dx * len, y + dy * len];
+  const c1 = [x + dx * len * 0.38 + px * w * 0.42, y + dy * len * 0.38 + py * w * 0.42];
+  const c2 = [x + dx * len * 0.38 - px * w * 0.42, y + dy * len * 0.38 - py * w * 0.42];
+  return `M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q ${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${tip[0].toFixed(1)} ${tip[1].toFixed(1)} Q ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} Q ${x.toFixed(1)} ${y.toFixed(1)} ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Z`;
+}
+
+const INK = "#16110d";
+const REDS = ["#a62f22", "#8f2418", "#bd3d28", "#76180f"];
+
+function buildInk(container, cfg) {
+  const R = rng(cfg.seed);
+  const wash = el("g", { filter: "url(#wash)", fill: INK });
+  const sharp = el("g", { filter: "url(#inkEdgeBig)" });
+  const edge = el("g", { filter: "url(#inkEdge)" });
+  const red = el("g", { filter: "url(#inkEdge)" });
+  const front = el("g", {});
+  const dots = el("g", { filter: "url(#inkEdge)" });
+  const redDots = el("g", { filter: "url(#inkEdge)" });
+
+  for (let i = 0; i < cfg.washes; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = Math.pow(R(), 0.7);
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    wash.appendChild(el("ellipse", {
+      cx: x.toFixed(1), cy: y.toFixed(1),
+      rx: (cfg.rx * (0.28 + R() * 0.4)).toFixed(1),
+      ry: (cfg.ry * (0.25 + R() * 0.4)).toFixed(1),
+      opacity: (0.05 + R() * 0.09).toFixed(2),
+      transform: `rotate(${(R() * 60 - 30).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})`
+    }));
+  }
+
+  for (let i = 0; i < cfg.blobs; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = 0.5 + R() * 0.6;
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    const rad = cfg.blobMin + R() * (cfg.blobMax - cfg.blobMin);
+    sharp.appendChild(el("path", {
+      d: blobPath(R, x, y, rad, 10 + Math.floor(R() * 8)),
+      fill: INK, opacity: (0.72 + R() * 0.26).toFixed(2)
+    }));
+  }
+
+  for (let i = 0; i < cfg.streaks; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = 0.34 + R() * 0.6;
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    const out = a + (R() - 0.5) * 0.9;
+    const len = cfg.streakMin + R() * (cfg.streakMax - cfg.streakMin);
+    const w = 12 + R() * 46;
+    edge.appendChild(el("path", {
+      d: streakPath(x, y, out, len, w), fill: INK, opacity: (0.66 + R() * 0.3).toFixed(2)
+    }));
+  }
+
+  for (let i = 0; i < cfg.redBlobs; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = 0.55 + R() * 0.55;
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    const rad = cfg.blobMin * 0.7 + R() * (cfg.blobMax * 0.75 - cfg.blobMin * 0.7);
+    red.appendChild(el("path", {
+      d: blobPath(R, x, y, rad, 9 + Math.floor(R() * 6)),
+      fill: REDS[Math.floor(R() * REDS.length)], opacity: (0.7 + R() * 0.28).toFixed(2)
+    }));
+  }
+
+  for (let i = 0; i < cfg.redStreaks; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = 0.5 + R() * 0.55;
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    const len = cfg.streakMin * 0.6 + R() * cfg.streakMax * 0.7;
+    red.appendChild(el("path", {
+      d: streakPath(x, y, a + (R() - 0.5) * 1.1, len, 8 + R() * 26),
+      fill: REDS[Math.floor(R() * REDS.length)], opacity: (0.6 + R() * 0.3).toFixed(2)
+    }));
+  }
+
+  for (let i = 0; i < cfg.dots; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = Math.pow(R(), 0.55);
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    dots.appendChild(el("circle", {
+      cx: x.toFixed(1), cy: y.toFixed(1),
+      r: (1.6 + Math.pow(R(), 2) * 13).toFixed(1), fill: INK, opacity: (0.5 + R() * 0.45).toFixed(2)
+    }));
+  }
+
+  for (let i = 0; i < cfg.redDots; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = Math.pow(R(), 0.6);
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    redDots.appendChild(el("circle", {
+      cx: x.toFixed(1), cy: y.toFixed(1),
+      r: (1.4 + Math.pow(R(), 2) * 8).toFixed(1),
+      fill: REDS[Math.floor(R() * REDS.length)], opacity: (0.5 + R() * 0.4).toFixed(2)
+    }));
+  }
+
+  for (let i = 0; i < cfg.gold; i++) {
+    const a = R() * Math.PI * 2;
+    const dist = 0.35 + R() * 0.75;
+    const x = cfg.cx + Math.cos(a) * dist * cfg.rx;
+    const y = cfg.cy + Math.sin(a) * dist * cfg.ry;
+    front.appendChild(el("circle", {
+      cx: x.toFixed(1), cy: y.toFixed(1), r: (0.8 + R() * 2.2).toFixed(1),
+      fill: "#d9ab5c", opacity: (0.25 + R() * 0.4).toFixed(2)
+    }));
+  }
+
+  container.appendChild(wash);
+  container.appendChild(sharp);
+  container.appendChild(edge);
+  container.appendChild(red);
+  container.appendChild(dots);
+  container.appendChild(redDots);
+  container.appendChild(front);
+}
+
+buildMane();
+buildCheekFur();
+buildInk(document.getElementById("ink-token"), {
+  seed: 9127, cx: 500, cy: 500, rx: 480, ry: 500,
+  washes: 5, blobs: 7, blobMin: 50, blobMax: 140,
+  streaks: 18, streakMin: 90, streakMax: 280,
+  redBlobs: 5, redStreaks: 6, dots: 90, redDots: 26, gold: 16
+});
+buildInk(document.getElementById("ink-banner"), {
+  seed: 3311, cx: 1880, cy: 540, rx: 560, ry: 470,
+  washes: 6, blobs: 9, blobMin: 60, blobMax: 180,
+  streaks: 20, streakMin: 120, streakMax: 380,
+  redBlobs: 7, redStreaks: 8, dots: 110, redDots: 34, gold: 24
+});
+</script>
+</body>
+</html>
