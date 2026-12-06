@@ -5,6 +5,7 @@ extends RefCounted
 
 const Protocol := preload("res://core/net/net_protocol.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
+const MatchSnapshot := preload("res://core/net/match_snapshot.gd")
 
 var session = null
 
@@ -34,6 +35,10 @@ func handle(sender: int, data: PackedByteArray) -> void:
 			_on_remote_error(result.get("body", {}))
 		Protocol.Message.LEAVE:
 			_on_leave(sender)
+		Protocol.Message.MATCH_COMMAND:
+			_on_match_command(sender, result.get("body", {}))
+		Protocol.Message.MATCH_SNAPSHOT:
+			_on_match_snapshot(result.get("body", {}))
 		Protocol.Message.PING:
 			session._send_to_peer(sender, Protocol.Message.PONG, {})
 		Protocol.Message.PONG:
@@ -139,6 +144,35 @@ func _on_start(body: Dictionary) -> void:
 	session.match_seed = int(body.get("seed", session.match_seed))
 	session.match_running = true
 	session.match_started.emit(session._match_info())
+
+
+## 只有房主处理；v1 固定房主=player、客机=enemy（0009）。
+func _on_match_command(sender: int, body: Dictionary) -> void:
+	if session.role != session.Role.HOST or not session.match_running:
+		return
+	if sender <= 0 or not session.lobby_state.has_player(sender):
+		return
+
+	var guest: Dictionary = {}
+	for member in session.lobby_state.players:
+		if int(member.get("id", 0)) == sender:
+			guest = member
+			break
+	if guest.is_empty() or bool(guest.get("is_host", false)):
+		return
+
+	session.match_command_received.emit("enemy", str(body.get("command", "")), body.get("payload", {}))
+
+
+func _on_match_snapshot(body: Dictionary) -> void:
+	if session.role != session.Role.CLIENT or not session.match_running:
+		return
+	var snapshot: Dictionary = body.get("snapshot", {})
+	if not MatchSnapshot.is_valid(snapshot):
+		push_warning("[NetSession] rejected invalid match snapshot")
+		return
+	session.last_match_snapshot = snapshot.duplicate(true)
+	session.match_snapshot_received.emit(session.last_match_snapshot)
 
 
 func _on_remote_error(body: Dictionary) -> void:

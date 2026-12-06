@@ -4,6 +4,8 @@ const BACKGROUND_SHADER := preload("res://shaders/ink_background.gdshader")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const SETTINGS_PAPER_SHADER := preload("res://shaders/settings_paper.gdshader")
 const ONLINE_STATUS_SCRIPT := preload("res://scenes/match/online_match_status.gd")
+const LOCAL_TURN_FLOW_SCRIPT := preload("res://scripts/match/local_turn_flow.gd")
+const ONLINE_TURN_FLOW_SCRIPT := preload("res://scripts/match/online_turn_flow.gd")
 const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
 
 const INK := Color("#242b24")
@@ -71,6 +73,8 @@ var _settings_tween: Tween
 
 var _net = null
 var _online := false
+var _local_turn_flow = null
+var _online_turn_flow = null
 var _online_status: Control
 var _online_leaving := false
 var _peer_left_pending := false
@@ -91,6 +95,8 @@ func _ready() -> void:
 	_net = get_node_or_null("/root/NetSession")
 	if _net != null and _net.is_online() and bool(_net.match_running):
 		_setup_online()
+	else:
+		_build_local_turn_flow()
 
 	resized.connect(_layout)
 	_layout()
@@ -584,9 +590,20 @@ func _layout() -> void:
 	_hint.add_theme_constant_override("line_spacing", maxi(1, int(round(4.0 * ui))))
 
 	if is_instance_valid(_lobby_button):
-		_lobby_button.position = Vector2(s.x - 200.0 * ui - 28.0, 22.0 * ui)
+		var lobby_x := s.x - 200.0 * ui - 28.0
+		if is_instance_valid(_local_turn_flow):
+			lobby_x -= LOCAL_TURN_FLOW_SCRIPT.RESERVED_WIDTH * ui
+		elif is_instance_valid(_online_turn_flow):
+			lobby_x -= ONLINE_TURN_FLOW_SCRIPT.RESERVED_WIDTH * ui
+		_lobby_button.position = Vector2(lobby_x, 22.0 * ui)
 		_lobby_button.size = Vector2(200.0 * ui, 40.0 * ui)
 		_lobby_button.add_theme_font_size_override("font_size", maxi(1, int(round(13.0 * ui))))
+
+	if is_instance_valid(_local_turn_flow):
+		_local_turn_flow.layout_for(s)
+
+	if is_instance_valid(_online_turn_flow):
+		_online_turn_flow.layout_for(s)
 
 	if is_instance_valid(_online_status):
 		_online_status.layout_for(s)
@@ -745,6 +762,18 @@ func _return_to_lobby() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Local turn flow
+# ---------------------------------------------------------------------------
+
+func _build_local_turn_flow() -> void:
+	_local_turn_flow = LOCAL_TURN_FLOW_SCRIPT.new()
+	_local_turn_flow.name = "LocalTurnFlow"
+	add_child(_local_turn_flow)
+	if not _local_turn_flow.setup(_board):
+		push_warning("[main] local turn flow setup failed; board stays display-only")
+
+
+# ---------------------------------------------------------------------------
 # Online session
 # ---------------------------------------------------------------------------
 
@@ -772,6 +801,12 @@ func _setup_online() -> void:
 		"mode_text": str(_net.mode_label()),
 		"match_id": str(_net.match_id),
 	})
+
+	_online_turn_flow = ONLINE_TURN_FLOW_SCRIPT.new()
+	_online_turn_flow.name = "OnlineTurnFlow"
+	add_child(_online_turn_flow)
+	if not _online_turn_flow.setup(_board):
+		push_warning("[main] online turn flow setup failed")
 
 	_net.peer_left.connect(_on_online_peer_left)
 	_net.session_ended.connect(_on_online_session_ended)

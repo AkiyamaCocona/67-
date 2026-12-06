@@ -12,6 +12,7 @@ var board
 var players: Dictionary = {}      # "player" / "enemy" -> PlayerState
 var hero_dead: Dictionary = {}    # side -> bool
 var round := 1
+var max_rounds := 30              # 平局上限；来自 match_data.max_rounds，默认 30
 var active_side := "player"
 var first_side := "player"        # 每轮固定先手方
 var phase := "TURN_START"
@@ -28,6 +29,7 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	players.clear()
 	hero_dead = {"player": false, "enemy": false}
 	round = 1
+	max_rounds = maxi(1, int(match_data.get("max_rounds", 30)))
 	active_side = str(match_data.get("first_side", "player"))
 	first_side = active_side
 	phase = "TURN_START"

@@ -144,6 +144,16 @@ func set_locked(value: bool) -> void:
 	_locked = value
 
 
+## 高亮当前回合可行动的英雄；传空数组则全部取消。
+## 只做显示，不改变坐标或规则状态。
+func set_actionable_heroes(unit_ids: Array) -> void:
+	for side in _hero_views:
+		var view = _hero_views[side]
+		if not is_instance_valid(view):
+			continue
+		view.set_active(unit_ids.has("%s_hero" % side))
+
+
 func _apply_style() -> void:
 	var framed := style == Style.FRAMED
 	var mural := style == Style.DUNHUANG

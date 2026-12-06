@@ -16,6 +16,7 @@ const CELL_FILL_RATIO := 1.04
 var side := "player"
 var crest_theme := "ink"
 var faction_color := Color("#3f493f")
+var active := false
 
 
 func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
@@ -23,6 +24,14 @@ func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
 	crest_theme = p_theme
 	faction_color = p_faction_color
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	queue_redraw()
+
+
+## 当前回合可行动高亮；只影响显示，不改规则。
+func set_active(value: bool) -> void:
+	if active == value:
+		return
+	active = value
 	queue_redraw()
 
 
@@ -68,6 +77,18 @@ func _draw_frame(s: float) -> void:
 
 	# 第一层：金色外框 + 纯色底板。
 	draw_style_box(_make_box(fill, GOLD, radius, border_width), frame)
+
+	# 可行动高亮：外扩一圈半透明金边，不改变棋子本身。
+	if active:
+		var glow := Rect2(
+			frame.position - Vector2(s * 0.014, s * 0.014),
+			frame.size + Vector2(s * 0.028, s * 0.028)
+		)
+		draw_style_box(
+			_make_box(Color(GOLD.r, GOLD.g, GOLD.b, 0.10), Color(GOLD.r, GOLD.g, GOLD.b, 0.86),
+				radius + 2, maxi(2, border_width)),
+			glow
+		)
 
 	# 第二层：英雄圆牌绘制在底板上面（见 _draw 调用顺序）。
 

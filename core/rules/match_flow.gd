@@ -23,7 +23,7 @@ const SIDE_ENEMY := "enemy"
 const SIDES := [SIDE_PLAYER, SIDE_ENEMY]
 
 
-static func start_match(state, economy: Dictionary = {}, max_rounds: int = 30) -> void:
+static func start_match(state, economy: Dictionary = {}) -> void:
 	state.first_side = state.active_side
 	state.round = 1
 	state.winner = ""
@@ -61,8 +61,7 @@ static func can_end_turn(state, side: String) -> bool:
 static func end_turn(
 	state,
 	side: String,
-	economy: Dictionary = {},
-	max_rounds: int = 30
+	economy: Dictionary = {}
 ) -> Dictionary:
 	if state.winner != "" or state.phase == PHASE_MATCH_END:
 		return _fail("ERR_MATCH_OVER")
@@ -87,7 +86,7 @@ static func end_turn(
 	if both_done:
 		state.phase = PHASE_ROUND_END
 		events.append({"type": "round_end", "round": state.round})
-		if state.round >= max_rounds:
+		if state.round >= state.max_rounds:
 			state.winner = "draw"
 			state.phase = PHASE_MATCH_END
 			events.append({"type": "match_end", "winner": "draw"})

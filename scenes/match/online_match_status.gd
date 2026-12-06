@@ -37,7 +37,7 @@ func _build() -> void:
 	_local = LobbyTheme.make_label(_font, "", 13, LobbyTheme.INK)
 	_remote = LobbyTheme.make_label(_font, "", 13, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.80))
 	_state = LobbyTheme.make_label(_font, "", 11, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.50))
-	_note = LobbyTheme.make_label(_font, "联机操作同步接入前 · 棋盘暂锁定", 10,
+	_note = LobbyTheme.make_label(_font, "棋子操作同步未接入 · 棋盘锁定", 10,
 		Color(LobbyTheme.SEAL_RED.r, LobbyTheme.SEAL_RED.g, LobbyTheme.SEAL_RED.b, 0.72))
 	_panel.add_child(_title)
 	_panel.add_child(_local)

@@ -11,3 +11,6 @@ tests/net/*.err
 
 # Local Steam dev AppID (480); never ship
 steam_appid.txt
+
+# Local visual snapshot output
+tests/visual/out/

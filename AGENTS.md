@@ -46,7 +46,7 @@ Godot 4.7，GDScript，Windows PC 优先。
   - 入口：启动先进入**主大厅**，选择单机沙盒 / 热座 / 局域网 / Steam；规则一致；人机仅预留空过桩。
   - **主机权威 + 全量快照**；客机只发命令，不本地执行规则；不做锁步。
   - 房主 = `player`，客机 = `enemy`；UI 用 `local_side` 显示「你/对手」。
-  - **开局入口统一为 `main.tscn`**：满员/房主开始后双方进入同一棋盘；客机 180° 视角翻转；命令/快照接入前棋盘暂锁定。
+  - **开局入口统一为 `main.tscn`**：满员/房主开始后双方进入同一棋盘；客机 180° 视角翻转；联机结束回合已通过命令/快照同步，棋子操作仍锁定。
   - v1 **房主先手**；后续可改。
   - v1 **不做掉线重连**：客机掉线立即结束（默认剩余方胜），房主掉线客机回菜单。
   - 「重赛」= 不退出房间直接开下一局；v1 预留，N7 实现。
@@ -58,11 +58,12 @@ Godot 4.7，GDScript，Windows PC 优先。
 ## 3. 当前阶段
 
 - 视觉原型已完成：8×8 棋盘、6 套盘面、水墨 UI、设置面板。
-- 已有：`data/` 骨架、`ConfigDB` 校验、headless 测试运行器、`core/model` + `core/rules` 基础、1 星棋子 2D 原型、`ActionWindow` + `MatchFlow` 行动窗口/回合流程、`TurnFlowPlayground` 热座原型、**启动联机大厅**（LAN 发现/满 2 自动开局、Steam 准备/房主开始），以及**联机双方进入 `main.tscn` 同一棋盘**（客机视角翻转；命令/快照未接入前棋盘锁定）。
-- 正在做：设计文档 + 工程框架 + 现有代码拆分；联机大厅已接，正式联机对局（命令/快照）待 N3/N4。
-- `MatchFlow`/`ActionWindow` 目前只被单元测试和 `TurnFlowPlayground`（独立热座演练场景）使用，**未接入 `main.tscn`**。
+- 已有：`data/` 骨架、`ConfigDB` 校验、headless 测试运行器、`core/model` + `core/rules` 基础、1 星棋子 2D 原型、`ActionWindow` + `MatchFlow` 行动窗口/回合流程、`TurnFlowPlayground` 热座原型、**启动联机大厅**（LAN 发现/满 2 自动开局、Steam 准备/房主开始），以及**联机双方进入 `main.tscn` 同一棋盘**（客机视角翻转；当前只同步回合，棋子操作锁定）。
+- 正在做：设计文档 + 工程框架 + 现有代码拆分；联机大厅已接，回合命令/快照已接（仅 `end_turn`），棋盘单位/商店快照待 N3/N4。
+- `main.tscn` 已接入回合流程：本地走 `LocalTurnFlow`，联机走 `OnlineTurnFlow`（房主执行、客机发 `end_turn` 命令并应用快照）。右上「结束回合」、中央「你的回合」横幅、可行动英雄金边高亮；英雄仍不可移动/攻击。
+- `max_rounds` 由 `data/match/standard_match.json` 控制，当前 30（规则基线见 D9）。
 - 默认棋盘已接入双方英雄矢量棋子（暂时只显示、不可移动）。
-- 还没有：攻击接入默认棋盘、商店、部署、状态/亡语、结算、存档、正式美术、正式联机规则/快照同步。
+- 还没有：攻击接入默认棋盘、商店、部署、状态/亡语、结算、存档、正式美术、联机棋盘单位/商店快照。
 
 ## 4. 先读哪些
 
@@ -148,6 +149,7 @@ godot --headless --path . -s tests/test_runner.gd -- --filter=net
 pwsh -File tests/net/run_lan_lobby_pair.ps1
 pwsh -File tests/net/run_lan_ui_pair.ps1
 pwsh -File tests/net/run_lan_discovery_pair.ps1
+pwsh -File tests/net/run_lan_turn_pair.ps1
 ```
 
 > 测试运行器已建立（M0-10）；新增规则/联机测试按 `docs/08` 放对应目录。

@@ -55,8 +55,9 @@ func _run() -> void:
 
 	scene._on_reset()
 	scene._on_fast_forward()
-	if scene.state.winner != "draw" or scene.state.round != 30:
-		_fail("expected 30-round draw, got winner='%s' round=%d" % [scene.state.winner, scene.state.round])
+	if scene.state.winner != "draw" or scene.state.round != scene.state.max_rounds:
+		_fail("expected draw at max_rounds=%d, got winner='%s' round=%d" % [
+			scene.state.max_rounds, scene.state.winner, scene.state.round])
 		return
 
 	print("turn flow playground check: OK")

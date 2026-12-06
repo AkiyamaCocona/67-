@@ -251,6 +251,9 @@ func _validate_match(id: String, data: Dictionary) -> void:
 	if not shop_pools.has(str(data.get("shop_pool_id", ""))):
 		_error("%s: unknown shop_pool '%s'" % [label, str(data.get("shop_pool_id", ""))])
 
+	if data.has("max_rounds") and int(data.get("max_rounds", 0)) < 1:
+		_error("%s: max_rounds must be >= 1" % label)
+
 
 func _require(data: Dictionary, fields: Array, label: String) -> void:
 	for field in fields:

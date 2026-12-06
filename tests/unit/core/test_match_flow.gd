@@ -20,10 +20,10 @@ func _unit_def() -> Dictionary:
 	}
 
 
-func _state():
+func _state(max_rounds := 30):
 	var state = MatchStateScript.new()
 	var ok: bool = state.setup(
-		{"first_side": "player", "heroes": {"player": "h_p", "enemy": "h_e"}},
+		{"first_side": "player", "max_rounds": max_rounds, "heroes": {"player": "h_p", "enemy": "h_e"}},
 		{"h_p": _hero_def("h_p"), "h_e": _hero_def("h_e")},
 		{
 			"cols": 8,
@@ -129,6 +129,20 @@ func test_30_rounds_is_draw() -> void:
 	assert_eq(state.winner, "draw")
 	assert_eq(state.round, 30)
 	assert_eq(state.phase, MatchFlowScript.PHASE_MATCH_END)
+
+
+func test_max_rounds_from_match_data() -> void:
+	var state = _state(5)
+	MatchFlowScript.start_match(state)
+	var result: Dictionary = {}
+	for i in 20:
+		result = MatchFlowScript.end_turn(state, state.active_side)
+		if not result.ok:
+			break
+
+	assert_eq(state.winner, "draw")
+	assert_eq(state.round, 5)
+	assert_eq(state.max_rounds, 5)
 
 
 func test_normal_unit_death_removed() -> void:

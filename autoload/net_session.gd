@@ -6,6 +6,8 @@ extends Node
 signal lobby_changed(state: Dictionary)
 signal rooms_changed(rooms: Array)
 signal match_started(info: Dictionary)
+signal match_command_received(side: String, command: String, payload: Dictionary)
+signal match_snapshot_received(snapshot: Dictionary)
 signal net_error(code: int, message: String)
 signal peer_left(reason: String)
 signal session_ended()
@@ -40,6 +42,8 @@ var room_port := LanBackend.DEFAULT_PORT
 var match_id := ""
 var match_seed := 0
 var match_running := false
+# 客机缓存最近一次快照；main.tscn 晚于快照到达时也能补上。
+var last_match_snapshot: Dictionary = {}
 
 var lobby_state = LobbyState.new()
 var lan_flow = LanFlow.new()
@@ -222,6 +226,7 @@ func _teardown_session() -> void:
 	match_id = ""
 	match_seed = 0
 	match_running = false
+	last_match_snapshot.clear()
 	remote_name = ""
 	_pending_peer = 0
 	_handshake_timeout = 0.0
@@ -336,6 +341,24 @@ func _start_match() -> void:
 	})
 	_emit_lobby()
 	match_started.emit(info)
+
+
+## 客机 → 房主：发送对局命令（当前只有 end_turn）。
+func send_match_command(command: String, payload: Dictionary = {}) -> bool:
+	if role != Role.CLIENT or not match_running or not _peer_ready():
+		return false
+	_send_to_host(Protocol.Message.MATCH_COMMAND, {
+		"command": command,
+		"payload": payload,
+	})
+	return true
+
+
+## 房主 → 全体客机：广播权威快照。
+func broadcast_match_snapshot(snapshot: Dictionary) -> void:
+	if role != Role.HOST or not match_running:
+		return
+	_send_to_all(Protocol.Message.MATCH_SNAPSHOT, {"snapshot": snapshot})
 
 
 func _match_info() -> Dictionary:

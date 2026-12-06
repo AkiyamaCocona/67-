@@ -56,4 +56,16 @@ func test_oversize_body_rejected() -> void:
 
 func test_message_names() -> void:
 	assert_eq(Protocol.message_name(Protocol.Message.HELLO), "HELLO", "hello name")
+	assert_eq(Protocol.message_name(Protocol.Message.MATCH_COMMAND), "MATCH_COMMAND", "command name")
+	assert_eq(Protocol.message_name(Protocol.Message.MATCH_SNAPSHOT), "MATCH_SNAPSHOT", "snapshot name")
 	assert_eq(Protocol.message_name(999), "UNKNOWN", "unknown name")
+
+
+func test_match_messages_roundtrip() -> void:
+	var packed := Protocol.pack_message(Protocol.Message.MATCH_COMMAND, {
+		"command": "end_turn",
+		"payload": {},
+	})
+	var result := Protocol.unpack_message(packed)
+	assert_true(bool(result.get("ok", false)), "command roundtrip")
+	assert_eq(str(result.get("body", {}).get("command", "")), "end_turn", "command body")

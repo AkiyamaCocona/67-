@@ -2,6 +2,7 @@
   "id": "standard_match",
   "schema_version": 3,
   "first_side": "player",
+  "max_rounds": 30,
   "heroes": {
     "player": "hero_ink_general",
     "enemy": "hero_jade_sovereign"
