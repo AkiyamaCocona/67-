@@ -3,6 +3,8 @@ extends Control
 const BACKGROUND_SHADER := preload("res://shaders/ink_background.gdshader")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const SETTINGS_PAPER_SHADER := preload("res://shaders/settings_paper.gdshader")
+const ONLINE_STATUS_SCRIPT := preload("res://scenes/match/online_match_status.gd")
+const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
 
 const INK := Color("#242b24")
 const INK_SOFT := Color("#3f493f")
@@ -14,6 +16,7 @@ var _board: Control
 var _left_group: Control
 var _right_group: Control
 var _hint: Label
+var _lobby_button: Button
 
 var _title_char_a: Label
 var _title_char_b: Label
@@ -41,7 +44,8 @@ const BOARD_STYLES := [
 ]
 
 var _style_items: Array = []
-var _style_index := 3
+# 进入游戏默认使用「净涂」(SPLASH_CLEAN)。
+var _style_index := 5
 var _style_tween: Tween
 var _scale_tween: Tween
 var _entrance_tween: Tween
@@ -65,6 +69,12 @@ var _settings_quit_button: Button
 var _settings_open := false
 var _settings_tween: Tween
 
+var _net = null
+var _online := false
+var _online_status: Control
+var _online_leaving := false
+var _peer_left_pending := false
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -76,6 +86,11 @@ func _ready() -> void:
 	_build_right_ornament()
 	_build_hint()
 	_build_settings()
+	_build_lobby_button()
+
+	_net = get_node_or_null("/root/NetSession")
+	if _net != null and _net.is_online() and bool(_net.match_running):
+		_setup_online()
 
 	resized.connect(_layout)
 	_layout()
@@ -89,6 +104,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _settings_open:
+			return
+		if event.keycode == KEY_F10:
+			_return_to_lobby()
+			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_F11:
 			var mode := DisplayServer.window_get_mode()
@@ -233,12 +252,46 @@ func _build_right_ornament() -> void:
 
 
 func _build_hint() -> void:
-	_hint = _make_chinese_label("点 击 棋 子\n上 下 左 右 移 动\nE S C   设 置", 12, Color(INK.r, INK.g, INK.b, 0.46))
+	_hint = _make_chinese_label("点 击 棋 子\nE S C   设 置", 12, Color(INK.r, INK.g, INK.b, 0.46))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_hint.add_theme_constant_override("line_spacing", 4)
 	_hint.modulate = Color(1, 1, 1, 0)
 	_left_group.add_child(_hint)
+
+
+func _build_lobby_button() -> void:
+	var empty := StyleBoxEmpty.new()
+	var hover := StyleBoxFlat.new()
+	hover.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.10)
+	hover.corner_radius_top_left = 2
+	hover.corner_radius_top_right = 2
+	hover.corner_radius_bottom_left = 2
+	hover.corner_radius_bottom_right = 2
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.17)
+	pressed.corner_radius_top_left = 2
+	pressed.corner_radius_top_right = 2
+	pressed.corner_radius_bottom_left = 2
+	pressed.corner_radius_bottom_right = 2
+
+	_lobby_button = Button.new()
+	_lobby_button.name = "ReturnToLobby"
+	_lobby_button.text = "返 回 大 厅   F 1 0"
+	_lobby_button.flat = true
+	_lobby_button.focus_mode = Control.FOCUS_NONE
+	_lobby_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_lobby_button.add_theme_font_override("font", _kai_font)
+	_lobby_button.add_theme_color_override("font_color", Color(INK.r, INK.g, INK.b, 0.58))
+	_lobby_button.add_theme_color_override("font_hover_color", GOLD.darkened(0.18))
+	_lobby_button.add_theme_color_override("font_pressed_color", INK)
+	_lobby_button.add_theme_stylebox_override("normal", empty)
+	_lobby_button.add_theme_stylebox_override("hover", hover)
+	_lobby_button.add_theme_stylebox_override("pressed", pressed)
+	_lobby_button.add_theme_stylebox_override("focus", empty)
+	_lobby_button.pressed.connect(_return_to_lobby)
+	_lobby_button.z_index = 30
+	add_child(_lobby_button)
 
 
 func _build_settings() -> void:
@@ -530,6 +583,14 @@ func _layout() -> void:
 	_set_label_size(_hint, 12, ui)
 	_hint.add_theme_constant_override("line_spacing", maxi(1, int(round(4.0 * ui))))
 
+	if is_instance_valid(_lobby_button):
+		_lobby_button.position = Vector2(s.x - 200.0 * ui - 28.0, 22.0 * ui)
+		_lobby_button.size = Vector2(200.0 * ui, 40.0 * ui)
+		_lobby_button.add_theme_font_size_override("font_size", maxi(1, int(round(13.0 * ui))))
+
+	if is_instance_valid(_online_status):
+		_online_status.layout_for(s)
+
 	_layout_settings()
 
 
@@ -673,6 +734,75 @@ func _on_settings_dim_input(event: InputEvent) -> void:
 func _on_quit_pressed() -> void:
 	_finish_entrance()
 	get_tree().quit()
+
+
+func _return_to_lobby() -> void:
+	_finish_entrance()
+	if _online:
+		_leave_online_to_lobby()
+		return
+	get_tree().change_scene_to_file(LOBBY_SCENE)
+
+
+# ---------------------------------------------------------------------------
+# Online session
+# ---------------------------------------------------------------------------
+
+func is_online_match() -> bool:
+	return _online
+
+
+func _setup_online() -> void:
+	_online = true
+	var is_host := bool(_net.is_host())
+	# 在线客机 180° 旋转显示，让己方在下方；单机/热座保持不翻转。
+	_board.set_board_flip(str(_net.local_side) == "enemy")
+	# 命令/快照同步尚未接入，先锁定本地操作，避免两端棋盘各自变化。
+	_board.set_locked(true)
+	_lobby_button.text = "离 开 对 局   F 1 0"
+
+	_online_status = ONLINE_STATUS_SCRIPT.new()
+	_online_status.name = "OnlineStatus"
+	add_child(_online_status)
+	_online_status.set_info({
+		"local_name": str(_net.player_name),
+		"remote_name": str(_net.remote_name) if str(_net.remote_name) != "" else "对手",
+		"is_host": is_host,
+		"local_side": str(_net.local_side),
+		"mode_text": str(_net.mode_label()),
+		"match_id": str(_net.match_id),
+	})
+
+	_net.peer_left.connect(_on_online_peer_left)
+	_net.session_ended.connect(_on_online_session_ended)
+
+
+func _leave_online_to_lobby() -> void:
+	if _online_leaving:
+		return
+	_online_leaving = true
+	if _net != null:
+		_net.leave_session()
+	get_tree().change_scene_to_file(LOBBY_SCENE)
+
+
+func _on_online_peer_left(reason: String) -> void:
+	if _online_leaving or _peer_left_pending:
+		return
+	_peer_left_pending = true
+	if is_instance_valid(_online_status):
+		_online_status.show_banner("%s · 2 秒后返回大厅" % reason)
+	_lobby_button.disabled = true
+	await get_tree().create_timer(2.0).timeout
+	if not is_inside_tree():
+		return
+	_return_to_lobby()
+
+
+func _on_online_session_ended() -> void:
+	if _online_leaving or _peer_left_pending:
+		return
+	_return_to_lobby()
 
 
 func _set_board_style(index: int, animate := true) -> void:

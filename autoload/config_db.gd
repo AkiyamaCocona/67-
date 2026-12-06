@@ -19,6 +19,7 @@ var matches: Dictionary = {}
 
 var errors: Array[String] = []
 var loaded := false
+var content_hash := ""
 
 
 func _ready() -> void:
@@ -42,6 +43,7 @@ func load_all() -> bool:
 	_load_dir("match", matches)
 
 	_validate()
+	content_hash = _compute_content_hash()
 	loaded = errors.is_empty()
 	if not loaded:
 		for message in errors:
@@ -93,6 +95,7 @@ func _reset() -> void:
 	boards.clear()
 	matches.clear()
 	errors.clear()
+	content_hash = ""
 	loaded = false
 
 
@@ -267,6 +270,43 @@ func _contains_revive(value: Variant) -> bool:
 			if _contains_revive(item):
 				return true
 	return false
+
+
+func _compute_content_hash() -> String:
+	var files: Array[String] = []
+	_collect_json_files(DATA_ROOT, files)
+	files.sort()
+
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	for path in files:
+		var relative := path.trim_prefix(DATA_ROOT + "/")
+		if relative.begins_with("localization/"):
+			continue
+		context.update(relative.to_utf8_buffer())
+		context.update(FileAccess.get_file_as_bytes(path))
+	return context.finish().hex_encode()
+
+
+func _collect_json_files(path: String, target: Array[String]) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+
+		var full_path := path.path_join(entry)
+		if dir.current_is_dir():
+			if entry != "localization":
+				_collect_json_files(full_path, target)
+		elif entry.ends_with(".json"):
+			target.append(full_path)
+		entry = dir.get_next()
+	dir.list_dir_end()
 
 
 func _error(message: String) -> void:

@@ -4,3 +4,10 @@
 
 # Generated localization files (CSV + .import are the source)
 *.translation
+
+# N0 LAN spike logs
+tests/net/*.log
+tests/net/*.err
+
+# Local Steam dev AppID (480); never ship
+steam_appid.txt

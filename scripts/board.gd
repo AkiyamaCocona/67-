@@ -10,10 +10,8 @@ const TILE_SCRIPT := preload("res://scripts/jade_tile.gd")
 const ORNAMENT_SCRIPT := preload("res://scripts/board_ornaments.gd")
 const MURAL_ORNAMENT_SCRIPT := preload("res://scripts/dunhuang_ornaments.gd")
 const RIPPLE_SCRIPT := preload("res://scripts/ink_ripple.gd")
-const BATTLE_UNIT_SCRIPT := preload("res://core/model/battle_unit.gd")
-const BOARD_STATE_SCRIPT := preload("res://core/model/board_state.gd")
-const MOVEMENT_RULES := preload("res://core/rules/movement_rules.gd")
-const PIECE_VIEW_SCRIPT := preload("res://scenes/prototype/piece_view.gd")
+const HERO_PIECE_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
+const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 
 const FRAME_RATIO := 0.0923
 const LOTUS_PAD_RATIO := 0.040
@@ -25,6 +23,11 @@ const LOTUS_GAP_RATIO := 0.013
 const CLEAN_PAD_RATIO := 0.038
 const CLEAN_GAP_RATIO := 0.030
 const FILE_LETTERS := ["A", "B", "C", "D", "E", "F", "G", "H"]
+const DEFAULT_BOARD_ID := "standard_8x8"
+const DEFAULT_MATCH_ID := "standard_match"
+# Player starts on D1 and enemy on E8, so the two heroes are symmetric
+# around the board centre.
+const FALLBACK_HERO_CELLS := {"player": Vector2i(3, 7), "enemy": Vector2i(4, 0)}
 
 # Mirrors jade_tile.gd's TileTheme enum; passed as an int to set_tile_theme().
 const TILE_THEME_JADE := 0
@@ -44,6 +47,8 @@ enum Style { FRAMED, BARE, DUNHUANG, LOTUS, SPLASH, SPLASH_CLEAN }
 
 var style := Style.FRAMED
 
+var _orientation = BOARD_ORIENTATION.new()
+var _locked := false
 var _frame: ColorRect
 var _ornaments: Control
 var _mural_ornaments: Control
@@ -55,11 +60,8 @@ var _coord_labels: Array = []
 var _coord_font: SystemFont
 var _selected_index := -1
 
-var _piece_unit
-var _piece_view
-var _piece_board
-var _piece_selected := false
-var _piece_reachable: Dictionary = {}
+var _hero_views: Dictionary = {}
+var _hero_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -109,7 +111,7 @@ func _ready() -> void:
 	_coord_font.font_names = PackedStringArray(["Georgia", "Times New Roman", "Palatino Linotype"])
 
 	_build_tiles()
-	_build_piece()
+	_build_heroes()
 	_build_coordinates()
 	_apply_style()
 	resized.connect(_layout)
@@ -123,6 +125,23 @@ func set_style(new_style: int) -> void:
 	_apply_style()
 	_layout()
 	queue_redraw()
+
+
+func set_board_flip(value: bool) -> void:
+	if _orientation.flip == value:
+		return
+	_orientation.setup(8, 8, value)
+	_layout()
+
+
+func is_flipped() -> bool:
+	return _orientation.flip
+
+
+func set_locked(value: bool) -> void:
+	if _locked == value:
+		return
+	_locked = value
 
 
 func _apply_style() -> void:
@@ -214,83 +233,67 @@ func _build_tiles() -> void:
 			_tiles.append(tile)
 
 
-func _build_piece() -> void:
-	_piece_board = BOARD_STATE_SCRIPT.new()
-	_piece_board.setup(8, 8)
+func _build_heroes() -> void:
+	_hero_views.clear()
+	_hero_cells.clear()
 
-	var piece_data: Dictionary = {}
 	var config_db = get_node_or_null("/root/ConfigDB")
+	var match_data: Dictionary = {}
+	var board_data: Dictionary = {}
 	if config_db != null:
-		piece_data = config_db.get_piece("ink_blade")
-	if piece_data.is_empty():
-		piece_data = {
-			"stats": {"hp": 70, "atk": 12, "def": 3, "res": 3, "spd": 6, "mov": 3, "rng": 1},
-			"rarity": 1,
-			"faction": "ink_court",
-			"attack_pattern": "any",
-			"move_pattern": "orthogonal",
-			"tags": ["melee"],
-			"abilities": [],
-		}
+		match_data = config_db.get_match(DEFAULT_MATCH_ID)
+		var board_id := str(match_data.get("board_id", DEFAULT_BOARD_ID))
+		board_data = config_db.get_board(board_id)
 
-	_piece_unit = BATTLE_UNIT_SCRIPT.new()
-	_piece_unit.setup_from_data("board_piece", "ink_blade", piece_data, "player", Vector2i(3, 5))
-	_piece_board.place(_piece_unit.battle_unit_id, _piece_unit.pos)
+	var starts: Dictionary = board_data.get("hero_start", {})
+	var hero_map: Dictionary = match_data.get("heroes", {})
 
-	_piece_view = PIECE_VIEW_SCRIPT.new()
-	_piece_view.name = "BoardPiece"
-	_piece_view.setup(_piece_unit, true)
-	_piece_view.z_index = 900
-	_piece_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_piece_view)
+	for side in ["player", "enemy"]:
+		var start: Dictionary = starts.get(side, {})
+		var fallback: Vector2i = FALLBACK_HERO_CELLS[side]
+		var cell := Vector2i(
+			int(start.get("col", fallback.x)),
+			int(start.get("row", fallback.y))
+		)
+		var hero_id := str(hero_map.get(side, ""))
+		var hero_data: Dictionary = {}
+		if config_db != null:
+			hero_data = config_db.get_hero(hero_id)
 
+		# The vector crest follows the hero's data theme; the token color
+		# follows the faction color.  Both stay presentation-only.
+		var visual: Dictionary = hero_data.get("visual", {})
+		var theme := str(visual.get("theme", "ink" if side == "player" else "jade"))
+		var faction_color := Color("#3f493f") if side == "player" else Color("#6d9a80")
+		var faction_id := str(hero_data.get("faction", ""))
+		if config_db != null and config_db.factions.has(faction_id):
+			var color_text := str(config_db.factions[faction_id].get("color", ""))
+			if Color.html_is_valid(color_text):
+				faction_color = Color(color_text)
 
-func _layout_piece(animate := false) -> void:
-	if not is_instance_valid(_piece_view) or _piece_unit == null:
-		return
-	var index: int = _piece_unit.pos.y * 8 + _piece_unit.pos.x
-	if index < 0 or index >= _tiles.size():
-		return
-	var tile = _tiles[index]
-	var target_size: Vector2 = tile.size * 0.82
-	_piece_view.size = target_size
-	_piece_view.pivot_offset = target_size * 0.5
-	var target_position: Vector2 = tile.position + (tile.size - target_size) * 0.5
-	if animate:
-		_piece_view.play_move(target_position, 0.16)
-	else:
-		_piece_view.position = target_position
+		var view = HERO_PIECE_SCRIPT.new()
+		view.name = "Hero" + side.capitalize()
+		view.setup(side, theme, faction_color)
+		view.z_index = 900
+		add_child(view)
+		_hero_views[side] = view
+		_hero_cells[side] = cell
 
 
-func _select_piece(index: int) -> void:
-	if _selected_index >= 0 and _selected_index < _tiles.size():
-		_tiles[_selected_index].set_selected(false)
-	_selected_index = -1
-
-	_piece_selected = true
-	_piece_reachable = MOVEMENT_RULES.reachable_cells(_piece_board, _piece_unit)
-	for tile in _tiles:
-		tile.set_move_highlight(_piece_reachable.has(tile.grid_position))
-	_piece_view.set_selected(true)
-	_spawn_ripple(index)
-	tile_selected.emit(index)
-
-
-func _clear_piece_selection() -> void:
-	_piece_selected = false
-	_piece_reachable.clear()
-	for tile in _tiles:
-		tile.set_move_highlight(false)
-	if is_instance_valid(_piece_view):
-		_piece_view.set_selected(false)
-
-
-func _move_piece_to(cell: Vector2i) -> void:
-	if not MOVEMENT_RULES.move_unit(_piece_board, _piece_unit, cell):
-		return
-	_clear_piece_selection()
-	_layout_piece(true)
-	_spawn_ripple(cell.y * 8 + cell.x)
+func _layout_heroes() -> void:
+	for side in _hero_views:
+		var view = _hero_views[side]
+		if not is_instance_valid(view):
+			continue
+		var cell: Vector2i = _hero_cells[side]
+		var index: int = cell.y * 8 + cell.x
+		if index < 0 or index >= _tiles.size():
+			continue
+		var tile = _tiles[index]
+		var target_size: Vector2 = tile.size * HERO_PIECE_SCRIPT.CELL_FILL_RATIO
+		view.size = target_size
+		view.pivot_offset = target_size * 0.5
+		view.position = tile.position + (tile.size - target_size) * 0.5
 
 
 func _build_coordinates() -> void:
@@ -348,13 +351,14 @@ func _layout() -> void:
 	var font_size := maxi(10, int(s * 0.0155))
 
 	for tile in _tiles:
-		var col: int = tile.grid_position.x
-		var row: int = tile.grid_position.y
+		var view_cell: Vector2i = _orientation.to_view(tile.grid_position)
+		var col: int = view_cell.x
+		var row: int = view_cell.y
 		tile.position = Vector2(pad + col * cell + gap * 0.5, pad + row * cell + gap * 0.5)
 		tile.size = Vector2(tile_size, tile_size)
 		tile.set_wash_rect(Vector2(pad + col * cell, pad + row * cell) / s, cell / s)
 
-	_layout_piece(false)
+	_layout_heroes()
 
 	if style != Style.FRAMED and style != Style.DUNHUANG and style != Style.SPLASH and style != Style.SPLASH_CLEAN:
 		return
@@ -364,6 +368,7 @@ func _layout() -> void:
 		var second: Label = entry[1]
 		var kind: String = entry[2]
 		var index: int = entry[3]
+		var view_index := _view_coord_index(kind, index)
 		first.add_theme_font_size_override("font_size", font_size)
 		second.add_theme_font_size_override("font_size", font_size)
 		if style == Style.SPLASH_CLEAN:
@@ -373,13 +378,13 @@ func _layout() -> void:
 			var band := pad
 			var band_label_h := maxf(12.0, minf(font_size + 4.0, band * 0.80))
 			if kind == "letter":
-				var bx := pad + index * cell
+				var bx := pad + view_index * cell
 				first.position = Vector2(bx, (band - band_label_h) * 0.5)
 				first.size = Vector2(cell, band_label_h)
 				second.position = Vector2(bx, s - pad + (band - band_label_h) * 0.5)
 				second.size = Vector2(cell, band_label_h)
 			else:
-				var by := pad + index * cell
+				var by := pad + view_index * cell
 				var band_w := minf(cell, band * 0.72)
 				first.position = Vector2((band - band_w) * 0.5, by)
 				first.size = Vector2(band_w, cell)
@@ -389,13 +394,13 @@ func _layout() -> void:
 		var label_w := cell
 		var label_h := maxf(font_size + 4.0, 14.0)
 		if kind == "letter":
-			var x := pad + index * cell
+			var x := pad + view_index * cell
 			first.position = Vector2(x, pad - label_h - maxf(3.0, pad * 0.18))
 			first.size = Vector2(cell, label_h)
 			second.position = Vector2(x, s - pad + maxf(3.0, pad * 0.10))
 			second.size = Vector2(cell, label_h)
 		else:
-			var y := pad + index * cell
+			var y := pad + view_index * cell
 			var rank_w := pad * 0.5
 			first.position = Vector2(pad * 0.24, y)
 			first.size = Vector2(rank_w, cell)
@@ -403,24 +408,18 @@ func _layout() -> void:
 			second.size = Vector2(rank_w, cell)
 
 
-func _on_tile_clicked(index: int) -> void:
-	var cell: Vector2i = _tiles[index].grid_position
+func _view_coord_index(kind: String, core_index: int) -> int:
+	if kind == "letter":
+		return _orientation.to_view(Vector2i(core_index, 0)).x
+	return _orientation.to_view(Vector2i(0, core_index)).y
 
-	# 1 星棋子：点击棋子选中；点击绿色可达格移动。
-	if _piece_unit != null and cell == _piece_unit.pos:
-		if _piece_selected:
-			_clear_piece_selection()
-		else:
-			_select_piece(index)
+
+func _on_tile_clicked(index: int) -> void:
+	if _locked:
 		return
-	if _piece_selected and _piece_reachable.has(cell):
-		_move_piece_to(cell)
-		return
-	if _piece_selected:
-		_clear_piece_selection()
 
 	# Clicking the already-selected tile toggles it off; clicking another tile
-	# moves the selection across.
+	# moves the selection across.  Pieces are display-only for now.
 	if _selected_index == index:
 		_tiles[index].set_selected(false)
 		_selected_index = -1

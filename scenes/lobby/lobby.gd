@@ -1,0 +1,288 @@
+extends Control
+
+## 启动后的大厅主界面：水墨宣纸底、泼墨飞溅、三种入口。
+
+const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
+const Background := preload("res://scenes/lobby/lobby_background.gd")
+const ModeCard := preload("res://scenes/lobby/lobby_mode_card.gd")
+const LobbyTitle := preload("res://scenes/lobby/lobby_title.gd")
+const LobbyFooter := preload("res://scenes/lobby/lobby_footer.gd")
+const PanelLayer := preload("res://scenes/lobby/lobby_panel_layer.gd")
+const LobbyWipe := preload("res://scenes/lobby/lobby_wipe.gd")
+const QuickBar := preload("res://scenes/lobby/lobby_quick_bar.gd")
+const QuitButton := preload("res://scenes/lobby/lobby_quit_button.gd")
+const LobbyIntro := preload("res://scenes/lobby/lobby_intro.gd")
+const LanPanel := preload("res://scenes/lobby/lan_panel.gd")
+const SteamPanel := preload("res://scenes/lobby/steam_panel.gd")
+
+const MAIN_SCENE := "res://main.tscn"
+const MATCH_SCENE := MAIN_SCENE
+
+var _font: SystemFont
+var _background: Control
+var _title: Control
+var _cards: Array = []
+var _focused_card := 0
+var _section_label: Label
+var _section_rule: ColorRect
+var _hint: Label
+var _quick_bar: Control
+var _footer: Control
+var _quit_button: Control
+var _panel_layer: Control
+var _wipe: ColorRect
+var _transitioning := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_font = LobbyTheme.make_font()
+	_build_background()
+	_build_title()
+	_build_cards()
+	_build_hint()
+	_build_quick_bar()
+	_build_footer()
+	_build_quit_button()
+	_build_panel_layer()
+	_build_wipe()
+	NetSession.match_started.connect(_on_match_started)
+	resized.connect(_layout)
+	_layout()
+	_play_entrance()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if _panel_layer.is_open():
+				_panel_layer.close_current()
+				get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_F11:
+			var mode := DisplayServer.window_get_mode()
+			if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			else:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_F1:
+			_quick_lan_host()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_F2:
+			_quick_lan_join()
+			get_viewport().set_input_as_handled()
+			return
+
+	if _panel_layer.is_open():
+		return
+	if event.is_action_pressed("ui_down"):
+		_focus_card(_focused_card + 1)
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_up"):
+		_focus_card(_focused_card - 1)
+		get_viewport().set_input_as_handled()
+
+
+func _build_background() -> void:
+	_background = Background.new()
+	_background.name = "LobbyBackground"
+	_background.modulate.a = 0.0
+	add_child(_background)
+
+
+func _build_title() -> void:
+	_title = LobbyTitle.new()
+	_title.name = "Title"
+	_title.modulate.a = 0.0
+	add_child(_title)
+
+
+func _build_cards() -> void:
+	_section_label = LobbyTheme.make_label(_font, "入 局", 13, Color(LobbyTheme.GOLD.darkened(0.25), 0.95))
+	add_child(_section_label)
+	_section_rule = LobbyTheme.make_gold_rule()
+	_section_rule.color = Color(LobbyTheme.GOLD.r, LobbyTheme.GOLD.g, LobbyTheme.GOLD.b, 0.38)
+	add_child(_section_rule)
+
+	var definitions := [
+		["壹", "单 机 对 弈", "进入棋盘，一人推演"],
+		["贰", "局 域 网 联 机", "同网段建房 · 满二人即刻开局"],
+		["叁", "S t e a m  联 机", "好友房 · 双方准备 · 房主开始"],
+	]
+	for i in definitions.size():
+		var card = ModeCard.new()
+		card.name = "ModeCard%d" % i
+		card.setup(i, definitions[i][0], definitions[i][1], definitions[i][2], _font)
+		card.pressed.connect(_on_card_pressed.bind(i))
+		card.focus_entered.connect(_on_card_focused.bind(i))
+		card.modulate.a = 0.0
+		add_child(card)
+		_cards.append(card)
+
+	for i in _cards.size():
+		var card: Button = _cards[i]
+		card.focus_neighbor_top = card.get_path_to(_cards[(i - 1 + _cards.size()) % _cards.size()])
+		card.focus_neighbor_bottom = card.get_path_to(_cards[(i + 1) % _cards.size()])
+	_cards[0].grab_focus()
+
+
+func _build_hint() -> void:
+	_hint = LobbyTheme.make_label(_font, "↑ ↓ 选择   ·   Enter 进入   ·   Esc 返回", 11,
+		Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.40))
+	add_child(_hint)
+
+
+func _build_quick_bar() -> void:
+	_quick_bar = QuickBar.new()
+	_quick_bar.name = "QuickLanBar"
+	_quick_bar.modulate.a = 0.0
+	_quick_bar.host_requested.connect(_quick_lan_host)
+	_quick_bar.join_requested.connect(_quick_lan_join)
+	add_child(_quick_bar)
+
+
+func _build_footer() -> void:
+	_footer = LobbyFooter.new()
+	_footer.name = "Footer"
+	_footer.modulate.a = 0.0
+	add_child(_footer)
+
+
+func _build_quit_button() -> void:
+	_quit_button = QuitButton.new()
+	_quit_button.name = "QuitButton"
+	_quit_button.modulate.a = 0.0
+	add_child(_quit_button)
+
+
+func _build_panel_layer() -> void:
+	_panel_layer = PanelLayer.new()
+	_panel_layer.name = "PanelLayer"
+	add_child(_panel_layer)
+
+
+func _build_wipe() -> void:
+	_wipe = LobbyWipe.new()
+	_wipe.name = "InkWipe"
+	add_child(_wipe)
+
+
+func _layout() -> void:
+	var s := size
+	if s.x < 2.0 or s.y < 2.0:
+		return
+	var ui := clampf(minf(s.x / 1600.0, s.y / 1000.0), 0.62, 2.2)
+	var content_w := minf(s.x * 0.86, 1380.0 * ui)
+	var content_x := (s.x - content_w) * 0.5
+	var content_y := maxf(24.0 * ui, (s.y - 720.0 * ui) * 0.42)
+
+	_title.position = Vector2(content_x + 12.0 * ui, content_y + 18.0 * ui)
+	_title.call("apply_ui", ui)
+
+	var card_w := content_w * 0.56
+	var card_h := 116.0 * ui
+	var card_gap := 18.0 * ui
+	var card_x := content_x + content_w - card_w
+	var card_y := content_y + 52.0 * ui
+
+	_section_label.position = Vector2(card_x, card_y - 34.0 * ui)
+	_section_label.size = Vector2(120.0 * ui, 24.0 * ui)
+	_section_label.add_theme_font_size_override("font_size", maxi(1, int(round(13.0 * ui))))
+	_section_rule.position = Vector2(card_x + 70.0 * ui, card_y - 23.0 * ui)
+	_section_rule.size = Vector2(card_w - 70.0 * ui, maxf(1.0, 1.0 * ui))
+
+	for i in _cards.size():
+		var card: Control = _cards[i]
+		card.position = Vector2(card_x, card_y + i * (card_h + card_gap))
+		card.size = Vector2(card_w, card_h)
+		card.call("apply_ui", ui)
+
+	_hint.position = Vector2(card_x, card_y + 3.0 * (card_h + card_gap) + 8.0 * ui)
+	_hint.size = Vector2(card_w, 22.0 * ui)
+	_hint.add_theme_font_size_override("font_size", maxi(1, int(round(11.0 * ui))))
+
+	_quick_bar.position = Vector2(card_x, card_y + 3.0 * (card_h + card_gap) + 32.0 * ui)
+	_quick_bar.size = Vector2(card_w, 32.0 * ui)
+	_quick_bar.call("apply_ui", ui)
+
+	_footer.position = Vector2(content_x, s.y - 100.0 * ui)
+	_footer.size = Vector2(content_w, 60.0 * ui)
+	_footer.call("apply_ui", ui, content_w)
+
+	var quit_size := Vector2(156.0 * ui, 42.0 * ui)
+	_quit_button.size = quit_size
+	_quit_button.position = Vector2(s.x - quit_size.x - 26.0 * ui, s.y - quit_size.y - 26.0 * ui)
+	_quit_button.call("apply_ui", ui)
+
+
+func _play_entrance() -> void:
+	LobbyIntro.play(self, _background, _title, _footer, _hint, _quick_bar, _quit_button, _cards)
+
+
+func _on_card_pressed(index: int) -> void:
+	if _transitioning:
+		return
+	match index:
+		0:
+			NetSession.leave_session()
+			_transition_to(MAIN_SCENE)
+		1:
+			_panel_layer.open(LanPanel)
+		2:
+			_panel_layer.open(SteamPanel)
+
+
+func _on_card_focused(index: int) -> void:
+	_focused_card = index
+
+
+func _focus_card(index: int) -> void:
+	if _cards.is_empty():
+		return
+	_focused_card = wrapi(index, 0, _cards.size())
+	_cards[_focused_card].grab_focus()
+
+
+func _quick_lan_host() -> void:
+	if _transitioning:
+		return
+	var room_name := "%s 的快速房" % NetSession.get_profile_name()
+	if _panel_layer.is_open():
+		var current: Control = _panel_layer.get_panel()
+		if current != null and current.has_method("quick_host"):
+			current.call("quick_host", room_name)
+		return
+	_panel_layer.open(LanPanel)
+	var panel: Control = _panel_layer.get_panel()
+	if panel != null:
+		panel.call("quick_host", room_name)
+
+
+func _quick_lan_join() -> void:
+	if _transitioning:
+		return
+	if _panel_layer.is_open():
+		var current: Control = _panel_layer.get_panel()
+		if current != null and current.has_method("quick_join_local"):
+			current.call("quick_join_local", 27015)
+		return
+	_panel_layer.open(LanPanel)
+	var panel: Control = _panel_layer.get_panel()
+	if panel != null:
+		panel.call("quick_join_local", 27015)
+
+
+func _on_match_started(_info: Dictionary) -> void:
+	_transition_to(MATCH_SCENE)
+
+
+func _transition_to(path: String) -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	_wipe.play(func() -> void:
+		get_tree().change_scene_to_file(path)
+	)

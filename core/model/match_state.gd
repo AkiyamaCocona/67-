@@ -13,8 +13,10 @@ var players: Dictionary = {}      # "player" / "enemy" -> PlayerState
 var hero_dead: Dictionary = {}    # side -> bool
 var round := 1
 var active_side := "player"
+var first_side := "player"        # 每轮固定先手方
 var phase := "TURN_START"
 var winner := ""
+var turns_completed_this_round: Dictionary = {}  # side -> true
 
 
 func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary) -> bool:
@@ -27,8 +29,10 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	hero_dead = {"player": false, "enemy": false}
 	round = 1
 	active_side = str(match_data.get("first_side", "player"))
+	first_side = active_side
 	phase = "TURN_START"
 	winner = ""
+	turns_completed_this_round.clear()
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
 	var starts: Dictionary = board_data.get("hero_start", {})
@@ -59,6 +63,32 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 
 func get_player(side: String):
 	return players.get(side, null)
+
+
+func get_units() -> Array:
+	var result: Array = []
+	for side in players:
+		var player = players[side]
+		if player == null:
+			continue
+		for unit in player.board_units():
+			result.append(unit)
+	return result
+
+
+func find_unit(unit_id: String):
+	for side in players:
+		var player = players[side]
+		if player == null:
+			continue
+		var unit = player.get_unit(unit_id)
+		if unit != null:
+			return unit
+	return null
+
+
+func is_match_over() -> bool:
+	return winner != "" or phase == "MATCH_END"
 
 
 func get_hero(side: String):

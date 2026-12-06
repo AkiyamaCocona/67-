@@ -8,6 +8,7 @@ var side := ""
 var gold := 0
 var level := 1
 var xp := 0
+var own_turn_index := 0  # 该方自己的第几个回合，从 1 开始；用于经济曲线
 var hero_id := ""
 var hero_unit_id := ""
 
@@ -20,6 +21,7 @@ func setup(p_side: String, p_hero_id: String, p_hero_unit_id: String) -> void:
 	side = p_side
 	hero_id = p_hero_id
 	hero_unit_id = p_hero_unit_id
+	own_turn_index = 0
 	units.clear()
 	bench.clear()
 

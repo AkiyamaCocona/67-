@@ -1,0 +1,165 @@
+class_name MatchFlow
+extends RefCounted
+
+## Demo/原型实现（M1-12），不作为正式代码基线；正式实现另行指派。
+## 回合流程：TURN_START → TURN_ACTIONS → TURN_END → 换方/轮次。
+## 纯逻辑，不依赖场景树。
+##
+## 规则见 docs/02 §5.4：
+## - 固定先手方每轮先开始；
+## - 双方都完成一回合后 round += 1；
+## - 到 max_rounds 后直接平局；
+## - 英雄死亡立即结束；
+## - T1 状态 tick / T2 亡语顺序未确认，这里只留接口。
+
+const PHASE_TURN_START := "TURN_START"
+const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
+const PHASE_TURN_END := "TURN_END"
+const PHASE_ROUND_END := "ROUND_END"
+const PHASE_MATCH_END := "MATCH_END"
+
+const SIDE_PLAYER := "player"
+const SIDE_ENEMY := "enemy"
+const SIDES := [SIDE_PLAYER, SIDE_ENEMY]
+
+
+static func start_match(state, economy: Dictionary = {}, max_rounds: int = 30) -> void:
+	state.first_side = state.active_side
+	state.round = 1
+	state.winner = ""
+	state.turns_completed_this_round.clear()
+	state.phase = PHASE_TURN_START
+
+	for side in SIDES:
+		var player = state.get_player(side)
+		if player != null:
+			player.own_turn_index = 0
+
+	begin_turn(state, economy)
+
+
+static func begin_turn(state, economy: Dictionary = {}) -> void:
+	state.phase = PHASE_TURN_ACTIONS
+	var player = state.get_player(state.active_side)
+	if player == null:
+		return
+
+	for unit in player.board_units():
+		unit.begin_turn()
+
+	if not economy.is_empty():
+		player.own_turn_index += 1
+		EconomyRules.apply_turn_start(player, economy, player.own_turn_index)
+
+
+static func can_end_turn(state, side: String) -> bool:
+	return state.winner == "" and state.phase == PHASE_TURN_ACTIONS and side == state.active_side
+
+
+## 结束当前方回合，返回简单结果字典。
+## events 先只放流程事件；状态/亡语触发等 T1/T2 确认后再补。
+static func end_turn(
+	state,
+	side: String,
+	economy: Dictionary = {},
+	max_rounds: int = 30
+) -> Dictionary:
+	if state.winner != "" or state.phase == PHASE_MATCH_END:
+		return _fail("ERR_MATCH_OVER")
+	if state.phase != PHASE_TURN_ACTIONS:
+		return _fail("ERR_PHASE")
+	if side != state.active_side:
+		return _fail("ERR_NOT_YOUR_TURN")
+
+	state.phase = PHASE_TURN_END
+	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
+
+	# T1 未确认：状态 tick 留空接口。
+	check_match_end(state)
+	if state.winner != "":
+		events.append({"type": "match_end", "winner": state.winner})
+		return _ok(state, events)
+
+	state.turns_completed_this_round[side] = true
+	var both_done: bool = state.turns_completed_this_round.has(SIDE_PLAYER) \
+		and state.turns_completed_this_round.has(SIDE_ENEMY)
+
+	if both_done:
+		state.phase = PHASE_ROUND_END
+		events.append({"type": "round_end", "round": state.round})
+		if state.round >= max_rounds:
+			state.winner = "draw"
+			state.phase = PHASE_MATCH_END
+			events.append({"type": "match_end", "winner": "draw"})
+			return _ok(state, events)
+
+		state.round += 1
+		state.turns_completed_this_round.clear()
+		state.active_side = state.first_side
+	else:
+		state.active_side = other_side(state.active_side)
+
+	begin_turn(state, economy)
+	events.append({"type": "turn_start", "side": state.active_side, "round": state.round})
+	return _ok(state, events)
+
+
+## 处理死亡：普通棋子永久移除；英雄标记 hero_dead。
+## T2 亡语/死亡触发未确认，这里不实现。
+static func resolve_deaths(state) -> Array[String]:
+	var removed: Array[String] = []
+	for side in SIDES:
+		var player = state.get_player(side)
+		if player == null:
+			continue
+
+		var unit_ids: Array = player.units.keys()
+		for unit_id in unit_ids:
+			var unit = player.units[unit_id]
+			if unit == null or unit.is_alive():
+				continue
+
+			if unit.is_hero:
+				state.set_hero_dead(side)
+				continue
+
+			if state.board.unit_at(unit.pos) == unit.battle_unit_id:
+				state.board.remove_at(unit.pos)
+			player.remove_unit(unit.battle_unit_id)
+			removed.append(unit.battle_unit_id)
+
+	return removed
+
+
+## 英雄检查；返回胜者（"" 表示未结束）。
+static func check_match_end(state) -> String:
+	resolve_deaths(state)
+	var winner: String = state.check_hero_winner()
+	if winner != "":
+		state.winner = winner
+		state.phase = PHASE_MATCH_END
+	return winner
+
+
+static func other_side(side: String) -> String:
+	return SIDE_ENEMY if side == SIDE_PLAYER else SIDE_PLAYER
+
+
+static func _ok(state, events: Array[Dictionary]) -> Dictionary:
+	return {
+		"ok": true,
+		"error_code": "",
+		"events": events,
+		"active_side": state.active_side,
+		"round": state.round,
+		"phase": state.phase,
+		"winner": state.winner,
+	}
+
+
+static func _fail(error_code: String) -> Dictionary:
+	return {
+		"ok": false,
+		"error_code": error_code,
+		"events": [],
+	}

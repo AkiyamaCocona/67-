@@ -17,25 +17,26 @@ func test_summoning_sickness() -> void:
 	var unit = _unit()
 	unit.entered_board_this_turn = true
 	assert_true(ActionRulesScript.is_summoning_sick(unit))
-	assert_false(ActionRulesScript.can_activate(unit))
+	assert_false(ActionRulesScript.can_act(unit))
 	assert_eq(ActionRulesScript.available_actions(unit).size(), 0)
 
 	unit.entered_board_this_turn = false
 	assert_false(ActionRulesScript.is_summoning_sick(unit))
+	assert_true(ActionRulesScript.can_act(unit))
 	assert_true(ActionRulesScript.can_activate(unit))
 	assert_eq(ActionRulesScript.available_actions(unit).size(), 4)
 
 
 func test_one_action_per_turn() -> void:
 	var unit = _unit()
-	assert_true(ActionRulesScript.can_activate(unit))
+	assert_true(ActionRulesScript.can_act(unit))
 	unit.mark_acted()
-	assert_false(ActionRulesScript.can_activate(unit))
+	assert_false(ActionRulesScript.can_act(unit))
 	assert_eq(ActionRulesScript.available_actions(unit).size(), 0)
 
 
 func test_dead_unit_cannot_act() -> void:
 	var unit = _unit()
 	unit.take_damage(999)
-	assert_false(ActionRulesScript.can_activate(unit))
+	assert_false(ActionRulesScript.can_act(unit))
 	assert_eq(ActionRulesScript.available_actions(unit).size(), 0)
