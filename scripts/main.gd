@@ -6,6 +6,13 @@ const SETTINGS_PAPER_SHADER := preload("res://shaders/settings_paper.gdshader")
 const ONLINE_STATUS_SCRIPT := preload("res://scenes/match/online_match_status.gd")
 const LOCAL_TURN_FLOW_SCRIPT := preload("res://scripts/match/local_turn_flow.gd")
 const ONLINE_TURN_FLOW_SCRIPT := preload("res://scripts/match/online_turn_flow.gd")
+const SHOP_VIEW_SCRIPT := preload("res://scripts/shop/shop_view.gd")
+const BENCH_VIEW_SCRIPT := preload("res://scripts/bench/bench_view.gd")
+const GOLD_PURSE_SCRIPT := preload("res://scripts/shop/gold_purse_view.gd")
+const GOLD_PURSE_LAYOUT := preload("res://scripts/shop/gold_purse_layout.gd")
+const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
+const GEAR_ICON_SCRIPT := preload("res://scripts/ui/gear_icon_button.gd")
+const TURN_HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
 const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
 
 const INK := Color("#242b24")
@@ -17,8 +24,13 @@ var _background: ColorRect
 var _board: Control
 var _left_group: Control
 var _right_group: Control
+var _shop: Control
+var _bench: Control
+var _gold_purse: Control
+var _economy: Dictionary = {}
+var _hint_group: Control
 var _hint: Label
-var _lobby_button: Button
+var _gear_button: Button
 
 var _title_char_a: Label
 var _title_char_b: Label
@@ -31,7 +43,6 @@ var _title_rule: ColorRect
 var _title_rule_dot: Panel
 var _right_mark: Panel
 var _kai_font: SystemFont
-var _did_select := false
 
 const REFERENCE_BOARD_SIZE := 783.0
 
@@ -67,6 +78,7 @@ var _settings_seal: Panel
 var _settings_seal_label: Label
 var _settings_section: Label
 var _settings_footer: Label
+var _settings_lobby_button: Button
 var _settings_quit_button: Button
 var _settings_open := false
 var _settings_tween: Tween
@@ -82,15 +94,19 @@ var _peer_left_pending := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 根节点不拦截空白区域的点击，让棋盘能通过 _unhandled_input 取消选择。
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_fonts()
 	_build_background()
 	_build_board()
 	_board.set_style(_style_index)
 	_build_left_ornament()
 	_build_right_ornament()
+	_build_shop()
+	_build_bench()
+	_build_gold_purse()
 	_build_hint()
 	_build_settings()
-	_build_lobby_button()
 
 	_net = get_node_or_null("/root/NetSession")
 	if _net != null and _net.is_online() and bool(_net.match_running):
@@ -149,7 +165,6 @@ func _build_board() -> void:
 	_board = BOARD_SCRIPT.new()
 	_board.name = "JadeBoard"
 	_board.modulate = Color(1, 1, 1, 0)
-	_board.tile_selected.connect(_on_tile_selected)
 	add_child(_board)
 
 
@@ -257,47 +272,107 @@ func _build_right_ornament() -> void:
 	_right_mark = mark
 
 
+func _build_shop() -> void:
+	_shop = SHOP_VIEW_SCRIPT.new()
+	_shop.name = "Shop"
+	add_child(_shop)
+	_configure_shop()
+
+
+func _build_bench() -> void:
+	_bench = BENCH_VIEW_SCRIPT.new()
+	_bench.name = "Bench"
+	add_child(_bench)
+
+
+## 金币牌：商店右下 / 备战席右上，显示本地玩家的当前金币与本回合上限。
+func _build_gold_purse() -> void:
+	_gold_purse = GOLD_PURSE_SCRIPT.new()
+	_gold_purse.name = "GoldPurse"
+	add_child(_gold_purse)
+
+
+## 商店当前只搭 UI：费用/星级来自 data，购买/刷新/升级规则尚未接入。
+func _configure_shop() -> void:
+	var config = get_node_or_null("/root/ConfigDB")
+	if config == null or not is_instance_valid(_shop):
+		return
+
+	var match_data: Dictionary = config.get_match()
+	var pool: Dictionary = config.get_shop_pool(str(match_data.get("shop_pool_id", "standard_pool")))
+	var economy: Dictionary = config.get_economy(str(match_data.get("economy_id", "test_economy")))
+	_economy = economy
+	_shop.set_refresh_cost(int(pool.get("refresh_cost", 0)))
+	_shop.set_lock_enabled(bool(pool.get("lock_enabled", false)))
+
+	var level_table: Array = economy.get("level_table", [])
+	if not level_table.is_empty():
+		var first_level: Dictionary = level_table[0]
+		_shop.set_upgrade_cost(int(first_level.get("cost_to_next", 0)))
+
+	# 开局等级 1；后续接入商店逻辑时改为读取本地玩家状态。
+	_shop.set_level(1)
+
+
+## 备战席贴在商店下方，两行格子垂直对齐主棋盘最下面两行。
+## 若对齐后离商店过近则下移少量（“尽量对齐”），窄窗口再整体等比缩小兜底。
+func _layout_bench(screen: Vector2, board_size: float, shop_rect: Rect2, ui: float) -> void:
+	if not is_instance_valid(_bench):
+		return
+	var bench_metrics: Dictionary = BENCH_VIEW_SCRIPT.metrics_for(board_size, _style_index)
+	var bench_size: Vector2 = bench_metrics["size"]
+	var bench_pad: float = bench_metrics["pad"]
+	var board_metrics: Dictionary = BOARD_SCRIPT.tile_metrics(_style_index, board_size)
+	var align_row := 6  # 8×8 棋盘的倒数第二行；行 6/7 即底部两行。
+	var row_top: float = _board.position.y \
+		+ float(board_metrics["pad"]) \
+		+ float(board_metrics["cell"]) * float(align_row) \
+		+ float(board_metrics["gap"]) * 0.5
+	var min_gap := clampf(8.0 * ui, 6.0, 16.0)
+	var origin := Vector2(
+		shop_rect.position.x,
+		maxf(
+			row_top - bench_pad - float(board_metrics["gap"]) * 0.5,
+			shop_rect.end.y + min_gap
+		)
+	)
+	_bench.layout_for(origin, board_size, _style_index)
+
+	var margin := clampf(20.0 * ui, 14.0, 46.0)
+	var avail := Vector2(
+		maxf(1.0, screen.x - margin - origin.x),
+		maxf(1.0, screen.y - margin - origin.y)
+	)
+	var fit := minf(1.0, minf(avail.x / bench_size.x, avail.y / bench_size.y))
+	_bench.scale = Vector2(fit, fit)
+	_bench.pivot_offset = Vector2.ZERO
+
+	if is_instance_valid(_gold_purse):
+		var bench_rect := Rect2(origin, bench_size * fit)
+		var gold_rect: Rect2 = GOLD_PURSE_LAYOUT.rect_for(shop_rect, bench_rect, screen, ui)
+		_gold_purse.visible = gold_rect.size.x > 0.0 and gold_rect.size.y > 0.0
+		if _gold_purse.visible:
+			_gold_purse.layout_for(gold_rect)
+
+
 func _build_hint() -> void:
-	_hint = _make_chinese_label("点 击 棋 子\nE S C   设 置", 12, Color(INK.r, INK.g, INK.b, 0.46))
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hint.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_hint.add_theme_constant_override("line_spacing", 4)
-	_hint.modulate = Color(1, 1, 1, 0)
-	_left_group.add_child(_hint)
+	_hint_group = Control.new()
+	_hint_group.name = "SettingsHint"
+	_hint_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_group.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hint_group.modulate = Color(1, 1, 1, 0)
+	add_child(_hint_group)
 
+	_hint = _make_chinese_label("E S C   设 置", 12, Color(INK.r, INK.g, INK.b, 0.46))
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint_group.add_child(_hint)
 
-func _build_lobby_button() -> void:
-	var empty := StyleBoxEmpty.new()
-	var hover := StyleBoxFlat.new()
-	hover.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.10)
-	hover.corner_radius_top_left = 2
-	hover.corner_radius_top_right = 2
-	hover.corner_radius_bottom_left = 2
-	hover.corner_radius_bottom_right = 2
-	var pressed := StyleBoxFlat.new()
-	pressed.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.17)
-	pressed.corner_radius_top_left = 2
-	pressed.corner_radius_top_right = 2
-	pressed.corner_radius_bottom_left = 2
-	pressed.corner_radius_bottom_right = 2
-
-	_lobby_button = Button.new()
-	_lobby_button.name = "ReturnToLobby"
-	_lobby_button.text = "返 回 大 厅   F 1 0"
-	_lobby_button.flat = true
-	_lobby_button.focus_mode = Control.FOCUS_NONE
-	_lobby_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_lobby_button.add_theme_font_override("font", _kai_font)
-	_lobby_button.add_theme_color_override("font_color", Color(INK.r, INK.g, INK.b, 0.58))
-	_lobby_button.add_theme_color_override("font_hover_color", GOLD.darkened(0.18))
-	_lobby_button.add_theme_color_override("font_pressed_color", INK)
-	_lobby_button.add_theme_stylebox_override("normal", empty)
-	_lobby_button.add_theme_stylebox_override("hover", hover)
-	_lobby_button.add_theme_stylebox_override("pressed", pressed)
-	_lobby_button.add_theme_stylebox_override("focus", empty)
-	_lobby_button.pressed.connect(_return_to_lobby)
-	_lobby_button.z_index = 30
-	add_child(_lobby_button)
+	_gear_button = GEAR_ICON_SCRIPT.new()
+	_gear_button.name = "SettingsGear"
+	_gear_button.tooltip_text = "设置（ESC）"
+	_gear_button.pressed.connect(_open_settings)
+	_hint_group.add_child(_gear_button)
 
 
 func _build_settings() -> void:
@@ -493,6 +568,36 @@ func _build_settings() -> void:
 	_settings_quit_button.pressed.connect(_on_quit_pressed)
 	_settings_panel.add_child(_settings_quit_button)
 
+	var lobby_hover := StyleBoxFlat.new()
+	lobby_hover.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.10)
+	lobby_hover.corner_radius_top_left = 2
+	lobby_hover.corner_radius_top_right = 2
+	lobby_hover.corner_radius_bottom_left = 2
+	lobby_hover.corner_radius_bottom_right = 2
+	var lobby_pressed := StyleBoxFlat.new()
+	lobby_pressed.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.17)
+	lobby_pressed.corner_radius_top_left = 2
+	lobby_pressed.corner_radius_top_right = 2
+	lobby_pressed.corner_radius_bottom_left = 2
+	lobby_pressed.corner_radius_bottom_right = 2
+	_settings_lobby_button = Button.new()
+	_settings_lobby_button.name = "ReturnToLobbyButton"
+	_settings_lobby_button.text = "返 回 大 厅   F 1 0"
+	_settings_lobby_button.flat = true
+	_settings_lobby_button.focus_mode = Control.FOCUS_NONE
+	_settings_lobby_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_settings_lobby_button.add_theme_font_override("font", _kai_font)
+	_settings_lobby_button.add_theme_color_override("font_color", Color(INK.r, INK.g, INK.b, 0.72))
+	_settings_lobby_button.add_theme_color_override("font_hover_color", GOLD.darkened(0.18))
+	_settings_lobby_button.add_theme_color_override("font_pressed_color", INK)
+	_settings_lobby_button.add_theme_stylebox_override("normal", empty)
+	_settings_lobby_button.add_theme_stylebox_override("hover", lobby_hover)
+	_settings_lobby_button.add_theme_stylebox_override("pressed", lobby_pressed)
+	_settings_lobby_button.add_theme_stylebox_override("focus", empty)
+	_settings_lobby_button.add_theme_stylebox_override("disabled", empty)
+	_settings_lobby_button.pressed.connect(_return_to_lobby)
+	_settings_panel.add_child(_settings_lobby_button)
+
 	_update_style_buttons()
 
 
@@ -566,12 +671,22 @@ func _layout() -> void:
 	_set_label_size(_poem, 17, ui)
 	_poem.add_theme_constant_override("line_spacing", maxi(1, int(round(7.0 * ui))))
 
-	var free_space := s.x - (board_x + board_size)
-	var left_col_gap := clampf(free_space * 0.16, 18.0, 90.0)
-	var left_col_x := board_x + board_size + left_col_gap
-	_left_group.visible = s.x - left_col_x > 200.0 * ui
+	# 商店放在棋盘右侧、书法左侧；书法块整体移到最右侧。
+	var board_right := board_x + board_size
+	var free_space := s.x - board_right
+	var shop_gap := clampf(free_space * 0.08, 24.0, 90.0)
+	var shop_x := board_right + shop_gap
+	var shop_rect := Rect2(Vector2(shop_x, 94.0 * ui), Vector2(320.0 * ui, 560.0 * ui))
+	if is_instance_valid(_shop):
+		_shop.layout_for(s, shop_x)
+		shop_rect = _shop.panel_rect()
+		_layout_bench(s, board_size, shop_rect, ui)
+
+	var calligraphy_x := shop_rect.end.x + maxf(18.0 * ui, 16.0)
+	var calligraphy_w := s.x - 28.0 * ui - calligraphy_x
+	_left_group.visible = calligraphy_w > 120.0 * ui
 	if _left_group.visible:
-		_left_group.position = Vector2(left_col_x, board_y + 32.0 * ui)
+		_left_group.position = Vector2(calligraphy_x, shop_rect.position.y)
 
 	_right_text.size = Vector2(28, 112) * ui
 	_set_label_size(_right_text, 15, ui)
@@ -579,25 +694,27 @@ func _layout() -> void:
 	_right_mark.position = Vector2(8, 126) * ui
 	_right_mark.size = Vector2(7, 7) * ui
 
-	var right_space := s.x - (left_col_x + 220.0 * ui)
-	_right_group.visible = _left_group.visible and right_space > 44.0 + 28.0 * ui + 10.0
+	# 「八八之局」缩到棋盘与商店之间的窄缝里，不再占最右侧。
+	var narrow_gap := shop_rect.position.x - board_right
+	_right_group.visible = _left_group.visible and narrow_gap > 34.0 * ui
 	if _right_group.visible:
-		_right_group.position = Vector2(s.x - 32.0 - 28.0 * ui, board_y + 90.0 * ui)
+		_right_group.position = Vector2(board_right + 8.0 * ui, shop_rect.position.y + 4.0 * ui)
 
-	_hint.position = Vector2(4, 366) * ui
-	_hint.size = Vector2(190, 72) * ui
-	_set_label_size(_hint, 12, ui)
-	_hint.add_theme_constant_override("line_spacing", maxi(1, int(round(4.0 * ui))))
-
-	if is_instance_valid(_lobby_button):
-		var lobby_x := s.x - 200.0 * ui - 28.0
-		if is_instance_valid(_local_turn_flow):
-			lobby_x -= LOCAL_TURN_FLOW_SCRIPT.RESERVED_WIDTH * ui
-		elif is_instance_valid(_online_turn_flow):
-			lobby_x -= ONLINE_TURN_FLOW_SCRIPT.RESERVED_WIDTH * ui
-		_lobby_button.position = Vector2(lobby_x, 22.0 * ui)
-		_lobby_button.size = Vector2(200.0 * ui, 40.0 * ui)
-		_lobby_button.add_theme_font_size_override("font_size", maxi(1, int(round(13.0 * ui))))
+	# 「ESC 设置 + 齿轮」放在「结束回合」按钮下方，和 HUD 共用同一套缩放。
+	var hud_metrics: Dictionary = TURN_HUD_SCRIPT.metrics_for(s)
+	var hud_ui: float = hud_metrics["ui"]
+	var hint_row: Rect2 = hud_metrics["hint_row"]
+	var gear_size := 18.0 * hud_ui
+	var gear_gap := 8.0 * hud_ui
+	_hint.position = hint_row.position
+	_hint.size = Vector2(maxf(1.0, hint_row.size.x - gear_size - gear_gap), hint_row.size.y)
+	_set_label_size(_hint, 12, hud_ui)
+	_gear_button.position = Vector2(
+		hint_row.position.x + hint_row.size.x - gear_size,
+		hint_row.position.y + (hint_row.size.y - gear_size) * 0.5
+	)
+	_gear_button.size = Vector2(gear_size, gear_size)
+	_gear_button.queue_redraw()
 
 	if is_instance_valid(_local_turn_flow):
 		_local_turn_flow.layout_for(s)
@@ -620,7 +737,7 @@ func _layout_settings() -> void:
 
 	var ui := clampf(minf(s.x / 1600.0, s.y / 1000.0), 0.62, 2.2)
 	var panel_w := clampf(470.0 * ui, 320.0, maxf(320.0, s.x - 36.0))
-	var panel_h := clampf(560.0 * ui, 360.0, maxf(360.0, s.y - 36.0))
+	var panel_h := clampf(600.0 * ui, 380.0, maxf(380.0, s.y - 36.0))
 	_settings_panel.size = Vector2(panel_w, panel_h)
 	_settings_panel.position = (s - _settings_panel.size) * 0.5
 	_settings_panel.pivot_offset = _settings_panel.size * 0.5
@@ -691,6 +808,10 @@ func _layout_settings() -> void:
 	_settings_quit_button.position = Vector2((panel_w - quit_w) * 0.5, _settings_footer.position.y - quit_h - 10.0 * ui)
 	_settings_quit_button.size = Vector2(quit_w, quit_h)
 	_settings_quit_button.add_theme_font_size_override("font_size", maxi(1, int(round(15.0 * ui))))
+
+	_settings_lobby_button.position = Vector2((panel_w - quit_w) * 0.5, _settings_quit_button.position.y - quit_h - 8.0 * ui)
+	_settings_lobby_button.size = Vector2(quit_w, quit_h)
+	_settings_lobby_button.add_theme_font_size_override("font_size", maxi(1, int(round(15.0 * ui))))
 
 
 func _toggle_settings() -> void:
@@ -771,6 +892,53 @@ func _build_local_turn_flow() -> void:
 	add_child(_local_turn_flow)
 	if not _local_turn_flow.setup(_board):
 		push_warning("[main] local turn flow setup failed; board stays display-only")
+	_wire_gold_updates()
+
+
+# ---------------------------------------------------------------------------
+# Gold purse (current gold / this turn's cap)
+# ---------------------------------------------------------------------------
+
+## 金币牌只读视图：本地/热座显示当前行动方，联机显示 local_side。
+## 客机不执行经济规则，金币与自己的回合序号来自房主快照（金币是公开信息）。
+func _wire_gold_updates() -> void:
+	if is_instance_valid(_local_turn_flow) and _local_turn_flow.director != null:
+		_local_turn_flow.director.turn_started.connect(_on_gold_turn_started)
+	if is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
+		_online_turn_flow.director.turn_started.connect(_on_gold_turn_started)
+		if _net != null and not bool(_net.is_host()):
+			_net.match_snapshot_received.connect(_on_gold_snapshot)
+	_sync_gold()
+
+
+func _on_gold_turn_started(_side: String, _round: int) -> void:
+	_sync_gold()
+
+
+func _on_gold_snapshot(_snapshot: Dictionary) -> void:
+	_sync_gold()
+
+
+func _sync_gold() -> void:
+	if not is_instance_valid(_gold_purse):
+		return
+	var state = null
+	if is_instance_valid(_local_turn_flow) and _local_turn_flow.director != null:
+		state = _local_turn_flow.director.state
+	elif is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
+		state = _online_turn_flow.director.state
+	if state == null:
+		return
+
+	var side := str(state.active_side)
+	if _online and _net != null:
+		side = str(_net.local_side)
+	var player = state.get_player(side)
+	if player == null:
+		return
+
+	var cap := EconomyRulesScript.grant_for_turn(_economy, player.own_turn_index)
+	_gold_purse.set_gold(int(player.gold), cap)
 
 
 # ---------------------------------------------------------------------------
@@ -786,9 +954,8 @@ func _setup_online() -> void:
 	var is_host := bool(_net.is_host())
 	# 在线客机 180° 旋转显示，让己方在下方；单机/热座保持不翻转。
 	_board.set_board_flip(str(_net.local_side) == "enemy")
-	# 命令/快照同步尚未接入，先锁定本地操作，避免两端棋盘各自变化。
-	_board.set_locked(true)
-	_lobby_button.text = "离 开 对 局   F 1 0"
+	_board.set_locked(false)
+	_settings_lobby_button.text = "离 开 对 局   F 1 0"
 
 	_online_status = ONLINE_STATUS_SCRIPT.new()
 	_online_status.name = "OnlineStatus"
@@ -810,6 +977,7 @@ func _setup_online() -> void:
 
 	_net.peer_left.connect(_on_online_peer_left)
 	_net.session_ended.connect(_on_online_session_ended)
+	_wire_gold_updates()
 
 
 func _leave_online_to_lobby() -> void:
@@ -827,7 +995,7 @@ func _on_online_peer_left(reason: String) -> void:
 	_peer_left_pending = true
 	if is_instance_valid(_online_status):
 		_online_status.show_banner("%s · 2 秒后返回大厅" % reason)
-	_lobby_button.disabled = true
+	_settings_lobby_button.disabled = true
 	await get_tree().create_timer(2.0).timeout
 	if not is_inside_tree():
 		return
@@ -927,7 +1095,7 @@ func _play_entrance() -> void:
 		.set_delay(0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_entrance_tween.tween_property(_right_group, "modulate:a", 1.0, 0.72) \
 		.set_delay(0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_entrance_tween.tween_property(_hint, "modulate:a", 1.0, 0.55) \
+	_entrance_tween.tween_property(_hint_group, "modulate:a", 1.0, 0.55) \
 		.set_delay(0.58).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
@@ -938,13 +1106,10 @@ func _finish_entrance() -> void:
 	_board.scale = Vector2.ONE
 	_left_group.modulate.a = 1.0
 	_right_group.modulate.a = 1.0
-	_hint.modulate.a = 0.0 if _did_select else 1.0
-
-
-func _on_tile_selected(_index: int) -> void:
-	if _did_select:
-		return
-	_did_select = true
-	var tween := create_tween()
-	tween.tween_property(_hint, "modulate:a", 0.0, 0.55) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_hint_group.modulate.a = 1.0
+	if is_instance_valid(_shop):
+		_shop.finish_entrance()
+	if is_instance_valid(_bench):
+		_bench.finish_entrance()
+	if is_instance_valid(_gold_purse):
+		_gold_purse.finish_entrance()

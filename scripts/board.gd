@@ -1,6 +1,12 @@
 extends Control
 
 signal tile_selected(index: int)
+## 当前方可行动单位被点击；由回合流程决定是否进入移动选择。
+signal unit_pressed(unit_id: String)
+## 移动选择中点击了绿色可达格。
+signal move_target_pressed(cell: Vector2i)
+## 移动选择中点击了其他位置（含棋子本身/不可达格）。
+signal selection_cancelled()
 
 const FRAME_SHADER := preload("res://shaders/board_frame.gdshader")
 const MURAL_FRAME_SHADER := preload("res://shaders/dunhuang_frame.gdshader")
@@ -45,6 +51,75 @@ const TILE_THEME_SPLASH_CLEAN := 5
 # SPLASH_CLEAN keeps the impasto but calms the noise and the splatter.
 enum Style { FRAMED, BARE, DUNHUANG, LOTUS, SPLASH, SPLASH_CLEAN }
 
+
+## 盘面样式的公共几何/显示规则。备战席等外部视图复用这些函数，
+## 保证「格子大小、间隙、是否有边框、用哪套瓷砖材质」与大棋盘一致。
+static func has_frame_for_style(style_value: int) -> bool:
+	return style_value != Style.BARE
+
+
+static func frame_shader_for_style(style_value: int) -> Shader:
+	match style_value:
+		Style.DUNHUANG:
+			return MURAL_FRAME_SHADER
+		Style.LOTUS:
+			return LOTUS_FRAME_SHADER
+		Style.SPLASH, Style.SPLASH_CLEAN:
+			return SPLASH_FRAME_SHADER
+		_:
+			return FRAME_SHADER
+
+
+## 与 _apply_style 传给 shader 的 inner_pad 一致。
+static func frame_pad_ratio_for_style(style_value: int) -> float:
+	match style_value:
+		Style.LOTUS:
+			return LOTUS_PAD_RATIO
+		Style.SPLASH_CLEAN:
+			return CLEAN_PAD_RATIO
+		_:
+			return FRAME_RATIO
+
+
+static func tile_theme_for_style(style_value: int) -> int:
+	match style_value:
+		Style.LOTUS:
+			return TILE_THEME_LOTUS
+		Style.DUNHUANG:
+			return TILE_THEME_MURAL
+		Style.SPLASH:
+			return TILE_THEME_SPLASH
+		Style.SPLASH_CLEAN:
+			return TILE_THEME_SPLASH_CLEAN
+		Style.BARE:
+			return TILE_THEME_INK
+		_:
+			return TILE_THEME_JADE
+
+
+## 8×8 棋盘格几何（尺寸 s 为棋盘边长）。_layout 与备战席共用。
+static func tile_metrics(style_value: int, s: float) -> Dictionary:
+	var pad := s * FRAME_RATIO
+	var gap_ratio := TILE_GAP_RATIO
+	if style_value == Style.BARE:
+		pad = 0.0
+		gap_ratio = BARE_GAP_RATIO
+	elif style_value == Style.LOTUS:
+		pad = s * LOTUS_PAD_RATIO
+		gap_ratio = LOTUS_GAP_RATIO
+	elif style_value == Style.SPLASH_CLEAN:
+		pad = s * CLEAN_PAD_RATIO
+		gap_ratio = CLEAN_GAP_RATIO
+	var cell := (s - pad * 2.0) / 8.0
+	var gap := cell * gap_ratio
+	return {
+		"pad": pad,
+		"cell": cell,
+		"gap": gap,
+		"tile_size": cell - gap,
+	}
+
+
 var style := Style.FRAMED
 
 var _orientation = BOARD_ORIENTATION.new()
@@ -62,6 +137,10 @@ var _selected_index := -1
 
 var _hero_views: Dictionary = {}
 var _hero_cells: Dictionary = {}
+var _unit_views: Dictionary = {}
+var _unit_cells: Dictionary = {}
+var _unit_tweens: Dictionary = {}
+var _move_targets: Dictionary = {}
 
 
 func _ready() -> void:
@@ -142,16 +221,111 @@ func set_locked(value: bool) -> void:
 	if _locked == value:
 		return
 	_locked = value
+	if _locked:
+		clear_move_targets()
 
 
-## 高亮当前回合可行动的英雄；传空数组则全部取消。
+## 高亮当前回合可行动的单位；传空数组则全部取消。
 ## 只做显示，不改变坐标或规则状态。
-func set_actionable_heroes(unit_ids: Array) -> void:
-	for side in _hero_views:
-		var view = _hero_views[side]
-		if not is_instance_valid(view):
+func set_actionable_units(unit_ids: Array) -> void:
+	for unit_id in _unit_views:
+		var view = _unit_views[unit_id]
+		if not is_instance_valid(view) or not view.has_method("set_active"):
 			continue
-		view.set_active(unit_ids.has("%s_hero" % side))
+		view.set_active(unit_ids.has(unit_id))
+
+
+## 兼容旧调用：英雄单位 id 固定为 <side>_hero。
+func set_actionable_heroes(unit_ids: Array) -> void:
+	set_actionable_units(unit_ids)
+
+
+## 显示一组可移动目标格（逻辑坐标）；绿色覆盖只做显示。
+func set_move_targets(cells: Array) -> void:
+	clear_move_targets()
+	if _locked:
+		return
+	if _selected_index >= 0 and _selected_index < _tiles.size():
+		_tiles[_selected_index].set_selected(false)
+		_selected_index = -1
+	for cell in cells:
+		var pos := Vector2i(cell)
+		var index := _cell_index(pos)
+		if index < 0 or index >= _tiles.size():
+			continue
+		_move_targets[pos] = true
+		_tiles[index].set_move_highlight(true)
+
+
+func clear_move_targets() -> void:
+	for cell in _move_targets:
+		var index := _cell_index(cell)
+		if index >= 0 and index < _tiles.size():
+			_tiles[index].set_move_highlight(false)
+	_move_targets.clear()
+
+
+func has_move_targets() -> bool:
+	return not _move_targets.is_empty()
+
+
+func hero_cell(side: String) -> Vector2i:
+	return _hero_cells.get(side, Vector2i(-1, -1))
+
+
+func unit_cell(unit_id: String) -> Vector2i:
+	return _unit_cells.get(unit_id, Vector2i(-1, -1))
+
+
+## 把单位视图移动到新格子；逻辑坐标不变，仅更新显示。
+func move_unit(unit_id: String, cell: Vector2i, animated := true) -> void:
+	if not _unit_views.has(unit_id):
+		return
+	_unit_cells[unit_id] = cell
+	var hero_side := _hero_side_for_unit(unit_id)
+	if hero_side != "":
+		_hero_cells[hero_side] = cell
+	clear_move_targets()
+
+	var view = _unit_views[unit_id]
+	if not is_instance_valid(view):
+		return
+	var rect := _hero_rect(cell)
+	if rect.size == Vector2.ZERO:
+		return
+	_kill_unit_tween(unit_id)
+	view.size = rect.size
+	view.pivot_offset = rect.size * 0.5
+	if not animated:
+		view.position = rect.position
+		return
+	var tween := create_tween()
+	tween.tween_property(view, "position", rect.position, 0.20) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_unit_tweens[unit_id] = tween
+
+
+func move_hero(side: String, cell: Vector2i, animated := true) -> void:
+	move_unit("%s_hero" % side, cell, animated)
+
+
+## 用权威状态（或快照）覆盖棋盘上所有单位视图的坐标。
+func sync_unit_cells(cells: Dictionary) -> void:
+	for unit_id in _unit_views.keys():
+		if not cells.has(unit_id):
+			_remove_unit_view(unit_id)
+			continue
+		var cell := Vector2i(cells[unit_id])
+		if cell == _unit_cells.get(unit_id, Vector2i(-1, -1)):
+			continue
+		move_unit(unit_id, cell, false)
+
+
+func sync_hero_cells(cells: Dictionary) -> void:
+	var mapped: Dictionary = {}
+	for side in cells:
+		mapped["%s_hero" % side] = cells[side]
+	sync_unit_cells(mapped)
 
 
 func _apply_style() -> void:
@@ -160,26 +334,14 @@ func _apply_style() -> void:
 	var lotus := style == Style.LOTUS
 	var splash := style == Style.SPLASH
 	var splash_clean := style == Style.SPLASH_CLEAN
-	var framed_like := framed or mural or lotus or splash or splash_clean
 	if is_instance_valid(_frame):
-		_frame.visible = framed_like
+		_frame.visible = has_frame_for_style(style)
 		var frame_material := _frame.material as ShaderMaterial
 		if frame_material:
-			var target_shader := FRAME_SHADER
-			if mural:
-				target_shader = MURAL_FRAME_SHADER
-			elif lotus:
-				target_shader = LOTUS_FRAME_SHADER
-			elif splash or splash_clean:
-				target_shader = SPLASH_FRAME_SHADER
+			var target_shader := frame_shader_for_style(style)
 			if frame_material.shader != target_shader:
 				frame_material.shader = target_shader
-			var pad_ratio := FRAME_RATIO
-			if lotus:
-				pad_ratio = LOTUS_PAD_RATIO
-			elif splash_clean:
-				pad_ratio = CLEAN_PAD_RATIO
-			frame_material.set_shader_parameter("inner_pad", pad_ratio)
+			frame_material.set_shader_parameter("inner_pad", frame_pad_ratio_for_style(style))
 			if target_shader == SPLASH_FRAME_SHADER:
 				frame_material.set_shader_parameter("clean_amount", 1.0 if splash_clean else 0.0)
 	if is_instance_valid(_ornaments):
@@ -215,17 +377,7 @@ func _apply_style() -> void:
 		first.add_theme_constant_override("outline_size", outline_size)
 		second.add_theme_constant_override("outline_size", outline_size)
 
-	var tile_theme := TILE_THEME_JADE
-	if lotus:
-		tile_theme = TILE_THEME_LOTUS
-	elif mural:
-		tile_theme = TILE_THEME_MURAL
-	elif splash:
-		tile_theme = TILE_THEME_SPLASH
-	elif splash_clean:
-		tile_theme = TILE_THEME_SPLASH_CLEAN
-	elif not framed:
-		tile_theme = TILE_THEME_INK
+	var tile_theme := tile_theme_for_style(style)
 	for tile in _tiles:
 		tile.set_tile_theme(tile_theme)
 
@@ -246,6 +398,8 @@ func _build_tiles() -> void:
 func _build_heroes() -> void:
 	_hero_views.clear()
 	_hero_cells.clear()
+	_unit_views.clear()
+	_unit_cells.clear()
 
 	var config_db = get_node_or_null("/root/ConfigDB")
 	var match_data: Dictionary = {}
@@ -281,29 +435,73 @@ func _build_heroes() -> void:
 			if Color.html_is_valid(color_text):
 				faction_color = Color(color_text)
 
+		var unit_id := "%s_hero" % side
 		var view = HERO_PIECE_SCRIPT.new()
 		view.name = "Hero" + side.capitalize()
 		view.setup(side, theme, faction_color)
 		view.z_index = 900
+		view.hero_pressed.connect(_on_hero_pressed)
 		add_child(view)
 		_hero_views[side] = view
 		_hero_cells[side] = cell
+		_unit_views[unit_id] = view
+		_unit_cells[unit_id] = cell
 
 
-func _layout_heroes() -> void:
-	for side in _hero_views:
-		var view = _hero_views[side]
+func _layout_units() -> void:
+	for unit_id in _unit_views:
+		var view = _unit_views[unit_id]
 		if not is_instance_valid(view):
 			continue
-		var cell: Vector2i = _hero_cells[side]
-		var index: int = cell.y * 8 + cell.x
-		if index < 0 or index >= _tiles.size():
+		var rect := _hero_rect(_unit_cells[unit_id])
+		if rect.size == Vector2.ZERO:
 			continue
-		var tile = _tiles[index]
-		var target_size: Vector2 = tile.size * HERO_PIECE_SCRIPT.CELL_FILL_RATIO
-		view.size = target_size
-		view.pivot_offset = target_size * 0.5
-		view.position = tile.position + (tile.size - target_size) * 0.5
+		_kill_unit_tween(unit_id)
+		view.size = rect.size
+		view.pivot_offset = rect.size * 0.5
+		view.position = rect.position
+
+
+func _hero_rect(cell: Vector2i) -> Rect2:
+	var index := _cell_index(cell)
+	if index < 0 or index >= _tiles.size():
+		return Rect2()
+	var tile = _tiles[index]
+	var target_size: Vector2 = tile.size * HERO_PIECE_SCRIPT.CELL_FILL_RATIO
+	return Rect2(tile.position + (tile.size - target_size) * 0.5, target_size)
+
+
+func _cell_index(cell: Vector2i) -> int:
+	if cell.x < 0 or cell.y < 0 or cell.x >= _orientation.cols or cell.y >= _orientation.rows:
+		return -1
+	return cell.y * _orientation.cols + cell.x
+
+
+func _kill_unit_tween(unit_id: String) -> void:
+	var tween = _unit_tweens.get(unit_id, null)
+	if tween != null and is_instance_valid(tween) and tween.is_valid():
+		tween.kill()
+	_unit_tweens.erase(unit_id)
+
+
+func _hero_side_for_unit(unit_id: String) -> String:
+	for side in ["player", "enemy"]:
+		if unit_id == "%s_hero" % side:
+			return side
+	return ""
+
+
+func _remove_unit_view(unit_id: String) -> void:
+	_kill_unit_tween(unit_id)
+	var view = _unit_views.get(unit_id, null)
+	if is_instance_valid(view):
+		view.queue_free()
+	_unit_views.erase(unit_id)
+	_unit_cells.erase(unit_id)
+	var hero_side := _hero_side_for_unit(unit_id)
+	if hero_side != "":
+		_hero_views.erase(hero_side)
+		_hero_cells.erase(hero_side)
 
 
 func _build_coordinates() -> void:
@@ -343,21 +541,11 @@ func _layout() -> void:
 		return
 
 	queue_redraw()
-	var pad := s * FRAME_RATIO
-	var gap_ratio := TILE_GAP_RATIO
-	if style == Style.BARE:
-		pad = 0.0
-		gap_ratio = BARE_GAP_RATIO
-	elif style == Style.LOTUS:
-		pad = s * LOTUS_PAD_RATIO
-		gap_ratio = LOTUS_GAP_RATIO
-	elif style == Style.SPLASH_CLEAN:
-		pad = s * CLEAN_PAD_RATIO
-		gap_ratio = CLEAN_GAP_RATIO
-	var grid_size := s - pad * 2.0
-	var cell := grid_size / 8.0
-	var gap := cell * gap_ratio
-	var tile_size := cell - gap
+	var metrics := tile_metrics(style, s)
+	var pad: float = metrics["pad"]
+	var cell: float = metrics["cell"]
+	var gap: float = metrics["gap"]
+	var tile_size: float = metrics["tile_size"]
 	var font_size := maxi(10, int(s * 0.0155))
 
 	for tile in _tiles:
@@ -368,7 +556,7 @@ func _layout() -> void:
 		tile.size = Vector2(tile_size, tile_size)
 		tile.set_wash_rect(Vector2(pad + col * cell, pad + row * cell) / s, cell / s)
 
-	_layout_heroes()
+	_layout_units()
 
 	if style != Style.FRAMED and style != Style.DUNHUANG and style != Style.SPLASH and style != Style.SPLASH_CLEAN:
 		return
@@ -424,8 +612,40 @@ func _view_coord_index(kind: String, core_index: int) -> int:
 	return _orientation.to_view(Vector2i(0, core_index)).y
 
 
+## 移动选择中，点击棋盘以外的空白区域也取消选择。
+## 棋盘格/棋子/按钮会先消费点击，因此这里只处理未被消费的左键按下。
+func _unhandled_input(event: InputEvent) -> void:
+	if _locked or _move_targets.is_empty():
+		return
+	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not event.pressed:
+		return
+	selection_cancelled.emit()
+	get_viewport().set_input_as_handled()
+
+
+func _on_hero_pressed(side: String) -> void:
+	if _locked:
+		return
+	# 移动选择中再点棋子本身（或另一枚棋子）视为取消。
+	if not _move_targets.is_empty():
+		selection_cancelled.emit()
+		return
+	unit_pressed.emit("%s_hero" % side)
+
+
 func _on_tile_clicked(index: int) -> void:
 	if _locked:
+		return
+
+	# 移动选择中：绿色格执行移动，其他格取消选择；不进入普通格子选中。
+	if not _move_targets.is_empty():
+		var cell := Vector2i(index % _orientation.cols, index / _orientation.cols)
+		if _move_targets.has(cell):
+			move_target_pressed.emit(cell)
+		else:
+			selection_cancelled.emit()
 		return
 
 	# Clicking the already-selected tile toggles it off; clicking another tile

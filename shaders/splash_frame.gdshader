@@ -14,6 +14,8 @@ uniform vec4 recess_color : source_color = vec4(0.038, 0.040, 0.038, 1.0);
 uniform vec4 accent_color : source_color = vec4(0.420, 0.130, 0.100, 1.0);
 uniform float inner_pad : hint_range(0.02, 0.20) = 0.0923;
 uniform float clean_amount : hint_range(0.0, 1.0) = 0.0;
+// 非方形控件按像素等比修正，避免上下边框被拉伸成厚黑边。
+uniform float frame_aspect : hint_range(0.25, 4.0) = 1.0;
 
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -51,15 +53,16 @@ float sd_round_box(vec2 p, vec2 half_size, float radius) {
 
 void fragment() {
     vec2 p = UV - 0.5;
+    vec2 shape_p = p * vec2(frame_aspect, 1.0);
     float clean = clean_amount;
 
     // ragged painted slab edge rather than a clean rounded panel
-    float panel_d = sd_round_box(p, vec2(0.486), 0.026);
+    float panel_d = sd_round_box(shape_p, vec2(0.486 * frame_aspect, 0.486), 0.026);
     panel_d += (fbm(UV * 9.0) - 0.5) * 0.020 * (1.0 - clean * 0.75);
     float aa = max(fwidth(panel_d), 0.0001);
     float inside = 1.0 - smoothstep(-aa, aa, panel_d);
 
-    float shadow_d = sd_round_box(p - vec2(0.0, 0.010), vec2(0.480), 0.028);
+    float shadow_d = sd_round_box(shape_p - vec2(0.0, 0.010), vec2(0.480 * frame_aspect, 0.480), 0.028);
     float shadow = (1.0 - smoothstep(-0.004, 0.045, shadow_d)) * (1.0 - inside);
 
     // ---- painted slab ------------------------------------------------------

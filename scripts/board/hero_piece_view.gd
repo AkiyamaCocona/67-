@@ -1,7 +1,12 @@
 extends Control
 
 ## 英雄棋子矢量视图：先用 _draw() 画近整格的金框底板，再画底座、圆牌、王冠和徽记。
-## 不处理规则、移动、输入、网络或数据加载。
+## 只处理悬停放大与点击转发；规则、移动校验、网络或数据加载都不在这里。
+
+signal hero_pressed(side: String)
+
+const HOVER_SCALE := 1.06
+const PRESS_SCALE := 0.97
 
 const GOLD := Color("#c8a45e")
 const BONE := Color("#e4ead6")
@@ -18,21 +23,90 @@ var crest_theme := "ink"
 var faction_color := Color("#3f493f")
 var active := false
 
+var _hovering := false
+var _pressing := false
+var _hover_tween: Tween
+
+
+func _ready() -> void:
+	mouse_entered.connect(_on_mouse_entered)
+	mouse_exited.connect(_on_mouse_exited)
+
 
 func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
 	side = p_side
 	crest_theme = p_theme
 	faction_color = p_faction_color
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_set_interactive(false)
+	scale = Vector2.ONE
 	queue_redraw()
 
 
 ## 当前回合可行动高亮；只影响显示，不改规则。
+## 仅可行动的棋子接收鼠标事件，其他棋子让点击穿透到下面的格子。
 func set_active(value: bool) -> void:
 	if active == value:
 		return
 	active = value
+	_set_interactive(active)
+	if not active and (_hovering or _pressing):
+		_hovering = false
+		_pressing = false
+		_tween_scale(1.0)
 	queue_redraw()
+
+
+func _set_interactive(value: bool) -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if value else Control.CURSOR_ARROW
+
+
+func _on_mouse_entered() -> void:
+	if not active:
+		return
+	_hovering = true
+	_refresh_scale(0.12)
+
+
+func _on_mouse_exited() -> void:
+	if not _hovering:
+		return
+	_hovering = false
+	_pressing = false
+	_refresh_scale(0.12)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not active:
+		return
+	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+
+	if event.pressed:
+		_pressing = true
+		_refresh_scale(0.07)
+		hero_pressed.emit(side)
+	elif _pressing:
+		_pressing = false
+		_refresh_scale(0.12)
+	else:
+		return
+	accept_event()
+
+
+func _refresh_scale(duration: float) -> void:
+	var target := HOVER_SCALE if _hovering else 1.0
+	if _pressing:
+		target = PRESS_SCALE
+	_tween_scale(target, duration)
+
+
+func _tween_scale(value: float, duration := 0.12) -> void:
+	if is_instance_valid(_hover_tween) and _hover_tween.is_valid():
+		_hover_tween.kill()
+	_hover_tween = create_tween()
+	_hover_tween.tween_property(self, "scale", Vector2.ONE * value, duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _draw() -> void:

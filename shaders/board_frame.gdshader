@@ -13,6 +13,9 @@ uniform vec4 gold_light    : source_color = vec4(0.900, 0.755, 0.445, 1.0);
 uniform vec4 recess_color  : source_color = vec4(0.050, 0.070, 0.057, 1.0);
 uniform vec4 jade_inlay    : source_color = vec4(0.235, 0.385, 0.305, 1.0);
 uniform float inner_pad : hint_range(0.05, 0.20) = 0.0923;
+// 非方形控件（例如商店下方的备用棋盘条）需要按像素等比修正，
+// 否则竖向边带会被拉伸成厚黑边。1.0 = 原来的方形棋盘行为。
+uniform float frame_aspect : hint_range(0.25, 4.0) = 1.0;
 
 float sd_round_box(vec2 p, vec2 half_size, float radius) {
     vec2 q = abs(p) - half_size + radius;
@@ -50,13 +53,14 @@ float fbm(vec2 p) {
 
 void fragment() {
     vec2 p = UV - 0.5;
+    vec2 shape_p = p * vec2(frame_aspect, 1.0);
 
-    float panel_d = sd_round_box(p, vec2(0.486), 0.026);
+    float panel_d = sd_round_box(shape_p, vec2(0.486 * frame_aspect, 0.486), 0.026);
     float aa = max(fwidth(panel_d), 0.0001);
     float inside = 1.0 - smoothstep(-aa, aa, panel_d);
 
     // Contact shadow, kept inside the control rect so it never clips.
-    float shadow_d = sd_round_box(p - vec2(0.0, 0.010), vec2(0.480), 0.028);
+    float shadow_d = sd_round_box(shape_p - vec2(0.0, 0.010), vec2(0.480 * frame_aspect, 0.480), 0.028);
     float shadow = 1.0 - smoothstep(-0.004, 0.045, shadow_d);
     shadow *= 1.0 - inside;
 

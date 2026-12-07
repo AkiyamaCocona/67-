@@ -107,19 +107,46 @@ func set_enabled(value: bool) -> void:
 	_button.disabled = not value
 
 
-func layout_for(screen_size: Vector2) -> void:
-	if not is_instance_valid(_button):
-		return
+## 屏幕尺寸 -> HUD 几何。抽成静态函数，让 main 的「ESC 设置 + 齿轮」
+## 始终贴在「结束回合」按钮下方，并与按钮共用同一套缩放。
+static func metrics_for(screen_size: Vector2) -> Dictionary:
 	var ui := clampf(minf(screen_size.x / 1600.0, screen_size.y / 1000.0), 0.62, 2.2)
 	var button_w := BUTTON_WIDTH * ui
 	var button_h := BUTTON_HEIGHT * ui
+	var button := Rect2(
+		Vector2(screen_size.x - button_w - RIGHT_MARGIN, 22.0 * ui),
+		Vector2(button_w, button_h)
+	)
+	var round_label := Rect2(
+		Vector2(screen_size.x - 320.0 * ui - RIGHT_MARGIN, button.position.y + button_h + 4.0 * ui),
+		Vector2(320.0 * ui, 20.0 * ui)
+	)
+	var hint_row := Rect2(
+		Vector2(button.position.x, round_label.position.y + round_label.size.y + 6.0 * ui),
+		Vector2(button_w, 20.0 * ui)
+	)
+	return {
+		"ui": ui,
+		"button": button,
+		"round_label": round_label,
+		"hint_row": hint_row,
+	}
 
-	_button.position = Vector2(screen_size.x - button_w - RIGHT_MARGIN, 22.0 * ui)
-	_button.size = Vector2(button_w, button_h)
+
+func layout_for(screen_size: Vector2) -> void:
+	if not is_instance_valid(_button):
+		return
+	var metrics := metrics_for(screen_size)
+	var ui: float = metrics["ui"]
+	var button_rect: Rect2 = metrics["button"]
+
+	_button.position = button_rect.position
+	_button.size = button_rect.size
 	_button.add_theme_font_size_override("font_size", maxi(1, int(round(15.0 * ui))))
 
-	_round_label.position = Vector2(screen_size.x - 320.0 * ui - RIGHT_MARGIN, 22.0 * ui + button_h + 4.0 * ui)
-	_round_label.size = Vector2(320.0 * ui, 20.0 * ui)
+	var round_rect: Rect2 = metrics["round_label"]
+	_round_label.position = round_rect.position
+	_round_label.size = round_rect.size
 	_round_label.add_theme_font_size_override("font_size", maxi(1, int(round(13.0 * ui))))
 
 	var banner_h := 90.0 * ui

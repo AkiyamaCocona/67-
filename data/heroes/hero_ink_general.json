@@ -14,9 +14,10 @@
     "def": 10,
     "res": 10,
     "spd": 6,
-    "mov": 3,
+    "mov": 1,
     "rng": 1
   },
+  "move_pattern": "any",
   "tags": ["hero", "melee", "human"],
   "abilities": ["basic_attack", "hero_command"],
   "ai_role": "hero",

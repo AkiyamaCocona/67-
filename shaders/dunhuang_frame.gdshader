@@ -15,6 +15,8 @@ uniform vec4 gold            : source_color = vec4(0.800, 0.640, 0.305, 1.0);
 uniform vec4 cream           : source_color = vec4(0.945, 0.875, 0.705, 1.0);
 uniform vec4 well_color      : source_color = vec4(0.145, 0.080, 0.052, 1.0);
 uniform float inner_pad : hint_range(0.05, 0.20) = 0.0923;
+// 非方形控件按像素等比修正，避免上下边框被拉伸成厚黑边。
+uniform float frame_aspect : hint_range(0.25, 4.0) = 1.0;
 
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -59,14 +61,15 @@ float bead_ring_line(float along, float rim, float radius, float period, float r
 
 void fragment() {
     vec2 p = UV - 0.5;
+    vec2 shape_p = p * vec2(frame_aspect, 1.0);
 
-    float panel_d = sd_round_box(p, vec2(0.486), 0.026);
+    float panel_d = sd_round_box(shape_p, vec2(0.486 * frame_aspect, 0.486), 0.026);
     float aa = max(fwidth(panel_d), 0.0001);
     float inside = 1.0 - smoothstep(-aa, aa, panel_d);
     float rim = -panel_d;   // distance inward from the outer edge
 
     // contact shadow inside the control rect
-    float shadow_d = sd_round_box(p - vec2(0.0, 0.010), vec2(0.480), 0.028);
+    float shadow_d = sd_round_box(shape_p - vec2(0.0, 0.010), vec2(0.480 * frame_aspect, 0.480), 0.028);
     float shadow = (1.0 - smoothstep(-0.004, 0.045, shadow_d)) * (1.0 - inside);
 
     // ---- earth-red plaster body -------------------------------------------
@@ -90,8 +93,8 @@ void fragment() {
     body *= 1.0 - outer_bevel * clamp(0.30 + p.y * 0.7, 0.0, 1.0) * 0.12;
 
     // ---- periodic detail along the frame perimeter ------------------------
-    float use_vertical = step(abs(p.y), abs(p.x));
-    float along = mix(p.x, p.y, use_vertical);
+    float use_vertical = step(abs(shape_p.y), abs(shape_p.x));
+    float along = mix(shape_p.x, shape_p.y, use_vertical);
 
     // gold outer hairline
     float outer_gold = 1.0 - smoothstep(0.0006, 0.0018, abs(rim - 0.0032));
@@ -127,7 +130,7 @@ void fragment() {
     body = mix(body, band_green.rgb, green_line * 0.86);
 
     // tiny diamonds at the four corners
-    vec2 ap = abs(p) - vec2(0.452, 0.452);
+    vec2 ap = abs(shape_p) - vec2(0.452 * frame_aspect, 0.452);
     float corner_d = abs(ap.x) + abs(ap.y);
     float corner_diamond = 1.0 - smoothstep(0.008, 0.013, abs(corner_d - 0.024));
     body = mix(body, gold.rgb, corner_diamond * 0.72);

@@ -28,6 +28,7 @@ func _build() -> void:
 	_nickname_edit.custom_minimum_size = Vector2(220, 38)
 	_nickname_edit.text_submitted.connect(_on_nickname_submitted)
 	_nickname_edit.focus_exited.connect(_save_nickname)
+	_nickname_edit.text_changed.connect(_on_nickname_changed)
 	add_child(_nickname_edit)
 
 	_version_label = LobbyTheme.make_label(
@@ -56,6 +57,11 @@ func apply_ui(ui: float, _width: float) -> void:
 func _save_nickname() -> void:
 	NetSession.set_player_name(_nickname_edit.text)
 	_nickname_edit.text = NetSession.get_profile_name()
+
+
+func _on_nickname_changed(text_value: String) -> void:
+	# 未提交（未回车/未失焦）也立即同步，避免 F1/F2 快速建房/加入用旧昵称。
+	NetSession.update_player_name(text_value)
 
 
 func _on_nickname_submitted(_text: String) -> void:

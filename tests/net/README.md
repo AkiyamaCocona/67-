@@ -28,19 +28,23 @@ $hostProc.WaitForExit()
 pwsh -File tests/net/run_lan_lobby_pair.ps1
 pwsh -File tests/net/run_lan_ui_pair.ps1
 pwsh -File tests/net/run_lan_discovery_pair.ps1
+pwsh -File tests/net/run_lan_turn_pair.ps1
+pwsh -File tests/net/run_lan_move_pair.ps1
 ```
 
 - `lan_lobby_pair`：直接调 `NetSession`，验证握手、阵营、满 2 人 `START`。
 - `lan_ui_pair`：加载真实 `Lobby`，打开 LAN 面板，房主建房、客机手动 IP 加入，验证自动切到 `main.tscn` 同一棋盘，并校验房主不翻转、客机 180° 翻转。
 - `lan_discovery_pair`：房主广播，客机从 `27016` 发现列表加入。
+- `lan_turn_pair`：验证结束回合命令与快照同步。
+- `lan_move_pair`：验证双方英雄移动命令、房主权威执行、完整单位快照同步。
 
-期望三组都 host/client exit 0。2026-12-06 已通过。
+期望各组都 host/client exit 0。
 
 手动双开测试：
 
 1. 标准 Godot 运行项目，进入「局域网联机」→「创建房间」。
 2. 再启动一个实例，进入「局域网联机」，从列表加入或用 `127.0.0.1:27015` 手动加入。
-3. 满 2 人立即进入 `main.tscn`（客机视角翻转，棋盘暂锁定）；关闭一方，另一方应提示并回大厅。
+3. 满 2 人立即进入 `main.tscn`（客机视角翻转）；双方可在各自回合移动棋子，客机移动经房主校验后同步；关闭一方，另一方应提示并回大厅。
 4. 大厅快速测试：`F1` 建房，另一实例 `F2` 加入本机；模式卡下方也有按钮。
 
 ## 2. Steam

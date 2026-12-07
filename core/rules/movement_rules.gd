@@ -1,14 +1,46 @@
 class_name MovementRules
 extends RefCounted
 
-## 4 方向 BFS 移动。单位阻挡路径；不能停在已占用格。
+## BFS 移动。单位阻挡路径；不能停在已占用格。
+## 方向由单位的 move_pattern 决定：
+## - orthogonal（默认）：上下左右 4 方向；
+## - diagonal：四个斜向；
+## - any：8 方向（切比雪夫距离）。
 
-const DIRECTIONS := [
+const ORTHOGONAL := [
 	Vector2i(1, 0),
 	Vector2i(-1, 0),
 	Vector2i(0, 1),
 	Vector2i(0, -1),
 ]
+const DIAGONAL := [
+	Vector2i(1, 1),
+	Vector2i(1, -1),
+	Vector2i(-1, 1),
+	Vector2i(-1, -1),
+]
+const ANY := [
+	Vector2i(1, 0),
+	Vector2i(-1, 0),
+	Vector2i(0, 1),
+	Vector2i(0, -1),
+	Vector2i(1, 1),
+	Vector2i(1, -1),
+	Vector2i(-1, 1),
+	Vector2i(-1, -1),
+]
+
+
+static func directions_for(unit) -> Array:
+	if unit == null:
+		return ORTHOGONAL
+	match str(unit.move_pattern):
+		"diagonal":
+			return DIAGONAL
+		"any":
+			return ANY
+		_:
+			return ORTHOGONAL
 
 
 static func reachable_cells(board, unit) -> Dictionary:
@@ -19,6 +51,7 @@ static func reachable_cells(board, unit) -> Dictionary:
 	var start: Vector2i = unit.pos
 	var frontier: Array[Vector2i] = [start]
 	var distance: Dictionary = {start: 0}
+	var directions: Array = directions_for(unit)
 
 	while not frontier.is_empty():
 		var current: Vector2i = frontier.pop_front()
@@ -26,7 +59,7 @@ static func reachable_cells(board, unit) -> Dictionary:
 		if current_distance >= unit.mov:
 			continue
 
-		for direction in DIRECTIONS:
+		for direction in directions:
 			var next_cell: Vector2i = current + direction
 			if not board.is_inside(next_cell):
 				continue
@@ -57,6 +90,7 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 	var frontier: Array[Vector2i] = [start]
 	var distance: Dictionary = {start: 0}
 	var came_from: Dictionary = {start: start}
+	var directions: Array = directions_for(unit)
 
 	while not frontier.is_empty():
 		var current: Vector2i = frontier.pop_front()
@@ -64,7 +98,7 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 		if current_distance >= unit.mov:
 			continue
 
-		for direction in DIRECTIONS:
+		for direction in directions:
 			var next_cell: Vector2i = current + direction
 			if not board.is_inside(next_cell):
 				continue

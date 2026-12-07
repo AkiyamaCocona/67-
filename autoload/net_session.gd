@@ -89,8 +89,20 @@ func set_player_name(value: String) -> void:
 	var cleaned := NetUtils.sanitize_name(value)
 	if cleaned == "":
 		return
+	var changed := cleaned != player_name
 	player_name = cleaned
 	_save_profile()
+	if changed:
+		profile_changed.emit(player_name)
+
+
+## 只更新内存里的显示名；输入框每次变化都走这里，建房/加入立即生效。
+## 空名或同名时保持原值。
+func update_player_name(value: String) -> void:
+	var cleaned := NetUtils.sanitize_name(value)
+	if cleaned == "" or cleaned == player_name:
+		return
+	player_name = cleaned
 	profile_changed.emit(player_name)
 
 
@@ -343,7 +355,7 @@ func _start_match() -> void:
 	match_started.emit(info)
 
 
-## 客机 → 房主：发送对局命令（当前只有 end_turn）。
+## 客机 → 房主：发送对局命令（end_turn / move_unit）。
 func send_match_command(command: String, payload: Dictionary = {}) -> bool:
 	if role != Role.CLIENT or not match_running or not _peer_ready():
 		return false

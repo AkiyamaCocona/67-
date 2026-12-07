@@ -161,7 +161,10 @@ func _on_match_command(sender: int, body: Dictionary) -> void:
 	if guest.is_empty() or bool(guest.get("is_host", false)):
 		return
 
-	session.match_command_received.emit("enemy", str(body.get("command", "")), body.get("payload", {}))
+	var payload = body.get("payload", {})
+	if typeof(payload) != TYPE_DICTIONARY:
+		payload = {}
+	session.match_command_received.emit("enemy", str(body.get("command", "")), payload)
 
 
 func _on_match_snapshot(body: Dictionary) -> void:

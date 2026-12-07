@@ -1,6 +1,10 @@
 extends Node
 
 ## 常驻 /root 的 UI 流程监控：打开 LAN 面板 → 建房/加入 → 自动开局 → 场景切换。
+## 建房/加入前会像真实玩家一样在底部昵称框输入名字，并验证双方看到的昵称。
+
+const HOST_NAME := "房主甲"
+const CLIENT_NAME := "客机乙"
 
 var role := "host"
 var port := 27015
@@ -65,7 +69,39 @@ func _verify_main(current: Node) -> void:
 	if bool(board.is_flipped()) != expected_flip:
 		_fail("board flip=%s, expected %s for side %s" % [str(board.is_flipped()), str(expected_flip), side])
 		return
+	var expected_local := HOST_NAME if role == "host" else CLIENT_NAME
+	var expected_remote := CLIENT_NAME if role == "host" else HOST_NAME
+	if str(NetSession.player_name) != expected_local:
+		_fail("local nickname=%s (expected %s)" % [str(NetSession.player_name), expected_local])
+		return
+	if str(NetSession.remote_name) != expected_remote:
+		_fail("remote nickname=%s (expected %s)" % [str(NetSession.remote_name), expected_remote])
+		return
 	_success(side)
+
+
+func _type_profile_name(value: String) -> void:
+	var lobby := get_tree().current_scene
+	var footer = lobby.get("_footer") if lobby != null else null
+	var edit = footer.get("_nickname_edit") if footer != null else null
+	if edit == null:
+		_fail("nickname edit missing")
+		return
+	# 测试不写 user://profile.cfg：断开失焦保存，只验证输入中的实时同步。
+	var save_callable := Callable(footer, "_save_nickname")
+	if edit.focus_exited.is_connected(save_callable):
+		edit.focus_exited.disconnect(save_callable)
+	edit.grab_focus()
+	edit.text = ""
+	await get_tree().process_frame
+	for ch in value:
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.unicode = ch.unicode_at(0)
+		Input.parse_input_event(key)
+		await get_tree().process_frame
+	if str(edit.text) != value:
+		_fail("nickname input=%s (expected %s)" % [str(edit.text), value])
 
 
 func _open_host() -> void:
@@ -73,6 +109,9 @@ func _open_host() -> void:
 	var lobby := get_tree().current_scene
 	if lobby == null or not lobby.has_method("_quick_lan_host"):
 		_fail("lobby scene missing")
+		return
+	await _type_profile_name(HOST_NAME)
+	if _done:
 		return
 	lobby._quick_lan_host()
 	await get_tree().create_timer(0.35).timeout
@@ -84,6 +123,9 @@ func _open_client() -> void:
 	var lobby := get_tree().current_scene
 	if lobby == null or not lobby.has_method("_quick_lan_join"):
 		_fail("lobby scene missing")
+		return
+	await _type_profile_name(CLIENT_NAME)
+	if _done:
 		return
 	lobby._quick_lan_join()
 	await get_tree().create_timer(0.35).timeout

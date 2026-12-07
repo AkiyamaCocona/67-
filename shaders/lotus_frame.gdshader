@@ -11,6 +11,8 @@ uniform vec4 paper_shadow : source_color = vec4(0.820, 0.745, 0.610, 1.0);
 uniform vec4 ink_color    : source_color = vec4(0.075, 0.060, 0.048, 1.0);
 uniform vec4 well_color   : source_color = vec4(0.098, 0.078, 0.060, 1.0);
 uniform float inner_pad : hint_range(0.02, 0.10) = 0.040;
+// 非方形控件按像素等比修正，避免上下边框被拉伸成厚黑边。
+uniform float frame_aspect : hint_range(0.25, 4.0) = 1.0;
 
 float hash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -48,13 +50,14 @@ float sd_round_box(vec2 p, vec2 half_size, float radius) {
 
 void fragment() {
     vec2 p = UV - 0.5;
+    vec2 shape_p = p * vec2(frame_aspect, 1.0);
 
-    float panel_d = sd_round_box(p, vec2(0.490), 0.010);
+    float panel_d = sd_round_box(shape_p, vec2(0.490 * frame_aspect, 0.490), 0.010);
     float aa = max(fwidth(panel_d), 0.0001);
     float inside = 1.0 - smoothstep(-aa, aa, panel_d);
     float depth = -panel_d;
 
-    float shadow_d = sd_round_box(p - vec2(0.0, 0.008), vec2(0.486), 0.012);
+    float shadow_d = sd_round_box(shape_p - vec2(0.0, 0.008), vec2(0.486 * frame_aspect, 0.486), 0.012);
     float shadow = (1.0 - smoothstep(-0.003, 0.034, shadow_d)) * (1.0 - inside);
 
     // ---- paper slab --------------------------------------------------------
