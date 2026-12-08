@@ -1,0 +1,178 @@
+class_name AttackRules
+extends RefCounted
+
+## 全单位攻击规则（2026-12-08 用户确认）：
+## - 英雄 → 敌方英雄：伤害 = 攻击方左上角星级（当前商店等级）。
+## - 英雄 → 敌方普通棋子：伤害 = 攻击方左上角星级（当前商店等级）。
+## - 普通棋子 → 敌方普通棋子：伤害 = 普通伤害管线（以自身 ATK 为基础）。
+## - 普通棋子 → 英雄：伤害 = 普通棋子 rarity 点数，直接扣英雄 HP。
+## - 攻击距离沿用单位数据的 rng + attack_pattern；本阶段不做视线阻挡。
+## - 攻击消耗本回合四选一行动；英雄死亡立即结束对局；普通棋子死亡永久移除。
+##
+## 纯逻辑，不读输入、不碰视图、不执行网络。
+
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
+const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
+
+const ERR_NO_MATCH := "ERR_NO_MATCH"
+const ERR_PHASE := "ERR_PHASE"
+const ERR_NOT_YOUR_TURN := "ERR_NOT_YOUR_TURN"
+const ERR_NO_UNIT := "ERR_NO_UNIT"
+const ERR_CANNOT_ACT := "ERR_CANNOT_ACT"
+const ERR_WRONG_SIDE := "ERR_WRONG_SIDE"
+const ERR_OUT_OF_RANGE := "ERR_OUT_OF_RANGE"
+const ERR_NO_TARGET := "ERR_NO_TARGET"
+const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
+
+
+## 该单位现在能否开始一次攻击（不要求范围内一定存在目标）。
+## 瞄准箭头即使没有目标也要能拉出来，因此这里只检查行动权。
+static func can_start_attack(state, unit_id: String) -> bool:
+	if state == null:
+		return false
+	var unit = state.find_unit(unit_id)
+	return _can_act_now(state, unit)
+
+
+## 当前可攻击目标：cell -> unit_id。
+## 英雄可打敌方英雄/普通棋子；普通棋子只能打敌方普通棋子。
+static func attack_targets(state, attacker) -> Dictionary:
+	var result: Dictionary = {}
+	if state == null or state.board == null or attacker == null:
+		return result
+	if not _can_act_now(state, attacker):
+		return result
+
+	for cell in TargetingRulesScript.attack_cells(attacker):
+		if not state.board.is_inside(cell):
+			continue
+		var target_id: String = state.board.unit_at(cell)
+		if target_id == "":
+			continue
+		var target = state.find_unit(target_id)
+		if not _is_enemy_alive(attacker, target):
+			continue
+		if not TargetingRulesScript.can_attack_unit(attacker, target):
+			continue
+		result[cell] = target_id
+	return result
+
+
+## 攻击是否合法。UI 的准星和房主的命令校验共用这一套。
+static func can_attack(state, attacker, target) -> bool:
+	if not _can_act_now(state, attacker):
+		return false
+	if not _is_enemy_alive(attacker, target):
+		return false
+	return TargetingRulesScript.can_attack_unit(attacker, target)
+
+
+## 本次攻击造成的伤害（不含死亡结算）。
+static func damage_for(state, attacker, target) -> int:
+	if attacker == null or target == null:
+		return 0
+	if attacker.is_hero:
+		return hero_damage_for(state, attacker)
+	if target.is_hero:
+		return maxi(0, int(attacker.rarity))
+	return DamagePipelineScript.compute_damage(attacker, target, 1.0)
+
+
+## 英雄攻击的点数伤害：左上角展示星级 = 当前商店等级。
+static func hero_damage_for(state, attacker) -> int:
+	if state == null or attacker == null:
+		return 0
+	var player = state.get_player(attacker.side)
+	if player == null:
+		return 0
+	return maxi(0, int(player.shop_level))
+
+
+## 执行一次攻击。返回 ok / error_code / damage / target_hp / ranged / winner / events。
+static func apply_attack(state, attacker_id: String, target_id: String) -> Dictionary:
+	if state == null:
+		return _fail(ERR_NO_MATCH)
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return _fail(ERR_PHASE)
+
+	var attacker = state.find_unit(attacker_id)
+	if attacker == null:
+		return _fail(ERR_NO_UNIT)
+	if attacker.side != state.active_side:
+		return _fail(ERR_NOT_YOUR_TURN)
+	if not ActionWindowScript.is_actionable(attacker, state.active_side):
+		return _fail(ERR_CANNOT_ACT)
+
+	var target = state.find_unit(target_id)
+	if target == null:
+		return _fail(ERR_NO_TARGET)
+	if not target.is_alive():
+		return _fail(ERR_INVALID_TARGET)
+	if attacker.side == target.side:
+		return _fail(ERR_WRONG_SIDE)
+	if not TargetingRulesScript.can_attack_unit(attacker, target):
+		return _fail(ERR_OUT_OF_RANGE)
+
+	var damage := damage_for(state, attacker, target)
+	var applied := 0
+	if attacker.is_hero or target.is_hero:
+		# 英雄点数伤害：英雄打英雄/普通、普通打英雄都直接扣 HP。
+		applied = int(target.take_damage(damage))
+	else:
+		# 普通棋子打普通棋子：以 ATK 为基础走普通伤害管线。
+		applied = DamagePipelineScript.apply_damage(attacker, target, 1.0)
+
+	var ranged: bool = attacker.rng > 1
+	var events: Array[Dictionary] = [{
+		"type": "unit_attack",
+		"attacker_id": attacker_id,
+		"target_id": target_id,
+		"damage": applied,
+		"target_hp": maxi(0, int(target.hp)),
+		"ranged": ranged,
+	}]
+	var winner: String = MatchFlowScript.check_match_end(state)
+	if winner != "":
+		events.append({"type": "match_end", "winner": winner})
+
+	attacker.mark_acted()
+
+	return {
+		"ok": true,
+		"error_code": "",
+		"attacker_id": attacker_id,
+		"target_id": target_id,
+		"damage": applied,
+		"target_hp": maxi(0, int(target.hp)),
+		"ranged": ranged,
+		"winner": winner,
+		"events": events,
+	}
+
+
+static func _can_act_now(state, unit) -> bool:
+	if state == null or unit == null:
+		return false
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return false
+	if unit.side != state.active_side:
+		return false
+	return ActionWindowScript.is_actionable(unit, state.active_side)
+
+
+static func _is_enemy_alive(attacker, target) -> bool:
+	if attacker == null or target == null:
+		return false
+	if attacker.side == target.side:
+		return false
+	return attacker.is_alive() and target.is_alive()
+
+
+static func _fail(error_code: String) -> Dictionary:
+	return {
+		"ok": false,
+		"error_code": error_code,
+		"events": [],
+	}

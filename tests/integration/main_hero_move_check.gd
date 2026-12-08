@@ -43,6 +43,26 @@ func _run() -> void:
 		_fail("player hero should be highlighted before moving")
 		return
 
+	# 2026-12-08：按下只用于长按攻击计时，松开左键才弹出绿色移动格。
+	var hero_view = board._hero_views["player"]
+	var select_press := InputEventMouseButton.new()
+	select_press.button_index = MOUSE_BUTTON_LEFT
+	select_press.pressed = true
+	hero_view._gui_input(select_press)
+	if board.has_move_targets():
+		_fail("pressing the hero must not show move targets before release")
+		return
+	var select_release := InputEventMouseButton.new()
+	select_release.button_index = MOUSE_BUTTON_LEFT
+	select_release.pressed = false
+	hero_view._gui_input(select_release)
+	if not board.has_move_targets():
+		_fail("releasing the hero should show move targets")
+		return
+	if is_instance_valid(main._attack_gesture):
+		main._attack_gesture.cancel()
+	flow._clear_selection()
+
 	flow._on_unit_pressed("player_hero")
 	if not board.has_move_targets():
 		_fail("selecting the hero should show move targets")

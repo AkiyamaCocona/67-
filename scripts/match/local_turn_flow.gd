@@ -69,6 +69,48 @@ func _on_end_turn_pressed() -> void:
 		push_warning("[LocalTurnFlow] end_turn rejected: " + str(result.get("error_code", "")))
 
 
+## 当前行动方升级商店（单机/热座）；扣费与星级由 MatchDirector → ShopRules 校验。
+func upgrade_shop() -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.upgrade_shop()
+
+
+## 当前行动方手动刷新商店（1 金，清锁）。
+func refresh_shop() -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.refresh_shop()
+
+
+## 当前行动方切换整店锁定。
+func set_shop_lock(locked: bool) -> Dictionary:
+	if director == null or director.state == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.set_shop_lock(str(director.state.active_side), locked)
+
+
+## 当前行动方购买棋子并放到棋盘友方区域或备战席。
+func buy_piece(slot_index: int, target: Dictionary) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.buy_piece(slot_index, target)
+
+
+## 当前行动方把备战席棋子部署到友方区域。
+func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.deploy_from_bench(bench_index, cell)
+
+
+## 当前行动方任意单位攻击合法目标；本地/热座直接由导演执行。
+func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH", "events": []}
+	return director.attack_unit(attacker_id, target_id)
+
+
 func _on_turn_started(side: String, round: int) -> void:
 	_clear_selection()
 	if not is_instance_valid(hud):
@@ -130,3 +172,8 @@ func _clear_selection() -> void:
 	else:
 		if is_instance_valid(_board):
 			_board.clear_move_targets()
+
+
+## 供主场景在开始拖拽/切换操作时清掉棋盘上的移动选择。
+func clear_selection() -> void:
+	_clear_selection()

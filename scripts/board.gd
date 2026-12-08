@@ -1,6 +1,8 @@
 extends Control
 
 signal tile_selected(index: int)
+## 任意棋子在左键按下时立即发出；攻击手势用它判断是否进入 200ms 长按。
+signal unit_press_started(unit_id: String)
 ## 当前方可行动单位被点击；由回合流程决定是否进入移动选择。
 signal unit_pressed(unit_id: String)
 ## 移动选择中点击了绿色可达格。
@@ -17,7 +19,9 @@ const ORNAMENT_SCRIPT := preload("res://scripts/board_ornaments.gd")
 const MURAL_ORNAMENT_SCRIPT := preload("res://scripts/dunhuang_ornaments.gd")
 const RIPPLE_SCRIPT := preload("res://scripts/ink_ripple.gd")
 const HERO_PIECE_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
+const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
+const UNIT_ATTACK_FX_SCRIPT := preload("res://scripts/board/unit_attack_fx.gd")
 
 const FRAME_RATIO := 0.0923
 const LOTUS_PAD_RATIO := 0.040
@@ -137,10 +141,20 @@ var _selected_index := -1
 
 var _hero_views: Dictionary = {}
 var _hero_cells: Dictionary = {}
+## 英雄左上角展示星级（暂定等于己方商店等级）；只做显示，不参与规则。
+var _hero_stars: Dictionary = {"player": 1, "enemy": 1}
 var _unit_views: Dictionary = {}
 var _unit_cells: Dictionary = {}
+## unit_id -> "player"/"enemy"；用于按当前视角区分敌我边框。
+var _unit_sides: Dictionary = {}
+## 当前视角的己方（单机/热座固定 player，联机固定 local_side）。
+var _view_side := "player"
 var _unit_tweens: Dictionary = {}
+## 正在播放前冲/受击动画的单位：期间布局同步不要强行把 position 拉回格子。
+var _animated_units: Dictionary = {}
 var _move_targets: Dictionary = {}
+var _place_targets: Dictionary = {}
+var _damage_font: SystemFont
 
 
 func _ready() -> void:
@@ -223,6 +237,17 @@ func set_locked(value: bool) -> void:
 	_locked = value
 	if _locked:
 		clear_move_targets()
+		clear_place_targets()
+
+
+## 设置当前视角的己方：视角另一侧的单位统一用红色边框区分。
+## 只影响显示，不改坐标、归属或规则状态。
+func set_view_side(side: String) -> void:
+	var normalized := side if side == "player" or side == "enemy" else "player"
+	if _view_side == normalized:
+		return
+	_view_side = normalized
+	_refresh_unit_borders()
 
 
 ## 高亮当前回合可行动的单位；传空数组则全部取消。
@@ -235,9 +260,30 @@ func set_actionable_units(unit_ids: Array) -> void:
 		view.set_active(unit_ids.has(unit_id))
 
 
+func _refresh_unit_borders() -> void:
+	for unit_id in _unit_views:
+		var view = _unit_views[unit_id]
+		if not is_instance_valid(view) or not view.has_method("set_enemy"):
+			continue
+		var unit_side := str(_unit_sides.get(unit_id, ""))
+		view.set_enemy(unit_side != "" and unit_side != _view_side)
+
+
 ## 兼容旧调用：英雄单位 id 固定为 <side>_hero。
 func set_actionable_heroes(unit_ids: Array) -> void:
 	set_actionable_units(unit_ids)
+
+
+## 设置双方英雄左上角展示星级；星数暂定等于各自商店等级。
+## 只改变显示，不写回单位数据，也不影响任何规则。
+func set_hero_stars(stars_by_side: Dictionary) -> void:
+	for side in ["player", "enemy"]:
+		if stars_by_side.has(side):
+			_hero_stars[side] = maxi(0, int(stars_by_side[side]))
+	for side in _hero_views:
+		var view = _hero_views.get(side, null)
+		if is_instance_valid(view) and view.has_method("set_stars"):
+			view.set_stars(int(_hero_stars.get(side, 1)))
 
 
 ## 显示一组可移动目标格（逻辑坐标）；绿色覆盖只做显示。
@@ -269,6 +315,124 @@ func has_move_targets() -> bool:
 	return not _move_targets.is_empty()
 
 
+## 拖拽放置高亮：金色描边标出可落子的友方空格。
+func set_place_targets(cells: Array) -> void:
+	clear_place_targets()
+	if _locked:
+		return
+	for cell in cells:
+		var index := _cell_index(Vector2i(cell))
+		if index < 0 or index >= _tiles.size():
+			continue
+		var key := Vector2i(cell)
+		_place_targets[key] = true
+		_tiles[index].set_place_highlight(true)
+
+
+func clear_place_targets() -> void:
+	for cell in _place_targets:
+		var index := _cell_index(cell)
+		if index >= 0 and index < _tiles.size():
+			_tiles[index].set_place_highlight(false)
+	_place_targets.clear()
+
+
+## 全局坐标 → 棋盘逻辑格；不在任何格子上返回 (-1, -1)。
+## 走 tile.position 而不是自己反算，翻转视角时也正确。
+func cell_at_global(global_pos: Vector2) -> Vector2i:
+	var local := get_global_transform().affine_inverse() * global_pos
+	for tile in _tiles:
+		if Rect2(tile.position, tile.size).has_point(local):
+			return tile.grid_position
+	return Vector2i(-1, -1)
+
+
+## 逻辑格 → 该格瓷砖的全局矩形（拖拽目标框/调试用）。
+func cell_global_rect(cell: Vector2i) -> Rect2:
+	var index := _cell_index(cell)
+	if index < 0 or index >= _tiles.size():
+		return Rect2()
+	var tile = _tiles[index]
+	var origin: Vector2 = get_global_transform() * tile.position
+	return Rect2(origin, tile.size * get_global_transform().get_scale())
+
+
+## 格子中心的全局坐标（箭头准星、攻击方向共用）。
+func cell_global_center(cell: Vector2i) -> Vector2:
+	var index := _cell_index(cell)
+	if index < 0 or index >= _tiles.size():
+		return Vector2.ZERO
+	var tile = _tiles[index]
+	return get_global_transform() * (tile.position + tile.size * 0.5)
+
+
+## 单位视图中心的全局坐标（红色箭头起点）。
+func unit_global_center(unit_id: String) -> Vector2:
+	var view = _unit_views.get(unit_id, null)
+	if not is_instance_valid(view):
+		return Vector2.ZERO
+	return view.get_global_transform() * (view.size * 0.5)
+
+
+## 单位圆形边缘半径（显示坐标）；箭头从朝向目标的边缘出发。
+func unit_edge_radius(unit_id: String) -> float:
+	var view = _unit_views.get(unit_id, null)
+	if not is_instance_valid(view):
+		return 0.0
+	var radius := minf(view.size.x, view.size.y) * 0.36
+	if view.has_method("edge_radius"):
+		radius = float(view.edge_radius())
+	return radius * view.get_global_transform().get_scale().x
+
+
+## 朝向 direction_global 的单位边缘点（全局坐标）。
+func unit_edge_point(unit_id: String, direction_global: Vector2) -> Vector2:
+	var view = _unit_views.get(unit_id, null)
+	if not is_instance_valid(view):
+		return unit_global_center(unit_id)
+	var dir := direction_global.normalized()
+	if dir == Vector2.ZERO:
+		return unit_global_center(unit_id)
+	if view.has_method("edge_point"):
+		var local_dir: Vector2 = view.get_global_transform().affine_inverse().basis_xform(dir)
+		var local_point: Vector2 = view.edge_point(local_dir)
+		return view.get_global_transform() * local_point
+	return unit_global_center(unit_id) + dir * unit_edge_radius(unit_id)
+
+
+func unit_view(unit_id: String):
+	return _unit_views.get(unit_id, null)
+
+
+## 攻击/受击动画期间锁住单位坐标，避免快照同步把前冲位置立刻拉回格子。
+func begin_unit_animation(unit_id: String) -> void:
+	_animated_units[unit_id] = true
+
+
+func end_unit_animation(unit_id: String) -> void:
+	_animated_units.erase(unit_id)
+	var view = _unit_views.get(unit_id, null)
+	if is_instance_valid(view):
+		_layout_unit_view(unit_id, view)
+
+
+## 取消英雄视图的按下缩放；攻击手势接管长按后调用。
+func cancel_unit_press(unit_id: String) -> void:
+	var view = _unit_views.get(unit_id, null)
+	if is_instance_valid(view) and view.has_method("cancel_press"):
+		view.cancel_press()
+
+
+## 播放一次攻击动画：近战前冲/远程弹道，并在命中时闪红 + 伤害数字。
+func play_attack(attacker_id: String, target_id: String, damage: int, ranged: bool) -> void:
+	UNIT_ATTACK_FX_SCRIPT.play(self, attacker_id, target_id, damage, ranged)
+
+
+func add_fx(node: Node) -> void:
+	if is_instance_valid(_fx_layer) and is_instance_valid(node):
+		_fx_layer.add_child(node)
+
+
 func hero_cell(side: String) -> Vector2i:
 	return _hero_cells.get(side, Vector2i(-1, -1))
 
@@ -281,6 +445,7 @@ func unit_cell(unit_id: String) -> Vector2i:
 func move_unit(unit_id: String, cell: Vector2i, animated := true) -> void:
 	if not _unit_views.has(unit_id):
 		return
+	_animated_units.erase(unit_id)
 	_unit_cells[unit_id] = cell
 	var hero_side := _hero_side_for_unit(unit_id)
 	if hero_side != "":
@@ -290,7 +455,7 @@ func move_unit(unit_id: String, cell: Vector2i, animated := true) -> void:
 	var view = _unit_views[unit_id]
 	if not is_instance_valid(view):
 		return
-	var rect := _hero_rect(cell)
+	var rect := _unit_rect(cell, view)
 	if rect.size == Vector2.ZERO:
 		return
 	_kill_unit_tween(unit_id)
@@ -326,6 +491,160 @@ func sync_hero_cells(cells: Dictionary) -> void:
 	for side in cells:
 		mapped["%s_hero" % side] = cells[side]
 	sync_unit_cells(mapped)
+
+
+## 用权威状态覆盖棋盘上所有单位视图：新单位补视图，消失的单位移除。
+## 英雄沿用英雄视图；普通棋子用矢量令牌视图。只改显示，不碰规则状态。
+func sync_units(units: Array) -> void:
+	var seen: Dictionary = {}
+	for unit in units:
+		if unit == null:
+			continue
+		var unit_id := str(unit.battle_unit_id)
+		if unit_id == "":
+			continue
+		seen[unit_id] = true
+		_unit_sides[unit_id] = str(unit.side)
+		var view = _unit_views.get(unit_id, null)
+		if not is_instance_valid(view):
+			view = _spawn_unit_view(unit)
+			if view == null:
+				continue
+		elif view.has_method("set_sick"):
+			view.set_sick(bool(unit.entered_board_this_turn))
+		if view.has_method("set_hp"):
+			view.set_hp(int(unit.hp), int(unit.max_hp))
+		if view.has_method("set_atk"):
+			view.set_atk(int(unit.atk))
+		if view.has_method("set_enemy"):
+			view.set_enemy(str(unit.side) != _view_side)
+		var cell: Vector2i = unit.pos
+		if cell != _unit_cells.get(unit_id, Vector2i(-1, -1)):
+			move_unit(unit_id, cell, false)
+		else:
+			_layout_unit_view(unit_id, view)
+
+	for unit_id in _unit_views.keys():
+		if not seen.has(unit_id):
+			_remove_unit_view(unit_id)
+
+
+## 在指定全局位置飘出伤害数字；攻击动画在命中时调用。
+func spawn_damage_number_at(global_pos: Vector2, amount: int, base_size := 72.0) -> void:
+	if amount <= 0:
+		return
+	var label := Label.new()
+	label.name = "DamageNumber"
+	label.text = "-%d" % amount
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", _damage_number_font())
+	label.add_theme_font_size_override("font_size", maxi(14, int(round(base_size * 0.24))))
+	label.add_theme_color_override("font_color", Color("#ff6a55"))
+	label.add_theme_color_override("font_outline_color", Color(0.16, 0.02, 0.01, 0.95))
+	label.add_theme_constant_override("outline_size", 4)
+	label.size = Vector2(maxf(64.0, base_size * 0.9), maxf(28.0, base_size * 0.35))
+	var local_center: Vector2 = get_global_transform().affine_inverse() * global_pos
+	label.position = local_center - label.size * 0.5 + Vector2(0.0, -base_size * 0.15)
+	label.modulate.a = 0.0
+	add_fx(label)
+
+	var tween := label.create_tween()
+	tween.tween_property(label, "modulate:a", 1.0, 0.06)
+	tween.parallel().tween_property(
+		label, "position:y", label.position.y - base_size * 0.55, 0.55
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.38).set_delay(0.18)
+	tween.tween_callback(label.queue_free)
+
+
+func _damage_number_font() -> SystemFont:
+	if _damage_font == null:
+		_damage_font = SystemFont.new()
+		_damage_font.font_names = PackedStringArray(["Arial", "Segoe UI", "Verdana"])
+		_damage_font.font_weight = 700
+	return _damage_font
+
+
+func _spawn_unit_view(unit):
+	var unit_id := str(unit.battle_unit_id)
+	var def_data: Dictionary = {}
+	var config_db = get_node_or_null("/root/ConfigDB")
+	if config_db != null:
+		def_data = config_db.get_piece(str(unit.def_id))
+	var faction_color := Color("#3f493f")
+	var faction_id := str(def_data.get("faction", unit.faction))
+	if config_db != null and config_db.factions.has(faction_id):
+		var color_text := str(config_db.factions[faction_id].get("color", ""))
+		if Color.html_is_valid(color_text):
+			faction_color = Color(color_text)
+
+	if bool(unit.is_hero):
+		var hero_view = HERO_PIECE_SCRIPT.new()
+		hero_view.name = "Hero" + unit.side.capitalize()
+		var theme := str(def_data.get("visual", {}).get("theme", "ink" if unit.side == "player" else "jade"))
+		hero_view.setup(unit.side, theme, faction_color)
+		hero_view.set_hp(int(unit.hp), int(unit.max_hp))
+		hero_view.set_stars(int(_hero_stars.get(unit.side, 1)))
+		hero_view.z_index = 900
+		hero_view.hero_press_started.connect(_on_hero_press_started)
+		hero_view.hero_pressed.connect(_on_hero_pressed)
+		add_child(hero_view)
+		_unit_views[unit_id] = hero_view
+		_unit_cells[unit_id] = unit.pos
+		_unit_sides[unit_id] = str(unit.side)
+		hero_view.set_enemy(str(unit.side) != _view_side)
+		_hero_views[unit.side] = hero_view
+		_hero_cells[unit.side] = unit.pos
+		return hero_view
+
+	if def_data.is_empty():
+		return null
+	var view = PIECE_VIEW_SCRIPT.new()
+	view.name = "Unit_" + unit_id
+	view.setup(def_data, faction_color, unit_id, PIECE_VIEW_SCRIPT.Mode.TOKEN)
+	view.set_hp(int(unit.hp), int(unit.max_hp))
+	view.set_atk(int(unit.atk))
+	view.set_sick(bool(unit.entered_board_this_turn))
+	view.set_enemy(str(unit.side) != _view_side)
+	view.z_index = 880
+	view.press_started.connect(_on_piece_press_started)
+	view.unit_pressed.connect(_on_unit_view_pressed)
+	add_child(view)
+	_unit_views[unit_id] = view
+	_unit_cells[unit_id] = unit.pos
+	return view
+
+
+func _layout_unit_view(unit_id: String, view) -> void:
+	if not is_instance_valid(view):
+		return
+	if bool(_animated_units.get(unit_id, false)):
+		return
+	var rect := _unit_rect(_unit_cells.get(unit_id, Vector2i(-1, -1)), view)
+	if rect.size == Vector2.ZERO:
+		return
+	view.size = rect.size
+	view.pivot_offset = rect.size * 0.5
+	view.position = rect.position
+
+
+## 左键按下：只转发给攻击手势计时，不改变移动选择。
+func _on_piece_press_started(unit_id: String) -> void:
+	if _locked:
+		return
+	unit_press_started.emit(unit_id)
+
+
+## 左键松开：短按才选中棋子并显示绿色移动格。
+func _on_unit_view_pressed(unit_id: String) -> void:
+	if _locked:
+		return
+	if not _move_targets.is_empty():
+		selection_cancelled.emit()
+		return
+	unit_pressed.emit(unit_id)
 
 
 func _apply_style() -> void:
@@ -400,6 +719,8 @@ func _build_heroes() -> void:
 	_hero_cells.clear()
 	_unit_views.clear()
 	_unit_cells.clear()
+	_unit_sides.clear()
+	_animated_units.clear()
 
 	var config_db = get_node_or_null("/root/ConfigDB")
 	var match_data: Dictionary = {}
@@ -439,21 +760,29 @@ func _build_heroes() -> void:
 		var view = HERO_PIECE_SCRIPT.new()
 		view.name = "Hero" + side.capitalize()
 		view.setup(side, theme, faction_color)
+		var hero_hp := int(hero_data.get("stats", {}).get("hp", 0))
+		view.set_hp(hero_hp, hero_hp)
+		view.set_stars(int(_hero_stars.get(side, 1)))
 		view.z_index = 900
+		view.hero_press_started.connect(_on_hero_press_started)
 		view.hero_pressed.connect(_on_hero_pressed)
 		add_child(view)
 		_hero_views[side] = view
 		_hero_cells[side] = cell
 		_unit_views[unit_id] = view
 		_unit_cells[unit_id] = cell
+		_unit_sides[unit_id] = side
+		view.set_enemy(side != _view_side)
 
 
 func _layout_units() -> void:
 	for unit_id in _unit_views:
+		if bool(_animated_units.get(unit_id, false)):
+			continue
 		var view = _unit_views[unit_id]
 		if not is_instance_valid(view):
 			continue
-		var rect := _hero_rect(_unit_cells[unit_id])
+		var rect := _unit_rect(_unit_cells[unit_id], view)
 		if rect.size == Vector2.ZERO:
 			continue
 		_kill_unit_tween(unit_id)
@@ -463,11 +792,19 @@ func _layout_units() -> void:
 
 
 func _hero_rect(cell: Vector2i) -> Rect2:
+	return _unit_rect(cell, null)
+
+
+## 单位在格子里的显示矩形。英雄近整格；普通棋子略小，留出格线。
+func _unit_rect(cell: Vector2i, view) -> Rect2:
 	var index := _cell_index(cell)
 	if index < 0 or index >= _tiles.size():
 		return Rect2()
 	var tile = _tiles[index]
-	var target_size: Vector2 = tile.size * HERO_PIECE_SCRIPT.CELL_FILL_RATIO
+	var fill := HERO_PIECE_SCRIPT.CELL_FILL_RATIO
+	if view != null and view.has_method("is_actionable"):
+		fill = 0.96
+	var target_size: Vector2 = tile.size * fill
 	return Rect2(tile.position + (tile.size - target_size) * 0.5, target_size)
 
 
@@ -498,6 +835,8 @@ func _remove_unit_view(unit_id: String) -> void:
 		view.queue_free()
 	_unit_views.erase(unit_id)
 	_unit_cells.erase(unit_id)
+	_unit_sides.erase(unit_id)
+	_animated_units.erase(unit_id)
 	var hero_side := _hero_side_for_unit(unit_id)
 	if hero_side != "":
 		_hero_views.erase(hero_side)
@@ -625,10 +964,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## 左键按下：只转发给攻击手势计时，不立即显示移动格。
+func _on_hero_press_started(side: String) -> void:
+	if _locked:
+		return
+	unit_press_started.emit("%s_hero" % side)
+
+
+## 左键松开：短按才选中英雄并显示绿色移动格。
 func _on_hero_pressed(side: String) -> void:
 	if _locked:
 		return
-	# 移动选择中再点棋子本身（或另一枚棋子）视为取消。
+	# 移动选择中再松开棋子本身（或另一枚棋子）视为取消。
 	if not _move_targets.is_empty():
 		selection_cancelled.emit()
 		return

@@ -1,17 +1,32 @@
 extends Control
 
-## 联机回合接线：房主执行 MatchFlow/MovementRules，客机只发移动/结束回合命令并应用快照。
-## 所有棋子移动都走同一套 unit_id + 目标格命令；房主广播完整单位快照。
+## 联机回合接线：房主执行 MatchFlow / MovementRules / ShopRules / AttackRules，
+## 客机只发命令并应用快照。房主广播完整单位 + 玩家公开状态快照。
+
+## 客机收到快照后，请求本地播放一次攻击动画（不参与规则）。
+signal attack_visual_requested(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool
+)
 
 const DIRECTOR_SCRIPT := preload("res://scripts/match/match_director.gd")
 const HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
 const MOVE_CONTROLLER_SCRIPT := preload("res://scripts/match/move_controller.gd")
 const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 
 const RESERVED_WIDTH := 166.0
 const COMMAND_END_TURN := "end_turn"
 const COMMAND_MOVE_UNIT := "move_unit"
+const COMMAND_UPGRADE_SHOP := "upgrade_shop"
+const COMMAND_REFRESH_SHOP := "refresh_shop"
+const COMMAND_SET_SHOP_LOCK := "set_shop_lock"
+const COMMAND_BUY_PIECE := "buy_piece"
+const COMMAND_DEPLOY_PIECE := "deploy_piece"
+const COMMAND_ATTACK_UNIT := "attack_unit"
 
 var director = null
 var hud = null
@@ -43,7 +58,8 @@ func setup(board: Control) -> bool:
 	director = DIRECTOR_SCRIPT.new()
 	director.name = "MatchDirector"
 	add_child(director)
-	if not director.setup():
+	var seed_value := int(_net.match_seed) if _host else 0
+	if not director.setup(seed_value, _host):
 		director.queue_free()
 		director = null
 		return false
@@ -66,7 +82,7 @@ func setup(board: Control) -> bool:
 		_net.match_command_received.connect(_on_command_received)
 		director.turn_started.connect(_on_host_turn_started)
 		director.match_ended.connect(_on_host_match_ended)
-		_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(director.state))
+		_broadcast_snapshot()
 	else:
 		_net.match_snapshot_received.connect(_on_snapshot_received)
 		var cached: Dictionary = _net.last_match_snapshot
@@ -121,6 +137,189 @@ func _on_end_turn_pressed() -> void:
 		hud.set_status("已提交 · 等待房主")
 
 
+## 商店升级：房主直接执行并广播；客机只发 upgrade_shop 命令。
+func request_upgrade_shop() -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+
+	if _host:
+		var result: Dictionary = director.upgrade_shop()
+		if not result.ok:
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_UPGRADE_SHOP):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 商店手动刷新：房主直接执行并广播；客机只发 refresh_shop 命令。
+func request_refresh_shop() -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+
+	if _host:
+		var result: Dictionary = director.refresh_shop()
+		if not result.ok:
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_REFRESH_SHOP):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 整店锁定：房主直接执行并广播；客机只发 set_shop_lock 命令。
+func request_set_shop_lock(locked: bool) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+
+	if _host:
+		var result: Dictionary = director.set_shop_lock(state.active_side, locked)
+		if not result.ok:
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_SET_SHOP_LOCK, {"locked": locked}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 购买并放置：房主直接执行并广播；客机只发 buy_piece 命令。
+## target = {"kind":"board","cell":Vector2i} 或 {"kind":"bench","index":int}
+func request_buy_piece(slot_index: int, target: Dictionary) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+
+	if _host:
+		var result: Dictionary = director.buy_piece(slot_index, target)
+		if not result.ok:
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	var payload := _encode_place_target(target)
+	if payload.is_empty():
+		return false
+	payload["slot"] = slot_index
+	if not _net.send_match_command(COMMAND_BUY_PIECE, payload):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 备战席 → 友方区域：房主直接执行并广播；客机只发 deploy_piece 命令。
+func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+
+	if _host:
+		var result: Dictionary = director.deploy_from_bench(bench_index, cell)
+		if not result.ok:
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_DEPLOY_PIECE, {
+		"bench": bench_index,
+		"col": cell.x,
+		"row": cell.y,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 任意单位攻击：房主直接执行并广播；客机只发 attack_unit 命令。
+func request_attack_unit(attacker_id: String, target_id: String) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+
+	if _host:
+		var result: Dictionary = director.attack_unit(attacker_id, target_id)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_ATTACK_UNIT, {
+		"attacker": attacker_id,
+		"target": target_id,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+func _encode_place_target(target: Dictionary) -> Dictionary:
+	var kind := str(target.get("kind", ""))
+	if kind == "bench":
+		var index = target.get("index", null)
+		if not _is_number(index):
+			return {}
+		return {"kind": "bench", "index": int(index)}
+	if kind == "board":
+		var cell = target.get("cell", null)
+		if typeof(cell) != TYPE_VECTOR2I:
+			return {}
+		return {"kind": "board", "col": int(cell.x), "row": int(cell.y)}
+	return {}
+
+
 # ---------------------------------------------------------------------------
 # Generic movement
 # ---------------------------------------------------------------------------
@@ -155,7 +354,7 @@ func _commit_move(unit_id: String, cell: Vector2i) -> bool:
 			return false
 		if is_instance_valid(_board):
 			_board.move_unit(unit_id, cell)
-		_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(director.state))
+		_broadcast_snapshot()
 		_refresh()
 		return true
 
@@ -175,6 +374,14 @@ func _clear_selection() -> void:
 		_move_controller.clear()
 	elif is_instance_valid(_board):
 		_board.clear_move_targets()
+
+
+func clear_selection() -> void:
+	_clear_selection()
+
+
+func is_pending() -> bool:
+	return _pending
 
 
 func _unit_cells(state) -> Dictionary:
@@ -212,11 +419,135 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 			_resync_client()
 			return
 		_clear_selection()
-		_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(state))
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_UPGRADE_SHOP:
+		var upgrade_result: Dictionary = director.upgrade_shop()
+		if not upgrade_result.ok:
+			_resync_client()
+			return
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_REFRESH_SHOP:
+		var refresh_result: Dictionary = director.refresh_shop()
+		if not refresh_result.ok:
+			_resync_client()
+			return
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_SET_SHOP_LOCK:
+		var locked_value = payload.get("locked", null)
+		if typeof(locked_value) != TYPE_BOOL:
+			_resync_client()
+			return
+		var lock_result: Dictionary = director.set_shop_lock(side, bool(locked_value))
+		if not lock_result.ok:
+			_resync_client()
+			return
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_BUY_PIECE:
+		var buy_payload: Dictionary = _parse_buy_payload(payload)
+		if buy_payload.is_empty():
+			_resync_client()
+			return
+		var buy_result: Dictionary = director.buy_piece(
+			int(buy_payload["slot"]), buy_payload["target"]
+		)
+		if not buy_result.ok:
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_DEPLOY_PIECE:
+		var deploy_payload: Dictionary = _parse_deploy_payload(payload)
+		if deploy_payload.is_empty():
+			_resync_client()
+			return
+		var deploy_result: Dictionary = director.deploy_from_bench(
+			int(deploy_payload["bench"]), deploy_payload["cell"]
+		)
+		if not deploy_result.ok:
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_ATTACK_UNIT:
+		var attack_payload: Dictionary = _parse_attack_payload(payload)
+		if attack_payload.is_empty():
+			_resync_client()
+			return
+		var attack_result: Dictionary = director.attack_unit(
+			str(attack_payload["attacker"]), str(attack_payload["target"])
+		)
+		if not bool(attack_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
 		_refresh()
 		return
 
 	_resync_client()
+
+
+func _parse_buy_payload(payload: Dictionary) -> Dictionary:
+	var slot = payload.get("slot", null)
+	if not _is_number(slot):
+		return {}
+	var kind := str(payload.get("kind", ""))
+	if kind == "bench":
+		var bench_index = payload.get("index", null)
+		if not _is_number(bench_index):
+			return {}
+		return {
+			"slot": int(slot),
+			"target": {"kind": "bench", "index": int(bench_index)},
+		}
+	if kind == "board":
+		var col = payload.get("col", null)
+		var row = payload.get("row", null)
+		if not _is_number(col) or not _is_number(row):
+			return {}
+		return {
+			"slot": int(slot),
+			"target": {"kind": "board", "cell": Vector2i(int(col), int(row))},
+		}
+	return {}
+
+
+func _parse_deploy_payload(payload: Dictionary) -> Dictionary:
+	var bench_index = payload.get("bench", null)
+	var col = payload.get("col", null)
+	var row = payload.get("row", null)
+	if not _is_number(bench_index) or not _is_number(col) or not _is_number(row):
+		return {}
+	return {
+		"bench": int(bench_index),
+		"cell": Vector2i(int(col), int(row)),
+	}
+
+
+func _parse_attack_payload(payload: Dictionary) -> Dictionary:
+	var attacker_id := str(payload.get("attacker", ""))
+	var target_id := str(payload.get("target", ""))
+	if attacker_id == "" or target_id == "" or attacker_id == target_id:
+		return {}
+	return {"attacker": attacker_id, "target": target_id}
 
 
 func _parse_move_payload(payload: Dictionary) -> Dictionary:
@@ -236,31 +567,101 @@ func _parse_move_payload(payload: Dictionary) -> Dictionary:
 
 func _resync_client() -> void:
 	if _net != null and director != null and director.state != null:
-		_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(director.state))
+		_broadcast_snapshot()
 
 
 ## 房主：每次换方/结束都广播快照。
 func _on_host_turn_started(_side: String, _round: int) -> void:
 	_clear_selection()
-	_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(director.state))
+	_broadcast_snapshot()
 	_refresh()
 
 
 func _on_host_match_ended(_winner: String) -> void:
 	_clear_selection()
-	_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(director.state))
+	_broadcast_snapshot()
 	_refresh()
+
+
+## 房主按接收方裁剪私有商店格；客机只拿自己的 5 格。
+func _broadcast_snapshot() -> void:
+	if not _host or _net == null or director == null or director.state == null:
+		return
+	var viewer := str(_net.remote_side)
+	if viewer == "":
+		# 阵营未知时不发货位，避免把双方商店泄露给客机。
+		_net.broadcast_match_snapshot(SNAPSHOT_SCRIPT.capture(director.state, "__none__"))
+		return
+	_net.send_match_snapshot_to(viewer, SNAPSHOT_SCRIPT.capture(director.state, viewer))
 
 
 ## 客机：应用房主快照。
 func _on_snapshot_received(snapshot: Dictionary) -> void:
 	if _host or director == null or director.state == null:
 		return
+
+	# 快照前保存全部单位引用与 acted 标记；死亡单位会在 apply 时被移除，
+	# 但仍可用这些引用反推它被谁攻击、伤害是多少。
+	var units_before: Dictionary = {}
+	var acted_before: Dictionary = {}
+	for unit in director.state.get_units():
+		if unit == null:
+			continue
+		units_before[unit.battle_unit_id] = {
+			"side": str(unit.side),
+			"is_hero": bool(unit.is_hero),
+			"pos": unit.pos,
+			"hp": int(unit.hp),
+		}
+		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
+
 	if not SNAPSHOT_SCRIPT.apply(snapshot, director.state):
 		return
 	_pending = false
 	_clear_selection()
+
+	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
+	# 弹道/伤害数字就找不到命中位置。
+	var inferred := _infer_attack_visual(director.state, units_before, acted_before)
+	if not inferred.is_empty():
+		attack_visual_requested.emit(
+			str(inferred.get("attacker", "")),
+			str(inferred.get("target", "")),
+			int(inferred.get("damage", 0)),
+			bool(inferred.get("ranged", false))
+		)
 	_refresh()
+
+
+func _infer_attack_visual(state, units_before: Dictionary, acted_before: Dictionary) -> Dictionary:
+	for attacker in state.get_units():
+		if attacker == null or not attacker.has_acted_this_turn:
+			continue
+		var attacker_id := str(attacker.battle_unit_id)
+		if bool(acted_before.get(attacker_id, false)):
+			continue
+		for target_id in units_before:
+			var target_info: Dictionary = units_before[target_id]
+			if str(target_info.get("side", "")) == attacker.side:
+				continue
+			var after = state.find_unit(str(target_id))
+			var before_hp := int(target_info.get("hp", 0))
+			var after_hp := int(after.hp) if after != null else 0
+			if after != null and after_hp >= before_hp:
+				continue
+			var target_pos: Vector2i = target_info.get("pos", Vector2i.ZERO)
+			if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos):
+				continue
+			var damage := maxi(0, before_hp - maxi(0, after_hp))
+			if damage <= 0:
+				continue
+			return {
+				"attacker": attacker_id,
+				"target": str(target_id),
+				"damage": damage,
+				"ranged": attacker.rng > 1,
+			}
+	return {}
 
 
 func _is_number(value: Variant) -> bool:

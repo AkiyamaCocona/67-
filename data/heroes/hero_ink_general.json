@@ -11,15 +11,14 @@
   "stats": {
     "hp": 30,
     "atk": 25,
-    "def": 10,
-    "res": 10,
     "spd": 6,
     "mov": 1,
     "rng": 1
   },
+  "attack_pattern": "any",
   "move_pattern": "any",
   "tags": ["hero", "melee", "human"],
-  "abilities": ["basic_attack", "hero_command"],
+  "abilities": ["basic_attack"],
   "ai_role": "hero",
   "visual": {
     "icon": "res://assets/art/heroes/ink_court/hero_ink_general/icon.png",

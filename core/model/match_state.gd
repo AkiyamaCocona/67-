@@ -7,6 +7,7 @@ extends RefCounted
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const BoardStateScript = preload("res://core/model/board_state.gd")
 const PlayerStateScript = preload("res://core/model/player_state.gd")
+const ShopPoolStateScript = preload("res://core/model/shop_pool_state.gd")
 
 var board
 var players: Dictionary = {}      # "player" / "enemy" -> PlayerState
@@ -18,6 +19,12 @@ var first_side := "player"        # 每轮固定先手方
 var phase := "TURN_START"
 var winner := ""
 var turns_completed_this_round: Dictionary = {}  # side -> true
+var shop_pool = null              # ShopPoolState：双方共享的整局池
+var shop_pool_public_sold_out: Dictionary = {}  # 客机可见的公开售罄状态
+var shop_pool_seed := 0           # 房主抽取种子（调试/复现用）
+## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
+## 来自 data/boards/*.json 的 deployment；缺省为底部两行 / 顶部两行。
+var deployment: Dictionary = {}
 
 
 func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary) -> bool:
@@ -35,6 +42,10 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	phase = "TURN_START"
 	winner = ""
 	turns_completed_this_round.clear()
+	shop_pool = ShopPoolStateScript.new()
+	shop_pool_public_sold_out.clear()
+	shop_pool_seed = 0
+	deployment = _deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
 	var starts: Dictionary = board_data.get("hero_start", {})
@@ -118,3 +129,49 @@ func check_hero_winner() -> String:
 	if enemy_dead:
 		return "player"
 	return ""
+
+
+## 某方的友方区域行范围（含首尾）。缺省：player 最下两行、enemy 最上两行。
+static func _deployment_from_data(board_data: Dictionary) -> Dictionary:
+	var result := {}
+	var rows_data: Dictionary = board_data.get("deployment", {})
+	for side in ["player", "enemy"]:
+		var default_rows := [6, 7] if side == "player" else [0, 1]
+		var side_data = rows_data.get(side, {})
+		var rows: Array = default_rows
+		if typeof(side_data) == TYPE_DICTIONARY:
+			var configured = side_data.get("rows", default_rows)
+			if typeof(configured) == TYPE_ARRAY and (configured as Array).size() >= 2:
+				rows = configured
+		var first := int(rows[0])
+		var last := int(rows[1])
+		if first > last:
+			var swap := first
+			first = last
+			last = swap
+		result[side] = Vector2i(first, last)
+	return result
+
+
+func deployment_rows(side: String) -> Vector2i:
+	return deployment.get(side, Vector2i(6, 7) if side == "player" else Vector2i(0, 1))
+
+
+## 格子是否在该方的友方区域（部署区）内。
+func is_friendly_cell(side: String, cell: Vector2i) -> bool:
+	if board == null or not board.is_inside(cell):
+		return false
+	var rows := deployment_rows(side)
+	return cell.y >= rows.x and cell.y <= rows.y
+
+
+## 该方友方区域内所有格子。
+func friendly_cells(side: String) -> Array:
+	var cells: Array = []
+	if board == null:
+		return cells
+	var rows := deployment_rows(side)
+	for row in range(rows.x, rows.y + 1):
+		for col in board.cols:
+			cells.append(Vector2i(col, row))
+	return cells

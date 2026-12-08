@@ -35,6 +35,10 @@ window/stretch/aspect="expand"
 
 enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://data/localization/zh_CN.zh_CN.translation", "res://data/localization/zh_CN.en.translation")
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

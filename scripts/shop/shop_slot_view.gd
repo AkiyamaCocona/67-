@@ -4,9 +4,11 @@ extends Control
 ## 只负责外观与点击转发，不持有商店规则或玩家金币。
 
 signal pressed(index: int)
+signal drag_started(index: int)
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
+const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 
 const SLOT_INDEX_CHARS := ["壹", "贰", "叁", "肆", "伍"]
 
@@ -16,12 +18,17 @@ var _font: Font
 var _built := false
 
 var _card: Panel
+var _art: Control
 var _disc: Panel
+var _cost_seal: Panel
 var _disc_label: Label
 var _name_label: Label
 var _sub_label: Label
 var _index_label: Label
-var _hit: Button
+var _hover: Panel
+var _hit: Control
+var _interactive := true
+var _hovering := false
 
 
 func setup(index: int, font: Font) -> void:
@@ -42,6 +49,13 @@ func _build() -> void:
 	_card.add_theme_stylebox_override("panel", ShopStyle.make_card_style())
 	add_child(_card)
 
+	_art = PIECE_VIEW_SCRIPT.new()
+	_art.name = "PieceBanner"
+	_art.setup({}, Color("#3f493f"), "", PIECE_VIEW_SCRIPT.Mode.BANNER)
+	_art.set_interactive(false)
+	_art.visible = false
+	_card.add_child(_art)
+
 	_disc = Panel.new()
 	_disc.name = "Disc"
 	_disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,49 +75,127 @@ func _build() -> void:
 	_sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_card.add_child(_sub_label)
 
+	_cost_seal = Panel.new()
+	_cost_seal.name = "CostSeal"
+	_cost_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cost_seal.visible = false
+	_cost_seal.add_theme_stylebox_override("panel", ShopStyle.make_seal_style())
+	_card.add_child(_cost_seal)
+
 	_index_label = LobbyTheme.make_label(_font, _slot_char(), 10, ShopStyle.gold(0.72))
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_index_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_card.add_child(_index_label)
 
 	# 透明点击层：hover 给一点金色纸光，不改变货位内容。
-	_hit = LobbyTheme.make_flat_button(_font)
+	# 用普通 Control 而不是 Button：拖拽松手会被拖拽层消费，Button 会一直
+	# 停留在“按住”状态，导致下一次按下不再触发 button_down。
+	_hover = Panel.new()
+	_hover.name = "HoverGlow"
+	_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover.visible = false
+	_hover.add_theme_stylebox_override("panel", ShopStyle.make_hover_style())
+	_card.add_child(_hover)
+
+	_hit = Control.new()
 	_hit.name = "Hit"
-	_hit.text = ""
-	_hit.focus_mode = Control.FOCUS_NONE
-	_hit.tooltip_text = "商店货位"
-	_hit.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	_hit.add_theme_stylebox_override("hover", ShopStyle.make_hover_style())
-	_hit.add_theme_stylebox_override("pressed", ShopStyle.make_hover_style(0.16))
-	_hit.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	_hit.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
-	_hit.pressed.connect(func() -> void: pressed.emit(_index))
+	_hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_hit.tooltip_text = "按住左键拖到友方区域（最下两行）或备战席"
+	_hit.gui_input.connect(_on_hit_input)
+	_hit.mouse_entered.connect(_on_hit_mouse_entered)
+	_hit.mouse_exited.connect(_on_hit_mouse_exited)
 	add_child(_hit)
 
 
+func _on_hit_input(event: InputEvent) -> void:
+	if not _interactive:
+		return
+	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if event.pressed:
+		_hover.visible = true
+		drag_started.emit(_index)
+	else:
+		_hover.visible = _hovering
+		pressed.emit(_index)
+	accept_event()
+
+
+func _on_hit_mouse_entered() -> void:
+	_hovering = true
+	if _interactive:
+		_hover.visible = true
+
+
+func _on_hit_mouse_exited() -> void:
+	_hovering = false
+	_hover.visible = false
+
+
 ## 未来接入具体棋子时使用；当前只保留确定性入口。
-func set_piece(display_name: String, subtitle: String, cost_text: String) -> void:
+func set_piece(display_name: String, subtitle: String, cost_text: String, disc_text := "货") -> void:
 	if not _built:
 		return
 	_name_label.text = display_name
 	_sub_label.text = subtitle
 	_index_label.text = cost_text
-	_disc_label.text = "货"
+	_disc_label.text = disc_text
 
 
-func set_empty() -> void:
+## 带矢量宽卡的货位；piece 为空时退回「虚位」样式。
+func set_piece_full(
+	display_name: String,
+	subtitle: String,
+	cost_text: String,
+	disc_text: String,
+	piece: Dictionary,
+	faction_color: Color
+) -> void:
+	set_piece(display_name, subtitle, cost_text, disc_text)
 	if not _built:
 		return
-	_name_label.text = "虚 位"
-	_sub_label.text = "待 刷 新"
+	_art.setup(piece, faction_color, "", PIECE_VIEW_SCRIPT.Mode.BANNER)
+	_art.visible = not piece.is_empty()
+	_disc.visible = piece.is_empty()
+	_cost_seal.visible = not piece.is_empty()
+	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if not piece.is_empty() else HORIZONTAL_ALIGNMENT_RIGHT
+	_index_label.add_theme_color_override(
+		"font_color",
+		Color(0.96, 0.90, 0.76, 0.98) if not piece.is_empty() else ShopStyle.gold(0.72)
+	)
+
+
+func set_empty(label := "虚 位", subtitle := "待 刷 新", disc := "虚") -> void:
+	if not _built:
+		return
+	_name_label.text = label
+	_sub_label.text = subtitle
 	_index_label.text = _slot_char()
-	_disc_label.text = "虚"
+	_disc_label.text = disc
+	_art.setup({}, Color("#3f493f"), "", PIECE_VIEW_SCRIPT.Mode.BANNER)
+	_art.visible = false
+	_disc.visible = true
+	_cost_seal.visible = false
+	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_index_label.add_theme_color_override("font_color", ShopStyle.gold(0.72))
+
+
+func set_sold_out() -> void:
+	# 已购买的空货位与池中暂时无货都用这个样式；下次回合开始会自动补货。
+	set_empty("空 位", "下 回 合 补 货", "空")
 
 
 func set_interactive(value: bool) -> void:
 	if not is_instance_valid(_hit):
 		return
-	_hit.disabled = not value
+	_interactive = value
+	_hit.mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_IGNORE
+	_hit.mouse_default_cursor_shape = (
+		Control.CURSOR_POINTING_HAND if value else Control.CURSOR_ARROW
+	)
+	if not value:
+		_hover.visible = false
 
 
 func layout_for(rect_size: Vector2, ui: float) -> void:
@@ -119,22 +211,41 @@ func layout_for(rect_size: Vector2, ui: float) -> void:
 	_disc.size = Vector2(disc_size, disc_size)
 	_disc_label.add_theme_font_size_override("font_size", maxi(12, int(round(14.0 * ui))))
 
+	_art.position = Vector2.ZERO
+	_art.size = rect_size
+
 	var text_x := _disc.position.x + disc_size + 10.0 * ui
-	var text_w := rect_size.x - text_x - 26.0 * ui
+	if _art.visible:
+		# 宽卡左侧是徽记圆牌 + 金线，文字从金线右侧开始。
+		text_x = maxf(text_x, h * 1.34)
+	var text_w := rect_size.x - text_x - 50.0 * ui
 	_name_label.position = Vector2(text_x, h * 0.14)
-	_name_label.size = Vector2(text_w, h * 0.46)
+	_name_label.size = Vector2(text_w, h * 0.44)
 	_name_label.add_theme_font_size_override("font_size", maxi(12, int(round(14.0 * ui))))
 
 	_sub_label.position = Vector2(text_x, h * 0.55)
-	_sub_label.size = Vector2(text_w, h * 0.36)
+	_sub_label.size = Vector2(text_w, h * 0.34)
 	_sub_label.add_theme_font_size_override("font_size", maxi(9, int(round(10.0 * ui))))
 
-	_index_label.position = Vector2(rect_size.x - 22.0 * ui, 0.0)
-	_index_label.size = Vector2(14.0 * ui, h)
+	_index_label.position = Vector2(rect_size.x - 48.0 * ui, 0.0)
+	_index_label.size = Vector2(40.0 * ui, h)
 	_index_label.add_theme_font_size_override("font_size", maxi(9, int(round(10.0 * ui))))
+
+	if is_instance_valid(_cost_seal):
+		var seal_size := minf(h * 0.62, 34.0 * ui)
+		_cost_seal.size = Vector2(seal_size, seal_size)
+		_cost_seal.position = Vector2(
+			rect_size.x - seal_size - 6.0 * ui,
+			(h - seal_size) * 0.5
+		)
+		if _cost_seal.visible:
+			_index_label.position = _cost_seal.position
+			_index_label.size = _cost_seal.size
 
 	_hit.position = Vector2.ZERO
 	_hit.size = rect_size
+	_hover.position = Vector2.ZERO
+	_hover.size = rect_size
 
 
 func _slot_char() -> String:

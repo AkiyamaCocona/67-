@@ -11,15 +11,14 @@
   "stats": {
     "hp": 30,
     "atk": 20,
-    "def": 8,
-    "res": 12,
     "spd": 7,
     "mov": 1,
-    "rng": 2
+    "rng": 1
   },
+  "attack_pattern": "any",
   "move_pattern": "any",
   "tags": ["hero", "ranged", "spirit"],
-  "abilities": ["basic_attack", "jade_bolt"],
+  "abilities": ["basic_attack"],
   "ai_role": "hero",
   "visual": {
     "icon": "res://assets/art/heroes/jade_court/hero_jade_sovereign/icon.png",

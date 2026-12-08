@@ -34,8 +34,8 @@ func _run() -> void:
 	if purse.z_index <= main._bench.z_index:
 		_fail("gold purse should render above the bench")
 		return
-	if purse.z_index >= main._shop.z_index:
-		_fail("gold purse should stay below the shop panel")
+	if purse.z_index <= main._shop.z_index:
+		_fail("gold purse should draw above the shop's drop shadow")
 		return
 
 	if not _check_between_shop_and_bench(purse, main):

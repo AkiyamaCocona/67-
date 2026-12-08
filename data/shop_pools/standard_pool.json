@@ -1,23 +1,26 @@
 {
   "id": "standard_pool",
-  "schema_version": 3,
+  "schema_version": 5,
   "slots": 5,
-  "refresh_cost": 2,
-  "free_refresh_per_turn": 1,
+  "refresh_cost": 1,
+  "auto_refresh_on_turn_start": true,
+  "free_manual_refreshes_per_turn": 0,
+  "upgrade_costs": [6, 10, 15, 21],
   "lock_enabled": true,
-  "allow_duplicates": false,
-  "rarity_odds": {
-    "1": [1.0, 0.0, 0.0, 0.0, 0.0],
-    "2": [0.75, 0.25, 0.0, 0.0, 0.0],
-    "3": [0.55, 0.30, 0.15, 0.0, 0.0],
-    "4": [0.40, 0.35, 0.20, 0.05, 0.0],
-    "5": [0.30, 0.35, 0.25, 0.10, 0.0],
-    "6": [0.20, 0.30, 0.30, 0.15, 0.05],
-    "7": [0.15, 0.25, 0.30, 0.20, 0.10],
-    "8": [0.10, 0.20, 0.30, 0.25, 0.15]
+  "allow_duplicates": true,
+  "draw_mode": "flat_copies",
+  "copies_by_rarity": {
+    "1": 21,
+    "2": 18,
+    "3": 15,
+    "4": 12,
+    "5": 9
   },
   "entries": [
-    { "piece_id": "ink_blade", "min_level": 1, "weight": 1.0 },
-    { "piece_id": "jade_spirit", "min_level": 2, "weight": 1.0 }
+    { "piece_id": "ink_blade" },
+    { "piece_id": "jade_spirit" },
+    { "piece_id": "ink_scribe" },
+    { "piece_id": "jade_warden" },
+    { "piece_id": "ink_dragon" }
   ]
 }

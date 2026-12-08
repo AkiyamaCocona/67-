@@ -42,8 +42,15 @@ static func is_in_attack_range(attacker, target) -> bool:
 		return false
 	if not attacker.is_alive() or not target.is_alive():
 		return false
+	return is_in_attack_range_to_cell(attacker, target.pos)
 
-	var delta: Vector2i = target.pos - attacker.pos
+
+## 只看攻击者射程与目标坐标，不检查目标是否存活。
+## 联机动画需要根据快照反推“攻击了哪个已经被移除的单位”时使用。
+static func is_in_attack_range_to_cell(attacker, target_pos: Vector2i) -> bool:
+	if attacker == null:
+		return false
+	var delta: Vector2i = target_pos - attacker.pos
 	var radius := maxi(1, attacker.rng)
 	if attacker.attack_pattern == "any":
 		return maxi(absi(delta.x), absi(delta.y)) <= radius

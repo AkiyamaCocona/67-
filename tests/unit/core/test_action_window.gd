@@ -7,7 +7,7 @@ const ActionWindowScript = preload("res://core/rules/action_window.gd")
 func _unit(id: String, side: String, spd: int):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(id, id, {
-		"stats": {"hp": 10, "atk": 1, "def": 0, "res": 0, "spd": spd, "mov": 1, "rng": 1},
+		"stats": {"hp": 10, "atk": 1, "spd": spd, "mov": 1, "rng": 1},
 		"rarity": 1,
 	}, side, Vector2i.ZERO)
 	unit.battle_unit_id = id

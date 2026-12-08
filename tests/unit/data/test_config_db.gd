@@ -23,6 +23,9 @@ func test_required_data_exists() -> void:
 	db.load_all()
 	assert_true(db.pieces.has("ink_blade"), "ink_blade missing")
 	assert_true(db.pieces.has("jade_spirit"), "jade_spirit missing")
+	assert_true(db.pieces.has("ink_scribe"), "ink_scribe missing")
+	assert_true(db.pieces.has("jade_warden"), "jade_warden missing")
+	assert_true(db.pieces.has("ink_dragon"), "ink_dragon missing")
 	assert_true(db.heroes.has("hero_ink_general"), "hero_ink_general missing")
 	assert_true(db.heroes.has("hero_jade_sovereign"), "hero_jade_sovereign missing")
 	assert_true(db.economies.has("test_economy"), "test_economy missing")
@@ -46,6 +49,16 @@ func test_hero_points_and_economy() -> void:
 	db.free()
 
 
+func test_hero_attack_range_is_1c() -> void:
+	var db = _new_db()
+	db.load_all()
+	for hero_id in ["hero_ink_general", "hero_jade_sovereign"]:
+		var hero: Dictionary = db.heroes.get(hero_id, {})
+		assert_eq(int(hero.get("stats", {}).get("rng", -1)), 1, "%s hero rng should be 1" % hero_id)
+		assert_eq(str(hero.get("attack_pattern", "")), "any", "%s hero attack pattern should be any" % hero_id)
+	db.free()
+
+
 func test_shop_excludes_heroes() -> void:
 	var db = _new_db()
 	db.load_all()
@@ -54,6 +67,42 @@ func test_shop_excludes_heroes() -> void:
 	for entry in entries:
 		var piece_id := str(entry.get("piece_id", ""))
 		assert_false(db.heroes.has(piece_id), "shop must not contain hero '%s'" % piece_id)
+		var piece: Dictionary = db.pieces.get(piece_id, {})
+		var flags: Dictionary = piece.get("flags", {})
+		assert_true(bool(flags.get("shop_eligible", false)), "shop piece '%s' must be shop_eligible" % piece_id)
+	db.free()
+
+
+func test_shop_pool_copies_by_rarity() -> void:
+	var db = _new_db()
+	db.load_all()
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	assert_eq(str(pool.get("draw_mode", "")), "flat_copies", "default draw mode")
+	assert_true(bool(pool.get("allow_duplicates", false)), "duplicates allowed")
+	var copies: Dictionary = pool.get("copies_by_rarity", {})
+	assert_eq(int(copies.get("1", 0)), 21, "rarity 1 copies per piece")
+	assert_eq(int(copies.get("2", 0)), 18, "rarity 2 copies per piece")
+	assert_eq(int(copies.get("3", 0)), 15, "rarity 3 copies per piece")
+	assert_eq(int(copies.get("4", 0)), 12, "rarity 4 copies per piece")
+	assert_eq(int(copies.get("5", 0)), 9, "rarity 5 copies per piece")
+	db.free()
+
+
+func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
+	var db = _new_db()
+	db.load_all()
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	var ids: Array = []
+	for entry in pool.get("entries", []):
+		ids.append(str(entry.get("piece_id", "")))
+	assert_eq(ids.size(), 5, "five shop pieces after 2026-12-07 content pass")
+	for piece_id in ids:
+		var piece: Dictionary = db.pieces.get(piece_id, {})
+		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
+		assert_true(
+			str(piece.get("visual", {}).get("motif", "")) != "",
+			"every shop piece has a vector motif: %s" % piece_id
+		)
 	db.free()
 
 

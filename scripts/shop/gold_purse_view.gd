@@ -3,23 +3,24 @@ extends Control
 ## 金币牌：显示当前金币 / 本回合金币上限，放在商店右下、备战席右上的空档里。
 ##
 ## 只做视图：main 从对局状态读出 gold 与 EconomyRules 的当回合上限后调用
-## set_gold()。美术沿用商店的墨漆 + 金线 + 朱印，右侧用方孔钱币记数；
-## 上限超过 12（测试模式 100 金）时改用一条金色进度线。
+## set_gold()。美术与商店面板一致：米白宣纸底 + 金色内框 + 朱印「金」，
+## 右侧用方孔钱币记数；上限超过 12（测试模式 100 金）时改用一条金色进度线。
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const GoldPurseLayout := preload("res://scripts/shop/gold_purse_layout.gd")
 
 const ENTRANCE_DELAY := 0.46
-const INK_WASH := Color("#222820")
-const INK_WASH_DEEP := Color("#181d17")
-const PAPER_LIGHT := Color("#f2e7cc")
+## 方孔钱中央的方孔透出纸色，与整块宣纸底保持一致。
+const PAPER_TINT := Color("#efe5cc")
 const SEAL_CREAM := Color("#f0e4c8")
 
 var _font: SystemFont
 var _built := false
 var _ui := 1.0
 
+var _panel: Panel
+var _paper: ColorRect
 var _plaque_style: StyleBoxFlat
 var _inner_style: StyleBoxFlat
 var _seal: Panel
@@ -39,7 +40,9 @@ var _entrance_tween: Tween
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	z_index = 1250
+	# 商店面板 z=1500；金币牌放在商店下沿之外，需要盖过商店的大范围投影，
+	# 但仍在回合 HUD（2000）、拖拽层（3500）之下，所以取 1550。
+	z_index = 1550
 	_font = LobbyTheme.make_font()
 	_build()
 	play_entrance()
@@ -49,6 +52,26 @@ func _build() -> void:
 	if _built:
 		return
 	_built = true
+
+	# 宣纸底牌：样式与商店面板同一套（paper 底 + 金边 + 浮起阴影）。
+	_plaque_style = LobbyTheme.make_paper_style()
+	_inner_style = ShopStyle.make_inner_style()
+	_panel = Panel.new()
+	_panel.name = "GoldPlaque"
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_theme_stylebox_override("panel", _plaque_style)
+	# 让纸底绘制在本视图的 _draw（分栏线、钱币、进度线）之下。
+	_panel.show_behind_parent = true
+	add_child(_panel)
+
+	_paper = LobbyTheme.make_paper_rect()
+	_paper.name = "GoldPaper"
+	var paper_material := _paper.material as ShaderMaterial
+	if paper_material != null:
+		paper_material.set_shader_parameter("paper_color", Color("#efe5cc"))
+		paper_material.set_shader_parameter("paper_shadow", Color("#dbcca9"))
+		paper_material.set_shader_parameter("wash_strength", 0.55)
+	_panel.add_child(_paper)
 
 	_seal = Panel.new()
 	_seal.name = "GoldSeal"
@@ -63,18 +86,16 @@ func _build() -> void:
 	_seal_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_seal.add_child(_seal_label)
 
-	_value = LobbyTheme.make_label(_font, "0", 21, PAPER_LIGHT)
+	_value = LobbyTheme.make_label(_font, "0", 21, LobbyTheme.INK)
 	_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_value)
 
-	_cap_label = LobbyTheme.make_label(_font, "/ 0", 13, ShopStyle.gold(0.68))
+	_cap_label = LobbyTheme.make_label(_font, "/ 0", 13, LobbyTheme.GOLD.darkened(0.18))
 	_cap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_cap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_cap_label)
 
-	_plaque_style = _make_plaque_style()
-	_inner_style = _make_inner_style()
 	_refresh_text()
 
 
@@ -87,18 +108,20 @@ func layout_for(rect: Rect2) -> void:
 	pivot_offset = size * 0.5
 	_ui = clampf(size.y / 38.0, 0.62, 1.7)
 
-	var radius := maxi(2, int(round(size.y * 0.24)))
-	_plaque_style.corner_radius_top_left = radius
-	_plaque_style.corner_radius_top_right = radius
-	_plaque_style.corner_radius_bottom_left = radius
-	_plaque_style.corner_radius_bottom_right = radius
-	var inner_radius := maxi(1, radius - maxi(1, int(round(2.0 * _ui))))
-	_inner_style.corner_radius_top_left = inner_radius
-	_inner_style.corner_radius_top_right = inner_radius
-	_inner_style.corner_radius_bottom_left = inner_radius
-	_inner_style.corner_radius_bottom_right = inner_radius
+	# 与商店一致：纸底几乎铺满牌面，金框向内收一圈。
+	var paper_inset := maxf(1.0, 1.0 * _ui)
+	_panel.position = Vector2.ZERO
+	_panel.size = size
+	_paper.position = Vector2(paper_inset, paper_inset)
+	_paper.size = size - Vector2(paper_inset * 2.0, paper_inset * 2.0)
 	_plaque_style.shadow_size = maxi(4, int(round(9.0 * _ui)))
 	_plaque_style.shadow_offset = Vector2(0.0, 3.0 * _ui)
+
+	var frame_radius := maxi(1, int(round(2.0 * _ui)))
+	_inner_style.corner_radius_top_left = frame_radius
+	_inner_style.corner_radius_top_right = frame_radius
+	_inner_style.corner_radius_bottom_left = frame_radius
+	_inner_style.corner_radius_bottom_right = frame_radius
 
 	var pad := 9.0 * _ui
 	var seal_size := 24.0 * _ui
@@ -216,20 +239,20 @@ func _draw() -> void:
 	if size.x < 8.0 or size.y < 8.0:
 		return
 
-	draw_style_box(_plaque_style, Rect2(Vector2.ZERO, size))
-	var inset := maxf(1.5, 2.4 * _ui)
+	# 纸底由 _panel 绘制；这里只补一圈内金框、分栏线与钱币/进度线。
+	var inset := maxf(2.0, 4.0 * _ui)
 	draw_style_box(
 		_inner_style,
 		Rect2(Vector2(inset, inset), size - Vector2(inset * 2.0, inset * 2.0))
 	)
 
-	# 文字区与钱币区之间的短金线，让牌面有「钱牌」分栏感。
+	# 文字区与钱币区之间的短线，让牌面有「钱牌」分栏感。
 	var divider_x := _pip_box.position.x - 6.0 * _ui
 	if divider_x > _text_area.position.x + 8.0 * _ui:
 		draw_line(
 			Vector2(divider_x, size.y * 0.30),
 			Vector2(divider_x, size.y * 0.70),
-			ShopStyle.gold(0.26),
+			ShopStyle.ink(0.20),
 			maxf(1.0, 1.0 * _ui),
 			true
 		)
@@ -257,13 +280,13 @@ func _draw_coin(center: Vector2, radius: float, filled: bool) -> void:
 	var hole_rect := Rect2(center - Vector2(hole, hole) * 0.5, Vector2(hole, hole))
 	if filled:
 		draw_circle(center, radius, Color("#c7a25c"))
-		draw_circle(center - Vector2(radius * 0.20, radius * 0.22), radius * 0.48, Color(0.88, 0.74, 0.44, 0.38))
-		draw_rect(hole_rect, INK_WASH_DEEP)
-		draw_arc(center, radius, 0.0, TAU, 20, Color(0.94, 0.81, 0.52, 0.72), 1.0, true)
+		draw_circle(center - Vector2(radius * 0.20, radius * 0.22), radius * 0.48, Color(0.96, 0.88, 0.66, 0.42))
+		draw_rect(hole_rect, PAPER_TINT)
+		draw_rect(hole_rect, Color(0.38, 0.30, 0.14, 0.55), false, maxf(1.0, radius * 0.14))
+		draw_arc(center, radius, 0.0, TAU, 20, Color(0.41, 0.32, 0.14, 0.58), 1.0, true)
 	else:
-		draw_arc(center, radius, 0.0, TAU, 20, ShopStyle.gold(0.30), 1.0, true)
-		draw_rect(hole_rect, Color(INK_WASH.r, INK_WASH.g, INK_WASH.b, 0.85))
-		draw_rect(hole_rect, ShopStyle.gold(0.22), false, 1.0)
+		draw_arc(center, radius, 0.0, TAU, 20, ShopStyle.gold(0.34), 1.0, true)
+		draw_rect(hole_rect, ShopStyle.gold(0.24), false, 1.0)
 
 
 ## 上限过大时（例如测试模式 100 金）用一条进度金线代替几十枚钱币。
@@ -273,7 +296,7 @@ func _draw_bar() -> void:
 	draw_line(
 		Vector2(track.position.x, center_y),
 		Vector2(track.end.x, center_y),
-		Color(ShopStyle.gold(0.20).r, ShopStyle.gold(0.20).g, ShopStyle.gold(0.20).b, 0.60),
+		ShopStyle.ink(0.14),
 		track.size.y,
 		true
 	)
@@ -286,36 +309,8 @@ func _draw_bar() -> void:
 	draw_line(
 		Vector2(track.position.x, center_y),
 		Vector2(fill_end, center_y),
-		ShopStyle.gold(0.82),
+		ShopStyle.gold(0.88),
 		track.size.y,
 		true
 	)
 
-
-func _make_plaque_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(INK_WASH.r, INK_WASH.g, INK_WASH.b, 0.93)
-	style.border_color = ShopStyle.gold(0.56)
-	style.border_width_left = 1
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.shadow_color = Color(0.012, 0.018, 0.013, 0.34)
-	style.shadow_size = 10
-	style.shadow_offset = Vector2(0, 3)
-	style.anti_aliasing = true
-	style.anti_aliasing_size = 1.0
-	return style
-
-
-func _make_inner_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0)
-	style.border_color = ShopStyle.gold(0.18)
-	style.border_width_left = 1
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.anti_aliasing = true
-	style.anti_aliasing_size = 1.0
-	return style

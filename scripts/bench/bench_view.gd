@@ -2,20 +2,24 @@ extends Control
 
 ## 备战席（2 行 × 4 列，共 8 格）：贴在商店面板下沿。
 ##
-## 只做视图：每格复用棋盘的 jade_tile 材质，格子尺寸、间隙、是否有边框都
-## 跟随当前盘面样式（净涂/敦煌/墨莲/厚涂/墨框/素面）。当前不承载购买/部署
-## 规则，点击仅上报 slot_pressed，留给后续 ShopController / 部署流程接。
+## 只看图与转发输入：格子复用棋盘的 jade_tile 材质，尺寸/间隙/是否有边框都
+## 跟随当前盘面样式。空格接受商店拖拽；有棋子的格子按下即开始拖到友方区域。
 
 signal slot_pressed(index: int)
+signal drag_started(index: int, piece_id: String)
 
 const TILE_SCRIPT := preload("res://scripts/jade_tile.gd")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const BENCH_LAYOUT := preload("res://scripts/bench/bench_layout.gd")
+const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 
 const ENTRANCE_DELAY := 0.40
 
 var _frame: ColorRect
 var _tiles: Array = []
+var _piece_views: Array = []
+var _hits: Array = []
+var _pieces: Array[String] = []
 var _metrics: Dictionary = {}
 var _style := 0
 var _has_frame := false
@@ -52,6 +56,36 @@ func _build() -> void:
 			tile.clicked.connect(func(pressed_index: int) -> void: slot_pressed.emit(pressed_index))
 			add_child(tile)
 			_tiles.append(tile)
+			_pieces.append("")
+
+			var view = PIECE_VIEW_SCRIPT.new()
+			view.name = "BenchPiece_%d" % index
+			view.setup({}, Color("#3f493f"), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
+			view.set_interactive(false)
+			view.visible = false
+			add_child(view)
+			_piece_views.append(view)
+
+			var hit := Control.new()
+			hit.name = "BenchHit_%d" % index
+			hit.mouse_filter = Control.MOUSE_FILTER_STOP
+			hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			hit.gui_input.connect(_on_slot_input.bind(index))
+			add_child(hit)
+			_hits.append(hit)
+
+
+func _on_slot_input(event: InputEvent, index: int) -> void:
+	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not event.pressed:
+		return
+	var piece_id := bench_piece(index)
+	if piece_id == "":
+		slot_pressed.emit(index)
+		return
+	drag_started.emit(index, piece_id)
+	accept_event()
 
 
 ## 备战席几何（未缩放）：外框尺寸与内边带宽度。main 用它计算对齐/兜底缩放。
@@ -136,6 +170,70 @@ func _layout_tiles() -> void:
 				Vector2(pad + col * cell, pad + row * cell) / width,
 				cell / width
 			)
+
+	for i in _piece_views.size():
+		var tile = _tiles[i]
+		var piece_size: Vector2 = tile.size * 0.96
+		var view = _piece_views[i]
+		view.position = tile.position + (tile.size - piece_size) * 0.5
+		view.size = piece_size
+		view.pivot_offset = piece_size * 0.5
+
+	for i in _hits.size():
+		var tile = _tiles[i]
+		var hit = _hits[i]
+		hit.position = tile.position
+		hit.size = tile.size
+
+
+# ---------------------------------------------------------------------------
+# Contents
+# ---------------------------------------------------------------------------
+
+## entries: 8 个 {empty, piece, color}（piece 为 ConfigDB 棋子字典）。
+func set_slots(entries: Array) -> void:
+	for i in _piece_views.size():
+		var view = _piece_views[i]
+		var entry = entries[i] if i < entries.size() else {}
+		var piece: Dictionary = entry.get("piece", {}) if typeof(entry) == TYPE_DICTIONARY else {}
+		var piece_id := str(entry.get("piece_id", "")) if typeof(entry) == TYPE_DICTIONARY else ""
+		if piece.is_empty() or piece_id == "":
+			_pieces[i] = ""
+			view.visible = false
+			continue
+		_pieces[i] = piece_id
+		view.setup(piece, entry.get("color", Color("#3f493f")), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
+		view.set_sick(bool(entry.get("sick", false)))
+		view.visible = true
+
+
+func bench_piece(index: int) -> String:
+	if index < 0 or index >= _pieces.size():
+		return ""
+	return str(_pieces[index])
+
+
+func slot_at_global(global_pos: Vector2) -> int:
+	var local := get_global_transform().affine_inverse() * global_pos
+	for i in _hits.size():
+		var hit: Control = _hits[i]
+		if Rect2(hit.position, hit.size).has_point(local):
+			return i
+	return -1
+
+
+## 拖拽时给所有空位（或指定格）加金色高亮。
+func set_drop_highlights(indices: Array) -> void:
+	var wanted: Dictionary = {}
+	for index in indices:
+		wanted[int(index)] = true
+	for i in _tiles.size():
+		_tiles[i].set_place_highlight(wanted.has(i))
+
+
+func clear_drop_highlights() -> void:
+	for tile in _tiles:
+		tile.set_place_highlight(false)
 
 
 func play_entrance() -> void:

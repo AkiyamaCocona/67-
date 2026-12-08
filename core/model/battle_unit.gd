@@ -14,8 +14,6 @@ var pos := Vector2i.ZERO
 var hp := 0
 var max_hp := 0
 var atk := 0
-var defense := 0
-var res := 0
 var spd := 1  # 保留但不用；不决定行动顺序（N15）
 var mov := 0
 var rng := 1
@@ -63,8 +61,6 @@ func setup_from_data(
 	max_hp = int(stats.get("hp", 1))
 	hp = max_hp
 	atk = int(stats.get("atk", 0))
-	defense = int(stats.get("def", 0))
-	res = int(stats.get("res", 0))
 	spd = maxi(1, int(stats.get("spd", 1)))
 	mov = maxi(0, int(stats.get("mov", 0)))
 	rng = maxi(1, int(stats.get("rng", 1)))

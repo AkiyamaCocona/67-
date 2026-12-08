@@ -355,7 +355,7 @@ func _start_match() -> void:
 	match_started.emit(info)
 
 
-## 客机 → 房主：发送对局命令（end_turn / move_unit）。
+## 客机 → 房主：发送对局命令（end_turn / move_unit / upgrade_shop）。
 func send_match_command(command: String, payload: Dictionary = {}) -> bool:
 	if role != Role.CLIENT or not match_running or not _peer_ready():
 		return false
@@ -366,9 +366,19 @@ func send_match_command(command: String, payload: Dictionary = {}) -> bool:
 	return true
 
 
-## 房主 → 全体客机：广播权威快照。
+## 房主 → 全体客机：广播权威快照（公开信息用）。
 func broadcast_match_snapshot(snapshot: Dictionary) -> void:
 	if role != Role.HOST or not match_running:
+		return
+	_send_to_all(Protocol.Message.MATCH_SNAPSHOT, {"snapshot": snapshot})
+
+
+## 房主 → 指定阵营的客机：发送只含该方私有商店信息的快照。
+## v1 为 1v1；side 必须是 remote_side，host 自己的状态直接本地读取。
+func send_match_snapshot_to(side: String, snapshot: Dictionary) -> void:
+	if role != Role.HOST or not match_running:
+		return
+	if side == "" or side == local_side or side != remote_side:
 		return
 	_send_to_all(Protocol.Message.MATCH_SNAPSHOT, {"snapshot": snapshot})
 

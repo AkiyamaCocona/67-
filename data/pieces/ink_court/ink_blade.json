@@ -6,22 +6,21 @@
   "faction": "ink_court",
   "class": "warrior",
   "rarity": 1,
-  "cost": 1,
+  "cost": 3,
   "stats": {
     "hp": 70,
     "atk": 12,
-    "def": 3,
-    "res": 3,
     "spd": 6,
     "mov": 3,
     "rng": 1
   },
   "tags": ["melee", "human"],
-  "abilities": ["basic_attack", "ink_slash"],
+  "abilities": ["basic_attack"],
   "attack_pattern": "any",
   "move_pattern": "orthogonal",
   "ai_role": "frontline",
   "visual": {
+    "motif": "blade",
     "icon": "res://assets/art/pieces/ink_court/ink_blade/icon.png",
     "portrait": "res://assets/art/pieces/ink_court/ink_blade/portrait.png",
     "theme": "ink"

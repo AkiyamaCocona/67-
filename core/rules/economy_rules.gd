@@ -24,7 +24,6 @@ static func apply_turn_start(player, economy: Dictionary, own_turn_index: int) -
 		player.gold = grant
 	else:
 		player.gold += grant
-	player.xp += int(economy.get("xp_per_turn", 0))
 	return grant
 
 

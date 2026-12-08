@@ -3,6 +3,8 @@ extends RefCounted
 
 ## 普通单位伤害管线（02 §9）。
 ## 英雄星级伤害暂不在这里实现（H1a 细节未定）；target.is_hero 时直接返回 0。
+## 2026-12-07：单位不再有物防/法抗，伤害管线没有 DEF/RES 项；
+## 只保留通用 damage_reduction（真实伤害忽略）与易伤/暴击。
 
 static func compute_damage(
 	source,
@@ -31,8 +33,6 @@ static func compute_damage(
 		base *= 1.0 + source.damage_bonus
 
 	if damage_type != "true":
-		var defense_value: int = target.defense if damage_type == "physical" else target.res
-		base *= 100.0 / (100.0 + maxf(0.0, float(defense_value)))
 		var reduction := clampf(target.damage_reduction, 0.0, 0.9)
 		base *= 1.0 - reduction
 

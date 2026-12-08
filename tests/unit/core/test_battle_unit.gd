@@ -27,7 +27,7 @@ func test_piece_and_hero_fields() -> void:
 func test_turn_flags() -> void:
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "ink_blade", {
-		"stats": {"hp": 10, "atk": 1, "def": 0, "res": 0, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 10, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
 		"rarity": 1,
 	}, "player", Vector2i.ZERO)
 

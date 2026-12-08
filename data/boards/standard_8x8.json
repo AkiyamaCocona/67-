@@ -4,8 +4,8 @@
   "cols": 8,
   "rows": 8,
   "deployment": {
-    "player": { "rows": [4, 7] },
-    "enemy": { "rows": [0, 3] }
+    "player": { "rows": [6, 7] },
+    "enemy": { "rows": [0, 1] }
   },
   "hero_start": {
     "player": { "col": 3, "row": 7 },

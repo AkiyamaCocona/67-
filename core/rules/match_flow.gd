@@ -12,6 +12,8 @@ extends RefCounted
 ## - 英雄死亡立即结束；
 ## - T1 状态 tick / T2 亡语顺序未确认，这里只留接口。
 
+const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
+
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
 const PHASE_TURN_END := "TURN_END"
@@ -61,7 +63,8 @@ static func can_end_turn(state, side: String) -> bool:
 static func end_turn(
 	state,
 	side: String,
-	economy: Dictionary = {}
+	economy: Dictionary = {},
+	shop_pool: Dictionary = {}
 ) -> Dictionary:
 	if state.winner != "" or state.phase == PHASE_MATCH_END:
 		return _fail("ERR_MATCH_OVER")
@@ -69,6 +72,9 @@ static func end_turn(
 		return _fail("ERR_PHASE")
 	if side != state.active_side:
 		return _fail("ERR_NOT_YOUR_TURN")
+
+	# 回合结束：该方当前商店星级的升级价 -1（最低 0），升星后重新按原价。
+	ShopRulesScript.apply_turn_end(state.get_player(side), shop_pool)
 
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]

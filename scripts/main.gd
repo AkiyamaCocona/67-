@@ -10,7 +10,16 @@ const SHOP_VIEW_SCRIPT := preload("res://scripts/shop/shop_view.gd")
 const BENCH_VIEW_SCRIPT := preload("res://scripts/bench/bench_view.gd")
 const GOLD_PURSE_SCRIPT := preload("res://scripts/shop/gold_purse_view.gd")
 const GOLD_PURSE_LAYOUT := preload("res://scripts/shop/gold_purse_layout.gd")
+const DRAG_LAYER_SCRIPT := preload("res://scripts/ui/piece_drag_layer.gd")
+const ATTACK_ARROW_SCRIPT := preload("res://scripts/ui/attack_arrow_layer.gd")
+const ATTACK_GESTURE_SCRIPT := preload("res://scripts/match/attack_gesture.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
+const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
+const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
+const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const ShopStyleScript := preload("res://scripts/shop/shop_style.gd")
+const ShopLayoutScript := preload("res://scripts/shop/shop_layout.gd")
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const GEAR_ICON_SCRIPT := preload("res://scripts/ui/gear_icon_button.gd")
 const TURN_HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
 const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
@@ -27,7 +36,17 @@ var _right_group: Control
 var _shop: Control
 var _bench: Control
 var _gold_purse: Control
+var _drag_layer: Control
+var _attack_arrow: Control
+var _attack_gesture: Node
+var _toast: Label
+var _toast_tween: Tween
+var _drag_source := ""
+var _drag_slot := -1
+var _drag_piece_id := ""
+var _drag_piece: Dictionary = {}
 var _economy: Dictionary = {}
+var _shop_pool: Dictionary = {}
 var _hint_group: Control
 var _hint: Label
 var _gear_button: Button
@@ -93,18 +112,22 @@ var _peer_left_pending := false
 
 
 func _ready() -> void:
+	TranslationServer.set_locale("zh_CN")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# 根节点不拦截空白区域的点击，让棋盘能通过 _unhandled_input 取消选择。
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_fonts()
 	_build_background()
 	_build_board()
+	_build_attack_layer()
 	_board.set_style(_style_index)
 	_build_left_ornament()
 	_build_right_ornament()
 	_build_shop()
 	_build_bench()
 	_build_gold_purse()
+	_build_drag_layer()
+	_build_toast()
 	_build_hint()
 	_build_settings()
 
@@ -277,12 +300,17 @@ func _build_shop() -> void:
 	_shop.name = "Shop"
 	add_child(_shop)
 	_configure_shop()
+	_shop.upgrade_requested.connect(_on_shop_upgrade_requested)
+	_shop.refresh_requested.connect(_on_shop_refresh_requested)
+	_shop.lock_toggled.connect(_on_shop_lock_toggled)
+	_shop.slot_drag_started.connect(_on_shop_drag_started)
 
 
 func _build_bench() -> void:
 	_bench = BENCH_VIEW_SCRIPT.new()
 	_bench.name = "Bench"
 	add_child(_bench)
+	_bench.drag_started.connect(_on_bench_drag_started)
 
 
 ## 金币牌：商店右下 / 备战席右上，显示本地玩家的当前金币与本回合上限。
@@ -292,7 +320,37 @@ func _build_gold_purse() -> void:
 	add_child(_gold_purse)
 
 
-## 商店当前只搭 UI：费用/星级来自 data，购买/刷新/升级规则尚未接入。
+## 攻击瞄准层：在棋盘/单位之上、商店/备战席之下，只画箭头和准星。
+func _build_attack_layer() -> void:
+	_attack_arrow = ATTACK_ARROW_SCRIPT.new()
+	_attack_arrow.name = "AttackArrowLayer"
+	add_child(_attack_arrow)
+
+
+## 拖拽层放在商店/备战席之上、设置层之下。
+func _build_drag_layer() -> void:
+	_drag_layer = DRAG_LAYER_SCRIPT.new()
+	_drag_layer.name = "PieceDragLayer"
+	add_child(_drag_layer)
+	_drag_layer.moved.connect(_on_drag_moved)
+	_drag_layer.dropped.connect(_on_drag_dropped)
+	_drag_layer.cancelled.connect(_on_drag_cancelled)
+
+
+## 轻提示：金币不足 / 此处不可放置。
+func _build_toast() -> void:
+	_toast = _make_chinese_label("", 15, Color(0.96, 0.91, 0.78, 0.98))
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.02, 0.90))
+	_toast.add_theme_constant_override("shadow_offset_x", 1)
+	_toast.add_theme_constant_override("shadow_offset_y", 2)
+	_toast.z_index = 3600
+	_toast.modulate.a = 0.0
+	add_child(_toast)
+
+
+## 商店费用/星级来自 data；升级扣费由 ShopRules 在行动方状态上执行。
 func _configure_shop() -> void:
 	var config = get_node_or_null("/root/ConfigDB")
 	if config == null or not is_instance_valid(_shop):
@@ -301,17 +359,14 @@ func _configure_shop() -> void:
 	var match_data: Dictionary = config.get_match()
 	var pool: Dictionary = config.get_shop_pool(str(match_data.get("shop_pool_id", "standard_pool")))
 	var economy: Dictionary = config.get_economy(str(match_data.get("economy_id", "test_economy")))
+	_shop_pool = pool
 	_economy = economy
 	_shop.set_refresh_cost(int(pool.get("refresh_cost", 0)))
 	_shop.set_lock_enabled(bool(pool.get("lock_enabled", false)))
 
-	var level_table: Array = economy.get("level_table", [])
-	if not level_table.is_empty():
-		var first_level: Dictionary = level_table[0]
-		_shop.set_upgrade_cost(int(first_level.get("cost_to_next", 0)))
-
-	# 开局等级 1；后续接入商店逻辑时改为读取本地玩家状态。
+	# 开局 1 星；拿到对局状态后由 _sync_shop_from_state() 覆盖。
 	_shop.set_level(1)
+	_shop.set_upgrade_cost(ShopRulesScript.base_upgrade_cost(pool, 1), false)
 
 
 ## 备战席贴在商店下方，两行格子垂直对齐主棋盘最下面两行。
@@ -824,6 +879,7 @@ func _toggle_settings() -> void:
 func _open_settings() -> void:
 	if _settings_open:
 		return
+	_cancel_attack_gesture()
 	_settings_open = true
 	_finish_entrance()
 	_layout_settings()
@@ -875,6 +931,7 @@ func _on_quit_pressed() -> void:
 
 
 func _return_to_lobby() -> void:
+	_cancel_attack_gesture()
 	_finish_entrance()
 	if _online:
 		_leave_online_to_lobby()
@@ -892,31 +949,159 @@ func _build_local_turn_flow() -> void:
 	add_child(_local_turn_flow)
 	if not _local_turn_flow.setup(_board):
 		push_warning("[main] local turn flow setup failed; board stays display-only")
-	_wire_gold_updates()
+	_wire_state_updates()
 
 
 # ---------------------------------------------------------------------------
 # Gold purse (current gold / this turn's cap)
 # ---------------------------------------------------------------------------
 
-## 金币牌只读视图：本地/热座显示当前行动方，联机显示 local_side。
-## 客机不执行经济规则，金币与自己的回合序号来自房主快照（金币是公开信息）。
-func _wire_gold_updates() -> void:
+## 金币牌/商店只读视图：本地/热座显示当前行动方，联机显示 local_side。
+## 客机不执行经济/商店规则，金币、星级与折扣来自房主快照（均为公开信息）。
+func _wire_state_updates() -> void:
 	if is_instance_valid(_local_turn_flow) and _local_turn_flow.director != null:
-		_local_turn_flow.director.turn_started.connect(_on_gold_turn_started)
+		var local_director = _local_turn_flow.director
+		local_director.turn_started.connect(_on_state_turn_started)
+		local_director.match_ended.connect(_on_state_match_ended)
+		local_director.unit_attacked.connect(_on_unit_attacked)
 	if is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
-		_online_turn_flow.director.turn_started.connect(_on_gold_turn_started)
+		var online_director = _online_turn_flow.director
+		online_director.turn_started.connect(_on_state_turn_started)
+		online_director.match_ended.connect(_on_state_match_ended)
+		online_director.unit_attacked.connect(_on_unit_attacked)
+		_online_turn_flow.attack_visual_requested.connect(_on_client_attack_visual)
 		if _net != null and not bool(_net.is_host()):
-			_net.match_snapshot_received.connect(_on_gold_snapshot)
+			_net.match_snapshot_received.connect(_on_state_snapshot)
+	_setup_attack_gesture()
+	_sync_all()
+
+
+func _on_state_turn_started(_side: String, _round: int) -> void:
+	_sync_all()
+
+
+func _on_state_match_ended(_winner: String) -> void:
+	_sync_all()
+
+
+func _on_state_snapshot(_snapshot: Dictionary) -> void:
+	_sync_all()
+
+
+## 本地/热座/房主：先播攻击动画，再同步 HP/死亡/可行动状态。
+func _on_unit_attacked(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	_target_hp: int,
+	ranged: bool
+) -> void:
+	if is_instance_valid(_board):
+		_board.play_attack(attacker_id, target_id, damage, ranged)
+	_sync_all()
+
+
+## 客机：快照确认后先播攻击动画，再同步 HP/死亡/可行动状态。
+func _on_client_attack_visual(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool
+) -> void:
+	if is_instance_valid(_board):
+		_board.play_attack(attacker_id, target_id, damage, ranged)
+	_sync_all()
+
+
+## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。
+func _setup_attack_gesture() -> void:
+	if is_instance_valid(_attack_gesture):
+		return
+	var state = _current_match_state()
+	if state == null or not is_instance_valid(_board) or not is_instance_valid(_attack_arrow):
+		return
+	_attack_gesture = ATTACK_GESTURE_SCRIPT.new()
+	_attack_gesture.name = "AttackGesture"
+	add_child(_attack_gesture)
+	_attack_gesture.setup(
+		_board,
+		state,
+		_attack_arrow,
+		Callable(self, "_can_attack_now"),
+		Callable(self, "_clear_board_selection")
+	)
+	_attack_gesture.attack_requested.connect(_on_attack_requested)
+
+
+func _can_attack_now() -> bool:
+	if _settings_open:
+		return false
+	return _can_place_now()
+
+
+func _on_attack_requested(attacker_id: String, target_id: String) -> void:
+	if not _can_attack_now():
+		return
+	_commit_unit_attack(attacker_id, target_id)
+
+
+func _commit_unit_attack(attacker_id: String, target_id: String) -> bool:
+	if _online:
+		if not is_instance_valid(_online_turn_flow):
+			return false
+		return _online_turn_flow.request_attack_unit(attacker_id, target_id)
+	if not is_instance_valid(_local_turn_flow):
+		return false
+	var result: Dictionary = _local_turn_flow.attack_unit(attacker_id, target_id)
+	if not bool(result.get("ok", false)):
+		_show_toast(_attack_error_text(str(result.get("error_code", ""))))
+		_sync_all()
+		return false
+	return true
+
+
+func _attack_error_text(code: String) -> String:
+	match code:
+		AttackRulesScript.ERR_OUT_OF_RANGE:
+			return "目 标 不 在 攻 击 范 围"
+		AttackRulesScript.ERR_NOT_YOUR_TURN, AttackRulesScript.ERR_PHASE:
+			return "现 在 不 是 你 的 回 合"
+		AttackRulesScript.ERR_CANNOT_ACT:
+			return "该 棋 子 本 回 合 已 行 动"
+		_:
+			return "无 法 攻 击"
+
+
+func _cancel_attack_gesture() -> void:
+	if is_instance_valid(_attack_gesture):
+		_attack_gesture.cancel()
+
+
+## 一次把金币、商店、备战席、棋盘单位同步到当前权威状态。
+func _sync_all() -> void:
 	_sync_gold()
+	_sync_shop_from_state()
+	_sync_bench_from_state()
+	_sync_board_units()
+	_sync_hero_stars()
 
 
-func _on_gold_turn_started(_side: String, _round: int) -> void:
-	_sync_gold()
+## 单机/热座看当前行动方；联机始终看 local_side。
+func _display_side() -> String:
+	if _online and _net != null:
+		return str(_net.local_side)
+	var state = _current_match_state()
+	if state == null:
+		return "player"
+	return str(state.active_side)
 
 
-func _on_gold_snapshot(_snapshot: Dictionary) -> void:
-	_sync_gold()
+## 棋盘视角的「己方」：单机/热座固定 player（不翻转），联机固定 local_side。
+## 视角另一侧即敌方，棋子统一用红色边框区分。
+func _board_view_side() -> String:
+	if _online and _net != null:
+		return str(_net.local_side)
+	return "player"
 
 
 func _sync_gold() -> void:
@@ -930,15 +1115,486 @@ func _sync_gold() -> void:
 	if state == null:
 		return
 
-	var side := str(state.active_side)
-	if _online and _net != null:
-		side = str(_net.local_side)
+	var side := _display_side()
 	var player = state.get_player(side)
 	if player == null:
 		return
 
 	var cap := EconomyRulesScript.grant_for_turn(_economy, player.own_turn_index)
 	_gold_purse.set_gold(int(player.gold), cap)
+
+
+func _current_match_state():
+	if is_instance_valid(_local_turn_flow) and _local_turn_flow.director != null:
+		return _local_turn_flow.director.state
+	if is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
+		return _online_turn_flow.director.state
+	return null
+
+
+## 商店星级/当前升级价/可交互状态都从状态同步；视图不自己算规则。
+func _sync_shop_from_state() -> void:
+	if not is_instance_valid(_shop):
+		return
+	var state = _current_match_state()
+	if state == null:
+		return
+	var side := _display_side()
+	var player = state.get_player(side)
+	if player == null:
+		return
+
+	var maxed: bool = ShopRulesScript.is_max_level(player, _shop_pool)
+	var cost := 0 if maxed else ShopRulesScript.current_upgrade_cost(player, _shop_pool)
+	_shop.set_level(int(player.shop_level))
+	_shop.set_upgrade_cost(cost, maxed)
+	_shop.set_locked(bool(player.shop_locked))
+	_shop.set_slots(_shop_slot_entries(player))
+
+	var can_act: bool = not state.is_match_over() \
+		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS
+	if _online:
+		can_act = can_act and state.active_side == side
+	_shop.set_interactive(can_act)
+
+
+## 把状态里的 5 格商店转成视图显示数据；视图不读 ConfigDB。
+func _shop_slot_entries(player) -> Array:
+	var entries: Array = []
+	var config = get_node_or_null("/root/ConfigDB")
+	for slot in player.shop_slots:
+		if typeof(slot) != TYPE_DICTIONARY or slot.is_empty():
+			entries.append({"empty": true})
+			continue
+		var piece_id := str(slot.get("piece_id", ""))
+		var piece: Dictionary = {}
+		if config != null:
+			piece = config.get_piece(piece_id)
+		var rarity := int(piece.get("rarity", 0))
+		var star := int(slot.get("star", 1))
+		var cost_value := int(piece.get("cost", 0))
+		entries.append({
+			"empty": false,
+			"piece_id": piece_id,
+			"piece": piece,
+			"color": _faction_color(piece),
+			"name": _piece_display_name(piece, piece_id),
+			"subtitle": "稀有度 %s · %d 星" % [ShopLayoutScript.level_char_for(rarity), star],
+			"cost": ShopStyleScript.cost_text(cost_value),
+			"disc": ShopLayoutScript.level_char_for(rarity),
+		})
+	return entries
+
+
+func _faction_color(piece: Dictionary) -> Color:
+	var config = get_node_or_null("/root/ConfigDB")
+	var faction_id := str(piece.get("faction", ""))
+	if config != null and config.factions.has(faction_id):
+		var color_text := str(config.factions[faction_id].get("color", ""))
+		if Color.html_is_valid(color_text):
+			return Color(color_text)
+	return Color("#3f493f")
+
+
+## 备战席：固定 8 格；空格也下发，方便视图保持位置。
+func _sync_bench_from_state() -> void:
+	if not is_instance_valid(_bench):
+		return
+	var state = _current_match_state()
+	if state == null:
+		return
+	var player = state.get_player(_display_side())
+	if player == null:
+		return
+	player.ensure_bench()
+	var config = get_node_or_null("/root/ConfigDB")
+	var entries: Array = []
+	for i in player.bench.size():
+		var piece_id: String = player.bench_piece(i)
+		if piece_id == "":
+			entries.append({"empty": true})
+			continue
+		var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+		entries.append({
+			"empty": false,
+			"piece_id": piece_id,
+			"piece": piece,
+			"color": _faction_color(piece),
+		})
+	_bench.set_slots(entries)
+
+
+## 棋盘单位：英雄 + 普通棋子都由权威状态重建/更新。
+func _sync_board_units() -> void:
+	if not is_instance_valid(_board):
+		return
+	var state = _current_match_state()
+	if state == null:
+		return
+	_board.set_view_side(_board_view_side())
+	_board.sync_units(state.get_units())
+	var director = null
+	if is_instance_valid(_local_turn_flow) and _local_turn_flow.director != null:
+		director = _local_turn_flow.director
+	elif is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
+		director = _online_turn_flow.director
+	if director != null:
+		_board.set_actionable_units(director.actionable_unit_ids())
+
+
+## 英雄左上角展示星级：暂定等于英雄所属方自己的商店等级。
+## 商店等级是公开信息，联机快照已包含双方 shop_level，不新增命令或隐藏信息。
+func _sync_hero_stars() -> void:
+	if not is_instance_valid(_board):
+		return
+	var state = _current_match_state()
+	if state == null:
+		return
+	var stars: Dictionary = {}
+	for side in ["player", "enemy"]:
+		var player = state.get_player(side)
+		if player != null:
+			stars[side] = int(player.shop_level)
+	_board.set_hero_stars(stars)
+
+
+func _piece_display_name(piece: Dictionary, fallback_id: String) -> String:
+	var key := str(piece.get("name_key", ""))
+	if key != "":
+		var translated := tr(key)
+		if translated != "" and translated != key:
+			return translated
+	return fallback_id
+
+
+func _on_shop_refresh_requested() -> void:
+	var state = _current_match_state()
+	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return
+	var side := str(state.active_side)
+	if _online and _net != null:
+		side = str(_net.local_side)
+	if _online:
+		if state.active_side != side or not is_instance_valid(_online_turn_flow):
+			_sync_shop_from_state()
+			return
+		if _online_turn_flow.request_refresh_shop():
+			_shop.lock_refresh(0.5)
+			_sync_shop_from_state()
+			_sync_gold()
+		return
+
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.refresh_shop()
+	if not result.ok:
+		push_warning("[main] shop refresh rejected: " + str(result.get("error_code", "")))
+		return
+	_shop.lock_refresh(0.5)
+	_sync_shop_from_state()
+	_sync_gold()
+
+
+func _on_shop_lock_toggled(locked: bool) -> void:
+	var state = _current_match_state()
+	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		_sync_shop_from_state()
+		return
+	var side := str(state.active_side)
+	if _online and _net != null:
+		side = str(_net.local_side)
+	if _online:
+		if state.active_side != side or not is_instance_valid(_online_turn_flow):
+			_sync_shop_from_state()
+			return
+		if not _online_turn_flow.request_set_shop_lock(locked):
+			_sync_shop_from_state()
+		return
+
+	if is_instance_valid(_local_turn_flow):
+		var result: Dictionary = _local_turn_flow.set_shop_lock(locked)
+		if not result.ok:
+			push_warning("[main] shop lock rejected: " + str(result.get("error_code", "")))
+	_sync_shop_from_state()
+
+
+func _on_shop_upgrade_requested() -> void:
+	var state = _current_match_state()
+	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return
+	var side := _display_side()
+	var player = state.get_player(side)
+	if player == null or not ShopRulesScript.can_upgrade(player, _shop_pool):
+		return
+
+	if _online:
+		if not is_instance_valid(_online_turn_flow):
+			return
+		if _online_turn_flow.request_upgrade_shop():
+			_shop.lock_upgrade(1.0)
+			_show_toast("升 级 完 成 · 刷 新 查 看 新 货")
+			_sync_shop_from_state()
+			_sync_gold()
+			_sync_hero_stars()
+		return
+
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.upgrade_shop()
+	if not result.ok:
+		push_warning("[main] shop upgrade rejected: " + str(result.get("error_code", "")))
+		return
+	_shop.lock_upgrade(1.0)
+	_show_toast("升 级 完 成 · 刷 新 查 看 新 货")
+	_sync_shop_from_state()
+	_sync_gold()
+	_sync_hero_stars()
+
+
+# ---------------------------------------------------------------------------
+# 拖拽购买 / 部署（商店 → 友方区域或备战席；备战席 → 友方区域）
+# ---------------------------------------------------------------------------
+
+func _can_place_now() -> bool:
+	var state = _current_match_state()
+	if state == null or state.is_match_over():
+		return false
+	if state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return false
+	if _online:
+		if _net == null or str(state.active_side) != str(_net.local_side):
+			return false
+		if is_instance_valid(_online_turn_flow) and _online_turn_flow.is_pending():
+			return false
+	return true
+
+
+func _on_shop_drag_started(index: int) -> void:
+	if not _can_place_now():
+		return
+	_cancel_attack_gesture()
+	var state = _current_match_state()
+	var player = state.get_player(_display_side())
+	if player == null or index < 0 or index >= player.shop_slots.size():
+		return
+	var slot = player.shop_slots[index]
+	if typeof(slot) != TYPE_DICTIONARY or slot.is_empty():
+		return
+	var piece_id := str(slot.get("piece_id", ""))
+	var piece: Dictionary = {}
+	var config = get_node_or_null("/root/ConfigDB")
+	if config != null:
+		piece = config.get_piece(piece_id)
+	if piece.is_empty():
+		return
+	if int(player.gold) < maxi(0, int(piece.get("cost", 0))):
+		_show_toast("金 币 不 足")
+		return
+	_clear_board_selection()
+	_begin_piece_drag("shop", index, piece_id, piece)
+
+
+func _on_bench_drag_started(index: int, piece_id: String) -> void:
+	if not _can_place_now():
+		return
+	_cancel_attack_gesture()
+	var state = _current_match_state()
+	var player = state.get_player(_display_side())
+	if player == null or player.bench_piece(index) != piece_id:
+		return
+	var piece: Dictionary = {}
+	var config = get_node_or_null("/root/ConfigDB")
+	if config != null:
+		piece = config.get_piece(piece_id)
+	if piece.is_empty():
+		return
+	_clear_board_selection()
+	_begin_piece_drag("bench", index, piece_id, piece)
+
+
+func _begin_piece_drag(source: String, index: int, piece_id: String, piece: Dictionary) -> void:
+	_drag_source = source
+	_drag_slot = index
+	_drag_piece_id = piece_id
+	_drag_piece = piece
+	if is_instance_valid(_drag_layer):
+		_drag_layer.begin(piece, _faction_color(piece), _piece_token_size())
+		_drag_layer.set_valid(false, "")
+	_refresh_drag_guides()
+
+
+func _refresh_drag_guides() -> void:
+	var state = _current_match_state()
+	if state == null:
+		return
+	var side := _display_side()
+	if is_instance_valid(_board):
+		var cells: Array = []
+		for cell in state.friendly_cells(side):
+			if not state.board.is_occupied(cell):
+				cells.append(cell)
+		_board.set_place_targets(cells)
+
+	if is_instance_valid(_bench):
+		if _drag_source == "shop":
+			var player = state.get_player(side)
+			var empty_slots: Array = []
+			if player != null:
+				player.ensure_bench()
+				for i in player.bench.size():
+					if player.bench_piece(i) == "":
+						empty_slots.append(i)
+			_bench.set_drop_highlights(empty_slots)
+		else:
+			_bench.clear_drop_highlights()
+
+
+func _on_drag_moved(position: Vector2) -> void:
+	if not is_instance_valid(_drag_layer):
+		return
+	var target := _drop_target_at(position)
+	var valid := bool(target.get("valid", false))
+	var hint := ""
+	if valid:
+		hint = "松 开 放 置"
+	elif not target.is_empty():
+		hint = "此 处 不 可 放 置"
+	_drag_layer.set_valid(valid, hint)
+
+
+func _on_drag_dropped(position: Vector2) -> void:
+	var source := _drag_source
+	var slot := _drag_slot
+	var target := _drop_target_at(position)
+	_clear_drag_guides()
+	_reset_drag_state()
+	if target.is_empty() or not bool(target.get("valid", false)):
+		return
+	if source == "shop":
+		_buy_piece_from_shop(slot, target)
+	elif source == "bench":
+		_deploy_bench_piece(slot, target["cell"])
+
+
+func _on_drag_cancelled() -> void:
+	_clear_drag_guides()
+	_reset_drag_state()
+
+
+func _reset_drag_state() -> void:
+	_drag_source = ""
+	_drag_slot = -1
+	_drag_piece_id = ""
+	_drag_piece = {}
+
+
+func _clear_drag_guides() -> void:
+	if is_instance_valid(_board):
+		_board.clear_place_targets()
+	if is_instance_valid(_bench):
+		_bench.clear_drop_highlights()
+
+
+## 鼠标位置 → 落点。棋盘优先；其次备战席。
+func _drop_target_at(position: Vector2) -> Dictionary:
+	if not _can_place_now() or not is_instance_valid(_board):
+		return {}
+	var state = _current_match_state()
+	var side := _display_side()
+	var player = state.get_player(side)
+	if player == null:
+		return {}
+
+	var cell: Vector2i = _board.cell_at_global(position)
+	if cell != Vector2i(-1, -1):
+		var valid: bool = state.is_friendly_cell(side, cell) and not state.board.is_occupied(cell)
+		return {"kind": "board", "cell": cell, "valid": valid}
+
+	if is_instance_valid(_bench):
+		var slot: int = _bench.slot_at_global(position)
+		if slot >= 0:
+			var valid: bool = _drag_source == "shop" and player.bench_piece(slot) == ""
+			return {"kind": "bench", "index": slot, "valid": valid}
+	return {}
+
+
+func _buy_piece_from_shop(slot_index: int, target: Dictionary) -> void:
+	if _online:
+		if is_instance_valid(_online_turn_flow):
+			if _online_turn_flow.request_buy_piece(slot_index, target) \
+				and str(target.get("kind", "")) == "board":
+				_show_toast("上 阵 · 本 回 合 待 机")
+		_sync_all()
+		return
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.buy_piece(slot_index, target)
+	if not result.ok:
+		_show_toast(_error_text(str(result.get("error_code", ""))))
+	elif str(target.get("kind", "")) == "board":
+		_show_toast("上 阵 · 本 回 合 待 机")
+	_sync_all()
+
+
+func _deploy_bench_piece(bench_index: int, cell: Vector2i) -> void:
+	if _online:
+		if is_instance_valid(_online_turn_flow):
+			if _online_turn_flow.request_deploy_piece(bench_index, cell):
+				_show_toast("上 阵 · 本 回 合 待 机")
+		_sync_all()
+		return
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.deploy_from_bench(bench_index, cell)
+	if not result.ok:
+		_show_toast(_error_text(str(result.get("error_code", ""))))
+	else:
+		_show_toast("上 阵 · 本 回 合 待 机")
+	_sync_all()
+
+
+func _piece_token_size() -> float:
+	if not is_instance_valid(_board):
+		return 72.0
+	var metrics: Dictionary = BOARD_SCRIPT.tile_metrics(_style_index, _board.size.x)
+	return maxf(28.0, float(metrics.get("tile_size", 72.0)))
+
+
+func _clear_board_selection() -> void:
+	if is_instance_valid(_local_turn_flow):
+		_local_turn_flow.clear_selection()
+	elif is_instance_valid(_online_turn_flow):
+		_online_turn_flow.clear_selection()
+
+
+func _error_text(code: String) -> String:
+	match code:
+		DeploymentRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		DeploymentRulesScript.ERR_BENCH_FULL, DeploymentRulesScript.ERR_OCCUPIED:
+			return "该 位 置 已 被 占 用"
+		DeploymentRulesScript.ERR_PHASE, DeploymentRulesScript.ERR_NOT_YOUR_TURN:
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "此 处 不 能 放 置"
+
+
+func _show_toast(text: String) -> void:
+	if not is_instance_valid(_toast) or text == "":
+		return
+	_toast.text = text
+	_toast.size = Vector2(420.0, 30.0)
+	if is_instance_valid(_board):
+		_toast.position = _board.position + Vector2(
+			_board.size.x * 0.5 - _toast.size.x * 0.5,
+			_board.size.y - 62.0
+		)
+	if is_instance_valid(_toast_tween) and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast.modulate.a = 1.0
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(0.85)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.45)
 
 
 # ---------------------------------------------------------------------------
@@ -977,7 +1633,7 @@ func _setup_online() -> void:
 
 	_net.peer_left.connect(_on_online_peer_left)
 	_net.session_ended.connect(_on_online_session_ended)
-	_wire_gold_updates()
+	_wire_state_updates()
 
 
 func _leave_online_to_lobby() -> void:

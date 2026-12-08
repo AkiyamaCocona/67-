@@ -6,11 +6,11 @@ extends RefCounted
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 
-const FORMAT_VERSION := 3
+const FORMAT_VERSION := 7
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
-const UNIT_NUMERIC_FIELDS := ["hp", "max_hp", "atk", "def", "res", "spd", "mov", "rng", "rarity"]
+const UNIT_NUMERIC_FIELDS := ["hp", "max_hp", "atk", "spd", "mov", "rng", "rarity"]
 const UNIT_FLOAT_FIELDS := [
 	"damage_bonus",
 	"damage_reduction",
@@ -20,7 +20,9 @@ const UNIT_FLOAT_FIELDS := [
 ]
 
 
-static func capture(state) -> Dictionary:
+## viewer_side 非空时，只带该方自己的商店格/锁定状态（私有信息）。
+## 不传 viewer_side 时带上双方商店格与池余量，供单机测试/调试使用。
+static func capture(state, viewer_side := "") -> Dictionary:
 	var units: Array = []
 	for unit in state.get_units():
 		if unit == null:
@@ -38,19 +40,30 @@ static func capture(state) -> Dictionary:
 			"alive": hero.is_alive(),
 		}
 
-	# 金币、等级、备战席都是公开信息；先同步金币与自己的回合序号，
-	# 客机据此显示金币牌上限（上限由 economy + own_turn_index 本地计算）。
+	# 金币、商店星级/折扣是公开信息；商店 5 格是私有信息，按 viewer 裁剪。
 	var players: Dictionary = {}
 	for side in SIDES:
 		var player = state.get_player(side)
 		if player == null:
 			continue
-		players[side] = {
+		var info := {
 			"gold": player.gold,
 			"own_turn_index": player.own_turn_index,
+			"shop_level": player.shop_level,
+			"shop_upgrade_discount": player.shop_upgrade_discount,
+			# 备战席是公开信息（docs/11）：双方都能看到对方买了什么。
+			"bench": _capture_bench(player.bench),
 		}
+		if viewer_side == "" or viewer_side == side:
+			info["shop_locked"] = bool(player.shop_locked)
+			info["shop_slots"] = _capture_shop_slots(player.shop_slots)
+		players[side] = info
 
-	return {
+	var sold_out: Dictionary = {}
+	if state.shop_pool != null:
+		sold_out = state.shop_pool.sold_out_flags()
+
+	var snapshot := {
 		"format": FORMAT_VERSION,
 		"round": state.round,
 		"max_rounds": state.max_rounds,
@@ -61,7 +74,12 @@ static func capture(state) -> Dictionary:
 		"heroes": heroes,
 		"players": players,
 		"units": units,
+		"shop_sold_out": sold_out,
 	}
+	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
+	if viewer_side == "" and state.shop_pool != null:
+		snapshot["shop_pool_remaining"] = state.shop_pool.duplicate_remaining()
+	return snapshot
 
 
 static func is_valid(snapshot: Dictionary) -> bool:
@@ -104,8 +122,29 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		var player_info = players[side]
 		if typeof(player_info) != TYPE_DICTIONARY:
 			return false
-		for key in ["gold", "own_turn_index"]:
+		for key in ["gold", "own_turn_index", "shop_level", "shop_upgrade_discount"]:
 			if not _is_number(player_info.get(key, null)):
+				return false
+		if player_info.has("shop_locked") and typeof(player_info.get("shop_locked")) != TYPE_BOOL:
+			return false
+		if player_info.has("shop_slots") and not _is_valid_shop_slots(player_info.get("shop_slots")):
+			return false
+		if player_info.has("bench") and not _is_valid_bench(player_info.get("bench")):
+			return false
+
+	var sold_out = snapshot.get("shop_sold_out", {})
+	if typeof(sold_out) != TYPE_DICTIONARY:
+		return false
+	for piece_id in sold_out:
+		if typeof(sold_out[piece_id]) != TYPE_BOOL:
+			return false
+
+	if snapshot.has("shop_pool_remaining"):
+		var remaining = snapshot.get("shop_pool_remaining")
+		if typeof(remaining) != TYPE_DICTIONARY:
+			return false
+		for piece_id in remaining:
+			if not _is_number(remaining[piece_id]) or int(remaining[piece_id]) < 0:
 				return false
 
 	var units = snapshot.get("units", null)
@@ -162,6 +201,24 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		player.own_turn_index = maxi(
 			0, int(player_info.get("own_turn_index", player.own_turn_index))
 		)
+		player.shop_level = maxi(1, int(player_info.get("shop_level", player.shop_level)))
+		player.shop_upgrade_discount = maxi(
+			0, int(player_info.get("shop_upgrade_discount", player.shop_upgrade_discount))
+		)
+		if player_info.has("bench"):
+			_apply_bench(player, player_info.get("bench"))
+		else:
+			player.ensure_bench()
+		# 商店 5 格是私有信息：快照没带的阵营一律清空，避免客机残留旧货。
+		if player_info.has("shop_slots"):
+			_apply_shop_slots(player, player_info.get("shop_slots"))
+		else:
+			player.shop_slots.clear()
+		player.shop_locked = bool(player_info.get("shop_locked", false))
+
+	state.shop_pool_public_sold_out = snapshot.get("shop_sold_out", {}).duplicate(true)
+	if snapshot.has("shop_pool_remaining") and state.shop_pool != null:
+		state.shop_pool.remaining = snapshot.get("shop_pool_remaining").duplicate(true)
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -196,6 +253,71 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	return true
 
 
+static func _capture_bench(bench: Array) -> Array:
+	var out: Array = []
+	for value in bench:
+		out.append(str(value))
+	return out
+
+
+static func _is_valid_bench(bench: Variant) -> bool:
+	if typeof(bench) != TYPE_ARRAY:
+		return false
+	if (bench as Array).size() > 8:
+		return false
+	for value in bench:
+		if typeof(value) != TYPE_STRING and typeof(value) != TYPE_STRING_NAME:
+			return false
+	return true
+
+
+static func _apply_bench(player, bench: Variant) -> void:
+	player.ensure_bench()
+	var values: Array = bench if typeof(bench) == TYPE_ARRAY else []
+	for i in range(mini(values.size(), player.bench.size())):
+		player.bench[i] = str(values[i])
+
+
+static func _capture_shop_slots(slots: Array) -> Array:
+	var out: Array = []
+	for slot in slots:
+		if typeof(slot) == TYPE_DICTIONARY and not slot.is_empty():
+			out.append({
+				"piece_id": str(slot.get("piece_id", "")),
+				"star": int(slot.get("star", 1)),
+			})
+		else:
+			out.append({})
+	return out
+
+
+static func _is_valid_shop_slots(slots: Variant) -> bool:
+	if typeof(slots) != TYPE_ARRAY:
+		return false
+	for slot in slots:
+		if typeof(slot) != TYPE_DICTIONARY:
+			return false
+		if slot.is_empty():
+			continue
+		if str(slot.get("piece_id", "")) == "":
+			return false
+		if not _is_number(slot.get("star", null)):
+			return false
+	return true
+
+
+static func _apply_shop_slots(player, slots: Variant) -> void:
+	player.shop_slots.clear()
+	for slot in slots:
+		if typeof(slot) == TYPE_DICTIONARY and not slot.is_empty():
+			player.shop_slots.append({
+				"piece_id": str(slot.get("piece_id", "")),
+				"star": maxi(1, int(slot.get("star", 1))),
+			})
+		else:
+			player.shop_slots.append({})
+
+
 static func _capture_unit(unit) -> Dictionary:
 	return {
 		"id": unit.battle_unit_id,
@@ -207,8 +329,6 @@ static func _capture_unit(unit) -> Dictionary:
 		"hp": unit.hp,
 		"max_hp": unit.max_hp,
 		"atk": unit.atk,
-		"def": unit.defense,
-		"res": unit.res,
 		"spd": unit.spd,
 		"mov": unit.mov,
 		"rng": unit.rng,
@@ -273,8 +393,6 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.max_hp = maxi(1, int(info.get("max_hp", unit.max_hp)))
 	unit.hp = clampi(int(info.get("hp", unit.hp)), 0, unit.max_hp)
 	unit.atk = int(info.get("atk", unit.atk))
-	unit.defense = int(info.get("def", unit.defense))
-	unit.res = int(info.get("res", unit.res))
 	unit.spd = maxi(1, int(info.get("spd", unit.spd)))
 	unit.mov = maxi(0, int(info.get("mov", unit.mov)))
 	unit.rng = maxi(1, int(info.get("rng", unit.rng)))

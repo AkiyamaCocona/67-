@@ -109,7 +109,7 @@ func _client_tick(state) -> void:
 		print("LAN_MOVE_CLIENT_SAW_HOST player=%s" % str(player_hero.pos))
 
 	if _client_saw_host_move and not _client_moved and state.active_side == "enemy":
-		# 客机尝试伪造金币：房主只接受 end_turn / move_unit，未知命令必须被忽略并回权威快照。
+		# 客机尝试伪造金币：房主只接受 end_turn / move_unit / upgrade_shop，未知命令必须被忽略并回权威快照。
 		if not _client_forged_gold:
 			_client_forged_gold = true
 			NetSession.send_match_command("set_gold", {"gold": 9999, "side": "enemy"})

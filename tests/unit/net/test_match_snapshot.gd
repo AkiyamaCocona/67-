@@ -10,7 +10,7 @@ func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "def": 0, "res": 0, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
 	}
 
 
@@ -74,6 +74,10 @@ func test_gold_and_turn_index_are_copied() -> void:
 	state.get_player("player").own_turn_index = 3
 	state.get_player("enemy").gold = 2
 	state.get_player("enemy").own_turn_index = 1
+	state.get_player("player").shop_level = 3
+	state.get_player("player").shop_upgrade_discount = 2
+	state.get_player("enemy").shop_level = 2
+	state.get_player("enemy").shop_upgrade_discount = 4
 
 	var snapshot := SnapshotScript.capture(state)
 	assert_true(SnapshotScript.is_valid(snapshot), "gold snapshot is valid")
@@ -83,6 +87,10 @@ func test_gold_and_turn_index_are_copied() -> void:
 	assert_eq(mirror.get_player("player").own_turn_index, 3, "player turn index copied")
 	assert_eq(mirror.get_player("enemy").gold, 2, "enemy gold copied")
 	assert_eq(mirror.get_player("enemy").own_turn_index, 1, "enemy turn index copied")
+	assert_eq(mirror.get_player("player").shop_level, 3, "player shop level copied")
+	assert_eq(mirror.get_player("player").shop_upgrade_discount, 2, "player shop discount copied")
+	assert_eq(mirror.get_player("enemy").shop_level, 2, "enemy shop level copied")
+	assert_eq(mirror.get_player("enemy").shop_upgrade_discount, 4, "enemy shop discount copied")
 
 
 func test_match_end_state_is_copied() -> void:
@@ -119,12 +127,100 @@ func test_unit_positions_and_action_state_are_copied() -> void:
 	assert_eq(mirror.board.unit_at(to_cell), "player_hero", "new cell occupied")
 
 
+func test_shop_slots_are_private_per_viewer() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	var enemy = state.get_player("enemy")
+	player.shop_slots = [
+		{"piece_id": "ink_blade", "star": 1},
+		{},
+		{},
+		{},
+		{},
+	]
+	player.shop_locked = true
+	enemy.shop_slots = [
+		{"piece_id": "jade_spirit", "star": 1},
+		{},
+		{},
+		{},
+		{},
+	]
+
+	var player_snapshot := SnapshotScript.capture(state, "player")
+	assert_true(SnapshotScript.is_valid(player_snapshot), "player snapshot valid")
+	var player_info: Dictionary = player_snapshot.get("players", {}).get("player", {})
+	var enemy_info: Dictionary = player_snapshot.get("players", {}).get("enemy", {})
+	assert_true(player_info.has("shop_slots"), "viewer keeps own shop slots")
+	assert_false(enemy_info.has("shop_slots"), "opponent shop slots are hidden")
+	assert_true(bool(player_info.get("shop_locked", false)), "viewer lock copied")
+	assert_false(player_snapshot.has("shop_pool_remaining"), "online snapshot hides pool counts")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(player_snapshot, mirror), "apply player snapshot")
+	assert_eq(
+		str(mirror.get_player("player").shop_slots[0].get("piece_id", "")),
+		"ink_blade",
+		"own shop copied"
+	)
+	assert_true(mirror.get_player("player").shop_locked, "own lock copied")
+	assert_eq(mirror.get_player("enemy").shop_slots.size(), 0, "opponent slots cleared")
+
+	var enemy_snapshot := SnapshotScript.capture(state, "enemy")
+	var enemy_view: Dictionary = enemy_snapshot.get("players", {}).get("enemy", {})
+	assert_true(enemy_view.has("shop_slots"), "enemy viewer keeps own shop slots")
+	assert_false(
+		(enemy_snapshot.get("players", {}).get("player", {}) as Dictionary).has("shop_slots"),
+		"enemy must not see player shop"
+	)
+
+
+func test_bench_is_public_and_copied() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	player.bench[0] = "ink_blade"
+	player.bench[3] = "jade_spirit"
+
+	var snapshot := SnapshotScript.capture(state, "player")
+	assert_true(SnapshotScript.is_valid(snapshot), "bench snapshot valid")
+	var player_info: Dictionary = snapshot.get("players", {}).get("player", {})
+	var enemy_info: Dictionary = snapshot.get("players", {}).get("enemy", {})
+	assert_eq((player_info.get("bench", []) as Array).size(), 8, "bench array has eight slots")
+	assert_eq(str(player_info.get("bench", [])[0]), "ink_blade", "player bench is captured")
+	assert_true(enemy_info.has("bench"), "opponent bench is public")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply bench snapshot")
+	assert_eq(mirror.get_player("player").bench_piece(3), "jade_spirit", "bench copied to client")
+	assert_eq(mirror.get_player("player").bench_piece(1), "", "empty bench slot stays empty")
+
+
+func test_shop_pool_remaining_is_debug_only() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	state.shop_pool.order.clear()
+	state.shop_pool.order.append("ink_blade")
+	state.shop_pool.initial = {"ink_blade": 21}
+	state.shop_pool.remaining = {"ink_blade": 3}
+
+	var debug_snapshot := SnapshotScript.capture(state)
+	assert_true(debug_snapshot.has("shop_pool_remaining"), "debug snapshot carries remaining")
+	assert_true(SnapshotScript.is_valid(debug_snapshot), "debug snapshot valid")
+	assert_eq(bool(debug_snapshot.get("shop_sold_out", {}).get("ink_blade", true)), false, "not sold out")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(debug_snapshot, mirror), "apply debug snapshot")
+	assert_eq(int(mirror.shop_pool.remaining.get("ink_blade", 0)), 3, "remaining copied")
+
+
 func test_non_hero_unit_is_created_and_removed() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("p_blade", "ink_blade", {
-		"stats": {"hp": 70, "atk": 12, "def": 3, "res": 3, "spd": 6, "mov": 3, "rng": 1},
+		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": 1},
 		"rarity": 1,
 	}, "player", Vector2i(2, 6))
 	state.get_player("player").add_unit(unit)
@@ -168,7 +264,13 @@ func test_invalid_snapshot_rejected() -> void:
 	assert_false(SnapshotScript.is_valid(bad_round), "round must be >= 1")
 
 	var bad_players := SnapshotScript.capture(mirror)
-	bad_players["players"] = {"player": {"gold": "many", "own_turn_index": 1}}
+	bad_players["players"] = {
+		"player": {"gold": "many", "own_turn_index": 1, "shop_level": 1, "shop_upgrade_discount": 0},
+	}
 	assert_false(SnapshotScript.is_valid(bad_players), "gold must be numeric")
+
+	var bad_shop := SnapshotScript.capture(mirror)
+	bad_shop["players"]["player"]["shop_level"] = "star"
+	assert_false(SnapshotScript.is_valid(bad_shop), "shop level must be numeric")
 
 	assert_false(SnapshotScript.is_valid({}), "empty snapshot")

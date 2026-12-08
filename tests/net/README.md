@@ -30,6 +30,10 @@ pwsh -File tests/net/run_lan_ui_pair.ps1
 pwsh -File tests/net/run_lan_discovery_pair.ps1
 pwsh -File tests/net/run_lan_turn_pair.ps1
 pwsh -File tests/net/run_lan_move_pair.ps1
+pwsh -File tests/net/run_lan_shop_pair.ps1
+pwsh -File tests/net/run_lan_shop_pool_pair.ps1
+pwsh -File tests/net/run_lan_purchase_pair.ps1
+pwsh -File tests/net/run_lan_attack_pair.ps1
 ```
 
 - `lan_lobby_pair`：直接调 `NetSession`，验证握手、阵营、满 2 人 `START`。
@@ -37,6 +41,10 @@ pwsh -File tests/net/run_lan_move_pair.ps1
 - `lan_discovery_pair`：房主广播，客机从 `27016` 发现列表加入。
 - `lan_turn_pair`：验证结束回合命令与快照同步。
 - `lan_move_pair`：验证双方英雄移动命令、房主权威执行、完整单位快照同步。
+- `lan_shop_pair`：验证商店升级命令与星级/折扣快照。
+- `lan_shop_pool_pair`：验证刷新/锁定、商店格私有与共享池份数。
+- `lan_purchase_pair`：验证购买到棋盘/备战席、客机 `buy_piece` 命令与快照 format 6。
+- `lan_attack_pair`：验证全棋子攻击命令 `attack_unit`、房主执行、英雄/普通棋子 HP 与 `acted` 快照同步，以及客机从快照反推四次攻击动画。
 
 期望各组都 host/client exit 0。
 
@@ -44,7 +52,7 @@ pwsh -File tests/net/run_lan_move_pair.ps1
 
 1. 标准 Godot 运行项目，进入「局域网联机」→「创建房间」。
 2. 再启动一个实例，进入「局域网联机」，从列表加入或用 `127.0.0.1:27015` 手动加入。
-3. 满 2 人立即进入 `main.tscn`（客机视角翻转）；双方可在各自回合移动棋子，客机移动经房主校验后同步；关闭一方，另一方应提示并回大厅。
+3. 满 2 人立即进入 `main.tscn`（客机视角翻转）；双方可在各自回合移动棋子、长按任意可行动棋子攻击（近战/远程），客机移动/攻击经房主校验后同步；关闭一方，另一方应提示并回大厅。
 4. 大厅快速测试：`F1` 建房，另一实例 `F2` 加入本机；模式卡下方也有按钮。
 
 ## 2. Steam

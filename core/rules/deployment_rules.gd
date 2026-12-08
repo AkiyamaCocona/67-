@@ -1,0 +1,230 @@
+class_name DeploymentRules
+extends RefCounted
+
+## 购买 / 部署规则（纯逻辑）。
+##
+## 已确认（2026-12-07 用户）：
+## - 商店棋子可以直接拖到友方区域（最下两行）或备战席，也可以先买进备战席。
+## - 备战席棋子在自己的回合内可随时拖到友方区域。
+## - 本阶段不做三合一；买入的棋子固定 1 星。
+##
+## 本规则只校验并改状态，不碰视图/输入/网络。联机房主与单机共用。
+
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const BattleUnitScript := preload("res://core/model/battle_unit.gd")
+
+const TARGET_BOARD := "board"
+const TARGET_BENCH := "bench"
+
+const ERR_NO_MATCH := "ERR_NO_MATCH"
+const ERR_PHASE := "ERR_PHASE"
+const ERR_NOT_YOUR_TURN := "ERR_NOT_YOUR_TURN"
+const ERR_INVALID_SLOT := "ERR_INVALID_SLOT"
+const ERR_SLOT_EMPTY := "ERR_SLOT_EMPTY"
+const ERR_UNKNOWN_PIECE := "ERR_UNKNOWN_PIECE"
+const ERR_NOT_BUYABLE := "ERR_NOT_BUYABLE"
+const ERR_NOT_ENOUGH_GOLD := "ERR_NOT_ENOUGH_GOLD"
+const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
+const ERR_OCCUPIED := "ERR_OCCUPIED"
+const ERR_BENCH_FULL := "ERR_BENCH_FULL"
+const ERR_BENCH_EMPTY := "ERR_BENCH_EMPTY"
+
+
+## 从商店购买一枚棋子并放到棋盘友方区域或备战席。
+## target = {"kind": "board", "cell": Vector2i} 或 {"kind": "bench", "index": int}
+static func buy_from_shop(
+	state,
+	side: String,
+	slot_index: int,
+	target: Dictionary,
+	pieces: Dictionary
+) -> Dictionary:
+	var gate := _check_turn(state, side)
+	if not gate.ok:
+		return gate
+	var player = state.get_player(side)
+	if player == null:
+		return _fail(ERR_NO_MATCH)
+
+	if slot_index < 0 or slot_index >= player.shop_slots.size():
+		return _fail(ERR_INVALID_SLOT)
+	var slot = player.shop_slots[slot_index]
+	if typeof(slot) != TYPE_DICTIONARY or slot.is_empty():
+		return _fail(ERR_SLOT_EMPTY)
+
+	var piece_id := str(slot.get("piece_id", ""))
+	var piece: Dictionary = pieces.get(piece_id, {})
+	if piece.is_empty():
+		return _fail(ERR_UNKNOWN_PIECE)
+	if bool(piece.get("is_hero", false)):
+		return _fail(ERR_NOT_BUYABLE)
+	var flags: Dictionary = piece.get("flags", {})
+	if not bool(flags.get("shop_eligible", true)):
+		return _fail(ERR_NOT_BUYABLE)
+
+	var cost := maxi(0, int(piece.get("cost", 0)))
+	if int(player.gold) < cost:
+		return _fail(ERR_NOT_ENOUGH_GOLD)
+
+	var placement: Dictionary = _resolve_target(state, side, player, target)
+	if not placement.ok:
+		return placement
+
+	player.gold -= cost
+	player.shop_slots[slot_index] = {}
+	player.shop_owned[piece_id] = int(player.shop_owned.get(piece_id, 0)) + 1
+
+	if str(placement["kind"]) == TARGET_BOARD:
+		var cell: Vector2i = placement["cell"]
+		var unit_id := _next_unit_id(player, piece_id)
+		var unit = _make_unit(unit_id, piece_id, piece, side, cell)
+		if not state.board.place(unit_id, cell):
+			# 理论上已校验过占用；回滚，避免半途状态。
+			player.gold += cost
+			player.shop_slots[slot_index] = slot
+			player.shop_owned[piece_id] = maxi(0, int(player.shop_owned[piece_id]) - 1)
+			return _fail(ERR_OCCUPIED)
+		player.add_unit(unit)
+		return _ok(piece_id, cost, TARGET_BOARD, cell, -1, unit_id)
+
+	var bench_index: int = placement["index"]
+	if not player.set_bench_piece(bench_index, piece_id):
+		player.gold += cost
+		player.shop_slots[slot_index] = slot
+		player.shop_owned[piece_id] = maxi(0, int(player.shop_owned[piece_id]) - 1)
+		return _fail(ERR_INVALID_TARGET)
+	return _ok(piece_id, cost, TARGET_BENCH, Vector2i(-1, -1), bench_index, "")
+
+
+## 把备战席棋子部署到友方区域；当回合不能行动（召唤失调）。
+static func deploy_from_bench(
+	state,
+	side: String,
+	bench_index: int,
+	cell: Vector2i,
+	pieces: Dictionary
+) -> Dictionary:
+	var gate := _check_turn(state, side)
+	if not gate.ok:
+		return gate
+	var player = state.get_player(side)
+	if player == null:
+		return _fail(ERR_NO_MATCH)
+	player.ensure_bench()
+
+	var piece_id: String = player.bench_piece(bench_index)
+	if piece_id == "":
+		return _fail(ERR_BENCH_EMPTY)
+	var piece: Dictionary = pieces.get(piece_id, {})
+	if piece.is_empty():
+		return _fail(ERR_UNKNOWN_PIECE)
+	if bool(piece.get("is_hero", false)):
+		return _fail(ERR_NOT_BUYABLE)
+
+	var placement: Dictionary = _resolve_target(
+		state, side, player, {"kind": TARGET_BOARD, "cell": cell}
+	)
+	if not placement.ok:
+		return placement
+
+	var unit_id := _next_unit_id(player, piece_id)
+	var unit = _make_unit(unit_id, piece_id, piece, side, cell)
+	if not state.board.place(unit_id, cell):
+		return _fail(ERR_OCCUPIED)
+	player.add_unit(unit)
+	player.set_bench_piece(bench_index, "")
+	return _ok(piece_id, 0, TARGET_BOARD, cell, bench_index, unit_id)
+
+
+## 某方现在能否把棋子放到这格（友方区域 + 空格）。
+static func can_place_on_board(state, side: String, cell: Vector2i) -> bool:
+	if state == null or state.board == null:
+		return false
+	if not state.is_friendly_cell(side, cell):
+		return false
+	return not state.board.is_occupied(cell)
+
+
+static func _check_turn(state, side: String) -> Dictionary:
+	if state == null:
+		return _fail(ERR_NO_MATCH)
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return _fail(ERR_PHASE)
+	if side != state.active_side:
+		return _fail(ERR_NOT_YOUR_TURN)
+	return {"ok": true, "error_code": ""}
+
+
+static func _resolve_target(state, side: String, player, target: Dictionary) -> Dictionary:
+	var kind := str(target.get("kind", ""))
+	if kind == TARGET_BOARD:
+		var cell = target.get("cell", null)
+		if typeof(cell) != TYPE_VECTOR2I:
+			return _fail(ERR_INVALID_TARGET)
+		var board_cell: Vector2i = cell
+		if not state.is_friendly_cell(side, board_cell):
+			return _fail(ERR_INVALID_TARGET)
+		if state.board.is_occupied(board_cell):
+			return _fail(ERR_OCCUPIED)
+		return {"ok": true, "error_code": "", "kind": TARGET_BOARD, "cell": board_cell}
+
+	if kind == TARGET_BENCH:
+		player.ensure_bench()
+		var index = target.get("index", null)
+		if typeof(index) != TYPE_INT and typeof(index) != TYPE_FLOAT:
+			return _fail(ERR_INVALID_TARGET)
+		var bench_index := int(index)
+		if not player.is_valid_bench_index(bench_index):
+			return _fail(ERR_INVALID_TARGET)
+		if not player.is_bench_empty(bench_index):
+			return _fail(ERR_BENCH_FULL)
+		return {"ok": true, "error_code": "", "kind": TARGET_BENCH, "index": bench_index}
+
+	return _fail(ERR_INVALID_TARGET)
+
+
+static func _make_unit(unit_id: String, piece_id: String, piece: Dictionary, side: String, cell: Vector2i):
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data(unit_id, piece_id, piece, side, cell)
+	# 新上阵：召唤失调，当回合不能行动。
+	unit.entered_board_this_turn = true
+	unit.summoned_this_turn = true
+	return unit
+
+
+static func _next_unit_id(player, piece_id: String) -> String:
+	player.unit_serial = int(player.unit_serial) + 1
+	return "%s_%s_%d" % [player.side, piece_id, int(player.unit_serial)]
+
+
+static func _ok(
+	piece_id: String,
+	cost: int,
+	target_kind: String,
+	cell: Vector2i,
+	bench_index: int,
+	unit_id: String
+) -> Dictionary:
+	return {
+		"ok": true,
+		"error_code": "",
+		"piece_id": piece_id,
+		"cost": cost,
+		"target_kind": target_kind,
+		"cell": cell,
+		"bench_index": bench_index,
+		"unit_id": unit_id,
+	}
+
+
+static func _fail(error_code: String) -> Dictionary:
+	return {
+		"ok": false,
+		"error_code": error_code,
+		"piece_id": "",
+		"cost": 0,
+		"target_kind": "",
+		"cell": Vector2i(-1, -1),
+		"bench_index": -1,
+		"unit_id": "",
+	}

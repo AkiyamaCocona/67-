@@ -3,6 +3,9 @@ extends Control
 ## 英雄棋子矢量视图：先用 _draw() 画近整格的金框底板，再画底座、圆牌、王冠和徽记。
 ## 只处理悬停放大与点击转发；规则、移动校验、网络或数据加载都不在这里。
 
+## 左键按下：只用于攻击长按计时，不立即选中/显示移动格。
+signal hero_press_started(side: String)
+## 左键松开：短按选中英雄并显示移动格；长按攻击时不会收到。
 signal hero_pressed(side: String)
 
 const HOVER_SCALE := 1.06
@@ -13,19 +16,41 @@ const BONE := Color("#e4ead6")
 const INK := Color("#242b24")
 const PLAYER_RING := Color("#c8a45e")
 const ENEMY_RING := Color("#a64230")
-# 英雄棋子的纯色底板：玩家墨绿、敌人暗红；外框统一描金。
-const PLAYER_FILL := Color("#35573f")
-const ENEMY_FILL := Color("#5b241d")
+## 视角相关边框：敌方暗红、本回合可行动绿色；其余沿用金色。
+const BORDER_ENEMY := Color("#b2382b")
+const BORDER_ACTIVE := Color("#57b568")
+# 英雄棋子底板：与普通棋子令牌一致的近黑色填充；敌我靠边框与徽记区分。
+const PLAQUE_FILL := Color("#1e231e")
 const CELL_FILL_RATIO := 1.04
+## 攻击箭头从圆形棋子边缘出发；这是相对棋子视图边长的半径比例。
+const EDGE_RADIUS_RATIO := 0.34
+## 右下角点数生命由共用 HP 徽记绘制；这两个常量保留给既有测试/调用方。
+const HP_FULL_COLOR := Color("#f7f7f1")
+const HP_HURT_COLOR := Color("#ff5544")
+const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
+## 左上角展示星级：水墨盾形徽记 + 金色五角星。
+const RANK_BADGE := preload("res://scripts/art/hero_rank_badge.gd")
 
 var side := "player"
 var crest_theme := "ink"
 var faction_color := Color("#3f493f")
 var active := false
+## 相对当前视角是否为敌方英雄；只影响边框颜色。
+var enemy := false
+
+## 英雄当前/最大生命（点数）。hp >= max_hp 时数字显示白色。
+var hp := 0
+var max_hp := 0
+## 左上角展示星级；暂定等于英雄所属方当前商店等级，0 表示不显示。
+var stars := 0
 
 var _hovering := false
 var _pressing := false
 var _hover_tween: Tween
+var _hp_font_resource: SystemFont
+## 受击闪红强度（0–1）；只做表现，不参与规则。
+var hit_flash := 0.0
+var _hit_tween: Tween
 
 
 func _ready() -> void:
@@ -40,6 +65,81 @@ func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
 	_set_interactive(false)
 	scale = Vector2.ONE
 	queue_redraw()
+
+
+## 圆形棋子边缘半径（显示坐标）；攻击箭头据此从棋子边缘出发。
+func edge_radius() -> float:
+	return minf(size.x, size.y) * EDGE_RADIUS_RATIO
+
+
+## 朝向 direction 的圆形边缘点（视图本地坐标）。
+func edge_point(direction: Vector2) -> Vector2:
+	var center := size * 0.5
+	var dir := direction.normalized()
+	if dir == Vector2.ZERO:
+		return center
+	return center + dir * edge_radius()
+
+
+## 更新英雄点数生命；满血白字、掉血红字。只改显示，不改规则。
+func set_hp(value: int, max_value: int) -> void:
+	var next_max := maxi(0, max_value)
+	var next_hp := clampi(value, 0, next_max)
+	if next_hp == hp and next_max == max_hp:
+		return
+	hp = next_hp
+	max_hp = next_max
+	queue_redraw()
+
+
+## 更新左上角展示星级（暂定等于己方商店等级）。只改显示，不改规则。
+func set_stars(value: int) -> void:
+	var next := clampi(value, 0, RANK_BADGE.MAX_STARS)
+	if next == stars:
+		return
+	stars = next
+	queue_redraw()
+
+
+## 受击表现：棋子周围红闪一下；只改显示，不参与规则。
+func play_hit() -> void:
+	if is_instance_valid(_hit_tween) and _hit_tween.is_valid():
+		_hit_tween.kill()
+	hit_flash = 1.0
+	queue_redraw()
+	_hit_tween = create_tween()
+	_hit_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.36) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## 攻击手势接管长按后，取消按下的缩放下沉。
+func cancel_press() -> void:
+	if not _pressing:
+		return
+	_pressing = false
+	_refresh_scale(0.10)
+
+
+func _set_hit_flash(value: float) -> void:
+	hit_flash = value
+	queue_redraw()
+
+
+## 这些静态接口保留兼容；实际逻辑在共用 HP 徽记中。
+static func hp_text_color(value: int, max_value: int) -> Color:
+	return HP_BADGE.hp_text_color(value, max_value)
+
+
+static func hp_badge_center(view_size: Vector2) -> Vector2:
+	return HP_BADGE.badge_center(view_size)
+
+
+static func hp_badge_radius(view_size: Vector2) -> float:
+	return HP_BADGE.badge_radius(view_size)
+
+
+static func format_hp(value: int) -> String:
+	return HP_BADGE.format_hp(value)
 
 
 ## 当前回合可行动高亮；只影响显示，不改规则。
@@ -59,6 +159,14 @@ func set_active(value: bool) -> void:
 func _set_interactive(value: bool) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_IGNORE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if value else Control.CURSOR_ARROW
+
+
+## 设置视觉上的敌我归属；敌方英雄用红色边框区分。
+func set_enemy(value: bool) -> void:
+	if enemy == value:
+		return
+	enemy = value
+	queue_redraw()
 
 
 func _on_mouse_entered() -> void:
@@ -85,10 +193,11 @@ func _gui_input(event: InputEvent) -> void:
 	if event.pressed:
 		_pressing = true
 		_refresh_scale(0.07)
-		hero_pressed.emit(side)
+		hero_press_started.emit(side)
 	elif _pressing:
 		_pressing = false
 		_refresh_scale(0.12)
+		hero_pressed.emit(side)
 	else:
 		return
 	accept_event()
@@ -131,13 +240,37 @@ func _draw() -> void:
 	_draw_token(token_center, radius, ring, face)
 	_draw_emblem(token_center, radius, face, emblem)
 	_draw_crown(token_center, radius, ring)
+	HP_BADGE.draw(self, size, hp, max_hp, _hp_font())
+	# 星级徽记最后画，压在圆牌/金环边缘之上，像别在棋子左上角。
+	RANK_BADGE.draw(self, size, stars)
+	_draw_hit_flash(center, s)
+
+
+func _draw_hit_flash(center: Vector2, s: float) -> void:
+	if hit_flash <= 0.01:
+		return
+	var flash_center := center + Vector2(0.0, s * 0.03)
+	var radius := s * 0.47
+	draw_circle(flash_center, radius, Color(1.0, 0.18, 0.12, 0.18 * hit_flash))
+	draw_circle(flash_center, radius * 0.72, Color(1.0, 0.55, 0.40, 0.10 * hit_flash))
+	draw_arc(
+		flash_center,
+		radius * 0.98,
+		0.0,
+		TAU,
+		48,
+		Color(1.0, 0.28, 0.18, 0.82 * hit_flash),
+		maxf(2.0, s * 0.028),
+		true
+	)
 
 
 func _draw_frame(s: float) -> void:
 	var frame := Rect2((size - Vector2(s, s)) * 0.5 + Vector2(1, 1), Vector2(s - 2, s - 2))
 	var radius := maxi(5, int(s * 0.11))
 	var border_width := maxi(3, int(round(s * 0.045)))
-	var fill := PLAYER_FILL if side == "player" else ENEMY_FILL
+	var fill := PLAQUE_FILL
+	var border_color := BORDER_ENEMY if enemy else (BORDER_ACTIVE if active else GOLD)
 
 	# 轻微的接触阴影，让边框从格子里浮起来。
 	for i in range(3):
@@ -149,22 +282,8 @@ func _draw_frame(s: float) -> void:
 		)
 		draw_style_box(_make_box(Color(0, 0, 0, alpha), Color(0, 0, 0, 0), radius + i), shadow_rect)
 
-	# 第一层：金色外框 + 纯色底板。
-	draw_style_box(_make_box(fill, GOLD, radius, border_width), frame)
-
-	# 可行动高亮：外扩一圈半透明金边，不改变棋子本身。
-	if active:
-		var glow := Rect2(
-			frame.position - Vector2(s * 0.014, s * 0.014),
-			frame.size + Vector2(s * 0.028, s * 0.028)
-		)
-		draw_style_box(
-			_make_box(Color(GOLD.r, GOLD.g, GOLD.b, 0.10), Color(GOLD.r, GOLD.g, GOLD.b, 0.86),
-				radius + 2, maxi(2, border_width)),
-			glow
-		)
-
-	# 第二层：英雄圆牌绘制在底板上面（见 _draw 调用顺序）。
+	# 第一层：外框 + 纯色底板；边框颜色随敌我与行动状态变化。
+	draw_style_box(_make_box(fill, border_color, radius, border_width), frame)
 
 
 func _face_color() -> Color:
@@ -287,6 +406,12 @@ func _draw_spirit_orb(token_center: Vector2, radius: float, face: Color) -> void
 	draw_circle(center + Vector2(radius * 0.070, -radius * 0.035), radius * 0.165, face)
 	draw_circle(center + Vector2(-radius * 0.075, -radius * 0.080), radius * 0.034, Color(1.0, 1.0, 1.0, 0.85))
 	draw_arc(center, radius * 0.205, 0.0, TAU, 40, GOLD, maxf(1.0, radius * 0.026), true)
+
+
+func _hp_font() -> SystemFont:
+	if _hp_font_resource == null:
+		_hp_font_resource = HP_BADGE.make_font()
+	return _hp_font_resource
 
 
 func _draw_crown(token_center: Vector2, radius: float, ring: Color) -> void:

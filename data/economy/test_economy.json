@@ -1,23 +1,11 @@
 {
   "id": "test_economy",
-  "schema_version": 3,
+  "schema_version": 4,
   "mode": "fixed_reset",
   "grant_per_turn": 100,
   "reset_on_turn_start": true,
   "carry_over": false,
   "holding_cap": null,
-  "xp_per_turn": 2,
-  "xp_purchase": { "gold": 4, "xp": 4 },
-  "level_table": [
-    { "level": 1, "population": 1, "xp_to_next": 2, "cost_to_next": 4 },
-    { "level": 2, "population": 2, "xp_to_next": 4, "cost_to_next": 4 },
-    { "level": 3, "population": 3, "xp_to_next": 6, "cost_to_next": 8 },
-    { "level": 4, "population": 4, "xp_to_next": 10, "cost_to_next": 12 },
-    { "level": 5, "population": 5, "xp_to_next": 20, "cost_to_next": 16 },
-    { "level": 6, "population": 6, "xp_to_next": 36, "cost_to_next": 20 },
-    { "level": 7, "population": 7, "xp_to_next": 56, "cost_to_next": 24 },
-    { "level": 8, "population": 8, "xp_to_next": 0, "cost_to_next": 0 }
-  ],
   "max_turns_per_side": 30,
   "timeout_result": "draw"
 }

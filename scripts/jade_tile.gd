@@ -82,6 +82,7 @@ var press_scale := 1.0
 
 var _face: ColorRect
 var _move_highlight: Panel
+var _place_highlight: Panel
 var _material: ShaderMaterial
 var _state_tween: Tween
 var _flash_tween: Tween
@@ -121,6 +122,25 @@ func _ready() -> void:
 	highlight_style.corner_radius_bottom_right = 4
 	_move_highlight.add_theme_stylebox_override("panel", highlight_style)
 	add_child(_move_highlight)
+
+	_place_highlight = Panel.new()
+	_place_highlight.name = "PlaceHighlight"
+	_place_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place_highlight.visible = false
+	_place_highlight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var place_style := StyleBoxFlat.new()
+	place_style.bg_color = Color(0.78, 0.62, 0.30, 0.20)
+	place_style.border_color = Color(0.92, 0.78, 0.46, 0.92)
+	place_style.border_width_left = 2
+	place_style.border_width_top = 2
+	place_style.border_width_right = 2
+	place_style.border_width_bottom = 2
+	place_style.corner_radius_top_left = 4
+	place_style.corner_radius_top_right = 4
+	place_style.corner_radius_bottom_left = 4
+	place_style.corner_radius_bottom_right = 4
+	_place_highlight.add_theme_stylebox_override("panel", place_style)
+	add_child(_place_highlight)
 
 	_apply_palette()
 	_sync_face_rect()
@@ -271,6 +291,12 @@ func set_selected(value: bool) -> void:
 func set_move_highlight(value: bool) -> void:
 	if is_instance_valid(_move_highlight):
 		_move_highlight.visible = value
+
+
+## 拖拽放置目标（金色描边），与移动可达格（绿色）区分。
+func set_place_highlight(value: bool) -> void:
+	if is_instance_valid(_place_highlight):
+		_place_highlight.visible = value
 
 
 func get_side_color() -> Color:

@@ -8,7 +8,7 @@ const MovementRulesScript = preload("res://core/rules/movement_rules.gd")
 func _unit(pos: Vector2i, mov := 2, pattern := "orthogonal"):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "ink_blade", {
-		"stats": {"hp": 70, "atk": 12, "def": 3, "res": 3, "spd": 6, "mov": mov, "rng": 1},
+		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": mov, "rng": 1},
 		"rarity": 1,
 		"move_pattern": pattern,
 	}, "player", pos)

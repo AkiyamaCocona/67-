@@ -7,7 +7,7 @@ const TargetingRulesScript = preload("res://core/rules/targeting_rules.gd")
 func _unit(pos: Vector2i, attack_pattern := "any", rng := 1):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "ink_blade", {
-		"stats": {"hp": 70, "atk": 12, "def": 3, "res": 3, "spd": 6, "mov": 3, "rng": rng},
+		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": rng},
 		"rarity": 1,
 		"attack_pattern": attack_pattern,
 	}, "player", pos)

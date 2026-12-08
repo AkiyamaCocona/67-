@@ -1,0 +1,155 @@
+extends RefCounted
+
+## 单位攻击表现：
+## - 近战：攻击者向目标方向前冲再回位，目标轻微抖动。
+## - 远程（rng > 1）：从攻击者边缘向目标射出一道简单红色弹道。
+## - 命中时：目标闪红 + 伤害数字；即使目标在同步中被移除，伤害数字仍会留在命中位置。
+
+const RED := Color("#e04a34")
+const RED_GLOW := Color(0.88, 0.20, 0.12, 0.24)
+
+const LUNGE_TIME := 0.09
+const RETURN_TIME := 0.18
+const SHAKE_DELAY := 0.07
+const SHAKE_STEP := 0.035
+const SHAKE_OFFSET := 3.0
+const MELEE_IMPACT_TIME := 0.09
+
+
+static func play(
+	board,
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool
+) -> void:
+	if board == null:
+		return
+	var attacker = board.unit_view(attacker_id)
+	if not is_instance_valid(attacker):
+		return
+	var target = board.unit_view(target_id)
+	var target_global: Vector2 = board.unit_global_center(target_id)
+	if target_global == Vector2.ZERO:
+		return
+	var target_local: Vector2 = board.get_global_transform().affine_inverse() * target_global
+	var attacker_center: Vector2 = attacker.position + attacker.size * 0.5
+	var direction := (target_local - attacker_center).normalized()
+	if direction == Vector2.ZERO:
+		direction = Vector2.RIGHT
+	var target_size := minf(target.size.x, target.size.y) if is_instance_valid(target) else 72.0
+
+	if ranged:
+		_play_projectile(board, attacker_id, target_id, target_global, target_local, damage, target_size)
+	else:
+		_play_melee(
+			board,
+			attacker_id,
+			attacker,
+			target,
+			target_id,
+			target_global,
+			damage,
+			target_size,
+			direction
+		)
+
+
+static func _play_melee(
+	board,
+	attacker_id: String,
+	attacker,
+	target,
+	target_id: String,
+	target_global: Vector2,
+	damage: int,
+	target_size: float,
+	direction: Vector2
+) -> void:
+	board.begin_unit_animation(attacker_id)
+	var base_position: Vector2 = attacker.position
+	var offset := direction * minf(attacker.size.x, attacker.size.y) * 0.24
+
+	var lunge: Tween = attacker.create_tween()
+	lunge.tween_property(attacker, "position", base_position + offset, LUNGE_TIME) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	lunge.tween_property(attacker, "position", base_position, RETURN_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	lunge.tween_callback(func() -> void: board.end_unit_animation(attacker_id))
+
+	if is_instance_valid(target):
+		board.begin_unit_animation(target_id)
+		var target_base: Vector2 = target.position
+		var shake: Tween = target.create_tween()
+		shake.tween_interval(SHAKE_DELAY)
+		shake.tween_property(target, "position", target_base + Vector2(SHAKE_OFFSET, 0.0), SHAKE_STEP)
+		shake.tween_property(target, "position", target_base - Vector2(SHAKE_OFFSET, 0.0), SHAKE_STEP)
+		shake.tween_property(target, "position", target_base, SHAKE_STEP * 2.0)
+		shake.tween_callback(func() -> void: board.end_unit_animation(target_id))
+
+	var impact: Tween = board.create_tween()
+	impact.tween_interval(MELEE_IMPACT_TIME)
+	impact.tween_callback(func() -> void:
+		_impact(board, target_id, target_global, damage, target_size)
+	)
+
+
+static func _play_projectile(
+	board,
+	attacker_id: String,
+	target_id: String,
+	target_global: Vector2,
+	target_local: Vector2,
+	damage: int,
+	target_size: float
+) -> void:
+	var attacker_center: Vector2 = board.unit_global_center(attacker_id)
+	var direction_global := (target_global - attacker_center).normalized()
+	if direction_global == Vector2.ZERO:
+		direction_global = Vector2.RIGHT
+	var start_global: Vector2 = board.unit_edge_point(attacker_id, direction_global)
+	var start_local: Vector2 = board.get_global_transform().affine_inverse() * start_global
+
+	var projectile := Node2D.new()
+	projectile.name = "AttackProjectile"
+	projectile.position = start_local
+	projectile.rotation = (target_local - start_local).angle()
+
+	var glow := Line2D.new()
+	glow.width = 15.0
+	glow.default_color = RED_GLOW
+	glow.antialiased = true
+	glow.points = PackedVector2Array([Vector2(-26, 0), Vector2.ZERO])
+	projectile.add_child(glow)
+
+	var core := Line2D.new()
+	core.width = 6.0
+	core.default_color = RED
+	core.antialiased = true
+	core.points = PackedVector2Array([Vector2(-22, 0), Vector2.ZERO])
+	projectile.add_child(core)
+	board.add_fx(projectile)
+
+	var distance := start_local.distance_to(target_local)
+	var travel := clampf(distance / 900.0, 0.12, 0.30)
+	var tween: Tween = projectile.create_tween()
+	tween.tween_property(projectile, "position", target_local, travel) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func() -> void:
+		_impact(board, target_id, target_global, damage, target_size)
+	)
+	tween.tween_callback(projectile.queue_free)
+
+
+static func _impact(
+	board,
+	target_id: String,
+	target_global: Vector2,
+	damage: int,
+	target_size: float
+) -> void:
+	if target_id != "":
+		var target = board.unit_view(target_id)
+		if is_instance_valid(target) and target.has_method("play_hit"):
+			target.play_hit()
+	board.spawn_damage_number_at(target_global, damage, target_size)

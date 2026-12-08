@@ -215,23 +215,80 @@ func _validate_hero(id: String, data: Dictionary) -> void:
 
 func _validate_stats(data: Dictionary, label: String) -> void:
 	var stats: Dictionary = data.get("stats", {})
-	for key in ["hp", "atk", "def", "res", "spd", "mov", "rng"]:
+	for key in ["hp", "atk", "spd", "mov", "rng"]:
 		if not stats.has(key):
 			_error("%s: missing stats.%s" % [label, key])
 
 
 func _validate_shop_pool(id: String, data: Dictionary) -> void:
 	var label := "shop_pool '%s'" % id
-	_require(data, ["slots", "refresh_cost", "rarity_odds", "entries"], label)
+	_require(data, ["slots", "refresh_cost", "draw_mode", "copies_by_rarity", "entries"], label)
+	if int(data.get("slots", 0)) < 1:
+		_error("%s: slots must be >= 1" % label)
+	if float(data.get("refresh_cost", -1.0)) < 0.0:
+		_error("%s: refresh_cost must be >= 0" % label)
+	if int(data.get("free_manual_refreshes_per_turn", 0)) != 0:
+		_error("%s: free_manual_refreshes_per_turn must be 0 (not implemented)" % label)
+	if data.has("allow_duplicates") and not bool(data.get("allow_duplicates")):
+		_error("%s: allow_duplicates=false is not implemented" % label)
+	if data.has("upgrade_costs"):
+		var upgrade_costs = data.get("upgrade_costs", null)
+		if typeof(upgrade_costs) != TYPE_ARRAY or (upgrade_costs as Array).size() != 4:
+			_error("%s: upgrade_costs must contain 4 entries (1→5 stars)" % label)
+		else:
+			for cost in upgrade_costs:
+				if typeof(cost) != TYPE_INT and typeof(cost) != TYPE_FLOAT:
+					_error("%s: upgrade_costs entries must be numeric" % label)
+					break
+				if float(cost) < 0.0:
+					_error("%s: upgrade_costs entries must be >= 0" % label)
+					break
+
+	var draw_mode := str(data.get("draw_mode", ""))
+	if draw_mode != "flat_copies" and draw_mode != "tier_odds":
+		_error("%s: draw_mode must be 'flat_copies' or 'tier_odds'" % label)
+
+	var copies_by_rarity = data.get("copies_by_rarity", null)
+	if typeof(copies_by_rarity) != TYPE_DICTIONARY:
+		_error("%s: copies_by_rarity must be an object" % label)
+	else:
+		for rarity_key in ["1", "2", "3", "4", "5"]:
+			if not copies_by_rarity.has(rarity_key):
+				_error("%s: copies_by_rarity missing rarity %s" % [label, rarity_key])
+				continue
+			var value = copies_by_rarity[rarity_key]
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				_error("%s: copies_by_rarity.%s must be numeric" % [label, rarity_key])
+			elif int(value) < 1:
+				_error("%s: copies_by_rarity.%s must be >= 1" % [label, rarity_key])
+
+	if draw_mode == "tier_odds":
+		var odds = data.get("rarity_odds", null)
+		if typeof(odds) != TYPE_DICTIONARY:
+			_error("%s: rarity_odds is required when draw_mode is 'tier_odds'" % label)
+
 	var entries: Array = data.get("entries", [])
 	if entries.is_empty():
 		_error("%s: entries must not be empty" % label)
 	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
+			_error("%s: entries must be objects" % label)
+			continue
 		var piece_id := str(entry.get("piece_id", ""))
 		if not pieces.has(piece_id):
 			_error("%s: unknown piece '%s'" % [label, piece_id])
+			continue
 		if heroes.has(piece_id):
 			_error("%s: hero '%s' must not appear in shop" % [label, piece_id])
+		var flags: Dictionary = pieces[piece_id].get("flags", {})
+		if not bool(flags.get("shop_eligible", true)):
+			_error("%s: piece '%s' is not shop_eligible" % [label, piece_id])
+		if entry.has("copies"):
+			var copies = entry.get("copies")
+			if typeof(copies) != TYPE_INT and typeof(copies) != TYPE_FLOAT:
+				_error("%s: entry '%s' copies must be numeric" % [label, piece_id])
+			elif int(copies) < 1:
+				_error("%s: entry '%s' copies must be >= 1" % [label, piece_id])
 
 
 func _validate_match(id: String, data: Dictionary) -> void:

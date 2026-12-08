@@ -1,0 +1,30 @@
+extends SceneTree
+
+## 临时视觉检查：一方英雄满血（白字）、一方掉血（红字）时右下角生命徽记。
+## 用法（不要加 --headless，需要真实渲染）：godot --path . -s tests/visual/main_hero_hp_snapshot.gd
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	root.size = Vector2i(1600, 1000)
+	var scene: PackedScene = load("res://main.tscn")
+	var node := scene.instantiate()
+	root.add_child(node)
+	await process_frame
+	await process_frame
+
+	var state = node._current_match_state()
+	if state != null:
+		var player_hero = state.get_hero("player")
+		if player_hero != null:
+			player_hero.hp = 26
+		node._sync_all()
+
+	await create_timer(1.0).timeout
+	var image := root.get_texture().get_image()
+	var path := ProjectSettings.globalize_path("user://main_hero_hp_snapshot.png")
+	var error := image.save_png(path)
+	print("SNAPSHOT %s error=%s" % [path, str(error)])
+	quit(0)
