@@ -104,6 +104,13 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	return director.deploy_from_bench(bench_index, cell)
 
 
+## 当前行动方为三合一待放置棋子选落点。
+func place_merged_piece(cell: Vector2i) -> Dictionary:
+	if director == null or director.state == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.place_merged_piece(str(director.state.active_side), cell)
+
+
 ## 当前行动方任意单位攻击合法目标；本地/热座直接由导演执行。
 func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if director == null:
@@ -151,7 +158,9 @@ func _on_selection_cancelled() -> void:
 func _can_move() -> bool:
 	if director == null or director.state == null:
 		return false
-	return not director.state.is_match_over() and director.state.phase == MatchFlowScript.PHASE_TURN_ACTIONS
+	return not director.state.is_match_over() \
+		and not director.state.is_pending_merge() \
+		and director.state.phase == MatchFlowScript.PHASE_TURN_ACTIONS
 
 
 func _commit_move(unit_id: String, cell: Vector2i) -> bool:

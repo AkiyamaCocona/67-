@@ -22,6 +22,10 @@ var turns_completed_this_round: Dictionary = {}  # side -> true
 var shop_pool = null              # ShopPoolState：双方共享的整局池
 var shop_pool_public_sold_out: Dictionary = {}  # 客机可见的公开售罄状态
 var shop_pool_seed := 0           # 房主抽取种子（调试/复现用）
+## 三合一属性成长：hp/atk 按星级的倍率数组，索引 = star - 1。
+var star_scaling: Dictionary = {}
+## 合成后等待玩家选落点的棋子；{} 表示没有待放置合成。
+var pending_merge: Dictionary = {}
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
 ## 来自 data/boards/*.json 的 deployment；缺省为底部两行 / 顶部两行。
 var deployment: Dictionary = {}
@@ -45,6 +49,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shop_pool = ShopPoolStateScript.new()
 	shop_pool_public_sold_out.clear()
 	shop_pool_seed = 0
+	star_scaling = _star_scaling_from_data(match_data)
+	pending_merge = {}
 	deployment = _deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
@@ -104,6 +110,14 @@ func is_match_over() -> bool:
 	return winner != "" or phase == "MATCH_END"
 
 
+func is_pending_merge() -> bool:
+	return not pending_merge.is_empty()
+
+
+func pending_merge_side() -> String:
+	return str(pending_merge.get("side", ""))
+
+
 func get_hero(side: String):
 	var player = get_player(side)
 	if player == null:
@@ -129,6 +143,21 @@ func check_hero_winner() -> String:
 	if enemy_dead:
 		return "player"
 	return ""
+
+
+## 三合一属性成长默认：2★ ×2、3★ ×4（2026-12-09 用户确认）。
+static func _star_scaling_from_data(match_data: Dictionary) -> Dictionary:
+	var configured = match_data.get("star_scaling", {})
+	if typeof(configured) == TYPE_DICTIONARY:
+		var hp = configured.get("hp", [])
+		var atk = configured.get("atk", [])
+		if typeof(hp) == TYPE_ARRAY and hp.size() >= 3 \
+			and typeof(atk) == TYPE_ARRAY and atk.size() >= 3:
+			return {
+				"hp": [float(hp[0]), float(hp[1]), float(hp[2])],
+				"atk": [float(atk[0]), float(atk[1]), float(atk[2])],
+			}
+	return {"hp": [1.0, 2.0, 4.0], "atk": [1.0, 2.0, 4.0]}
 
 
 ## 某方的友方区域行范围（含首尾）。缺省：player 最下两行、enemy 最上两行。

@@ -1,0 +1,261 @@
+class_name MergeRules
+extends RefCounted
+
+## 三合一规则（纯逻辑，2026-12-09 用户确认）。
+##
+## - 3 枚同名同星 → 1 枚高 1 星；最高 3★。
+## - 只算己方棋盘普通棋子 + 备战席；商店格不参与；英雄不参与。
+## - 合成后先去备战席：优先下排最左，再上排最左。
+## - 备战席满时，让玩家在己方两行选空格；选完才继续。
+## - 若己方两行也没有空格：整组棋子回收，按被吃掉的份数返还共享池。
+## - 合成后必定召唤失调；2★ 放到棋盘/备战席的那一刻再检查 3★。
+## - 三枚的永久增益相加，带到新棋子（未来 buff）。
+##
+## 不碰场景树、输入、网络、文件 IO。
+
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
+const StarRulesScript := preload("res://core/rules/star_rules.gd")
+const BattleUnitScript := preload("res://core/model/battle_unit.gd")
+
+const MERGE_COUNT := 3
+const MAX_STAR := 3
+
+const ERR_NO_MATCH := "ERR_NO_MATCH"
+const ERR_PHASE := "ERR_PHASE"
+const ERR_NOT_YOUR_TURN := "ERR_NOT_YOUR_TURN"
+const ERR_PENDING_MERGE := "ERR_PENDING_MERGE"
+const ERR_NO_PENDING := "ERR_NO_PENDING"
+const ERR_INVALID_CELL := "ERR_INVALID_CELL"
+const ERR_OCCUPIED := "ERR_OCCUPIED"
+const ERR_UNKNOWN_PIECE := "ERR_UNKNOWN_PIECE"
+const ERR_MAX_STAR := "ERR_MAX_STAR"
+
+
+## 购买/部署后调用：从 star 级开始连续检查三合一。
+## 返回 {ok, error_code, merges: Array, pending: bool, recycled: bool}。
+static func try_merge(state, side: String, piece_id: String, star: int, pieces: Dictionary) -> Dictionary:
+	if state == null or state.board == null:
+		return _fail(ERR_NO_MATCH)
+	var player = state.get_player(side)
+	if player == null:
+		return _fail(ERR_NO_MATCH)
+	var piece: Dictionary = pieces.get(piece_id, {})
+	if piece.is_empty() or bool(piece.get("is_hero", false)):
+		return _fail(ERR_UNKNOWN_PIECE)
+
+	var current_star := clampi(star, 1, MAX_STAR)
+	var merges: Array = []
+	var recycled := false
+	while current_star < MAX_STAR:
+		var copies := _collect_copies(state, side, piece_id, current_star)
+		if copies.size() < MERGE_COUNT:
+			break
+		var selected: Array = copies.slice(0, MERGE_COUNT)
+		var bonuses := StarRulesScript.merge_bonuses(selected)
+		for copy in selected:
+			_remove_copy(state, player, copy)
+		var next_star := current_star + 1
+		var placement := _place_merged(
+			state, side, player, piece_id, next_star, bonuses
+		)
+		placement["from_star"] = current_star
+		placement["to_star"] = next_star
+		placement["bonuses"] = bonuses
+		merges.append(placement.duplicate(true))
+		if str(placement.get("kind", "")) == "recycled":
+			recycled = true
+			break
+		if str(placement.get("kind", "")) != "bench":
+			# pending：等玩家选落点；放下后再检查下一星级。
+			break
+		current_star = next_star
+
+	return {
+		"ok": true,
+		"error_code": "",
+		"merges": merges,
+		"pending": state.is_pending_merge(),
+		"recycled": recycled,
+	}
+
+
+## 玩家为待放置的合成棋子选一个己方两行空格。
+static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionary) -> Dictionary:
+	if state == null or state.board == null:
+		return _fail(ERR_NO_MATCH)
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return _fail(ERR_PHASE)
+	if not state.is_pending_merge():
+		return _fail(ERR_NO_PENDING)
+	if side != state.pending_merge_side():
+		return _fail(ERR_NOT_YOUR_TURN)
+
+	var pending: Dictionary = state.pending_merge
+	var piece_id := str(pending.get("piece_id", ""))
+	var star: int = clampi(int(pending.get("star", 1)), 1, MAX_STAR)
+	var bonuses: Dictionary = pending.get("bonuses", {})
+	var piece: Dictionary = pieces.get(piece_id, {})
+	if piece.is_empty():
+		return _fail(ERR_UNKNOWN_PIECE)
+	if not state.is_friendly_cell(side, cell):
+		return _fail(ERR_INVALID_CELL)
+	if state.board.is_occupied(cell):
+		return _fail(ERR_OCCUPIED)
+
+	var player = state.get_player(side)
+	var unit_id := _next_unit_id(player, piece_id)
+	var unit = _make_unit(unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling)
+	if not state.board.place(unit_id, cell):
+		return _fail(ERR_OCCUPIED)
+	player.add_unit(unit)
+	state.pending_merge = {}
+
+	var follow := try_merge(state, side, piece_id, star, pieces)
+	return {
+		"ok": true,
+		"error_code": "",
+		"unit_id": unit_id,
+		"piece_id": piece_id,
+		"star": star,
+		"merge": follow,
+	}
+
+
+## 待放置时可选的己方两行空格。
+static func pending_cells(state, side: String) -> Array:
+	var cells: Array = []
+	if state == null or state.board == null:
+		return cells
+	for cell in state.friendly_cells(side):
+		if not state.board.is_occupied(cell):
+			cells.append(cell)
+	return cells
+
+
+static func _collect_copies(state, side: String, piece_id: String, star: int) -> Array:
+	var player = state.get_player(side)
+	var copies: Array = []
+	if player == null:
+		return copies
+
+	var board_units: Array = []
+	for unit in player.board_units():
+		if unit == null or unit.is_hero:
+			continue
+		if str(unit.def_id) != piece_id or int(unit.star) != star:
+			continue
+		if not unit.is_alive():
+			continue
+		board_units.append(unit)
+	board_units.sort_custom(func(a, b): return str(a.battle_unit_id) < str(b.battle_unit_id))
+	for unit in board_units:
+		copies.append({
+			"kind": "board",
+			"unit": unit,
+			"bonuses": unit.bonuses.duplicate(true),
+		})
+
+	player.ensure_bench()
+	for i in player.bench.size():
+		if player.bench_piece(i) != piece_id or player.bench_star(i) != star:
+			continue
+		copies.append({
+			"kind": "bench",
+			"index": i,
+			"bonuses": player.bench_bonuses(i),
+		})
+	return copies
+
+
+static func _remove_copy(state, player, copy: Dictionary) -> void:
+	if str(copy.get("kind", "")) == "board":
+		var unit = copy.get("unit", null)
+		if unit == null:
+			return
+		if state.board.unit_at(unit.pos) == unit.battle_unit_id:
+			state.board.remove_at(unit.pos)
+		player.remove_unit(unit.battle_unit_id)
+	else:
+		player.set_bench_piece(int(copy.get("index", -1)), "")
+
+
+static func _place_merged(
+	state,
+	side: String,
+	player,
+	piece_id: String,
+	star: int,
+	bonuses: Dictionary
+) -> Dictionary:
+	player.ensure_bench()
+	var bench_index: int = player.first_empty_bench_for_merge()
+	if bench_index >= 0:
+		if player.set_bench_piece(bench_index, piece_id, star, bonuses):
+			return {
+				"ok": true,
+				"error_code": "",
+				"kind": "bench",
+				"piece_id": piece_id,
+				"star": star,
+				"index": bench_index,
+			}
+
+	if pending_cells(state, side).is_empty():
+		var copies := MERGE_COUNT * int(ShopPoolRulesScript.copies_for_star(star - 1))
+		var returned := ShopPoolRulesScript.return_copies(state, side, piece_id, copies)
+		return {
+			"ok": true,
+			"error_code": "",
+			"kind": "recycled",
+			"piece_id": piece_id,
+			"star": star,
+			"returned": returned,
+		}
+
+	state.pending_merge = {
+		"side": side,
+		"piece_id": piece_id,
+		"star": star,
+		"bonuses": bonuses.duplicate(true),
+	}
+	return {
+		"ok": true,
+		"error_code": "",
+		"kind": "pending",
+		"piece_id": piece_id,
+		"star": star,
+	}
+
+
+static func _make_unit(
+	unit_id: String,
+	piece_id: String,
+	piece: Dictionary,
+	side: String,
+	cell: Vector2i,
+	star: int,
+	bonuses: Dictionary,
+	star_scaling: Dictionary
+):
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
+	unit.entered_board_this_turn = true
+	unit.summoned_this_turn = true
+	return unit
+
+
+static func _next_unit_id(player, piece_id: String) -> String:
+	player.unit_serial = int(player.unit_serial) + 1
+	return "%s_%s_%d" % [player.side, piece_id, int(player.unit_serial)]
+
+
+static func _fail(error_code: String) -> Dictionary:
+	return {
+		"ok": false,
+		"error_code": error_code,
+		"merges": [],
+		"pending": false,
+		"recycled": false,
+	}

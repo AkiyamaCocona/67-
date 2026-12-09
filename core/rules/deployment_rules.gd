@@ -6,12 +6,14 @@ extends RefCounted
 ## 已确认（2026-12-07 用户）：
 ## - 商店棋子可以直接拖到友方区域（最下两行）或备战席，也可以先买进备战席。
 ## - 备战席棋子在自己的回合内可随时拖到友方区域。
-## - 本阶段不做三合一；买入的棋子固定 1 星。
+## - 购买固定 1 星；购买/部署成功后检查三合一（2026-12-09 用户确认）。
 ##
 ## 本规则只校验并改状态，不碰视图/输入/网络。联机房主与单机共用。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
+const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const StarRulesScript := preload("res://core/rules/star_rules.gd")
 
 const TARGET_BOARD := "board"
 const TARGET_BENCH := "bench"
@@ -28,6 +30,7 @@ const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
 const ERR_OCCUPIED := "ERR_OCCUPIED"
 const ERR_BENCH_FULL := "ERR_BENCH_FULL"
 const ERR_BENCH_EMPTY := "ERR_BENCH_EMPTY"
+const ERR_PENDING_MERGE := MergeRulesScript.ERR_PENDING_MERGE
 
 
 ## 从商店购买一枚棋子并放到棋盘友方区域或备战席。
@@ -74,10 +77,13 @@ static func buy_from_shop(
 	player.shop_slots[slot_index] = {}
 	player.shop_owned[piece_id] = int(player.shop_owned.get(piece_id, 0)) + 1
 
+	var star: int = clampi(int(slot.get("star", 1)), 1, 3)
 	if str(placement["kind"]) == TARGET_BOARD:
 		var cell: Vector2i = placement["cell"]
 		var unit_id := _next_unit_id(player, piece_id)
-		var unit = _make_unit(unit_id, piece_id, piece, side, cell)
+		var unit = _make_unit(
+			unit_id, piece_id, piece, side, cell, star, {}, state.star_scaling
+		)
 		if not state.board.place(unit_id, cell):
 			# 理论上已校验过占用；回滚，避免半途状态。
 			player.gold += cost
@@ -85,15 +91,19 @@ static func buy_from_shop(
 			player.shop_owned[piece_id] = maxi(0, int(player.shop_owned[piece_id]) - 1)
 			return _fail(ERR_OCCUPIED)
 		player.add_unit(unit)
-		return _ok(piece_id, cost, TARGET_BOARD, cell, -1, unit_id)
+		var merged := MergeRulesScript.try_merge(state, side, piece_id, star, pieces)
+		return _ok(piece_id, cost, TARGET_BOARD, cell, -1, unit_id, merged)
 
 	var bench_index: int = placement["index"]
-	if not player.set_bench_piece(bench_index, piece_id):
+	if not player.set_bench_piece(bench_index, piece_id, star, {}):
 		player.gold += cost
 		player.shop_slots[slot_index] = slot
 		player.shop_owned[piece_id] = maxi(0, int(player.shop_owned[piece_id]) - 1)
 		return _fail(ERR_INVALID_TARGET)
-	return _ok(piece_id, cost, TARGET_BENCH, Vector2i(-1, -1), bench_index, "")
+	var bench_merged := MergeRulesScript.try_merge(state, side, piece_id, star, pieces)
+	return _ok(
+		piece_id, cost, TARGET_BENCH, Vector2i(-1, -1), bench_index, "", bench_merged
+	)
 
 
 ## 把备战席棋子部署到友方区域；当回合不能行动（召唤失调）。
@@ -115,6 +125,8 @@ static func deploy_from_bench(
 	var piece_id: String = player.bench_piece(bench_index)
 	if piece_id == "":
 		return _fail(ERR_BENCH_EMPTY)
+	var star: int = player.bench_star(bench_index)
+	var bonuses: Dictionary = player.bench_bonuses(bench_index)
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -128,12 +140,15 @@ static func deploy_from_bench(
 		return placement
 
 	var unit_id := _next_unit_id(player, piece_id)
-	var unit = _make_unit(unit_id, piece_id, piece, side, cell)
+	var unit = _make_unit(
+		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling
+	)
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)
 	player.set_bench_piece(bench_index, "")
-	return _ok(piece_id, 0, TARGET_BOARD, cell, bench_index, unit_id)
+	var merged := MergeRulesScript.try_merge(state, side, piece_id, star, pieces)
+	return _ok(piece_id, 0, TARGET_BOARD, cell, bench_index, unit_id, merged)
 
 
 ## 某方现在能否把棋子放到这格（友方区域 + 空格）。
@@ -150,6 +165,8 @@ static func _check_turn(state, side: String) -> Dictionary:
 		return _fail(ERR_NO_MATCH)
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return _fail(ERR_PHASE)
+	if state.is_pending_merge():
+		return _fail(ERR_PENDING_MERGE)
 	if side != state.active_side:
 		return _fail(ERR_NOT_YOUR_TURN)
 	return {"ok": true, "error_code": ""}
@@ -183,9 +200,19 @@ static func _resolve_target(state, side: String, player, target: Dictionary) -> 
 	return _fail(ERR_INVALID_TARGET)
 
 
-static func _make_unit(unit_id: String, piece_id: String, piece: Dictionary, side: String, cell: Vector2i):
+static func _make_unit(
+	unit_id: String,
+	piece_id: String,
+	piece: Dictionary,
+	side: String,
+	cell: Vector2i,
+	star: int,
+	bonuses: Dictionary,
+	star_scaling: Dictionary
+):
 	var unit = BattleUnitScript.new()
-	unit.setup_from_data(unit_id, piece_id, piece, side, cell)
+	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	# 新上阵：召唤失调，当回合不能行动。
 	unit.entered_board_this_turn = true
 	unit.summoned_this_turn = true
@@ -203,7 +230,8 @@ static func _ok(
 	target_kind: String,
 	cell: Vector2i,
 	bench_index: int,
-	unit_id: String
+	unit_id: String,
+	merge: Dictionary = {}
 ) -> Dictionary:
 	return {
 		"ok": true,
@@ -214,6 +242,7 @@ static func _ok(
 		"cell": cell,
 		"bench_index": bench_index,
 		"unit_id": unit_id,
+		"merge": merge,
 	}
 
 
@@ -227,4 +256,5 @@ static func _fail(error_code: String) -> Dictionary:
 		"cell": Vector2i(-1, -1),
 		"bench_index": -1,
 		"unit_id": "",
+		"merge": {},
 	}

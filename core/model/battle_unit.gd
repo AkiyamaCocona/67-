@@ -18,6 +18,9 @@ var spd := 1  # 保留但不用；不决定行动顺序（N15）
 var mov := 0
 var rng := 1
 var rarity := 1
+var star := 1  # 三合一级别 1–3；不影响 rarity/英雄伤害
+## 永久属性增益（未来 buff 在这里累加）：{"hp": +N, "atk": +N, ...}。
+var bonuses: Dictionary = {}
 var attack_pattern := "orthogonal"
 var move_pattern := "orthogonal"
 var damage_bonus := 0.0
@@ -40,7 +43,9 @@ func setup_from_data(
 	p_def_id: String,
 	data: Dictionary,
 	p_side: String,
-	p_pos: Vector2i
+	p_pos: Vector2i,
+	p_star := 1,
+	p_bonuses: Dictionary = {}
 ) -> void:
 	battle_unit_id = p_battle_unit_id
 	def_id = p_def_id
@@ -49,6 +54,8 @@ func setup_from_data(
 	is_hero = bool(data.get("is_hero", false))
 	faction = str(data.get("faction", ""))
 	rarity = int(data.get("rarity", 1))
+	star = clampi(int(p_star), 1, 3)
+	bonuses = p_bonuses.duplicate(true) if typeof(p_bonuses) == TYPE_DICTIONARY else {}
 	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
 	move_pattern = str(data.get("move_pattern", "orthogonal"))
 	damage_bonus = float(data.get("damage_bonus", 0.0))

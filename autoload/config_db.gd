@@ -311,6 +311,24 @@ func _validate_match(id: String, data: Dictionary) -> void:
 	if data.has("max_rounds") and int(data.get("max_rounds", 0)) < 1:
 		_error("%s: max_rounds must be >= 1" % label)
 
+	if data.has("star_scaling"):
+		var scaling = data.get("star_scaling", null)
+		if typeof(scaling) != TYPE_DICTIONARY:
+			_error("%s: star_scaling must be an object" % label)
+		else:
+			for key in ["hp", "atk"]:
+				var values = scaling.get(key, null)
+				if typeof(values) != TYPE_ARRAY or (values as Array).size() != 3:
+					_error("%s: star_scaling.%s must contain 3 multipliers" % [label, key])
+					continue
+				for value in values:
+					if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+						_error("%s: star_scaling.%s entries must be numeric" % [label, key])
+						break
+					if float(value) <= 0.0:
+						_error("%s: star_scaling.%s entries must be > 0" % [label, key])
+						break
+
 
 func _require(data: Dictionary, fields: Array, label: String) -> void:
 	for field in fields:

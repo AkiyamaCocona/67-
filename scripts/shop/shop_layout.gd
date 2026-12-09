@@ -3,9 +3,9 @@ extends RefCounted
 ## 商店面板的纯几何/显示规则：不依赖场景树，便于单测覆盖不同分辨率。
 
 const PANEL_WIDTH := 320.0
-const PANEL_HEIGHT := 560.0
+const PANEL_HEIGHT := 586.0
 const RIGHT_MARGIN := 28.0
-const TOP_OFFSET := 94.0
+const TOP_OFFSET := 68.0
 const SLOT_COUNT := 5
 const MAX_STARS := 5
 const LEVEL_CHARS := ["一", "二", "三", "四", "五", "六", "七", "八"]

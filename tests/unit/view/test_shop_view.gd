@@ -9,12 +9,13 @@ func test_panel_sits_in_right_column_at_1600x1000() -> void:
 	var metrics: Dictionary = ShopLayoutScript.metrics_for(Vector2(1600, 1000))
 	var panel: Rect2 = metrics["panel"]
 	assert_almost_eq(panel.position.x, 1252.0, 0.01, "panel left")
-	assert_almost_eq(panel.position.y, 94.0, 0.01, "panel top")
+	assert_almost_eq(panel.position.y, 68.0, 0.01, "panel top")
 	assert_almost_eq(panel.size.x, 320.0, 0.01, "panel width")
-	assert_almost_eq(panel.size.y, 560.0, 0.01, "panel height")
+	assert_almost_eq(panel.size.y, 586.0, 0.01, "panel height")
 	assert_lt(panel.end.x, 1600.0, "panel must stay inside the screen")
 	assert_lt(panel.end.y, 1000.0, "panel must stay inside the screen")
-	assert_gt(panel.position.y, 86.0, "panel must start below the round label")
+	assert_lt(panel.position.y, 94.0, "panel should extend upward from the old top")
+	assert_gt(panel.position.y, 60.0, "panel must leave room for the top-right HUD")
 
 
 func test_panel_scales_and_stays_on_screen_at_1366x768() -> void:
@@ -40,7 +41,7 @@ func test_explicit_left_x_places_panel_next_to_board() -> void:
 	var panel: Rect2 = metrics["panel"]
 	assert_almost_eq(panel.position.x, 1040.0, 0.01, "explicit left x")
 	assert_almost_eq(panel.end.x, 1360.0, 0.01, "panel width stays 320")
-	assert_almost_eq(panel.position.y, 94.0, 0.01, "top stays below the top bar")
+	assert_almost_eq(panel.position.y, 68.0, 0.01, "top clears the top bar")
 
 
 func test_star_level_is_clamped_to_one_and_five() -> void:

@@ -113,7 +113,7 @@ func test_buy_to_bench_does_not_create_unit() -> void:
 func test_deploy_from_bench_creates_sick_unit() -> void:
 	var state = _state()
 	var player = state.get_player("player")
-	player.bench[0] = "jade_spirit"
+	player.set_bench_piece(0, "jade_spirit", 1)
 	var result: Dictionary = DeploymentRulesScript.deploy_from_bench(
 		state, "player", 0, Vector2i(2, 6), _pieces()
 	)
@@ -151,7 +151,7 @@ func test_bench_full_rejects_shop_drop() -> void:
 	var state = _state()
 	var player = state.get_player("player")
 	for i in player.bench.size():
-		player.bench[i] = "ink_blade"
+		player.set_bench_piece(i, "ink_blade", 1)
 	var result: Dictionary = DeploymentRulesScript.buy_from_shop(
 		state, "player", 0, {"kind": "bench", "index": 0}, _pieces()
 	)

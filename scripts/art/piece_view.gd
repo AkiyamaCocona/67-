@@ -24,6 +24,8 @@ var faction_color := Color("#3f493f")
 var active := false
 var sick := false
 var ghost := false
+## 三合一级别 1–3；2★/3★ 在顶部中央显示金星。
+var star := 1
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
@@ -84,6 +86,14 @@ func set_sick(value: bool) -> void:
 	if sick == value:
 		return
 	sick = value
+	queue_redraw()
+
+
+func set_star(value: int) -> void:
+	var next := clampi(value, 1, 3)
+	if star == next:
+		return
+	star = next
 	queue_redraw()
 
 
@@ -195,6 +205,7 @@ func _draw() -> void:
 			"sick": sick,
 			"ghost": ghost,
 			"enemy": enemy,
+			"star": star,
 		})
 		if hit_flash > 0.01:
 			var s := minf(size.x, size.y)

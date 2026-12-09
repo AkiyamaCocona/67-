@@ -38,8 +38,9 @@ func _run() -> void:
 		if not result.ok:
 			printerr("place failed: ", result)
 	player.gold = 100
-	player.bench[0] = "ink_scribe"
-	player.bench[1] = "ink_dragon"
+	# 备战席顺便展示 2★/3★ 顶部金星与 3★ 淡金环。
+	player.set_bench_piece(0, "ink_scribe", 2)
+	player.set_bench_piece(1, "ink_dragon", 3)
 	player.shop_slots = []
 	for piece_id in PIECES:
 		player.shop_slots.append({"piece_id": piece_id, "star": 1})

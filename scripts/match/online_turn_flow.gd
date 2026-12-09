@@ -27,6 +27,7 @@ const COMMAND_SET_SHOP_LOCK := "set_shop_lock"
 const COMMAND_BUY_PIECE := "buy_piece"
 const COMMAND_DEPLOY_PIECE := "deploy_piece"
 const COMMAND_ATTACK_UNIT := "attack_unit"
+const COMMAND_PLACE_MERGED_PIECE := "place_merged_piece"
 
 var director = null
 var hud = null
@@ -106,7 +107,9 @@ func _refresh(announce := true) -> void:
 	var local_turn: bool = not over and state.active_side == _local_side
 
 	hud.set_turn(state.active_side, state.round)
-	hud.set_enabled(local_turn and not _pending)
+	hud.set_enabled(local_turn and not _pending and not state.is_pending_merge())
+	if state.is_pending_merge() and str(state.pending_merge.get("side", "")) == _local_side:
+		hud.set_status("请 选 择 合 成 棋 子 落 点")
 	if is_instance_valid(_board):
 		_board.sync_unit_cells(_unit_cells(state))
 		_board.set_actionable_units(director.actionable_unit_ids())
@@ -276,6 +279,32 @@ func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
 	return true
 
 
+## 三合一待放置：当前行动方选择一个己方两行空格。
+func request_place_merged_piece(cell: Vector2i) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if not state.is_pending_merge() or str(state.pending_merge.get("side", "")) != _local_side:
+		return false
+	if _host:
+		var result: Dictionary = director.place_merged_piece(_local_side, cell)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_PLACE_MERGED_PIECE, {
+		"col": int(cell.x),
+		"row": int(cell.y),
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
 ## 任意单位攻击：房主直接执行并广播；客机只发 attack_unit 命令。
 func request_attack_unit(attacker_id: String, target_id: String) -> bool:
 	if _pending or director == null or director.state == null:
@@ -343,6 +372,7 @@ func _can_move() -> bool:
 		return false
 	var state = director.state
 	return not state.is_match_over() \
+		and not state.is_pending_merge() \
 		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS \
 		and state.active_side == _local_side
 
@@ -403,6 +433,23 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 	var state = director.state
 	if side != state.active_side or state.is_match_over():
 		_resync_client()
+		return
+
+	if state.is_pending_merge():
+		if command != COMMAND_PLACE_MERGED_PIECE or side != state.pending_merge_side():
+			_resync_client()
+			return
+		var place_payload: Dictionary = _parse_place_merged_payload(payload)
+		if place_payload.is_empty():
+			_resync_client()
+			return
+		var place_result: Dictionary = director.place_merged_piece(side, place_payload["cell"])
+		if not bool(place_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
 		return
 
 	if command == COMMAND_END_TURN:
@@ -540,6 +587,14 @@ func _parse_deploy_payload(payload: Dictionary) -> Dictionary:
 		"bench": int(bench_index),
 		"cell": Vector2i(int(col), int(row)),
 	}
+
+
+func _parse_place_merged_payload(payload: Dictionary) -> Dictionary:
+	var col = payload.get("col", null)
+	var row = payload.get("row", null)
+	if not _is_number(col) or not _is_number(row):
+		return {}
+	return {"cell": Vector2i(int(col), int(row))}
 
 
 func _parse_attack_payload(payload: Dictionary) -> Dictionary:

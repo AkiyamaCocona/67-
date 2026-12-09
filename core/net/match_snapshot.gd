@@ -6,11 +6,11 @@ extends RefCounted
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 
-const FORMAT_VERSION := 7
+const FORMAT_VERSION := 8
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
-const UNIT_NUMERIC_FIELDS := ["hp", "max_hp", "atk", "spd", "mov", "rng", "rarity"]
+const UNIT_NUMERIC_FIELDS := ["hp", "max_hp", "atk", "spd", "mov", "rng", "rarity", "star"]
 const UNIT_FLOAT_FIELDS := [
 	"damage_bonus",
 	"damage_reduction",
@@ -75,6 +75,7 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"players": players,
 		"units": units,
 		"shop_sold_out": sold_out,
+		"pending_merge": state.pending_merge.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -130,6 +131,19 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if player_info.has("shop_slots") and not _is_valid_shop_slots(player_info.get("shop_slots")):
 			return false
 		if player_info.has("bench") and not _is_valid_bench(player_info.get("bench")):
+			return false
+
+	var pending_merge = snapshot.get("pending_merge", {})
+	if typeof(pending_merge) != TYPE_DICTIONARY:
+		return false
+	if not pending_merge.is_empty():
+		if not SIDES.has(str(pending_merge.get("side", ""))):
+			return false
+		if str(pending_merge.get("piece_id", "")) == "":
+			return false
+		if not _is_number(pending_merge.get("star", null)):
+			return false
+		if not _is_bonuses(pending_merge.get("bonuses", {})):
 			return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -219,6 +233,8 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	state.shop_pool_public_sold_out = snapshot.get("shop_sold_out", {}).duplicate(true)
 	if snapshot.has("shop_pool_remaining") and state.shop_pool != null:
 		state.shop_pool.remaining = snapshot.get("shop_pool_remaining").duplicate(true)
+	var pending_merge: Dictionary = snapshot.get("pending_merge", {})
+	state.pending_merge = pending_merge.duplicate(true) if not pending_merge.is_empty() else {}
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -255,8 +271,15 @@ static func apply(snapshot: Dictionary, state) -> bool:
 
 static func _capture_bench(bench: Array) -> Array:
 	var out: Array = []
-	for value in bench:
-		out.append(str(value))
+	for entry in bench:
+		if typeof(entry) == TYPE_DICTIONARY and str(entry.get("piece_id", "")) != "":
+			out.append({
+				"piece_id": str(entry.get("piece_id", "")),
+				"star": int(entry.get("star", 1)),
+				"bonuses": entry.get("bonuses", {}).duplicate(true),
+			})
+		else:
+			out.append({})
 	return out
 
 
@@ -266,7 +289,15 @@ static func _is_valid_bench(bench: Variant) -> bool:
 	if (bench as Array).size() > 8:
 		return false
 	for value in bench:
-		if typeof(value) != TYPE_STRING and typeof(value) != TYPE_STRING_NAME:
+		if typeof(value) != TYPE_DICTIONARY:
+			return false
+		if value.is_empty():
+			continue
+		if str(value.get("piece_id", "")) == "":
+			return false
+		if not _is_number(value.get("star", null)):
+			return false
+		if not _is_bonuses(value.get("bonuses", {})):
 			return false
 	return true
 
@@ -274,8 +305,17 @@ static func _is_valid_bench(bench: Variant) -> bool:
 static func _apply_bench(player, bench: Variant) -> void:
 	player.ensure_bench()
 	var values: Array = bench if typeof(bench) == TYPE_ARRAY else []
-	for i in range(mini(values.size(), player.bench.size())):
-		player.bench[i] = str(values[i])
+	for i in player.bench.size():
+		var entry: Dictionary = values[i] if i < values.size() and typeof(values[i]) == TYPE_DICTIONARY else {}
+		if entry.is_empty() or str(entry.get("piece_id", "")) == "":
+			player.set_bench_piece(i, "")
+		else:
+			player.set_bench_piece(
+				i,
+				str(entry.get("piece_id", "")),
+				maxi(1, int(entry.get("star", 1))),
+				entry.get("bonuses", {})
+			)
 
 
 static func _capture_shop_slots(slots: Array) -> Array:
@@ -333,6 +373,8 @@ static func _capture_unit(unit) -> Dictionary:
 		"mov": unit.mov,
 		"rng": unit.rng,
 		"rarity": unit.rarity,
+		"star": unit.star,
+		"bonuses": unit.bonuses.duplicate(true),
 		"attack_pattern": unit.attack_pattern,
 		"move_pattern": unit.move_pattern,
 		"damage_bonus": unit.damage_bonus,
@@ -378,6 +420,11 @@ static func _is_valid_unit(entry: Variant) -> bool:
 	for key in ["tags", "abilities"]:
 		if typeof(entry.get(key, null)) != TYPE_ARRAY:
 			return false
+	if not _is_bonuses(entry.get("bonuses", {})):
+		return false
+	var star_value := int(entry.get("star", 1))
+	if star_value < 1 or star_value > 3:
+		return false
 	return true
 
 
@@ -397,6 +444,9 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.mov = maxi(0, int(info.get("mov", unit.mov)))
 	unit.rng = maxi(1, int(info.get("rng", unit.rng)))
 	unit.rarity = int(info.get("rarity", unit.rarity))
+	unit.star = clampi(int(info.get("star", unit.star)), 1, 3)
+	var bonuses = info.get("bonuses", {})
+	unit.bonuses = bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {}
 	unit.attack_pattern = str(info.get("attack_pattern", unit.attack_pattern))
 	unit.move_pattern = str(info.get("move_pattern", unit.move_pattern))
 	unit.damage_bonus = float(info.get("damage_bonus", unit.damage_bonus))
@@ -432,6 +482,16 @@ static func _rebuild_board(state) -> void:
 				continue
 			if state.board.is_inside(unit.pos):
 				state.board.place(unit.battle_unit_id, unit.pos)
+
+
+static func _is_bonuses(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	for key in value:
+		var amount = value[key]
+		if typeof(amount) != TYPE_INT and typeof(amount) != TYPE_FLOAT:
+			return false
+	return true
 
 
 static func _is_number(value: Variant) -> bool:

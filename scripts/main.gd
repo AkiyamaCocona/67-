@@ -4,6 +4,7 @@ const BACKGROUND_SHADER := preload("res://shaders/ink_background.gdshader")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const SETTINGS_PAPER_SHADER := preload("res://shaders/settings_paper.gdshader")
 const ONLINE_STATUS_SCRIPT := preload("res://scenes/match/online_match_status.gd")
+const SIDE_NAMES_SCRIPT := preload("res://scripts/match/side_names_view.gd")
 const LOCAL_TURN_FLOW_SCRIPT := preload("res://scripts/match/local_turn_flow.gd")
 const ONLINE_TURN_FLOW_SCRIPT := preload("res://scripts/match/online_turn_flow.gd")
 const SHOP_VIEW_SCRIPT := preload("res://scripts/shop/shop_view.gd")
@@ -11,11 +12,14 @@ const BENCH_VIEW_SCRIPT := preload("res://scripts/bench/bench_view.gd")
 const GOLD_PURSE_SCRIPT := preload("res://scripts/shop/gold_purse_view.gd")
 const GOLD_PURSE_LAYOUT := preload("res://scripts/shop/gold_purse_layout.gd")
 const DRAG_LAYER_SCRIPT := preload("res://scripts/ui/piece_drag_layer.gd")
+const MERGE_PROMPT_SCRIPT := preload("res://scripts/ui/merge_place_prompt.gd")
 const ATTACK_ARROW_SCRIPT := preload("res://scripts/ui/attack_arrow_layer.gd")
 const ATTACK_GESTURE_SCRIPT := preload("res://scripts/match/attack_gesture.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
+const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const ShopStyleScript := preload("res://scripts/shop/shop_style.gd")
 const ShopLayoutScript := preload("res://scripts/shop/shop_layout.gd")
@@ -37,6 +41,7 @@ var _shop: Control
 var _bench: Control
 var _gold_purse: Control
 var _drag_layer: Control
+var _merge_prompt: Control
 var _attack_arrow: Control
 var _attack_gesture: Node
 var _toast: Label
@@ -55,12 +60,12 @@ var _title_char_a: Label
 var _title_char_b: Label
 var _subtitle: Label
 var _poem: Label
-var _right_text: Label
+var _side_names: Control
 var _seal_panel: Panel
 var _seal_label: Label
 var _title_rule: ColorRect
 var _title_rule_dot: Panel
-var _right_mark: Panel
+
 var _kai_font: SystemFont
 
 const REFERENCE_BOARD_SIZE := 783.0
@@ -127,6 +132,7 @@ func _ready() -> void:
 	_build_bench()
 	_build_gold_purse()
 	_build_drag_layer()
+	_build_merge_prompt()
 	_build_toast()
 	_build_hint()
 	_build_settings()
@@ -136,6 +142,8 @@ func _ready() -> void:
 		_setup_online()
 	else:
 		_build_local_turn_flow()
+		# 单机/热座没有真正的对手名；竖排名用通用的「对手 / 棋手」占位。
+		_apply_side_names("对手", "棋手")
 
 	resized.connect(_layout)
 	_layout()
@@ -272,27 +280,18 @@ func _build_left_ornament() -> void:
 
 func _build_right_ornament() -> void:
 	_right_group = Control.new()
-	_right_group.name = "RightMark"
+	_right_group.name = "SideNamesGroup"
 	_right_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right_group.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_right_group.modulate = Color(1, 1, 1, 0)
+	_right_group.z_index = 1600
 	add_child(_right_group)
 
-	_right_text = _make_chinese_label("八\n八\n之\n局", 15, Color(INK.r, INK.g, INK.b, 0.40))
-	_right_text.size = Vector2(28, 112)
-	_right_text.add_theme_constant_override("line_spacing", 8)
-	_right_group.add_child(_right_text)
-
-	var mark := Panel.new()
-	mark.position = Vector2(8, 126)
-	mark.size = Vector2(7, 7)
-	mark.rotation = PI * 0.25
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mark_style := StyleBoxFlat.new()
-	mark_style.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.60)
-	mark.add_theme_stylebox_override("panel", mark_style)
-	_right_group.add_child(mark)
-	_right_mark = mark
+	_side_names = SIDE_NAMES_SCRIPT.new()
+	_side_names.name = "SideNames"
+	_side_names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_names.setup(_kai_font)
+	_right_group.add_child(_side_names)
 
 
 func _build_shop() -> void:
@@ -335,6 +334,15 @@ func _build_drag_layer() -> void:
 	_drag_layer.moved.connect(_on_drag_moved)
 	_drag_layer.dropped.connect(_on_drag_dropped)
 	_drag_layer.cancelled.connect(_on_drag_cancelled)
+
+
+## 三合一待放置提示：盖住棋盘，只允许点己方两行空格。
+func _build_merge_prompt() -> void:
+	_merge_prompt = MERGE_PROMPT_SCRIPT.new()
+	_merge_prompt.name = "MergePlacePrompt"
+	add_child(_merge_prompt)
+	_merge_prompt.cell_chosen.connect(_on_merge_cell_chosen)
+	_merge_prompt.set_visible_prompt(false)
 
 
 ## 轻提示：金币不足 / 此处不可放置。
@@ -743,17 +751,20 @@ func _layout() -> void:
 	if _left_group.visible:
 		_left_group.position = Vector2(calligraphy_x, shop_rect.position.y)
 
-	_right_text.size = Vector2(28, 112) * ui
-	_set_label_size(_right_text, 15, ui)
-	_right_text.add_theme_constant_override("line_spacing", maxi(1, int(round(8.0 * ui))))
-	_right_mark.position = Vector2(8, 126) * ui
-	_right_mark.size = Vector2(7, 7) * ui
-
-	# 「八八之局」缩到棋盘与商店之间的窄缝里，不再占最右侧。
+	# 双方竖排名字：敌人贴棋盘上边，己方放在棋盘底部两行内。
 	var narrow_gap := shop_rect.position.x - board_right
-	_right_group.visible = _left_group.visible and narrow_gap > 34.0 * ui
+	_right_group.visible = narrow_gap > 34.0 * ui
 	if _right_group.visible:
-		_right_group.position = Vector2(board_right + 8.0 * ui, shop_rect.position.y + 4.0 * ui)
+		var grid: Dictionary = BOARD_SCRIPT.tile_metrics(_style_index, board_size)
+		var bottom_band_top := float(grid["pad"]) \
+			+ float(grid["cell"]) * 6.0 \
+			+ float(grid["gap"]) * 0.5
+		_right_group.position = Vector2(board_right + 8.0 * ui, board_y)
+		_side_names.layout_for(
+			Vector2(maxf(1.0, narrow_gap - 12.0 * ui), board_size),
+			ui,
+			bottom_band_top
+		)
 
 	# 「ESC 设置 + 齿轮」放在「结束回合」按钮下方，和 HUD 共用同一套缩放。
 	var hud_metrics: Dictionary = TURN_HUD_SCRIPT.metrics_for(s)
@@ -1084,6 +1095,7 @@ func _sync_all() -> void:
 	_sync_bench_from_state()
 	_sync_board_units()
 	_sync_hero_stars()
+	_sync_pending_merge()
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。
@@ -1215,11 +1227,20 @@ func _sync_bench_from_state() -> void:
 			entries.append({"empty": true})
 			continue
 		var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+		var star: int = player.bench_star(i)
+		var bonuses: Dictionary = player.bench_bonuses(i)
+		var stats := StarRulesScript.stats_for(
+			piece, star, state.star_scaling, bonuses
+		)
 		entries.append({
 			"empty": false,
 			"piece_id": piece_id,
 			"piece": piece,
 			"color": _faction_color(piece),
+			"star": star,
+			"hp": int(stats.get("hp", 0)),
+			"max_hp": int(stats.get("hp", 0)),
+			"atk": int(stats.get("atk", 0)),
 		})
 	_bench.set_slots(entries)
 
@@ -1256,6 +1277,61 @@ func _sync_hero_stars() -> void:
 		if player != null:
 			stars[side] = int(player.shop_level)
 	_board.set_hero_stars(stars)
+
+
+## 三合一待放置：只有当前行动方（联机为 local_side）看到提示和可选格。
+func _sync_pending_merge() -> void:
+	if not is_instance_valid(_merge_prompt):
+		return
+	var state = _current_match_state()
+	if state == null or not state.is_pending_merge():
+		_merge_prompt.set_visible_prompt(false)
+		if is_instance_valid(_board):
+			_board.clear_place_targets()
+		return
+
+	var pending: Dictionary = state.pending_merge
+	var side := str(pending.get("side", ""))
+	var local_can_place := not _online
+	if _online and _net != null:
+		local_can_place = side == str(_net.local_side)
+	if not local_can_place:
+		_merge_prompt.set_visible_prompt(false)
+		return
+
+	var cells: Array = MergeRulesScript.pending_cells(state, side)
+	if cells.is_empty():
+		_merge_prompt.set_visible_prompt(false)
+		return
+
+	var piece_id := str(pending.get("piece_id", ""))
+	var config = get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+	var name := _piece_display_name(piece, piece_id)
+	var star := int(pending.get("star", 1))
+	if is_instance_valid(_board):
+		_board.set_place_targets(cells)
+	_merge_prompt.show_prompt(name, star, cells, Callable(self, "_board_cell_at_global"))
+
+
+func _board_cell_at_global(global_pos: Vector2) -> Vector2i:
+	if not is_instance_valid(_board):
+		return Vector2i(-1, -1)
+	return _board.cell_at_global(global_pos)
+
+
+func _on_merge_cell_chosen(cell: Vector2i) -> void:
+	if cell == Vector2i(-1, -1):
+		return
+	if _online:
+		if is_instance_valid(_online_turn_flow):
+			_online_turn_flow.request_place_merged_piece(cell)
+		return
+	if is_instance_valid(_local_turn_flow):
+		var result: Dictionary = _local_turn_flow.place_merged_piece(cell)
+		if not bool(result.get("ok", false)):
+			_show_toast(_error_text(str(result.get("error_code", ""))))
+	_sync_all()
 
 
 func _piece_display_name(piece: Dictionary, fallback_id: String) -> String:
@@ -1361,6 +1437,8 @@ func _can_place_now() -> bool:
 		return false
 	if state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return false
+	if state.is_pending_merge():
+		return false
 	if _online:
 		if _net == null or str(state.active_side) != str(_net.local_side):
 			return false
@@ -1391,7 +1469,12 @@ func _on_shop_drag_started(index: int) -> void:
 		_show_toast("金 币 不 足")
 		return
 	_clear_board_selection()
-	_begin_piece_drag("shop", index, piece_id, piece)
+	var star: int = clampi(int(slot.get("star", 1)), 1, 3)
+	var stats := StarRulesScript.stats_for(piece, star, state.star_scaling)
+	_begin_piece_drag(
+		"shop", index, piece_id, piece, star,
+		int(stats.get("hp", 0)), int(stats.get("atk", 0))
+	)
 
 
 func _on_bench_drag_started(index: int, piece_id: String) -> void:
@@ -1409,16 +1492,34 @@ func _on_bench_drag_started(index: int, piece_id: String) -> void:
 	if piece.is_empty():
 		return
 	_clear_board_selection()
-	_begin_piece_drag("bench", index, piece_id, piece)
+	var star: int = player.bench_star(index)
+	var bonuses: Dictionary = player.bench_bonuses(index)
+	var stats := StarRulesScript.stats_for(
+		piece, star, state.star_scaling, bonuses
+	)
+	_begin_piece_drag(
+		"bench", index, piece_id, piece, star,
+		int(stats.get("hp", 0)), int(stats.get("atk", 0))
+	)
 
 
-func _begin_piece_drag(source: String, index: int, piece_id: String, piece: Dictionary) -> void:
+func _begin_piece_drag(
+	source: String,
+	index: int,
+	piece_id: String,
+	piece: Dictionary,
+	star := 1,
+	hp := -1,
+	atk := -1
+) -> void:
 	_drag_source = source
 	_drag_slot = index
 	_drag_piece_id = piece_id
 	_drag_piece = piece
 	if is_instance_valid(_drag_layer):
-		_drag_layer.begin(piece, _faction_color(piece), _piece_token_size())
+		_drag_layer.begin(
+			piece, _faction_color(piece), _piece_token_size(), star, hp, atk
+		)
 		_drag_layer.set_valid(false, "")
 	_refresh_drag_guides()
 
@@ -1521,18 +1622,23 @@ func _drop_target_at(position: Vector2) -> Dictionary:
 func _buy_piece_from_shop(slot_index: int, target: Dictionary) -> void:
 	if _online:
 		if is_instance_valid(_online_turn_flow):
-			if _online_turn_flow.request_buy_piece(slot_index, target) \
-				and str(target.get("kind", "")) == "board":
-				_show_toast("上 阵 · 本 回 合 待 机")
+			if _online_turn_flow.request_buy_piece(slot_index, target):
+				_show_toast("购 买 成 功")
 		_sync_all()
+		if _current_match_state() != null and _current_match_state().is_pending_merge():
+			_show_toast("合 成 · 请 选 择 落 点")
 		return
 	if not is_instance_valid(_local_turn_flow):
 		return
 	var result: Dictionary = _local_turn_flow.buy_piece(slot_index, target)
 	if not result.ok:
 		_show_toast(_error_text(str(result.get("error_code", ""))))
-	elif str(target.get("kind", "")) == "board":
-		_show_toast("上 阵 · 本 回 合 待 机")
+	else:
+		var merge_text := _merge_result_text(result)
+		if merge_text != "":
+			_show_toast(merge_text)
+		elif str(target.get("kind", "")) == "board":
+			_show_toast("上 阵 · 本 回 合 待 机")
 	_sync_all()
 
 
@@ -1540,8 +1646,10 @@ func _deploy_bench_piece(bench_index: int, cell: Vector2i) -> void:
 	if _online:
 		if is_instance_valid(_online_turn_flow):
 			if _online_turn_flow.request_deploy_piece(bench_index, cell):
-				_show_toast("上 阵 · 本 回 合 待 机")
+				_show_toast("部 署 成 功")
 		_sync_all()
+		if _current_match_state() != null and _current_match_state().is_pending_merge():
+			_show_toast("合 成 · 请 选 择 落 点")
 		return
 	if not is_instance_valid(_local_turn_flow):
 		return
@@ -1549,8 +1657,27 @@ func _deploy_bench_piece(bench_index: int, cell: Vector2i) -> void:
 	if not result.ok:
 		_show_toast(_error_text(str(result.get("error_code", ""))))
 	else:
-		_show_toast("上 阵 · 本 回 合 待 机")
+		var merge_text := _merge_result_text(result)
+		_show_toast(merge_text if merge_text != "" else "上 阵 · 本 回 合 待 机")
 	_sync_all()
+
+
+func _merge_result_text(result: Dictionary) -> String:
+	var merge = result.get("merge", {})
+	if typeof(merge) != TYPE_DICTIONARY:
+		return ""
+	var merges: Array = merge.get("merges", [])
+	if merges.is_empty():
+		return ""
+	var last = merges.back()
+	if typeof(last) != TYPE_DICTIONARY:
+		return ""
+	var kind := str(last.get("kind", ""))
+	if kind == "pending":
+		return "合 成 · 请 选 择 落 点"
+	if kind == "recycled":
+		return "无 处 安 置 · 已 回 收 份 数"
+	return "合 成 · %d 星" % int(last.get("to_star", 2))
 
 
 func _piece_token_size() -> float:
@@ -1575,6 +1702,10 @@ func _error_text(code: String) -> String:
 			return "该 位 置 已 被 占 用"
 		DeploymentRulesScript.ERR_PHASE, DeploymentRulesScript.ERR_NOT_YOUR_TURN:
 			return "现 在 不 是 你 的 回 合"
+		MergeRulesScript.ERR_PENDING_MERGE:
+			return "请 先 放 置 合 成 棋 子"
+		MergeRulesScript.ERR_INVALID_CELL, MergeRulesScript.ERR_OCCUPIED:
+			return "请 选 择 己 方 空 格"
 		_:
 			return "此 处 不 能 放 置"
 
@@ -1605,6 +1736,12 @@ func is_online_match() -> bool:
 	return _online
 
 
+## 棋盘右侧窄缝：对手名在上、自己名在下。只影响显示，联机名字来自快照/会话。
+func _apply_side_names(enemy_name: String, local_name: String) -> void:
+	if is_instance_valid(_side_names):
+		_side_names.set_names(enemy_name, local_name)
+
+
 func _setup_online() -> void:
 	_online = true
 	var is_host := bool(_net.is_host())
@@ -1624,6 +1761,10 @@ func _setup_online() -> void:
 		"mode_text": str(_net.mode_label()),
 		"match_id": str(_net.match_id),
 	})
+	_apply_side_names(
+		str(_net.remote_name) if str(_net.remote_name) != "" else "对手",
+		str(_net.player_name) if str(_net.player_name) != "" else "棋手"
+	)
 
 	_online_turn_flow = ONLINE_TURN_FLOW_SCRIPT.new()
 	_online_turn_flow.name = "OnlineTurnFlow"

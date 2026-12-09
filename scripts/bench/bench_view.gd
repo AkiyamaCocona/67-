@@ -190,7 +190,7 @@ func _layout_tiles() -> void:
 # Contents
 # ---------------------------------------------------------------------------
 
-## entries: 8 个 {empty, piece, color}（piece 为 ConfigDB 棋子字典）。
+## entries: 8 个 {empty, piece, color, star, hp, atk}（piece 为 ConfigDB 棋子字典）。
 func set_slots(entries: Array) -> void:
 	for i in _piece_views.size():
 		var view = _piece_views[i]
@@ -203,6 +203,11 @@ func set_slots(entries: Array) -> void:
 			continue
 		_pieces[i] = piece_id
 		view.setup(piece, entry.get("color", Color("#3f493f")), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
+		view.set_star(int(entry.get("star", 1)))
+		if entry.has("hp"):
+			view.set_hp(int(entry.get("hp", 0)), int(entry.get("max_hp", entry.get("hp", 0))))
+		if entry.has("atk"):
+			view.set_atk(int(entry.get("atk", 0)))
 		view.set_sick(bool(entry.get("sick", false)))
 		view.visible = true
 

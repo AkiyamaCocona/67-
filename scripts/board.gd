@@ -512,6 +512,8 @@ func sync_units(units: Array) -> void:
 				continue
 		elif view.has_method("set_sick"):
 			view.set_sick(bool(unit.entered_board_this_turn))
+		if view.has_method("set_star"):
+			view.set_star(int(unit.star))
 		if view.has_method("set_hp"):
 			view.set_hp(int(unit.hp), int(unit.max_hp))
 		if view.has_method("set_atk"):
@@ -604,6 +606,7 @@ func _spawn_unit_view(unit):
 	var view = PIECE_VIEW_SCRIPT.new()
 	view.name = "Unit_" + unit_id
 	view.setup(def_data, faction_color, unit_id, PIECE_VIEW_SCRIPT.Mode.TOKEN)
+	view.set_star(int(unit.star))
 	view.set_hp(int(unit.hp), int(unit.max_hp))
 	view.set_atk(int(unit.atk))
 	view.set_sick(bool(unit.entered_board_this_turn))

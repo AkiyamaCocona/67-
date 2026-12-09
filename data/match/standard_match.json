@@ -1,6 +1,6 @@
 {
   "id": "standard_match",
-  "schema_version": 3,
+  "schema_version": 4,
   "first_side": "player",
   "max_rounds": 30,
   "heroes": {
@@ -9,5 +9,9 @@
   },
   "board_id": "standard_8x8",
   "economy_id": "test_economy",
-  "shop_pool_id": "standard_pool"
+  "shop_pool_id": "standard_pool",
+  "star_scaling": {
+    "hp": [1.0, 2.0, 4.0],
+    "atk": [1.0, 2.0, 4.0]
+  }
 }

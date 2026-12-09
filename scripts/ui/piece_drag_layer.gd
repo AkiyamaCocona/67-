@@ -57,12 +57,24 @@ func _build_nodes() -> void:
 	add_child(_hint)
 
 
-func begin(piece: Dictionary, faction_color: Color, token_size: float) -> void:
+func begin(
+	piece: Dictionary,
+	faction_color: Color,
+	token_size: float,
+	star := 1,
+	hp := -1,
+	atk := -1
+) -> void:
 	_build_nodes()
 	_piece = piece
 	_color = faction_color
 	_token_size = maxf(28.0, token_size)
 	_ghost.setup(piece, faction_color, "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
+	_ghost.set_star(star)
+	if hp >= 0:
+		_ghost.set_hp(hp, hp)
+	if atk >= 0:
+		_ghost.set_atk(atk)
 	_ghost.set_ghost(true)
 	_ghost.visible = true
 	_ghost.size = Vector2(_token_size, _token_size)

@@ -19,6 +19,7 @@ const BORDER_ENEMY := Color("#b2382b")
 const BORDER_ACTIVE := Color("#57b568")
 
 const EMBLEMS := preload("res://scripts/art/piece_emblems.gd")
+const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
 
 
 static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
@@ -69,6 +70,7 @@ static func draw_board_token(
 	var sick := bool(opts.get("sick", false))
 	var ghost := bool(opts.get("ghost", false))
 	var enemy := bool(opts.get("enemy", false))
+	var star := clampi(int(opts.get("star", 1)), 1, 3)
 
 	var plaque := Rect2(rect.position + Vector2.ONE * s * 0.02, Vector2(s * 0.96, s * 0.96))
 	var radius := maxi(3, int(s * 0.145))
@@ -106,6 +108,13 @@ static func draw_board_token(
 
 	_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0)
 	_draw_rarity(canvas, rect.position + Vector2(s * 0.5, s * 0.845), s, pal)
+	if star >= 2:
+		STAR_BADGE.draw(canvas, rect, s, pal, star)
+	if star >= 3:
+		canvas.draw_arc(
+			center, s * 0.455, 0.0, TAU, 48,
+			Color(pal["gold_light"], 0.62), maxf(1.2, s * 0.014), true
+		)
 
 	if int(pal["rarity"]) >= 4:
 		_draw_corner_flourish(canvas, plaque.grow(-s * 0.115), s, pal, not active)

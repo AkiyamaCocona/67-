@@ -18,8 +18,9 @@ var hero_id := ""
 var hero_unit_id := ""
 
 var units: Dictionary = {}   # battle_unit_id -> BattleUnit
-## 备战席固定 8 格，"" 表示空格；已购买未上阵的棋子只记 piece_id。
-var bench: Array[String] = []
+## 备战席固定 8 格，{} 表示空格；否则 {piece_id, star, bonuses}。
+## 索引 = row * 4 + col（row 0 上排、row 1 下排）。
+var bench: Array[Dictionary] = []
 # 该方生成单位 id 的确定性序号（不使用随机数）。
 var unit_serial := 0
 
@@ -52,7 +53,7 @@ func ensure_shop_slots(count: int) -> void:
 ## 备战席固定 8 格；缺的补空。
 func ensure_bench() -> void:
 	while bench.size() < BENCH_SIZE:
-		bench.append("")
+		bench.append({})
 	if bench.size() > BENCH_SIZE:
 		bench.resize(BENCH_SIZE)
 
@@ -61,37 +62,76 @@ func is_valid_bench_index(index: int) -> bool:
 	return index >= 0 and index < bench.size()
 
 
-func bench_piece(index: int) -> String:
+func bench_entry(index: int) -> Dictionary:
 	if not is_valid_bench_index(index):
-		return ""
-	return str(bench[index])
+		return {}
+	var entry = bench[index]
+	return entry if typeof(entry) == TYPE_DICTIONARY else {}
+
+
+func bench_piece(index: int) -> String:
+	return str(bench_entry(index).get("piece_id", ""))
+
+
+func bench_star(index: int) -> int:
+	return maxi(1, int(bench_entry(index).get("star", 1)))
+
+
+func bench_bonuses(index: int) -> Dictionary:
+	var bonuses = bench_entry(index).get("bonuses", {})
+	return bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {}
 
 
 func is_bench_empty(index: int) -> bool:
 	return bench_piece(index) == ""
 
 
-## 第一个空备战席；没有返回 -1。
+## 第一个空备战席（左上→右下）；没有返回 -1。
 func first_empty_bench() -> int:
 	for i in bench.size():
-		if str(bench[i]) == "":
+		if is_bench_empty(i):
+			return i
+	return -1
+
+
+## 三合一优先落位：最左、最下开始，先下排从左到右，再上排从左到右。
+func first_empty_bench_for_merge() -> int:
+	for i in [4, 5, 6, 7, 0, 1, 2, 3]:
+		if is_valid_bench_index(i) and is_bench_empty(i):
 			return i
 	return -1
 
 
 func bench_count() -> int:
 	var count := 0
-	for value in bench:
-		if str(value) != "":
+	for i in bench.size():
+		if not is_bench_empty(i):
 			count += 1
 	return count
 
 
-func set_bench_piece(index: int, piece_id: String) -> bool:
+func set_bench_piece(
+	index: int,
+	piece_id: String,
+	star := 1,
+	bonuses: Dictionary = {}
+) -> bool:
 	if not is_valid_bench_index(index):
 		return false
-	bench[index] = piece_id
+	if piece_id == "":
+		bench[index] = {}
+		return true
+	bench[index] = {
+		"piece_id": piece_id,
+		"star": clampi(int(star), 1, 3),
+		"bonuses": bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {},
+	}
 	return true
+
+
+func clear_bench() -> void:
+	for i in bench.size():
+		bench[i] = {}
 
 
 func add_unit(unit) -> void:

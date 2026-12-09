@@ -23,6 +23,7 @@ const MovementRulesScript := preload("res://core/rules/movement_rules.gd")
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
+const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const BattleRNGScript := preload("res://core/rng/battle_rng.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
@@ -78,6 +79,8 @@ func setup(seed := 0, run_start := true) -> bool:
 func end_turn() -> Dictionary:
 	if state == null:
 		return {"ok": false, "error_code": "ERR_NO_MATCH", "events": []}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
 	var result: Dictionary = MatchFlowScript.end_turn(state, state.active_side, economy, shop_pool)
 	if not result.ok:
 		return result
@@ -99,6 +102,8 @@ func refresh_shop() -> Dictionary:
 		return {"ok": false, "error_code": "ERR_NO_MATCH"}
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return {"ok": false, "error_code": "ERR_PHASE"}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
 	if state.shop_pool == null or state.shop_pool.initial.is_empty():
 		return {"ok": false, "error_code": ShopPoolRulesScript.ERR_NO_POOL}
 
@@ -129,6 +134,8 @@ func set_shop_lock(side: String, locked: bool) -> Dictionary:
 		return {"ok": false, "error_code": "ERR_NO_MATCH"}
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return {"ok": false, "error_code": "ERR_PHASE"}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
 	if side != state.active_side:
 		return {"ok": false, "error_code": "ERR_NOT_YOUR_TURN"}
 	if not bool(shop_pool.get("lock_enabled", false)):
@@ -172,6 +179,8 @@ func upgrade_shop() -> Dictionary:
 		return {"ok": false, "error_code": "ERR_NO_MATCH"}
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return {"ok": false, "error_code": "ERR_PHASE"}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
 	return ShopRulesScript.upgrade(state.get_player(state.active_side), shop_pool)
 
 
@@ -179,6 +188,8 @@ func upgrade_shop() -> Dictionary:
 func buy_piece(slot_index: int, target: Dictionary) -> Dictionary:
 	if state == null:
 		return {"ok": false, "error_code": DeploymentRulesScript.ERR_NO_MATCH}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
 	return DeploymentRulesScript.buy_from_shop(
 		state, state.active_side, slot_index, target, pieces
 	)
@@ -188,9 +199,30 @@ func buy_piece(slot_index: int, target: Dictionary) -> Dictionary:
 func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	if state == null:
 		return {"ok": false, "error_code": DeploymentRulesScript.ERR_NO_MATCH}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
 	return DeploymentRulesScript.deploy_from_bench(
 		state, state.active_side, bench_index, cell, pieces
 	)
+
+
+## 玩家为待放置的合成棋子选一个己方两行空格。
+func place_merged_piece(side: String, cell: Vector2i) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": MergeRulesScript.ERR_NO_MATCH}
+	if side != state.active_side:
+		return {"ok": false, "error_code": MergeRulesScript.ERR_NOT_YOUR_TURN}
+	return MergeRulesScript.place_pending(state, side, cell, pieces)
+
+
+func has_pending_merge() -> bool:
+	return state != null and state.is_pending_merge()
+
+
+func pending_merge_info() -> Dictionary:
+	if state == null:
+		return {}
+	return state.pending_merge.duplicate(true)
 
 
 ## 移动一枚当前方可行动的单位；成功后该单位本回合行动结束。
@@ -200,6 +232,8 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 		return _move_fail("ERR_NO_MATCH")
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return _move_fail("ERR_PHASE")
+	if state.is_pending_merge():
+		return _move_fail(MergeRulesScript.ERR_PENDING_MERGE)
 
 	var unit = state.find_unit(unit_id)
 	if unit == null:
@@ -233,6 +267,8 @@ func _move_fail(error_code: String) -> Dictionary:
 func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if state == null:
 		return {"ok": false, "error_code": AttackRulesScript.ERR_NO_MATCH, "events": []}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
 	var result: Dictionary = AttackRulesScript.apply_attack(state, attacker_id, target_id)
 	if not bool(result.get("ok", false)):
 		return result
@@ -253,7 +289,7 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 
 ## 当前方可行动单位 id（ActionWindow：无队列、无速度排序）。
 func actionable_unit_ids() -> Array:
-	if state == null:
+	if state == null or state.is_pending_merge():
 		return []
 	var actionable: Array = ActionWindowScript.get_actionable_units(state.get_units(), state.active_side)
 	var ids: Array = []

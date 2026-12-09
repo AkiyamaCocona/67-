@@ -180,20 +180,23 @@ func test_bench_is_public_and_copied() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	var player = state.get_player("player")
-	player.bench[0] = "ink_blade"
-	player.bench[3] = "jade_spirit"
+	player.set_bench_piece(0, "ink_blade", 1)
+	player.set_bench_piece(3, "jade_spirit", 1)
 
 	var snapshot := SnapshotScript.capture(state, "player")
 	assert_true(SnapshotScript.is_valid(snapshot), "bench snapshot valid")
 	var player_info: Dictionary = snapshot.get("players", {}).get("player", {})
 	var enemy_info: Dictionary = snapshot.get("players", {}).get("enemy", {})
 	assert_eq((player_info.get("bench", []) as Array).size(), 8, "bench array has eight slots")
-	assert_eq(str(player_info.get("bench", [])[0]), "ink_blade", "player bench is captured")
+	var bench_entry: Dictionary = player_info.get("bench", [])[0]
+	assert_eq(str(bench_entry.get("piece_id", "")), "ink_blade", "player bench is captured")
+	assert_eq(int(bench_entry.get("star", 0)), 1, "bench star is captured")
 	assert_true(enemy_info.has("bench"), "opponent bench is public")
 
 	var mirror = _state()
 	assert_true(SnapshotScript.apply(snapshot, mirror), "apply bench snapshot")
 	assert_eq(mirror.get_player("player").bench_piece(3), "jade_spirit", "bench copied to client")
+	assert_eq(mirror.get_player("player").bench_star(3), 1, "bench star copied to client")
 	assert_eq(mirror.get_player("player").bench_piece(1), "", "empty bench slot stays empty")
 
 
@@ -246,6 +249,48 @@ func test_non_hero_unit_is_created_and_removed() -> void:
 	assert_true(SnapshotScript.apply(snapshot, mirror), "apply removal snapshot")
 	assert_true(mirror.find_unit("p_blade") == null, "removed unit deleted on client")
 	assert_eq(mirror.board.unit_at(Vector2i(2, 6)), "", "removed unit cell cleared")
+
+
+func test_star_bonuses_and_pending_merge_are_copied() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data("p_star", "ink_blade", {
+		"stats": {"hp": 140, "atk": 24, "spd": 6, "mov": 3, "rng": 1},
+		"rarity": 1,
+	}, "player", Vector2i(2, 6), 2, {"hp": 10, "atk": 5})
+	player.add_unit(unit)
+	assert_true(state.board.place(unit.battle_unit_id, unit.pos), "place starred unit")
+	player.set_bench_piece(4, "ink_blade", 2, {"hp": 10, "atk": 5})
+	state.pending_merge = {
+		"side": "player",
+		"piece_id": "ink_blade",
+		"star": 2,
+		"bonuses": {"hp": 10, "atk": 5},
+	}
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "star snapshot valid")
+	var unit_info: Dictionary = {}
+	for info in snapshot.get("units", []):
+		if str(info.get("id", "")) == "p_star":
+			unit_info = info
+			break
+	assert_eq(int(unit_info.get("star", 0)), 2, "unit star captured")
+	assert_eq(int((unit_info.get("bonuses", {}) as Dictionary).get("hp", 0)), 10, "unit bonuses captured")
+	var pending: Dictionary = snapshot.get("pending_merge", {})
+	assert_eq(str(pending.get("piece_id", "")), "ink_blade", "pending piece captured")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply star snapshot")
+	var copied = mirror.find_unit("p_star")
+	if copied != null:
+		assert_eq(int(copied.star), 2, "unit star copied")
+		assert_eq(int(copied.bonuses.get("hp", 0)), 10, "unit bonuses copied")
+	assert_eq(mirror.get_player("player").bench_star(4), 2, "bench star copied")
+	assert_true(mirror.is_pending_merge(), "pending merge copied")
+	assert_eq(int(mirror.pending_merge.get("star", 0)), 2, "pending star copied")
 
 
 func test_invalid_snapshot_rejected() -> void:
