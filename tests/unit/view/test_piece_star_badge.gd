@@ -17,6 +17,8 @@ func test_star_clamps_to_one_and_three() -> void:
 	assert_eq(view.star, 3, "clamp to 3")
 	view.set_star(0)
 	assert_eq(view.star, 1, "clamp to 1")
+	view.set_badges_visible(false)
+	assert_false(view.badges_visible, "ghost mode can hide HP/ATK badges")
 	view.free()
 
 

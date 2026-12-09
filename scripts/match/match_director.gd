@@ -7,6 +7,8 @@ extends Node
 signal turn_started(side: String, round: int)
 signal match_ended(winner: String)
 signal unit_moved(unit_id: String, from_cell: Vector2i, to_cell: Vector2i)
+## 三合事件：供视图播放动画；不参与规则。
+signal units_merged(events: Array)
 ## 单位攻击命中：供视图播放前冲/弹道/受击动画，不参与规则。
 signal unit_attacked(
 	attacker_id: String,
@@ -36,6 +38,7 @@ var economy: Dictionary = {}
 var shop_pool: Dictionary = {}
 var pieces: Dictionary = {}
 var shop_rng = null
+var _last_merge_seq := 0
 
 
 ## 读取配置并开局；失败返回 false，state 保持 null。
@@ -72,6 +75,7 @@ func setup(seed := 0, run_start := true) -> bool:
 		MatchFlowScript.start_match(state, economy)
 		_setup_shop_pool()
 		_refresh_turn_start(state.active_side)
+	_last_merge_seq = int(state.merge_seq)
 	return true
 
 
@@ -190,9 +194,12 @@ func buy_piece(slot_index: int, target: Dictionary) -> Dictionary:
 		return {"ok": false, "error_code": DeploymentRulesScript.ERR_NO_MATCH}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
-	return DeploymentRulesScript.buy_from_shop(
+	var result: Dictionary = DeploymentRulesScript.buy_from_shop(
 		state, state.active_side, slot_index, target, pieces
 	)
+	if bool(result.get("ok", false)):
+		_emit_merge_if_any()
+	return result
 
 
 ## 当前行动方把备战席棋子部署到友方区域。
@@ -201,9 +208,12 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 		return {"ok": false, "error_code": DeploymentRulesScript.ERR_NO_MATCH}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
-	return DeploymentRulesScript.deploy_from_bench(
+	var result: Dictionary = DeploymentRulesScript.deploy_from_bench(
 		state, state.active_side, bench_index, cell, pieces
 	)
+	if bool(result.get("ok", false)):
+		_emit_merge_if_any()
+	return result
 
 
 ## 玩家为待放置的合成棋子选一个己方两行空格。
@@ -212,7 +222,19 @@ func place_merged_piece(side: String, cell: Vector2i) -> Dictionary:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_NO_MATCH}
 	if side != state.active_side:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_NOT_YOUR_TURN}
-	return MergeRulesScript.place_pending(state, side, cell, pieces)
+	var result: Dictionary = MergeRulesScript.place_pending(state, side, cell, pieces)
+	if bool(result.get("ok", false)):
+		_emit_merge_if_any()
+	return result
+
+
+func _emit_merge_if_any() -> void:
+	if state == null:
+		return
+	if int(state.merge_seq) <= _last_merge_seq:
+		return
+	_last_merge_seq = int(state.merge_seq)
+	units_merged.emit(state.merge_events.duplicate(true))
 
 
 func has_pending_merge() -> bool:

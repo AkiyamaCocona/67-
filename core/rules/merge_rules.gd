@@ -53,15 +53,25 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			break
 		var selected: Array = copies.slice(0, MERGE_COUNT)
 		var bonuses := StarRulesScript.merge_bonuses(selected)
+		var sources: Array = []
 		for copy in selected:
+			sources.append({
+				"kind": str(copy.get("kind", "")),
+				"cell": copy.get("cell", Vector2i(-1, -1)),
+				"index": int(copy.get("index", -1)),
+				"piece_id": piece_id,
+				"star": current_star,
+			})
 			_remove_copy(state, player, copy)
 		var next_star := current_star + 1
 		var placement := _place_merged(
 			state, side, player, piece_id, next_star, bonuses
 		)
+		placement["side"] = side
 		placement["from_star"] = current_star
 		placement["to_star"] = next_star
 		placement["bonuses"] = bonuses
+		placement["sources"] = sources
 		merges.append(placement.duplicate(true))
 		if str(placement.get("kind", "")) == "recycled":
 			recycled = true
@@ -70,6 +80,10 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			# pending：等玩家选落点；放下后再检查下一星级。
 			break
 		current_star = next_star
+
+	if not merges.is_empty():
+		state.merge_events = merges.duplicate(true)
+		state.merge_seq = int(state.merge_seq) + 1
 
 	return {
 		"ok": true,
@@ -153,6 +167,7 @@ static func _collect_copies(state, side: String, piece_id: String, star: int) ->
 		copies.append({
 			"kind": "board",
 			"unit": unit,
+			"cell": unit.pos,
 			"bonuses": unit.bonuses.duplicate(true),
 		})
 

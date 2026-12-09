@@ -218,6 +218,20 @@ func bench_piece(index: int) -> String:
 	return str(_pieces[index])
 
 
+func piece_view_at(index: int):
+	if index < 0 or index >= _piece_views.size():
+		return null
+	return _piece_views[index]
+
+
+## 某格中心的全局坐标；三合动画用来把棋子吸向目标格。
+func slot_global_center(index: int) -> Vector2:
+	if index < 0 or index >= _tiles.size():
+		return get_global_transform() * (size * 0.5)
+	var tile: Control = _tiles[index]
+	return get_global_transform() * (tile.position + tile.size * 0.5)
+
+
 func slot_at_global(global_pos: Vector2) -> int:
 	var local := get_global_transform().affine_inverse() * global_pos
 	for i in _hits.size():

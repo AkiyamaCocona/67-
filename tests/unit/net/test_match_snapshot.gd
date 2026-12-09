@@ -269,6 +269,15 @@ func test_star_bonuses_and_pending_merge_are_copied() -> void:
 		"star": 2,
 		"bonuses": {"hp": 10, "atk": 5},
 	}
+	state.merge_seq = 3
+	state.merge_events = [{
+		"side": "player",
+		"piece_id": "ink_blade",
+		"to_star": 2,
+		"kind": "bench",
+		"index": 4,
+		"sources": [{"kind": "bench", "index": 0, "star": 1}],
+	}]
 
 	var snapshot := SnapshotScript.capture(state)
 	assert_true(SnapshotScript.is_valid(snapshot), "star snapshot valid")
@@ -281,6 +290,8 @@ func test_star_bonuses_and_pending_merge_are_copied() -> void:
 	assert_eq(int((unit_info.get("bonuses", {}) as Dictionary).get("hp", 0)), 10, "unit bonuses captured")
 	var pending: Dictionary = snapshot.get("pending_merge", {})
 	assert_eq(str(pending.get("piece_id", "")), "ink_blade", "pending piece captured")
+	assert_eq(int(snapshot.get("merge_seq", 0)), 3, "merge seq captured")
+	assert_eq((snapshot.get("merge_events", []) as Array).size(), 1, "merge events captured")
 
 	var mirror = _state()
 	assert_true(SnapshotScript.apply(snapshot, mirror), "apply star snapshot")
@@ -291,6 +302,8 @@ func test_star_bonuses_and_pending_merge_are_copied() -> void:
 	assert_eq(mirror.get_player("player").bench_star(4), 2, "bench star copied")
 	assert_true(mirror.is_pending_merge(), "pending merge copied")
 	assert_eq(int(mirror.pending_merge.get("star", 0)), 2, "pending star copied")
+	assert_eq(int(mirror.merge_seq), 3, "merge seq copied")
+	assert_eq(mirror.merge_events.size(), 1, "merge events copied")
 
 
 func test_invalid_snapshot_rejected() -> void:

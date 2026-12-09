@@ -10,6 +10,8 @@ signal attack_visual_requested(
 	damage: int,
 	ranged: bool
 )
+## 客机收到新快照时，如果房主发生了三合，请求本地播放一次合成动画。
+signal merge_visual_requested(events: Array)
 
 const DIRECTOR_SCRIPT := preload("res://scripts/match/match_director.gd")
 const HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
@@ -670,10 +672,15 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
+	var merge_seq_before := int(director.state.merge_seq)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, director.state):
 		return
 	_pending = false
 	_clear_selection()
+
+	if int(director.state.merge_seq) > merge_seq_before \
+		and not director.state.merge_events.is_empty():
+		merge_visual_requested.emit(director.state.merge_events.duplicate(true))
 
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。

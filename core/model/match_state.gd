@@ -26,6 +26,9 @@ var shop_pool_seed := 0           # 房主抽取种子（调试/复现用）
 var star_scaling: Dictionary = {}
 ## 合成后等待玩家选落点的棋子；{} 表示没有待放置合成。
 var pending_merge: Dictionary = {}
+## 最近一次三合事件（供本地/联机一次性播放动画；snapshot 带 seq 防止重播）。
+var merge_events: Array = []
+var merge_seq := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
 ## 来自 data/boards/*.json 的 deployment；缺省为底部两行 / 顶部两行。
 var deployment: Dictionary = {}
@@ -51,6 +54,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shop_pool_seed = 0
 	star_scaling = _star_scaling_from_data(match_data)
 	pending_merge = {}
+	merge_events = []
+	merge_seq = 0
 	deployment = _deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})

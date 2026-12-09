@@ -55,6 +55,11 @@ func _run() -> void:
 		if state.board.unit_at(cell) != "":
 			_fail("merged board copies should be removed")
 			return
+	await process_frame
+	await process_frame
+	if main._merge_animation.get_child_count() <= 1:
+		_fail("merge animation should spawn source ghosts")
+		return
 
 	# 部署 2★：棋盘视图与属性都应跟随星级。
 	main._on_bench_drag_started(4, "ink_blade")

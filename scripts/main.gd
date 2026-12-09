@@ -13,6 +13,7 @@ const GOLD_PURSE_SCRIPT := preload("res://scripts/shop/gold_purse_view.gd")
 const GOLD_PURSE_LAYOUT := preload("res://scripts/shop/gold_purse_layout.gd")
 const DRAG_LAYER_SCRIPT := preload("res://scripts/ui/piece_drag_layer.gd")
 const MERGE_PROMPT_SCRIPT := preload("res://scripts/ui/merge_place_prompt.gd")
+const MERGE_ANIMATION_SCRIPT := preload("res://scripts/ui/merge_animation.gd")
 const ATTACK_ARROW_SCRIPT := preload("res://scripts/ui/attack_arrow_layer.gd")
 const ATTACK_GESTURE_SCRIPT := preload("res://scripts/match/attack_gesture.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
@@ -42,6 +43,7 @@ var _bench: Control
 var _gold_purse: Control
 var _drag_layer: Control
 var _merge_prompt: Control
+var _merge_animation: Control
 var _attack_arrow: Control
 var _attack_gesture: Node
 var _toast: Label
@@ -133,6 +135,7 @@ func _ready() -> void:
 	_build_gold_purse()
 	_build_drag_layer()
 	_build_merge_prompt()
+	_build_merge_animation()
 	_build_toast()
 	_build_hint()
 	_build_settings()
@@ -343,6 +346,13 @@ func _build_merge_prompt() -> void:
 	add_child(_merge_prompt)
 	_merge_prompt.cell_chosen.connect(_on_merge_cell_chosen)
 	_merge_prompt.set_visible_prompt(false)
+
+
+## 三合动画层：在状态同步后播放，纯表现，不拦截输入。
+func _build_merge_animation() -> void:
+	_merge_animation = MERGE_ANIMATION_SCRIPT.new()
+	_merge_animation.name = "MergeAnimation"
+	add_child(_merge_animation)
 
 
 ## 轻提示：金币不足 / 此处不可放置。
@@ -975,12 +985,15 @@ func _wire_state_updates() -> void:
 		local_director.turn_started.connect(_on_state_turn_started)
 		local_director.match_ended.connect(_on_state_match_ended)
 		local_director.unit_attacked.connect(_on_unit_attacked)
+		local_director.units_merged.connect(_on_merge_events)
 	if is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
 		var online_director = _online_turn_flow.director
 		online_director.turn_started.connect(_on_state_turn_started)
 		online_director.match_ended.connect(_on_state_match_ended)
 		online_director.unit_attacked.connect(_on_unit_attacked)
+		online_director.units_merged.connect(_on_merge_events)
 		_online_turn_flow.attack_visual_requested.connect(_on_client_attack_visual)
+		_online_turn_flow.merge_visual_requested.connect(_on_merge_events)
 		if _net != null and not bool(_net.is_host()):
 			_net.match_snapshot_received.connect(_on_state_snapshot)
 	_setup_attack_gesture()
@@ -997,6 +1010,112 @@ func _on_state_match_ended(_winner: String) -> void:
 
 func _on_state_snapshot(_snapshot: Dictionary) -> void:
 	_sync_all()
+
+
+var _pending_merge_events: Array = []
+var _merge_animation_scheduled := false
+
+
+## 本地/房主：Director 在状态改完后发事件；客机：快照里 merge_seq 增加后发事件。
+## 延后到下一帧，让 _sync_all 先把源棋子视图移除、目标视图加好再播动画。
+func _on_merge_events(events: Array) -> void:
+	if events.is_empty():
+		return
+	_pending_merge_events.append_array(events.duplicate(true))
+	if _merge_animation_scheduled:
+		return
+	_merge_animation_scheduled = true
+	call_deferred("_flush_merge_animations")
+
+
+func _flush_merge_animations() -> void:
+	_merge_animation_scheduled = false
+	if _pending_merge_events.is_empty() or not is_instance_valid(_merge_animation):
+		_pending_merge_events.clear()
+		return
+	var events: Array = _pending_merge_events
+	_pending_merge_events = []
+	# 一次操作最多展示最后一合；3★ 的最终形态更重要。
+	var event = events.back()
+	if typeof(event) != TYPE_DICTIONARY:
+		return
+	var item := _build_merge_animation_item(event)
+	if item.is_empty():
+		return
+	_merge_animation.play([item])
+
+
+func _build_merge_animation_item(event: Dictionary) -> Dictionary:
+	var piece_id := str(event.get("piece_id", ""))
+	var config = get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+	if piece.is_empty():
+		return {}
+	var event_side := str(event.get("side", ""))
+	var bench_visible := _merge_bench_visible(event_side)
+	var sources: Array = event.get("sources", [])
+	var source_positions: Array = []
+	var source_stars: Array = []
+	for source in sources:
+		if typeof(source) != TYPE_DICTIONARY:
+			continue
+		var kind := str(source.get("kind", ""))
+		if kind == "board" and is_instance_valid(_board):
+			var cell = source.get("cell", Vector2i(-1, -1))
+			if typeof(cell) == TYPE_VECTOR2I and cell != Vector2i(-1, -1):
+				source_positions.append(_board.cell_global_rect(cell).get_center())
+				source_stars.append(int(source.get("star", 1)))
+		elif kind == "bench" and bench_visible and is_instance_valid(_bench):
+			var index := int(source.get("index", -1))
+			if index >= 0:
+				source_positions.append(_bench.slot_global_center(index))
+				source_stars.append(int(source.get("star", 1)))
+
+	var kind := str(event.get("kind", ""))
+	var target := _merge_animation_center(source_positions)
+	var target_view = null
+	if kind == "bench" and bench_visible and is_instance_valid(_bench):
+		var bench_index := int(event.get("index", -1))
+		target = _bench.slot_global_center(bench_index)
+		target_view = _bench.piece_view_at(bench_index)
+	elif kind == "board" and is_instance_valid(_board):
+		var cell = event.get("cell", Vector2i(-1, -1))
+		if typeof(cell) == TYPE_VECTOR2I:
+			target = _board.cell_global_rect(cell).get_center()
+			var state = _current_match_state()
+			if state != null and state.board != null:
+				target_view = _board.unit_view(state.board.unit_at(cell))
+
+	return {
+		"sources": source_positions,
+		"source_stars": source_stars,
+		"target": target,
+		"target_view": target_view,
+		"piece": piece,
+		"color": _faction_color(piece),
+		"token_size": _piece_token_size(),
+		"new_star": int(event.get("to_star", 2)),
+		"recycled": kind == "recycled",
+		"pending": kind == "pending",
+	}
+
+
+## 联机时只显示 local_side 的备战席；对手的备战席合成退化为棋盘中心动画。
+func _merge_bench_visible(event_side: String) -> bool:
+	if not _online:
+		return true
+	return event_side == _display_side()
+
+
+func _merge_animation_center(points: Array) -> Vector2:
+	if points.is_empty():
+		if is_instance_valid(_board):
+			return _board.get_global_rect().get_center()
+		return size * 0.5
+	var total := Vector2.ZERO
+	for point in points:
+		total += point
+	return total / float(points.size())
 
 
 ## 本地/热座/房主：先播攻击动画，再同步 HP/死亡/可行动状态。

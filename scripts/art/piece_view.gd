@@ -29,6 +29,8 @@ var star := 1
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
+## 是否绘制左下 ATK / 右下 HP；三合幽灵用干净令牌，不画数值。
+var badges_visible := true
 
 var _hovering := false
 var _pressing := false
@@ -108,6 +110,11 @@ func set_enemy(value: bool) -> void:
 func set_ghost(value: bool) -> void:
 	ghost = value
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	queue_redraw()
+
+
+func set_badges_visible(value: bool) -> void:
+	badges_visible = value
 	queue_redraw()
 
 
@@ -221,7 +228,7 @@ func _draw() -> void:
 				maxf(2.0, s * 0.035),
 				true
 			)
-	if mode == Mode.TOKEN:
+	if mode == Mode.TOKEN and badges_visible:
 		HP_BADGE.draw(self, size, hp, max_hp, _badge_font())
 		if atk_known:
 			ATK_BADGE.draw(self, size, atk, _badge_font())

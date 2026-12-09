@@ -76,6 +76,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"units": units,
 		"shop_sold_out": sold_out,
 		"pending_merge": state.pending_merge.duplicate(true),
+		"merge_seq": state.merge_seq,
+		"merge_events": state.merge_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -145,6 +147,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		if not _is_bonuses(pending_merge.get("bonuses", {})):
 			return false
+	if not _is_number(snapshot.get("merge_seq", 0)):
+		return false
+	if typeof(snapshot.get("merge_events", [])) != TYPE_ARRAY:
+		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -235,6 +241,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		state.shop_pool.remaining = snapshot.get("shop_pool_remaining").duplicate(true)
 	var pending_merge: Dictionary = snapshot.get("pending_merge", {})
 	state.pending_merge = pending_merge.duplicate(true) if not pending_merge.is_empty() else {}
+	state.merge_seq = maxi(0, int(snapshot.get("merge_seq", 0)))
+	var merge_events = snapshot.get("merge_events", [])
+	state.merge_events = merge_events.duplicate(true) if typeof(merge_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
