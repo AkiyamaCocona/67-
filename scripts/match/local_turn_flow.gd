@@ -104,6 +104,20 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	return director.deploy_from_bench(bench_index, cell)
 
 
+## 当前行动方出售棋盘上的己方普通棋子。
+func sell_unit(unit_id: String) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.sell_unit(unit_id)
+
+
+## 当前行动方出售备战席上的己方普通棋子。
+func sell_bench(bench_index: int) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.sell_bench(bench_index)
+
+
 ## 当前行动方为三合一待放置棋子选落点。
 func place_merged_piece(cell: Vector2i) -> Dictionary:
 	if director == null or director.state == null:

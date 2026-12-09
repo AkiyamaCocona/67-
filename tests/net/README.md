@@ -34,6 +34,7 @@ pwsh -File tests/net/run_lan_shop_pair.ps1
 pwsh -File tests/net/run_lan_shop_pool_pair.ps1
 pwsh -File tests/net/run_lan_purchase_pair.ps1
 pwsh -File tests/net/run_lan_merge_pair.ps1
+pwsh -File tests/net/run_lan_sell_pair.ps1
 pwsh -File tests/net/run_lan_attack_pair.ps1
 ```
 
@@ -46,6 +47,7 @@ pwsh -File tests/net/run_lan_attack_pair.ps1
 - `lan_shop_pool_pair`：验证刷新/锁定、商店格私有与共享池份数。
 - `lan_purchase_pair`：验证购买到棋盘/备战席、客机 `buy_piece` 命令与快照 format 8。
 - `lan_merge_pair`：验证客机买第三枚 → 房主合成 2★ + `pending_merge` → 客机发 `place_merged_piece` → 双方断言落点/星级/属性。
+- `lan_sell_pair`：验证房主/客机棋盘与备战席出售、金币 +1、返池、英雄拒绝，以及 `sell_unit` / `sell_bench` 命令与快照同步。
 - `lan_attack_pair`：验证全棋子攻击命令 `attack_unit`、房主执行、英雄/普通棋子 HP 与 `acted` 快照同步，以及客机从快照反推四次攻击动画。
 
 期望各组都 host/client exit 0。

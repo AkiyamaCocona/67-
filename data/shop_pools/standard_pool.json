@@ -3,6 +3,7 @@
   "schema_version": 5,
   "slots": 5,
   "refresh_cost": 1,
+  "sell_gold": 1,
   "auto_refresh_on_turn_start": true,
   "free_manual_refreshes_per_turn": 0,
   "upgrade_costs": [6, 10, 15, 21],

@@ -25,6 +25,7 @@ const MovementRulesScript := preload("res://core/rules/movement_rules.gd")
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
+const SellRulesScript := preload("res://core/rules/sell_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const BattleRNGScript := preload("res://core/rng/battle_rng.gd")
@@ -214,6 +215,32 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	if bool(result.get("ok", false)):
 		_emit_merge_if_any()
 	return result
+
+
+## 当前行动方出售棋盘上的己方普通棋子。
+func sell_unit(unit_id: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": SellRulesScript.ERR_NO_MATCH}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	return SellRulesScript.sell_unit(
+		state, state.active_side, unit_id, pieces, _sell_gold()
+	)
+
+
+## 当前行动方出售备战席上的己方普通棋子。
+func sell_bench(bench_index: int) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": SellRulesScript.ERR_NO_MATCH}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	return SellRulesScript.sell_bench(
+		state, state.active_side, bench_index, pieces, _sell_gold()
+	)
+
+
+func _sell_gold() -> int:
+	return maxi(0, int(shop_pool.get("sell_gold", 1)))
 
 
 ## 玩家为待放置的合成棋子选一个己方两行空格。

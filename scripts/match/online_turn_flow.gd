@@ -28,6 +28,8 @@ const COMMAND_REFRESH_SHOP := "refresh_shop"
 const COMMAND_SET_SHOP_LOCK := "set_shop_lock"
 const COMMAND_BUY_PIECE := "buy_piece"
 const COMMAND_DEPLOY_PIECE := "deploy_piece"
+const COMMAND_SELL_UNIT := "sell_unit"
+const COMMAND_SELL_BENCH := "sell_bench"
 const COMMAND_ATTACK_UNIT := "attack_unit"
 const COMMAND_PLACE_MERGED_PIECE := "place_merged_piece"
 
@@ -274,6 +276,63 @@ func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
 		"col": cell.x,
 		"row": cell.y,
 	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 出售棋盘上的己方普通棋子：房主直接执行并广播；客机只发 sell_unit 命令。
+func request_sell_unit(unit_id: String) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side \
+		or state.is_pending_merge():
+		return false
+	if unit_id == "":
+		return false
+
+	if _host:
+		var result: Dictionary = director.sell_unit(unit_id)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_SELL_UNIT, {"unit_id": unit_id}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 出售备战席上的己方普通棋子：房主直接执行并广播；客机只发 sell_bench 命令。
+func request_sell_bench(bench_index: int) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side \
+		or state.is_pending_merge() \
+		or bench_index < 0:
+		return false
+
+	if _host:
+		var result: Dictionary = director.sell_bench(bench_index)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_SELL_BENCH, {"index": bench_index}):
 		return false
 	_pending = true
 	hud.set_enabled(false)
@@ -535,6 +594,34 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 		_refresh()
 		return
 
+	if command == COMMAND_SELL_UNIT:
+		var sell_payload: Dictionary = _parse_sell_unit_payload(payload)
+		if sell_payload.is_empty():
+			_resync_client()
+			return
+		var sell_result: Dictionary = director.sell_unit(str(sell_payload["unit_id"]))
+		if not bool(sell_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_SELL_BENCH:
+		var sell_bench_payload: Dictionary = _parse_sell_bench_payload(payload)
+		if sell_bench_payload.is_empty():
+			_resync_client()
+			return
+		var sell_bench_result: Dictionary = director.sell_bench(int(sell_bench_payload["index"]))
+		if not bool(sell_bench_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
 	if command == COMMAND_ATTACK_UNIT:
 		var attack_payload: Dictionary = _parse_attack_payload(payload)
 		if attack_payload.is_empty():
@@ -597,6 +684,20 @@ func _parse_place_merged_payload(payload: Dictionary) -> Dictionary:
 	if not _is_number(col) or not _is_number(row):
 		return {}
 	return {"cell": Vector2i(int(col), int(row))}
+
+
+func _parse_sell_unit_payload(payload: Dictionary) -> Dictionary:
+	var unit_id := str(payload.get("unit_id", ""))
+	if unit_id == "":
+		return {}
+	return {"unit_id": unit_id}
+
+
+func _parse_sell_bench_payload(payload: Dictionary) -> Dictionary:
+	var index = payload.get("index", null)
+	if not _is_number(index) or int(index) < 0:
+		return {}
+	return {"index": int(index)}
 
 
 func _parse_attack_payload(payload: Dictionary) -> Dictionary:

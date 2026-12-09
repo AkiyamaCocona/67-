@@ -227,6 +227,12 @@ func _validate_shop_pool(id: String, data: Dictionary) -> void:
 		_error("%s: slots must be >= 1" % label)
 	if float(data.get("refresh_cost", -1.0)) < 0.0:
 		_error("%s: refresh_cost must be >= 0" % label)
+	if data.has("sell_gold"):
+		var sell_gold = data.get("sell_gold", null)
+		if typeof(sell_gold) != TYPE_INT and typeof(sell_gold) != TYPE_FLOAT:
+			_error("%s: sell_gold must be numeric" % label)
+		elif float(sell_gold) < 0.0:
+			_error("%s: sell_gold must be >= 0" % label)
 	if int(data.get("free_manual_refreshes_per_turn", 0)) != 0:
 		_error("%s: free_manual_refreshes_per_turn must be 0 (not implemented)" % label)
 	if data.has("allow_duplicates") and not bool(data.get("allow_duplicates")):

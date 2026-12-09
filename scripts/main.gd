@@ -11,6 +11,8 @@ const SHOP_VIEW_SCRIPT := preload("res://scripts/shop/shop_view.gd")
 const BENCH_VIEW_SCRIPT := preload("res://scripts/bench/bench_view.gd")
 const GOLD_PURSE_SCRIPT := preload("res://scripts/shop/gold_purse_view.gd")
 const GOLD_PURSE_LAYOUT := preload("res://scripts/shop/gold_purse_layout.gd")
+const SELL_SHOVEL_SCRIPT := preload("res://scripts/ui/sell_shovel_view.gd")
+const SELL_SHOVEL_LAYOUT := preload("res://scripts/shop/sell_shovel_layout.gd")
 const DRAG_LAYER_SCRIPT := preload("res://scripts/ui/piece_drag_layer.gd")
 const MERGE_PROMPT_SCRIPT := preload("res://scripts/ui/merge_place_prompt.gd")
 const MERGE_ANIMATION_SCRIPT := preload("res://scripts/ui/merge_animation.gd")
@@ -19,6 +21,7 @@ const ATTACK_GESTURE_SCRIPT := preload("res://scripts/match/attack_gesture.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
+const SellRulesScript := preload("res://core/rules/sell_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
@@ -41,6 +44,7 @@ var _right_group: Control
 var _shop: Control
 var _bench: Control
 var _gold_purse: Control
+var _sell_shovel: Control
 var _drag_layer: Control
 var _merge_prompt: Control
 var _merge_animation: Control
@@ -133,6 +137,7 @@ func _ready() -> void:
 	_build_shop()
 	_build_bench()
 	_build_gold_purse()
+	_build_sell_shovel()
 	_build_drag_layer()
 	_build_merge_prompt()
 	_build_merge_animation()
@@ -322,6 +327,17 @@ func _build_gold_purse() -> void:
 	add_child(_gold_purse)
 
 
+## 出售铲子：平时在金币牌左侧空档；拖动时由 SellShovelView 跟随鼠标。
+func _build_sell_shovel() -> void:
+	_sell_shovel = SELL_SHOVEL_SCRIPT.new()
+	_sell_shovel.name = "SellShovel"
+	add_child(_sell_shovel)
+	_sell_shovel.drag_started.connect(_on_sell_drag_started)
+	_sell_shovel.drag_moved.connect(_on_sell_drag_moved)
+	_sell_shovel.dropped.connect(_on_sell_dropped)
+	_sell_shovel.cancelled.connect(_on_sell_drag_cancelled)
+
+
 ## 攻击瞄准层：在棋盘/单位之上、商店/备战席之下，只画箭头和准星。
 func _build_attack_layer() -> void:
 	_attack_arrow = ATTACK_ARROW_SCRIPT.new()
@@ -420,12 +436,28 @@ func _layout_bench(screen: Vector2, board_size: float, shop_rect: Rect2, ui: flo
 	_bench.scale = Vector2(fit, fit)
 	_bench.pivot_offset = Vector2.ZERO
 
+	var bench_rect := Rect2(origin, bench_size * fit)
+	var gold_rect := Rect2()
 	if is_instance_valid(_gold_purse):
-		var bench_rect := Rect2(origin, bench_size * fit)
-		var gold_rect: Rect2 = GOLD_PURSE_LAYOUT.rect_for(shop_rect, bench_rect, screen, ui)
+		gold_rect = GOLD_PURSE_LAYOUT.rect_for(shop_rect, bench_rect, screen, ui)
 		_gold_purse.visible = gold_rect.size.x > 0.0 and gold_rect.size.y > 0.0
 		if _gold_purse.visible:
 			_gold_purse.layout_for(gold_rect)
+	_layout_sell_shovel(shop_rect, bench_rect, gold_rect, screen, ui)
+
+
+func _layout_sell_shovel(
+	shop_rect: Rect2,
+	bench_rect: Rect2,
+	gold_rect: Rect2,
+	screen: Vector2,
+	ui: float
+) -> void:
+	if not is_instance_valid(_sell_shovel):
+		return
+	var rect := SELL_SHOVEL_LAYOUT.rect_for(gold_rect, shop_rect, bench_rect, screen, ui)
+	_sell_shovel.set_idle_rect(rect)
+	_sell_shovel.visible = rect.size.x > 0.0 and rect.size.y > 0.0
 
 
 func _build_hint() -> void:
@@ -902,6 +934,7 @@ func _open_settings() -> void:
 		return
 	_cancel_attack_gesture()
 	_settings_open = true
+	_sync_sell_shovel()
 	_finish_entrance()
 	_layout_settings()
 	_settings_layer.visible = true
@@ -925,6 +958,7 @@ func _close_settings() -> void:
 	if not _settings_open:
 		return
 	_settings_open = false
+	_sync_sell_shovel()
 	if is_instance_valid(_settings_tween) and _settings_tween.is_valid():
 		_settings_tween.kill()
 	_settings_tween = create_tween()
@@ -1215,6 +1249,7 @@ func _sync_all() -> void:
 	_sync_board_units()
 	_sync_hero_stars()
 	_sync_pending_merge()
+	_sync_sell_shovel()
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。
@@ -1566,6 +1601,18 @@ func _can_place_now() -> bool:
 	return true
 
 
+func _can_sell_now() -> bool:
+	if _settings_open:
+		return false
+	return _can_place_now()
+
+
+func _sync_sell_shovel() -> void:
+	if not is_instance_valid(_sell_shovel):
+		return
+	_sell_shovel.set_enabled(_can_sell_now())
+
+
 func _on_shop_drag_started(index: int) -> void:
 	if not _can_place_now():
 		return
@@ -1736,6 +1783,290 @@ func _drop_target_at(position: Vector2) -> Dictionary:
 			var valid: bool = _drag_source == "shop" and player.bench_piece(slot) == ""
 			return {"kind": "bench", "index": slot, "valid": valid}
 	return {}
+
+
+# ---------------------------------------------------------------------------
+# 出售铲子（拖动 → 棋子所在格/备战格松手）
+# ---------------------------------------------------------------------------
+
+func _on_sell_drag_started() -> void:
+	if not _can_sell_now():
+		if is_instance_valid(_sell_shovel):
+			_sell_shovel.cancel()
+		return
+	if is_instance_valid(_drag_layer) and _drag_layer.dragging:
+		if is_instance_valid(_sell_shovel):
+			_sell_shovel.cancel()
+		return
+	_cancel_attack_gesture()
+	_clear_board_selection()
+	if is_instance_valid(_sell_shovel):
+		_sell_shovel.set_sellable_targets(_collect_sellable_targets())
+		_sell_shovel.set_target({})
+
+
+func _on_sell_drag_moved(position: Vector2) -> void:
+	if is_instance_valid(_sell_shovel):
+		_sell_shovel.set_target(_sell_target_at(position))
+
+
+func _on_sell_dropped(position: Vector2) -> void:
+	if not is_instance_valid(_sell_shovel):
+		return
+	var target := _sell_target_at(position)
+	_sell_shovel.set_target({})
+	if target.is_empty():
+		return
+	if not bool(target.get("valid", false)):
+		var hint := str(target.get("hint", ""))
+		if hint != "":
+			_show_toast(hint)
+		return
+	var kind := str(target.get("kind", ""))
+	if kind == "board":
+		_sell_board_unit(str(target.get("unit_id", "")))
+	elif kind == "bench":
+		_sell_bench_piece(int(target.get("index", -1)))
+
+
+func _on_sell_drag_cancelled() -> void:
+	if is_instance_valid(_sell_shovel):
+		_sell_shovel.set_target({})
+
+
+## 拖动时所有可出售棋子周围的淡朱砂环；只做显示。
+func _collect_sellable_targets() -> Array:
+	var targets: Array = []
+	var state = _current_match_state()
+	if state == null or not is_instance_valid(_board):
+		return targets
+	var side := _display_side()
+	var player = state.get_player(side)
+	if player == null:
+		return targets
+
+	for unit in player.board_units():
+		if unit == null or bool(unit.is_hero) or not unit.is_alive():
+			continue
+		var center: Vector2 = _board.unit_global_center(unit.battle_unit_id)
+		var radius: float = _board.unit_edge_radius(unit.battle_unit_id)
+		if radius <= 0.0:
+			radius = _piece_token_size() * 0.36
+		targets.append({
+			"kind": "board",
+			"unit_id": str(unit.battle_unit_id),
+			"center": center,
+			"radius": radius,
+		})
+
+	player.ensure_bench()
+	for i in player.bench.size():
+		if player.bench_piece(i) == "":
+			continue
+		targets.append({
+			"kind": "bench",
+			"index": i,
+			"center": _bench_slot_center(i),
+			"radius": _bench_piece_radius(i),
+		})
+	return targets
+
+
+func _bench_slot_center(index: int) -> Vector2:
+	if is_instance_valid(_bench):
+		return _bench.slot_global_center(index)
+	return Vector2.ZERO
+
+
+func _bench_piece_radius(index: int) -> float:
+	if is_instance_valid(_bench):
+		var view = _bench.piece_view_at(index)
+		if is_instance_valid(view):
+			var scale_x: float = view.get_global_transform().get_scale().x
+			return maxf(6.0, minf(view.size.x, view.size.y) * 0.36 * scale_x)
+	return maxf(6.0, _piece_token_size() * 0.36)
+
+
+## 鼠标位置 → 出售目标。棋盘优先，其次备战席。
+func _sell_target_at(position: Vector2) -> Dictionary:
+	if not _can_sell_now():
+		return {}
+	var state = _current_match_state()
+	if state == null or not is_instance_valid(_board):
+		return {}
+	var side := _display_side()
+	var player = state.get_player(side)
+	if player == null:
+		return {}
+	var board_target := _sell_board_target_at(position, state, side)
+	if not board_target.is_empty():
+		return board_target
+	return _sell_bench_target_at(position, player)
+
+
+func _sell_board_target_at(position: Vector2, state, side: String) -> Dictionary:
+	var cell: Vector2i = _board.cell_at_global(position)
+	if cell == Vector2i(-1, -1):
+		return {}
+	var cell_center: Vector2 = _board.cell_global_center(cell)
+	var cell_radius: float = _piece_token_size() * 0.42
+	var unit_id := str(state.board.unit_at(cell))
+	if unit_id == "":
+		return _make_sell_target("board", false, "此 处 无 棋 子", cell_center, cell_radius, "", cell)
+	var unit = state.find_unit(unit_id)
+	if unit == null:
+		return _make_sell_target("board", false, "此 处 无 棋 子", cell_center, cell_radius, "", cell)
+	var unit_center: Vector2 = _board.unit_global_center(unit_id)
+	var unit_radius: float = _board.unit_edge_radius(unit_id)
+	if unit_radius <= 0.0:
+		unit_radius = cell_radius
+	if str(unit.side) != side:
+		return _make_sell_target(
+			"board", false, "不 能 出 售 对 方 棋 子", unit_center, unit_radius, unit_id, cell
+		)
+	if bool(unit.is_hero):
+		return _make_sell_target(
+			"board", false, "英 雄 不 可 出 售", unit_center, unit_radius, unit_id, cell
+		)
+	if not unit.is_alive():
+		return _make_sell_target(
+			"board", false, "此 处 无 棋 子", unit_center, unit_radius, unit_id, cell
+		)
+	return _make_sell_target("board", true, "松 开 出 售", unit_center, unit_radius, unit_id, cell)
+
+
+func _sell_bench_target_at(position: Vector2, player) -> Dictionary:
+	if not is_instance_valid(_bench):
+		return {}
+	var slot: int = _bench.slot_at_global(position)
+	if slot < 0:
+		return {}
+	var center := _bench_slot_center(slot)
+	var radius := _bench_piece_radius(slot)
+	if player.bench_piece(slot) == "":
+		return _make_sell_target("bench", false, "此 处 无 棋 子", center, radius, "", Vector2i(-1, -1), slot)
+	return _make_sell_target("bench", true, "松 开 出 售", center, radius, "", Vector2i(-1, -1), slot)
+
+
+func _make_sell_target(
+	kind: String,
+	valid: bool,
+	hint: String,
+	center: Vector2,
+	radius: float,
+	unit_id := "",
+	cell := Vector2i(-1, -1),
+	index := -1
+) -> Dictionary:
+	var target := {
+		"kind": kind,
+		"valid": valid,
+		"hint": hint,
+		"center": center,
+		"radius": radius,
+	}
+	if unit_id != "":
+		target["unit_id"] = unit_id
+	if cell != Vector2i(-1, -1):
+		target["cell"] = cell
+	if index >= 0:
+		target["index"] = index
+	return target
+
+
+func _sell_board_unit(unit_id: String) -> void:
+	if unit_id == "":
+		return
+	var center := Vector2.ZERO
+	var radius := 12.0
+	var state = _current_match_state()
+	if state != null and state.find_unit(unit_id) != null:
+		if is_instance_valid(_board):
+			center = _board.unit_global_center(unit_id)
+			radius = _board.unit_edge_radius(unit_id)
+
+	if _online:
+		if not is_instance_valid(_online_turn_flow):
+			return
+		if not _online_turn_flow.request_sell_unit(unit_id):
+			_show_toast("现 在 不 能 出 售")
+			_sync_all()
+			return
+		_play_sell_fx(center, radius, 1)
+		_show_toast("出 售 成 功 · +1 金")
+		_sync_all()
+		return
+
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.sell_unit(unit_id)
+	if not bool(result.get("ok", false)):
+		_show_toast(_sell_error_text(str(result.get("error_code", ""))))
+		_sync_all()
+		return
+	var gold := int(result.get("gold", 1))
+	_play_sell_fx(center, radius, gold)
+	_show_sell_result(gold, int(result.get("returned", 0)))
+	_sync_all()
+
+
+func _sell_bench_piece(bench_index: int) -> void:
+	if bench_index < 0:
+		return
+	var center := _bench_slot_center(bench_index)
+	var radius := _bench_piece_radius(bench_index)
+
+	if _online:
+		if not is_instance_valid(_online_turn_flow):
+			return
+		if not _online_turn_flow.request_sell_bench(bench_index):
+			_show_toast("现 在 不 能 出 售")
+			_sync_all()
+			return
+		_play_sell_fx(center, radius, 1)
+		_show_toast("出 售 成 功 · +1 金")
+		_sync_all()
+		return
+
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.sell_bench(bench_index)
+	if not bool(result.get("ok", false)):
+		_show_toast(_sell_error_text(str(result.get("error_code", ""))))
+		_sync_all()
+		return
+	var gold := int(result.get("gold", 1))
+	_play_sell_fx(center, radius, gold)
+	_show_sell_result(gold, int(result.get("returned", 0)))
+	_sync_all()
+
+
+func _play_sell_fx(center: Vector2, radius: float, gold: int) -> void:
+	if is_instance_valid(_sell_shovel):
+		_sell_shovel.play_sell_burst(center, radius, "+%d 金" % gold)
+
+
+func _show_sell_result(gold: int, returned: int) -> void:
+	var text := "出 售 成 功 · +%d 金" % gold
+	if returned > 0:
+		text += " · 返 还 %d 份" % returned
+	_show_toast(text)
+
+
+func _sell_error_text(code: String) -> String:
+	match code:
+		SellRulesScript.ERR_HERO_RESTRICTED:
+			return "英 雄 不 可 出 售"
+		SellRulesScript.ERR_PENDING_MERGE:
+			return "请 先 放 置 合 成 棋 子"
+		SellRulesScript.ERR_PHASE, SellRulesScript.ERR_NOT_YOUR_TURN:
+			return "现 在 不 是 你 的 回 合"
+		SellRulesScript.ERR_NO_UNIT, SellRulesScript.ERR_BENCH_EMPTY:
+			return "此 处 无 棋 子"
+		SellRulesScript.ERR_NOT_SELLABLE:
+			return "该 棋 子 不 可 出 售"
+		_:
+			return "此 处 不 能 出 售"
 
 
 func _buy_piece_from_shop(slot_index: int, target: Dictionary) -> void:
