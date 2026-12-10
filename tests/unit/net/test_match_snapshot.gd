@@ -200,6 +200,41 @@ func test_bench_is_public_and_copied() -> void:
 	assert_eq(mirror.get_player("player").bench_piece(1), "", "empty bench slot stays empty")
 
 
+func test_chest_bench_and_choices_are_copied_per_viewer() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	player.set_bench_chest(0, 3)
+	player.set_bench_chest(1, 4, ["ink_blade", "jade_spirit"])
+	state.pending_chest = {"side": "player", "index": 1}
+
+	var own_snapshot := SnapshotScript.capture(state, "player")
+	assert_true(SnapshotScript.is_valid(own_snapshot), "own chest snapshot valid")
+	var own_bench: Array = own_snapshot.get("players", {}).get("player", {}).get("bench", [])
+	assert_eq(str((own_bench[0] as Dictionary).get("kind", "")), "chest", "chest kind captured")
+	assert_eq(int((own_bench[0] as Dictionary).get("rarity", 0)), 3, "chest rarity captured")
+	assert_eq((own_bench[1] as Dictionary).get("choices", []), ["ink_blade", "jade_spirit"], "owner sees choices")
+	assert_eq(
+		int((own_snapshot.get("pending_chest", {}) as Dictionary).get("index", -1)),
+		1,
+		"pending chest index"
+	)
+
+	var opponent_snapshot := SnapshotScript.capture(state, "enemy")
+	var enemy_bench: Array = opponent_snapshot.get("players", {}).get("player", {}).get("bench", [])
+	assert_eq(str((enemy_bench[1] as Dictionary).get("kind", "")), "chest", "opponent sees chest body")
+	assert_false((enemy_bench[1] as Dictionary).has("choices"), "opponent cannot see choices")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(own_snapshot, mirror), "apply chest snapshot")
+	var mirror_player = mirror.get_player("player")
+	assert_true(mirror_player.bench_is_chest(0), "chest applied")
+	assert_eq(mirror_player.bench_chest_rarity(0), 3, "chest rarity applied")
+	assert_eq(mirror_player.bench_chest_choices(1), ["ink_blade", "jade_spirit"], "choices applied")
+	assert_true(mirror.is_pending_chest(), "pending chest applied")
+	assert_eq(mirror.pending_chest_index(), 1, "pending chest index applied")
+
+
 func test_shop_pool_remaining_is_debug_only() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)

@@ -8,6 +8,7 @@ signal rooms_changed(rooms: Array)
 signal match_started(info: Dictionary)
 signal match_command_received(side: String, command: String, payload: Dictionary)
 signal match_snapshot_received(snapshot: Dictionary)
+signal rematch_message_received(body: Dictionary)
 signal net_error(code: int, message: String)
 signal peer_left(reason: String)
 signal session_ended()
@@ -381,6 +382,41 @@ func send_match_snapshot_to(side: String, snapshot: Dictionary) -> void:
 	if side == "" or side == local_side or side != remote_side:
 		return
 	_send_to_all(Protocol.Message.MATCH_SNAPSHOT, {"snapshot": snapshot})
+
+
+## 客机 → 房主：申请重赛。对局结束后仍保持 match_running。
+func send_rematch_request() -> bool:
+	if role != Role.CLIENT or not match_running or not _peer_ready():
+		return false
+	_send_to_host(Protocol.Message.REMATCH, {"action": "request"})
+	return true
+
+
+## 房主 → 客机：同步双方重赛意愿。
+func send_rematch_status(host_want: bool, guest_want: bool) -> void:
+	if role != Role.HOST or not match_running:
+		return
+	_send_to_all(Protocol.Message.REMATCH, {
+		"action": "status",
+		"host_want": host_want,
+		"guest_want": guest_want,
+	})
+
+
+## 房主 → 客机：新局开始，只换种子；房间/对局号保持不变。
+func send_rematch_start(seed_value: int) -> void:
+	if role != Role.HOST or not match_running:
+		return
+	_send_to_all(Protocol.Message.REMATCH, {
+		"action": "start",
+		"seed": seed_value,
+	})
+
+
+## 本地/联机共用：重赛只更新种子，清掉上一局缓存快照。
+func prepare_rematch(seed_value: int) -> void:
+	match_seed = seed_value
+	last_match_snapshot.clear()
 
 
 func _match_info() -> Dictionary:

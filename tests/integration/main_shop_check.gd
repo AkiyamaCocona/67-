@@ -30,15 +30,16 @@ func _run() -> void:
 		return
 
 	var hud = main._local_turn_flow.hud
-	var end_turn_bottom: float = hud._button.position.y + hud._button.size.y
-	if panel.position.y < end_turn_bottom:
-		_fail("shop overlaps the end-turn button: shop_y=%.1f button_bottom=%.1f" % [
-			panel.position.y, end_turn_bottom,
+	var panel_rect := Rect2(panel.position, panel.size)
+	var button_rect := Rect2(hud._button.position, hud._button.size)
+	if panel_rect.intersects(button_rect):
+		_fail("shop overlaps the end-turn button: shop=%s button=%s" % [
+			str(panel_rect), str(button_rect),
 		])
 		return
 
 	if not (panel.position.x > 1000.0 and panel.position.x + panel.size.x < 1600.0):
-		_fail("shop is not between the board and the calligraphy: rect=%s" % str(Rect2(panel.position, panel.size)))
+		_fail("shop is not between the board and the calligraphy: rect=%s" % str(panel_rect))
 		return
 
 	var board_right: float = main._board.position.x + main._board.size.x
@@ -78,7 +79,7 @@ func _run() -> void:
 		if typeof(slot) != TYPE_DICTIONARY or str(slot.get("piece_id", "")) != "ink_blade":
 			_fail("level 1 shop should only contain ink_blade: %s" % str(slot))
 			return
-	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 16:
+	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 15:
 		_fail("five ink_blade copies should be reserved: %d" % int(state.shop_pool.remaining.get("ink_blade", -1)))
 		return
 	if shop._slots[0]._disc_label.text != "一":
@@ -93,7 +94,7 @@ func _run() -> void:
 	if player.gold != gold_before_refresh - 1:
 		_fail("manual refresh should cost 1 gold: %d -> %d" % [gold_before_refresh, player.gold])
 		return
-	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 16:
+	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 15:
 		_fail("manual refresh should return then reserve five copies")
 		return
 
@@ -182,7 +183,7 @@ func _run() -> void:
 	if player.shop_locked:
 		_fail("turn start should auto-unlock the shop")
 		return
-	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 11:
+	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 10:
 		_fail("locked shop should keep five copies reserved; remaining=%d" % int(state.shop_pool.remaining.get("ink_blade", -1)))
 		return
 	for slot in player.shop_slots:

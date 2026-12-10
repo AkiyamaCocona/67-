@@ -381,6 +381,12 @@ func set_interactive(value: bool) -> void:
 	_update_refresh_visual()
 
 
+## 宝箱强制选择期间：货位保留 hover 金光与锁定提示，但不可拖拽/购买。
+func set_slots_hover_only(value: bool) -> void:
+	for slot in _slots:
+		slot.set_hover_only(value)
+
+
 func play_entrance() -> void:
 	if not _built:
 		return

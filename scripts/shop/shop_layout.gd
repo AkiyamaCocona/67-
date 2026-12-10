@@ -3,18 +3,24 @@ extends RefCounted
 ## 商店面板的纯几何/显示规则：不依赖场景树，便于单测覆盖不同分辨率。
 
 const PANEL_WIDTH := 320.0
-const PANEL_HEIGHT := 586.0
+## 面板向上延伸到接近画面顶部，给 5 个货位更多高度；下沿保持不变，避免顶到备战席。
+const PANEL_HEIGHT := 638.0
 const RIGHT_MARGIN := 28.0
-const TOP_OFFSET := 68.0
+const TOP_OFFSET := 16.0
 const SLOT_COUNT := 5
 const MAX_STARS := 5
 const LEVEL_CHARS := ["一", "二", "三", "四", "五", "六", "七", "八"]
 
 
+## 与商店共用一套缩放：main 用它在面板变高后仍把书法块留在原顶线。
+static func ui_for(screen_size: Vector2) -> float:
+	return clampf(minf(screen_size.x / 1600.0, screen_size.y / 1000.0), 0.62, 2.2)
+
+
 ## 屏幕尺寸 -> 面板几何。left_x >= 0 时用它作为面板左边（把商店放在棋盘与书法之间）；
 ## 否则贴右上，作为无主场景时的后备布局。
 static func metrics_for(screen_size: Vector2, left_x := -1.0) -> Dictionary:
-	var ui := clampf(minf(screen_size.x / 1600.0, screen_size.y / 1000.0), 0.62, 2.2)
+	var ui := ui_for(screen_size)
 	var panel_w := clampf(PANEL_WIDTH * ui, 236.0, maxf(236.0, screen_size.x * 0.42))
 	var top := TOP_OFFSET * ui
 	var available_h := maxf(1.0, screen_size.y - top - 24.0 * ui)

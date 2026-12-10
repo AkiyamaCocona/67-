@@ -21,6 +21,12 @@ func setup(board, state, can_interact: Callable, commit_move: Callable) -> void:
 	_commit_move = commit_move
 
 
+## 重赛会替换 MatchState；清掉旧选中并绑定新状态。
+func bind_state(state) -> void:
+	clear()
+	_state = state
+
+
 ## 点击棋子：可行动则显示可达格；不可行动/非己方/已行动则取消选择。
 func select(unit_id: String) -> bool:
 	if not _interaction_allowed():

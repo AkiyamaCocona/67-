@@ -25,6 +25,7 @@ const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
 const ERR_NOT_YOUR_TURN := "ERR_NOT_YOUR_TURN"
 const ERR_PENDING_MERGE := MergeRulesScript.ERR_PENDING_MERGE
+const ERR_PENDING_CHEST := "ERR_PENDING_CHEST"
 const ERR_NO_UNIT := "ERR_NO_UNIT"
 const ERR_BENCH_EMPTY := "ERR_BENCH_EMPTY"
 const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
@@ -92,6 +93,8 @@ static func sell_bench(
 	if not player.is_valid_bench_index(bench_index):
 		return _fail(ERR_INVALID_TARGET, SOURCE_BENCH)
 
+	if player.bench_is_chest(bench_index):
+		return _fail(ERR_NOT_SELLABLE, SOURCE_BENCH)
 	var piece_id: String = player.bench_piece(bench_index)
 	if piece_id == "":
 		return _fail(ERR_BENCH_EMPTY, SOURCE_BENCH)
@@ -119,6 +122,8 @@ static func _check_turn(state, side: String) -> Dictionary:
 		return _fail(ERR_PHASE, "")
 	if state.is_pending_merge():
 		return _fail(ERR_PENDING_MERGE, "")
+	if state.is_pending_chest():
+		return _fail(ERR_PENDING_CHEST, "")
 	if side != state.active_side:
 		return _fail(ERR_NOT_YOUR_TURN, "")
 	return {"ok": true, "error_code": ""}

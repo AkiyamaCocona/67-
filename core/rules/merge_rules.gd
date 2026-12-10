@@ -25,6 +25,7 @@ const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
 const ERR_NOT_YOUR_TURN := "ERR_NOT_YOUR_TURN"
 const ERR_PENDING_MERGE := "ERR_PENDING_MERGE"
+const ERR_PENDING_CHEST := "ERR_PENDING_CHEST"
 const ERR_NO_PENDING := "ERR_NO_PENDING"
 const ERR_INVALID_CELL := "ERR_INVALID_CELL"
 const ERR_OCCUPIED := "ERR_OCCUPIED"
@@ -100,6 +101,8 @@ static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionar
 		return _fail(ERR_NO_MATCH)
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return _fail(ERR_PHASE)
+	if state.is_pending_chest():
+		return _fail(ERR_PENDING_CHEST)
 	if not state.is_pending_merge():
 		return _fail(ERR_NO_PENDING)
 	if side != state.pending_merge_side():

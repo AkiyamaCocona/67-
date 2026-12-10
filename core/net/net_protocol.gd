@@ -4,7 +4,7 @@ extends RefCounted
 ## 包格式：magic(4) + protocol_version(u16) + type(u8) + body_length(u32) + body(var_to_bytes)
 
 const MAGIC := "ZQ67"
-const VERSION := 2
+const VERSION := 3
 const HEADER_SIZE := 11
 const MAX_PACKET_SIZE := 256 * 1024
 
@@ -20,6 +20,7 @@ enum Message {
 	PONG = 9,
 	MATCH_COMMAND = 10,
 	MATCH_SNAPSHOT = 11,
+	REMATCH = 12,
 }
 
 enum ErrorCode {
@@ -118,6 +119,8 @@ static func message_name(type: int) -> String:
 			return "MATCH_COMMAND"
 		Message.MATCH_SNAPSHOT:
 			return "MATCH_SNAPSHOT"
+		Message.REMATCH:
+			return "REMATCH"
 		_:
 			return "UNKNOWN"
 

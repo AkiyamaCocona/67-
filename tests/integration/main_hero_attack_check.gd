@@ -116,6 +116,19 @@ func _run() -> void:
 	if not flow.director.actionable_unit_ids().is_empty():
 		_fail("no unit should be actionable after the match ends")
 		return
+	if main._result_view.is_showing():
+		_fail("result view must wait for the hero death animation")
+		return
+	if not board.is_unit_dying("enemy_hero"):
+		_fail("lethal hero hit should start the death animation")
+		return
+	await create_timer(1.30).timeout
+	if not main._result_view.is_showing():
+		_fail("result view should appear after the death animation")
+		return
+	if is_instance_valid(board.unit_view("enemy_hero")):
+		_fail("dead hero view should be removed after the death animation")
+		return
 
 	print("main hero attack check: OK")
 	quit(0)

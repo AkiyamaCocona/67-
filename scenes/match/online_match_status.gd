@@ -33,11 +33,13 @@ func _build() -> void:
 	_panel.add_theme_stylebox_override("panel", _make_panel_style())
 	add_child(_panel)
 
-	_line1 = LobbyTheme.make_label(_font, "", 10, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.90))
+	_line1 = LobbyTheme.make_label(_font, "", 10, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.62))
 	_line1.clip_text = true
+	_line1.add_theme_color_override("font_shadow_color", Color(0.92, 0.87, 0.73, 0.10))
 	_line1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_line2 = LobbyTheme.make_label(_font, "", 8, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.48))
+	_line2 = LobbyTheme.make_label(_font, "", 8, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.34))
 	_line2.clip_text = true
+	_line2.add_theme_color_override("font_shadow_color", Color(0.92, 0.87, 0.73, 0.08))
 	_line2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_panel.add_child(_line1)
 	_panel.add_child(_line2)
@@ -115,8 +117,8 @@ func layout_for(screen_size: Vector2) -> void:
 
 func _make_panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(LobbyTheme.PAPER.r, LobbyTheme.PAPER.g, LobbyTheme.PAPER.b, 0.86)
-	style.border_color = Color(LobbyTheme.GOLD.r, LobbyTheme.GOLD.g, LobbyTheme.GOLD.b, 0.45)
+	style.bg_color = Color(LobbyTheme.PAPER.r, LobbyTheme.PAPER.g, LobbyTheme.PAPER.b, 0.12)
+	style.border_color = Color(LobbyTheme.GOLD.r, LobbyTheme.GOLD.g, LobbyTheme.GOLD.b, 0.10)
 	style.border_width_left = 1
 	style.border_width_top = 1
 	style.border_width_right = 1
@@ -125,7 +127,7 @@ func _make_panel_style() -> StyleBoxFlat:
 	style.corner_radius_top_right = 2
 	style.corner_radius_bottom_left = 2
 	style.corner_radius_bottom_right = 2
-	style.shadow_color = Color(0.020, 0.030, 0.020, 0.22)
-	style.shadow_size = 8
-	style.shadow_offset = Vector2(0, 3)
+	style.shadow_color = Color(0, 0, 0, 0)
+	style.shadow_size = 0
+	style.shadow_offset = Vector2(0, 0)
 	return style

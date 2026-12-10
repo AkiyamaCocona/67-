@@ -7,19 +7,26 @@ extends Control
 
 signal slot_pressed(index: int)
 signal drag_started(index: int, piece_id: String)
+signal chest_pressed(index: int)
+signal chest_left_pressed(index: int)
+signal chest_spawned(index: int)
 
 const TILE_SCRIPT := preload("res://scripts/jade_tile.gd")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const BENCH_LAYOUT := preload("res://scripts/bench/bench_layout.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
+const CHEST_VIEW_SCRIPT := preload("res://scripts/art/chest_view.gd")
 
 const ENTRANCE_DELAY := 0.40
 
 var _frame: ColorRect
 var _tiles: Array = []
 var _piece_views: Array = []
+var _chest_views: Array = []
 var _hits: Array = []
 var _pieces: Array[String] = []
+var _chest_flags: Array[bool] = []
+var _dimmed_index := -1
 var _metrics: Dictionary = {}
 var _style := 0
 var _has_frame := false
@@ -65,6 +72,13 @@ func _build() -> void:
 			view.visible = false
 			add_child(view)
 			_piece_views.append(view)
+			_chest_flags.append(false)
+
+			var chest = CHEST_VIEW_SCRIPT.new()
+			chest.name = "BenchChest_%d" % index
+			chest.visible = false
+			add_child(chest)
+			_chest_views.append(chest)
 
 			var hit := Control.new()
 			hit.name = "BenchHit_%d" % index
@@ -76,9 +90,19 @@ func _build() -> void:
 
 
 func _on_slot_input(event: InputEvent, index: int) -> void:
-	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
+	if not (event is InputEventMouseButton):
 		return
-	if not event.pressed:
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed and bench_is_chest(index):
+			chest_pressed.emit(index)
+			accept_event()
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	if bench_is_chest(index):
+		# 宝箱左键不打开；提示走右键。仍然消费输入，避免穿透到棋盘。
+		chest_left_pressed.emit(index)
+		accept_event()
 		return
 	var piece_id := bench_piece(index)
 	if piece_id == "":
@@ -179,6 +203,13 @@ func _layout_tiles() -> void:
 		view.size = piece_size
 		view.pivot_offset = piece_size * 0.5
 
+		var chest = _chest_views[i]
+		var chest_size: Vector2 = tile.size * 0.94
+		chest.position = tile.position + (tile.size - chest_size) * 0.5
+		chest.size = chest_size
+		chest.pivot_offset = chest_size * 0.5
+		chest.queue_redraw()
+
 	for i in _hits.size():
 		var tile = _tiles[i]
 		var hit = _hits[i]
@@ -194,12 +225,35 @@ func _layout_tiles() -> void:
 func set_slots(entries: Array) -> void:
 	for i in _piece_views.size():
 		var view = _piece_views[i]
+		var chest = _chest_views[i]
 		var entry = entries[i] if i < entries.size() else {}
+		var was_chest := _chest_flags[i]
+		var is_chest: bool = typeof(entry) == TYPE_DICTIONARY \
+			and str(entry.get("kind", "")) == "chest"
+		if is_chest:
+			_pieces[i] = ""
+			_chest_flags[i] = true
+			view.visible = false
+			view.modulate = Color.WHITE
+			chest.visible = true
+			chest.set_rarity(int(entry.get("rarity", 1)))
+			var hint := "右键打开宝箱 · 稀有度 %s" % _rarity_text(int(entry.get("rarity", 1)))
+			if bool(entry.get("opened", false)):
+				hint = "请先选择宝箱中的奖励"
+			_hits[i].tooltip_text = hint
+			if not was_chest:
+				chest.play_spawn()
+				chest_spawned.emit(i)
+			continue
+		_chest_flags[i] = false
+		chest.visible = false
+		_hits[i].tooltip_text = ""
 		var piece: Dictionary = entry.get("piece", {}) if typeof(entry) == TYPE_DICTIONARY else {}
 		var piece_id := str(entry.get("piece_id", "")) if typeof(entry) == TYPE_DICTIONARY else ""
 		if piece.is_empty() or piece_id == "":
 			_pieces[i] = ""
 			view.visible = false
+			view.modulate = Color.WHITE
 			continue
 		_pieces[i] = piece_id
 		view.setup(piece, entry.get("color", Color("#3f493f")), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
@@ -210,12 +264,38 @@ func set_slots(entries: Array) -> void:
 			view.set_atk(int(entry.get("atk", 0)))
 		view.set_sick(bool(entry.get("sick", false)))
 		view.visible = true
+		_apply_piece_dim(i, view)
+
+
+## 拖动中的源棋子虚化：保留原格位置，避免看起来像复制了一枚。
+func set_piece_dimmed(index: int, value: bool) -> void:
+	if value:
+		_dimmed_index = index
+	elif _dimmed_index == index:
+		_dimmed_index = -1
+	if index >= 0 and index < _piece_views.size():
+		_apply_piece_dim(index, _piece_views[index])
+
+
+func _apply_piece_dim(index: int, view) -> void:
+	if not is_instance_valid(view):
+		return
+	view.modulate = Color(0.78, 0.78, 0.78, 0.30) if index == _dimmed_index else Color.WHITE
 
 
 func bench_piece(index: int) -> String:
 	if index < 0 or index >= _pieces.size():
 		return ""
 	return str(_pieces[index])
+
+
+func bench_is_chest(index: int) -> bool:
+	return index >= 0 and index < _chest_flags.size() and bool(_chest_flags[index])
+
+
+func _rarity_text(rarity: int) -> String:
+	var names := ["", "壹", "贰", "叁", "肆", "伍"]
+	return names[clampi(rarity, 1, 5)]
 
 
 func piece_view_at(index: int):

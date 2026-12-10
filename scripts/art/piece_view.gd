@@ -29,12 +29,16 @@ var star := 1
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
+## 仅悬停放大、不接收点击；宝箱强制选择时保留棋盘棋子的 hover。
+var hoverable := false
 ## 是否绘制左下 ATK / 右下 HP；三合幽灵用干净令牌，不画数值。
 var badges_visible := true
 
 var _hovering := false
 var _pressing := false
 var _tween: Tween
+## 可行动边框持续动画的累计时间（秒）；只在 active 时推进。
+var _anim_time := 0.0
 ## 受击闪红强度（0–1）；只做表现，不参与规则。
 var hit_flash := 0.0
 var _hit_tween: Tween
@@ -49,8 +53,17 @@ var _badge_font_resource: SystemFont
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_process(false)
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
+
+
+## 可行动时逐帧推进边框动效；不可行动则停表，避免无谓重绘。
+func _process(delta: float) -> void:
+	if not active:
+		return
+	_anim_time += delta
+	queue_redraw()
 
 
 func setup(p_piece: Dictionary, p_color: Color, p_unit_id := "", p_mode := Mode.TOKEN) -> void:
@@ -75,13 +88,34 @@ func set_active(value: bool) -> void:
 		return
 	active = value
 	interactive = value
-	mouse_filter = Control.MOUSE_FILTER_STOP if (active and mode == Mode.TOKEN) else Control.MOUSE_FILTER_IGNORE
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if mouse_filter == Control.MOUSE_FILTER_STOP else Control.CURSOR_ARROW
-	if not active and (_hovering or _pressing):
+	set_process(value)
+	_update_mouse_mode()
+	if not active and not hoverable and (_hovering or _pressing):
 		_hovering = false
 		_pressing = false
 		_tween_scale(1.0)
 	queue_redraw()
+
+
+## 宝箱强制选择期间：保留 hover 放大，但不接收点击。
+func set_hoverable(value: bool) -> void:
+	if hoverable == value:
+		return
+	hoverable = value
+	_update_mouse_mode()
+	if not value and not active and (_hovering or _pressing):
+		_hovering = false
+		_pressing = false
+		_tween_scale(1.0)
+	queue_redraw()
+
+
+func _update_mouse_mode() -> void:
+	var enabled: bool = ((active and interactive) or hoverable) and mode == Mode.TOKEN
+	mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = (
+		Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
+	)
 
 
 func set_sick(value: bool) -> void:
@@ -120,8 +154,7 @@ func set_badges_visible(value: bool) -> void:
 
 func set_interactive(value: bool) -> void:
 	interactive = value
-	if not value:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_update_mouse_mode()
 	queue_redraw()
 
 
@@ -213,6 +246,7 @@ func _draw() -> void:
 			"ghost": ghost,
 			"enemy": enemy,
 			"star": star,
+			"anim_time": _anim_time,
 		})
 		if hit_flash > 0.01:
 			var s := minf(size.x, size.y)
@@ -235,7 +269,7 @@ func _draw() -> void:
 
 
 func _on_mouse_entered() -> void:
-	if not active or not interactive:
+	if not ((active and interactive) or hoverable):
 		return
 	_hovering = true
 	_refresh_scale(0.12)

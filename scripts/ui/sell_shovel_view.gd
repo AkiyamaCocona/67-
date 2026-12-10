@@ -17,6 +17,7 @@ const PAPER := Color("#efe5cc")
 
 var _idle_rect := Rect2()
 var _enabled := false
+var _overlay_hidden := false
 var _dragging := false
 var _hovering_icon := false
 var _pos := Vector2.ZERO
@@ -88,6 +89,18 @@ func _build_boxes() -> void:
 
 func set_idle_rect(rect: Rect2) -> void:
 	_idle_rect = rect
+	queue_redraw()
+
+
+## 宝箱等全屏浮层打开时隐藏铲子，并取消正在进行的拖拽。
+func set_overlay_hidden(value: bool) -> void:
+	_overlay_hidden = value
+	if _overlay_hidden and _dragging:
+		cancel()
+	visible = not _overlay_hidden \
+		and _idle_rect.size.x > 0.0 and _idle_rect.size.y > 0.0
+	if _overlay_hidden:
+		set_enabled(false)
 	queue_redraw()
 
 

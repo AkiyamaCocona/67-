@@ -16,6 +16,7 @@ var shop_pools: Dictionary = {}
 var economies: Dictionary = {}
 var boards: Dictionary = {}
 var matches: Dictionary = {}
+var rewards: Dictionary = {}
 
 var errors: Array[String] = []
 var loaded := false
@@ -41,6 +42,7 @@ func load_all() -> bool:
 	_load_dir("economy", economies)
 	_load_dir("boards", boards)
 	_load_dir("match", matches)
+	_load_dir("rewards", rewards)
 
 	_validate()
 	content_hash = _compute_content_hash()
@@ -83,6 +85,10 @@ func get_match(id := "standard_match") -> Dictionary:
 	return matches.get(id, {})
 
 
+func get_reward(id := "chest_reward") -> Dictionary:
+	return rewards.get(id, {})
+
+
 func _reset() -> void:
 	manifest.clear()
 	pieces.clear()
@@ -94,6 +100,7 @@ func _reset() -> void:
 	economies.clear()
 	boards.clear()
 	matches.clear()
+	rewards.clear()
 	errors.clear()
 	content_hash = ""
 	loaded = false
@@ -174,6 +181,9 @@ func _validate() -> void:
 
 	for match_id in matches:
 		_validate_match(match_id, matches[match_id])
+
+	for reward_id in rewards:
+		_validate_reward(reward_id, rewards[reward_id])
 
 	for id in abilities:
 		if _contains_revive(abilities[id]):
@@ -297,6 +307,26 @@ func _validate_shop_pool(id: String, data: Dictionary) -> void:
 				_error("%s: entry '%s' copies must be >= 1" % [label, piece_id])
 
 
+func _validate_reward(id: String, data: Dictionary) -> void:
+	var label := "reward '%s'" % id
+	_require(data, [
+		"rarity_offset", "max_rarity", "choice_count", "reward_star", "consume_pool"
+	], label)
+	for key in ["rarity_offset", "max_rarity", "choice_count", "reward_star"]:
+		if data.has(key) and (typeof(data[key]) != TYPE_INT and typeof(data[key]) != TYPE_FLOAT):
+			_error("%s: %s must be numeric" % [label, key])
+	if data.has("max_rarity") and (int(data.get("max_rarity", 0)) < 1 or int(data.get("max_rarity", 0)) > 5):
+		_error("%s: max_rarity must be 1..5" % label)
+	if data.has("choice_count") and int(data.get("choice_count", 0)) < 1:
+		_error("%s: choice_count must be >= 1" % label)
+	if data.has("reward_star") and (int(data.get("reward_star", 0)) < 1 or int(data.get("reward_star", 0)) > 3):
+		_error("%s: reward_star must be 1..3" % label)
+	if data.has("consume_pool") and typeof(data.get("consume_pool")) != TYPE_BOOL:
+		_error("%s: consume_pool must be bool" % label)
+	if data.has("allow_duplicates") and bool(data.get("allow_duplicates")):
+		_error("%s: allow_duplicates=true is not implemented" % label)
+
+
 func _validate_match(id: String, data: Dictionary) -> void:
 	var label := "match '%s'" % id
 	_require(data, ["first_side", "heroes", "board_id", "economy_id", "shop_pool_id"], label)
@@ -313,6 +343,8 @@ func _validate_match(id: String, data: Dictionary) -> void:
 		_error("%s: unknown economy '%s'" % [label, str(data.get("economy_id", ""))])
 	if not shop_pools.has(str(data.get("shop_pool_id", ""))):
 		_error("%s: unknown shop_pool '%s'" % [label, str(data.get("shop_pool_id", ""))])
+	if data.has("chest_reward_id") and not rewards.has(str(data.get("chest_reward_id", ""))):
+		_error("%s: unknown chest_reward '%s'" % [label, str(data.get("chest_reward_id", ""))])
 
 	if data.has("max_rounds") and int(data.get("max_rounds", 0)) < 1:
 		_error("%s: max_rounds must be >= 1" % label)

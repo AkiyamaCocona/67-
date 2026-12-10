@@ -13,6 +13,7 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 
 const TARGET_BOARD := "board"
@@ -40,7 +41,8 @@ static func buy_from_shop(
 	side: String,
 	slot_index: int,
 	target: Dictionary,
-	pieces: Dictionary
+	pieces: Dictionary,
+	reward_rule: Dictionary = {}
 ) -> Dictionary:
 	var gate := _check_turn(state, side)
 	if not gate.ok:
@@ -92,7 +94,9 @@ static func buy_from_shop(
 			return _fail(ERR_OCCUPIED)
 		player.add_unit(unit)
 		var merged := MergeRulesScript.try_merge(state, side, piece_id, star, pieces)
-		return _ok(piece_id, cost, TARGET_BOARD, cell, -1, unit_id, merged)
+		# 先完成三合，再尝试发宝箱；备战席满则丢失（2026-12-10 用户确认）。
+		var chest := ChestRulesScript.grant(state, side, star, -1, reward_rule)
+		return _ok(piece_id, cost, TARGET_BOARD, cell, -1, unit_id, merged, chest)
 
 	var bench_index: int = placement["index"]
 	if not player.set_bench_piece(bench_index, piece_id, star, {}):
@@ -112,7 +116,8 @@ static func deploy_from_bench(
 	side: String,
 	bench_index: int,
 	cell: Vector2i,
-	pieces: Dictionary
+	pieces: Dictionary,
+	reward_rule: Dictionary = {}
 ) -> Dictionary:
 	var gate := _check_turn(state, side)
 	if not gate.ok:
@@ -122,6 +127,8 @@ static func deploy_from_bench(
 		return _fail(ERR_NO_MATCH)
 	player.ensure_bench()
 
+	if player.bench_is_chest(bench_index):
+		return _fail(ERR_NOT_BUYABLE)
 	var piece_id: String = player.bench_piece(bench_index)
 	if piece_id == "":
 		return _fail(ERR_BENCH_EMPTY)
@@ -148,7 +155,9 @@ static func deploy_from_bench(
 	player.add_unit(unit)
 	player.set_bench_piece(bench_index, "")
 	var merged := MergeRulesScript.try_merge(state, side, piece_id, star, pieces)
-	return _ok(piece_id, 0, TARGET_BOARD, cell, bench_index, unit_id, merged)
+	# 从备战席部署：宝箱优先放回刚空出的格子；被合成棋子占走时找下一个空格。
+	var chest := ChestRulesScript.grant(state, side, star, bench_index, reward_rule)
+	return _ok(piece_id, 0, TARGET_BOARD, cell, bench_index, unit_id, merged, chest)
 
 
 ## 某方现在能否把棋子放到这格（友方区域 + 空格）。
@@ -167,6 +176,8 @@ static func _check_turn(state, side: String) -> Dictionary:
 		return _fail(ERR_PHASE)
 	if state.is_pending_merge():
 		return _fail(ERR_PENDING_MERGE)
+	if state.is_pending_chest():
+		return _fail(ChestRulesScript.ERR_PENDING_CHEST)
 	if side != state.active_side:
 		return _fail(ERR_NOT_YOUR_TURN)
 	return {"ok": true, "error_code": ""}
@@ -231,7 +242,8 @@ static func _ok(
 	cell: Vector2i,
 	bench_index: int,
 	unit_id: String,
-	merge: Dictionary = {}
+	merge: Dictionary = {},
+	chest: Dictionary = {}
 ) -> Dictionary:
 	return {
 		"ok": true,
@@ -243,6 +255,7 @@ static func _ok(
 		"bench_index": bench_index,
 		"unit_id": unit_id,
 		"merge": merge,
+		"chest": chest,
 	}
 
 
@@ -257,4 +270,5 @@ static func _fail(error_code: String) -> Dictionary:
 		"bench_index": -1,
 		"unit_id": "",
 		"merge": {},
+		"chest": {},
 	}

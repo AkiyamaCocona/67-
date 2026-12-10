@@ -39,6 +39,8 @@ func handle(sender: int, data: PackedByteArray) -> void:
 			_on_match_command(sender, result.get("body", {}))
 		Protocol.Message.MATCH_SNAPSHOT:
 			_on_match_snapshot(result.get("body", {}))
+		Protocol.Message.REMATCH:
+			_on_rematch(sender, result.get("body", {}))
 		Protocol.Message.PING:
 			session._send_to_peer(sender, Protocol.Message.PONG, {})
 		Protocol.Message.PONG:
@@ -176,6 +178,41 @@ func _on_match_snapshot(body: Dictionary) -> void:
 		return
 	session.last_match_snapshot = snapshot.duplicate(true)
 	session.match_snapshot_received.emit(session.last_match_snapshot)
+
+
+## 重赛只在对局已结束后由业务层处理；这里只做方向/类型校验。
+func _on_rematch(sender: int, body: Dictionary) -> void:
+	if not session.match_running:
+		return
+	var action := str(body.get("action", ""))
+	if session.role == session.Role.HOST:
+		if sender <= 0 or not session.lobby_state.has_player(sender):
+			return
+		if action != "request":
+			return
+		session.rematch_message_received.emit({"action": "request"})
+		return
+
+	if session.role != session.Role.CLIENT:
+		return
+	if action == "status":
+		var host_want = body.get("host_want", null)
+		var guest_want = body.get("guest_want", null)
+		if typeof(host_want) != TYPE_BOOL or typeof(guest_want) != TYPE_BOOL:
+			return
+		session.rematch_message_received.emit({
+			"action": "status",
+			"host_want": bool(host_want),
+			"guest_want": bool(guest_want),
+		})
+	elif action == "start":
+		var seed_value = body.get("seed", null)
+		if typeof(seed_value) != TYPE_INT and typeof(seed_value) != TYPE_FLOAT:
+			return
+		session.rematch_message_received.emit({
+			"action": "start",
+			"seed": int(seed_value),
+		})
 
 
 func _on_remote_error(body: Dictionary) -> void:

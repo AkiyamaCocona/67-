@@ -30,6 +30,11 @@ func _ready() -> void:
 	z_index = 3500
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and dragging:
+		cancel()
+
+
 func _build_nodes() -> void:
 	if is_instance_valid(_ghost):
 		return

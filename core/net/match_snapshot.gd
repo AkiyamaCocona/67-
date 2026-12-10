@@ -6,7 +6,7 @@ extends RefCounted
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 
-const FORMAT_VERSION := 8
+const FORMAT_VERSION := 9
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -52,7 +52,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 			"shop_level": player.shop_level,
 			"shop_upgrade_discount": player.shop_upgrade_discount,
 			# 备战席是公开信息（docs/11）：双方都能看到对方买了什么。
-			"bench": _capture_bench(player.bench),
+			# 宝箱本体公开，候选只给宝箱主人（2026-12-10）。
+			"bench": _capture_bench(
+				player.bench, viewer_side == "" or viewer_side == side
+			),
 		}
 		if viewer_side == "" or viewer_side == side:
 			info["shop_locked"] = bool(player.shop_locked)
@@ -76,6 +79,7 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"units": units,
 		"shop_sold_out": sold_out,
 		"pending_merge": state.pending_merge.duplicate(true),
+		"pending_chest": state.pending_chest.duplicate(true),
 		"merge_seq": state.merge_seq,
 		"merge_events": state.merge_events.duplicate(true),
 	}
@@ -146,6 +150,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if not _is_number(pending_merge.get("star", null)):
 			return false
 		if not _is_bonuses(pending_merge.get("bonuses", {})):
+			return false
+	var pending_chest = snapshot.get("pending_chest", {})
+	if typeof(pending_chest) != TYPE_DICTIONARY:
+		return false
+	if not pending_chest.is_empty():
+		if not SIDES.has(str(pending_chest.get("side", ""))):
+			return false
+		if not _is_number(pending_chest.get("index", null)):
 			return false
 	if not _is_number(snapshot.get("merge_seq", 0)):
 		return false
@@ -241,6 +253,8 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		state.shop_pool.remaining = snapshot.get("shop_pool_remaining").duplicate(true)
 	var pending_merge: Dictionary = snapshot.get("pending_merge", {})
 	state.pending_merge = pending_merge.duplicate(true) if not pending_merge.is_empty() else {}
+	var pending_chest: Dictionary = snapshot.get("pending_chest", {})
+	state.pending_chest = pending_chest.duplicate(true) if not pending_chest.is_empty() else {}
 	state.merge_seq = maxi(0, int(snapshot.get("merge_seq", 0)))
 	var merge_events = snapshot.get("merge_events", [])
 	state.merge_events = merge_events.duplicate(true) if typeof(merge_events) == TYPE_ARRAY else []
@@ -278,11 +292,23 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	return true
 
 
-static func _capture_bench(bench: Array) -> Array:
+static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 	var out: Array = []
 	for entry in bench:
-		if typeof(entry) == TYPE_DICTIONARY and str(entry.get("piece_id", "")) != "":
+		if typeof(entry) != TYPE_DICTIONARY:
+			out.append({})
+			continue
+		if str(entry.get("kind", "")) == "chest":
+			var chest := {
+				"kind": "chest",
+				"rarity": int(entry.get("rarity", 0)),
+			}
+			if include_choices:
+				chest["choices"] = _string_array(entry.get("choices", []))
+			out.append(chest)
+		elif str(entry.get("piece_id", "")) != "":
 			out.append({
+				"kind": "piece",
 				"piece_id": str(entry.get("piece_id", "")),
 				"star": int(entry.get("star", 1)),
 				"bonuses": entry.get("bonuses", {}).duplicate(true),
@@ -302,6 +328,15 @@ static func _is_valid_bench(bench: Variant) -> bool:
 			return false
 		if value.is_empty():
 			continue
+		if str(value.get("kind", "")) == "chest":
+			if not _is_number(value.get("rarity", null)):
+				return false
+			var rarity := int(value.get("rarity", 0))
+			if rarity < 1 or rarity > 5:
+				return false
+			if value.has("choices") and not _is_string_array(value.get("choices")):
+				return false
+			continue
 		if str(value.get("piece_id", "")) == "":
 			return false
 		if not _is_number(value.get("star", null)):
@@ -316,15 +351,46 @@ static func _apply_bench(player, bench: Variant) -> void:
 	var values: Array = bench if typeof(bench) == TYPE_ARRAY else []
 	for i in player.bench.size():
 		var entry: Dictionary = values[i] if i < values.size() and typeof(values[i]) == TYPE_DICTIONARY else {}
-		if entry.is_empty() or str(entry.get("piece_id", "")) == "":
+		if entry.is_empty():
 			player.set_bench_piece(i, "")
-		else:
-			player.set_bench_piece(
-				i,
-				str(entry.get("piece_id", "")),
-				maxi(1, int(entry.get("star", 1))),
-				entry.get("bonuses", {})
+			continue
+		if str(entry.get("kind", "")) == "chest":
+			player.set_bench_chest(
+				i, int(entry.get("rarity", 1)), _string_array(entry.get("choices", []))
 			)
+			continue
+		if str(entry.get("piece_id", "")) == "":
+			player.set_bench_piece(i, "")
+			continue
+		player.set_bench_piece(
+			i,
+			str(entry.get("piece_id", "")),
+			maxi(1, int(entry.get("star", 1))),
+			entry.get("bonuses", {})
+		)
+
+
+static func _is_string_array(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	var list: Array = value
+	if list.size() > 8:
+		return false
+	for item in list:
+		if typeof(item) != TYPE_STRING or str(item) == "":
+			return false
+	return true
+
+
+static func _string_array(value: Variant) -> Array:
+	var out: Array = []
+	if typeof(value) != TYPE_ARRAY:
+		return out
+	for item in value:
+		var text := str(item)
+		if text != "":
+			out.append(text)
+	return out
 
 
 static func _capture_shop_slots(slots: Array) -> Array:

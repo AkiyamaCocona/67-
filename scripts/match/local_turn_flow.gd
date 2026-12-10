@@ -60,8 +60,23 @@ func layout_for(screen_size: Vector2) -> void:
 		hud.layout_for(screen_size)
 
 
-func _on_end_turn_pressed() -> void:
+## 单机/热座重赛：换新种子并完整重建对局，不切换场景。
+func restart() -> bool:
 	if director == null:
+		return false
+	if not director.restart(0):
+		return false
+	if _move_controller != null:
+		_move_controller.bind_state(director.state)
+	_clear_selection()
+	_on_turn_started(director.state.active_side, director.state.round)
+	return true
+
+
+func _on_end_turn_pressed() -> void:
+	if director == null or director.state == null:
+		return
+	if director.state.is_pending_chest():
 		return
 	_clear_selection()
 	var result: Dictionary = director.end_turn()
@@ -125,6 +140,20 @@ func place_merged_piece(cell: Vector2i) -> Dictionary:
 	return director.place_merged_piece(str(director.state.active_side), cell)
 
 
+## 当前行动方打开宝箱。
+func open_chest(index: int) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.open_chest(index)
+
+
+## 当前行动方从宝箱候选里选一张。
+func choose_chest_reward(index: int, choice_index: int) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.choose_chest_reward(index, choice_index)
+
+
 ## 当前行动方任意单位攻击合法目标；本地/热座直接由导演执行。
 func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if director == null:
@@ -174,6 +203,7 @@ func _can_move() -> bool:
 		return false
 	return not director.state.is_match_over() \
 		and not director.state.is_pending_merge() \
+		and not director.state.is_pending_chest() \
 		and director.state.phase == MatchFlowScript.PHASE_TURN_ACTIONS
 
 

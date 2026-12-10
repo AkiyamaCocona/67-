@@ -27,6 +27,7 @@ const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
 const SellRulesScript := preload("res://core/rules/sell_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const BattleRNGScript := preload("res://core/rng/battle_rng.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
@@ -37,6 +38,7 @@ const ERR_LOCK_DISABLED := "ERR_LOCK_DISABLED"
 var state = null
 var economy: Dictionary = {}
 var shop_pool: Dictionary = {}
+var chest_reward: Dictionary = {}
 var pieces: Dictionary = {}
 var shop_rng = null
 var _last_merge_seq := 0
@@ -55,6 +57,7 @@ func setup(seed := 0, run_start := true) -> bool:
 	var board_data: Dictionary = config.get_board(str(match_data.get("board_id", "standard_8x8")))
 	economy = config.get_economy(str(match_data.get("economy_id", "test_economy")))
 	shop_pool = config.get_shop_pool(str(match_data.get("shop_pool_id", "standard_pool")))
+	chest_reward = config.get_reward(str(match_data.get("chest_reward_id", "chest_reward")))
 	pieces = config.pieces
 
 	state = MatchStateScript.new()
@@ -80,12 +83,25 @@ func setup(seed := 0, run_start := true) -> bool:
 	return true
 
 
+## 重赛：重建 MatchState / 商店池 / RNG / 商店，保留 director 节点与信号连接。
+## seed_value = 0 时由 restart() 生成新种子；联机房主会显式传入新种子。
+func restart(seed_value := 0) -> bool:
+	if seed_value == 0:
+		seed_value = NetUtils.new_seed()
+	if not setup(seed_value, true):
+		return false
+	_last_merge_seq = int(state.merge_seq)
+	return true
+
+
 ## 结束当前方回合；结果字典与 MatchFlow 一致。
 func end_turn() -> Dictionary:
 	if state == null:
 		return {"ok": false, "error_code": "ERR_NO_MATCH", "events": []}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
 	var result: Dictionary = MatchFlowScript.end_turn(state, state.active_side, economy, shop_pool)
 	if not result.ok:
 		return result
@@ -109,6 +125,8 @@ func refresh_shop() -> Dictionary:
 		return {"ok": false, "error_code": "ERR_PHASE"}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	if state.shop_pool == null or state.shop_pool.initial.is_empty():
 		return {"ok": false, "error_code": ShopPoolRulesScript.ERR_NO_POOL}
 
@@ -141,6 +159,8 @@ func set_shop_lock(side: String, locked: bool) -> Dictionary:
 		return {"ok": false, "error_code": "ERR_PHASE"}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	if side != state.active_side:
 		return {"ok": false, "error_code": "ERR_NOT_YOUR_TURN"}
 	if not bool(shop_pool.get("lock_enabled", false)):
@@ -186,6 +206,8 @@ func upgrade_shop() -> Dictionary:
 		return {"ok": false, "error_code": "ERR_PHASE"}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	return ShopRulesScript.upgrade(state.get_player(state.active_side), shop_pool)
 
 
@@ -195,8 +217,10 @@ func buy_piece(slot_index: int, target: Dictionary) -> Dictionary:
 		return {"ok": false, "error_code": DeploymentRulesScript.ERR_NO_MATCH}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	var result: Dictionary = DeploymentRulesScript.buy_from_shop(
-		state, state.active_side, slot_index, target, pieces
+		state, state.active_side, slot_index, target, pieces, chest_reward
 	)
 	if bool(result.get("ok", false)):
 		_emit_merge_if_any()
@@ -209,8 +233,10 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 		return {"ok": false, "error_code": DeploymentRulesScript.ERR_NO_MATCH}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	var result: Dictionary = DeploymentRulesScript.deploy_from_bench(
-		state, state.active_side, bench_index, cell, pieces
+		state, state.active_side, bench_index, cell, pieces, chest_reward
 	)
 	if bool(result.get("ok", false)):
 		_emit_merge_if_any()
@@ -223,6 +249,8 @@ func sell_unit(unit_id: String) -> Dictionary:
 		return {"ok": false, "error_code": SellRulesScript.ERR_NO_MATCH}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	return SellRulesScript.sell_unit(
 		state, state.active_side, unit_id, pieces, _sell_gold()
 	)
@@ -234,6 +262,8 @@ func sell_bench(bench_index: int) -> Dictionary:
 		return {"ok": false, "error_code": SellRulesScript.ERR_NO_MATCH}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	return SellRulesScript.sell_bench(
 		state, state.active_side, bench_index, pieces, _sell_gold()
 	)
@@ -247,9 +277,38 @@ func _sell_gold() -> int:
 func place_merged_piece(side: String, cell: Vector2i) -> Dictionary:
 	if state == null:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_NO_MATCH}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	if side != state.active_side:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_NOT_YOUR_TURN}
 	var result: Dictionary = MergeRulesScript.place_pending(state, side, cell, pieces)
+	if bool(result.get("ok", false)):
+		# 待放置的 2★/3★ 落盘后同样给宝箱；三合结算后仍无空格则丢失。
+		var chest := ChestRulesScript.grant(
+			state, side, int(result.get("star", 1)), -1, chest_reward
+		)
+		result["chest"] = chest
+		_emit_merge_if_any()
+	return result
+
+
+## 当前行动方打开一个宝箱；候选由房主生成并占池。
+func open_chest(index: int) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": ChestRulesScript.ERR_NO_MATCH}
+	var result: Dictionary = ChestRulesScript.open(
+		state, state.active_side, index, pieces, shop_rng, chest_reward
+	)
+	return result
+
+
+## 当前行动方从宝箱候选里选一张；选中份保留，其余退回池。
+func choose_chest_reward(index: int, choice_index: int) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": ChestRulesScript.ERR_NO_MATCH}
+	var result: Dictionary = ChestRulesScript.choose(
+		state, state.active_side, index, choice_index, pieces, chest_reward
+	)
 	if bool(result.get("ok", false)):
 		_emit_merge_if_any()
 	return result
@@ -283,6 +342,8 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 		return _move_fail("ERR_PHASE")
 	if state.is_pending_merge():
 		return _move_fail(MergeRulesScript.ERR_PENDING_MERGE)
+	if state.is_pending_chest():
+		return _move_fail(ChestRulesScript.ERR_PENDING_CHEST)
 
 	var unit = state.find_unit(unit_id)
 	if unit == null:
@@ -318,6 +379,8 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 		return {"ok": false, "error_code": AttackRulesScript.ERR_NO_MATCH, "events": []}
 	if state.is_pending_merge():
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
 	var result: Dictionary = AttackRulesScript.apply_attack(state, attacker_id, target_id)
 	if not bool(result.get("ok", false)):
 		return result
@@ -338,8 +401,21 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 
 ## 当前方可行动单位 id（ActionWindow：无队列、无速度排序）。
 func actionable_unit_ids() -> Array:
-	if state == null or state.is_pending_merge():
+	if state == null or state.is_pending_merge() or state.is_pending_chest():
 		return []
+	return _unit_ids_for_active_side()
+
+
+## 宝箱强制选择期间仍可 hover 的单位：与“若无宝箱时可行动”一致，但不点亮边框、不接点击。
+func hoverable_unit_ids() -> Array:
+	if state == null or state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.is_pending_merge():
+		return []
+	return _unit_ids_for_active_side()
+
+
+func _unit_ids_for_active_side() -> Array:
 	var actionable: Array = ActionWindowScript.get_actionable_units(state.get_units(), state.active_side)
 	var ids: Array = []
 	for unit in actionable:

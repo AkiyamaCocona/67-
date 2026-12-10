@@ -58,7 +58,20 @@ func test_message_names() -> void:
 	assert_eq(Protocol.message_name(Protocol.Message.HELLO), "HELLO", "hello name")
 	assert_eq(Protocol.message_name(Protocol.Message.MATCH_COMMAND), "MATCH_COMMAND", "command name")
 	assert_eq(Protocol.message_name(Protocol.Message.MATCH_SNAPSHOT), "MATCH_SNAPSHOT", "snapshot name")
+	assert_eq(Protocol.message_name(Protocol.Message.REMATCH), "REMATCH", "rematch name")
 	assert_eq(Protocol.message_name(999), "UNKNOWN", "unknown name")
+
+
+func test_rematch_message_roundtrip() -> void:
+	var packed := Protocol.pack_message(Protocol.Message.REMATCH, {
+		"action": "start",
+		"seed": 123456,
+	})
+	var result := Protocol.unpack_message(packed)
+	assert_true(bool(result.get("ok", false)), "rematch roundtrip")
+	var body: Dictionary = result.get("body", {})
+	assert_eq(str(body.get("action", "")), "start", "rematch action")
+	assert_eq(int(body.get("seed", 0)), 123456, "rematch seed")
 
 
 func test_match_messages_roundtrip() -> void:

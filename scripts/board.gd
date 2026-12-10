@@ -22,6 +22,8 @@ const HERO_PIECE_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const UNIT_ATTACK_FX_SCRIPT := preload("res://scripts/board/unit_attack_fx.gd")
+const HERO_DEATH_FX_SCRIPT := preload("res://scripts/board/hero_death_fx.gd")
+const HERO_DEATH_DURATION := 0.72
 
 const FRAME_RATIO := 0.0923
 const LOTUS_PAD_RATIO := 0.040
@@ -145,6 +147,8 @@ var _hero_cells: Dictionary = {}
 var _hero_stars: Dictionary = {"player": 1, "enemy": 1}
 var _unit_views: Dictionary = {}
 var _unit_cells: Dictionary = {}
+## 阵亡动画期间保留视图：unit_id -> true，动画结束后才真正移除。
+var _dying_units: Dictionary = {}
 ## unit_id -> "player"/"enemy"；用于按当前视角区分敌我边框。
 var _unit_sides: Dictionary = {}
 ## 当前视角的己方（单机/热座固定 player，联机固定 local_side）。
@@ -258,6 +262,15 @@ func set_actionable_units(unit_ids: Array) -> void:
 		if not is_instance_valid(view) or not view.has_method("set_active"):
 			continue
 		view.set_active(unit_ids.has(unit_id))
+
+
+## 宝箱强制选择期间：只保留 hover 放大，不点亮可行动边框、不接收点击。
+func set_hoverable_units(unit_ids: Array) -> void:
+	for unit_id in _unit_views:
+		var view = _unit_views[unit_id]
+		if not is_instance_valid(view) or not view.has_method("set_hoverable"):
+			continue
+		view.set_hoverable(unit_ids.has(unit_id))
 
 
 func _refresh_unit_borders() -> void:
@@ -424,8 +437,73 @@ func cancel_unit_press(unit_id: String) -> void:
 
 
 ## 播放一次攻击动画：近战前冲/远程弹道，并在命中时闪红 + 伤害数字。
-func play_attack(attacker_id: String, target_id: String, damage: int, ranged: bool) -> void:
-	UNIT_ATTACK_FX_SCRIPT.play(self, attacker_id, target_id, damage, ranged)
+## target_hp < 0 表示未知；== 0 且目标是英雄时，先标记为阵亡，避免同步提前移除视图。
+## 返回攻击表现总时长（含阵亡动画），供结算层延迟使用。
+func play_attack(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool,
+	target_hp := -1
+) -> float:
+	return UNIT_ATTACK_FX_SCRIPT.play(
+		self, attacker_id, target_id, damage, ranged, target_hp
+	)
+
+
+## 目标若是英雄且即将死亡，先锁住视图；真正的死亡动画在命中时播放。
+func mark_hero_dying(unit_id: String) -> bool:
+	var view = _unit_views.get(unit_id, null)
+	if not is_instance_valid(view) or not view.has_method("play_death"):
+		return false
+	_dying_units[unit_id] = true
+	begin_unit_animation(unit_id)
+	return true
+
+
+func hero_death_duration() -> float:
+	return HERO_DEATH_DURATION
+
+
+## 命中时播放英雄阵亡动画，并在 duration 后移除视图。
+func play_hero_death(
+	unit_id: String,
+	global_pos: Vector2,
+	target_hp: int,
+	base_size: float
+) -> float:
+	var view = _unit_views.get(unit_id, null)
+	if not is_instance_valid(view) or not view.has_method("play_death"):
+		return 0.0
+	if not _dying_units.has(unit_id):
+		_dying_units[unit_id] = true
+		begin_unit_animation(unit_id)
+	if view.has_method("set_hp"):
+		view.set_hp(maxi(0, target_hp), int(view.max_hp))
+	if view.has_method("play_death"):
+		view.play_death()
+
+	var fx = HERO_DEATH_FX_SCRIPT.new()
+	fx.name = "HeroDeathFX"
+	fx.setup(HERO_DEATH_DURATION, base_size)
+	fx.position = get_global_transform().affine_inverse() * global_pos
+	add_fx(fx)
+
+	var tween: Tween = create_tween()
+	tween.tween_interval(HERO_DEATH_DURATION)
+	tween.tween_callback(func() -> void: _finish_hero_death(unit_id, view))
+	return HERO_DEATH_DURATION
+
+
+func is_unit_dying(unit_id: String) -> bool:
+	return _dying_units.has(unit_id)
+
+
+func _finish_hero_death(unit_id: String, view) -> void:
+	_dying_units.erase(unit_id)
+	if _unit_views.get(unit_id, null) != view:
+		return
+	_remove_unit_view(unit_id)
 
 
 func add_fx(node: Node) -> void:
@@ -478,7 +556,8 @@ func move_hero(side: String, cell: Vector2i, animated := true) -> void:
 func sync_unit_cells(cells: Dictionary) -> void:
 	for unit_id in _unit_views.keys():
 		if not cells.has(unit_id):
-			_remove_unit_view(unit_id)
+			if not _dying_units.has(unit_id):
+				_remove_unit_view(unit_id)
 			continue
 		var cell := Vector2i(cells[unit_id])
 		if cell == _unit_cells.get(unit_id, Vector2i(-1, -1)):
@@ -504,6 +583,8 @@ func sync_units(units: Array) -> void:
 		if unit_id == "":
 			continue
 		seen[unit_id] = true
+		if _dying_units.has(unit_id):
+			continue
 		_unit_sides[unit_id] = str(unit.side)
 		var view = _unit_views.get(unit_id, null)
 		if not is_instance_valid(view):
@@ -527,7 +608,7 @@ func sync_units(units: Array) -> void:
 			_layout_unit_view(unit_id, view)
 
 	for unit_id in _unit_views.keys():
-		if not seen.has(unit_id):
+		if not seen.has(unit_id) and not _dying_units.has(unit_id):
 			_remove_unit_view(unit_id)
 
 
@@ -623,7 +704,7 @@ func _spawn_unit_view(unit):
 func _layout_unit_view(unit_id: String, view) -> void:
 	if not is_instance_valid(view):
 		return
-	if bool(_animated_units.get(unit_id, false)):
+	if _dying_units.has(unit_id) or bool(_animated_units.get(unit_id, false)):
 		return
 	var rect := _unit_rect(_unit_cells.get(unit_id, Vector2i(-1, -1)), view)
 	if rect.size == Vector2.ZERO:
@@ -724,6 +805,7 @@ func _build_heroes() -> void:
 	_unit_cells.clear()
 	_unit_sides.clear()
 	_animated_units.clear()
+	_dying_units.clear()
 
 	var config_db = get_node_or_null("/root/ConfigDB")
 	var match_data: Dictionary = {}
@@ -780,7 +862,7 @@ func _build_heroes() -> void:
 
 func _layout_units() -> void:
 	for unit_id in _unit_views:
-		if bool(_animated_units.get(unit_id, false)):
+		if _dying_units.has(unit_id) or bool(_animated_units.get(unit_id, false)):
 			continue
 		var view = _unit_views[unit_id]
 		if not is_instance_valid(view):
@@ -840,6 +922,7 @@ func _remove_unit_view(unit_id: String) -> void:
 	_unit_cells.erase(unit_id)
 	_unit_sides.erase(unit_id)
 	_animated_units.erase(unit_id)
+	_dying_units.erase(unit_id)
 	var hero_side := _hero_side_for_unit(unit_id)
 	if hero_side != "":
 		_hero_views.erase(hero_side)

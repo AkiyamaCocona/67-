@@ -63,6 +63,7 @@ func set_local_side(side: String) -> void:
 
 
 func set_turn(side: String, round: int) -> void:
+	visible = true
 	var yours := _local_side == "" or side == _local_side
 	_round_label.text = "第 %d 回合 · %s" % [round, "你的回合" if yours else "对手回合"]
 
@@ -97,8 +98,12 @@ func show_result(winner: String) -> void:
 	elif winner == "enemy":
 		text_value = "敌方胜"
 	_round_label.text = "对局结束 · " + text_value
-	show_banner(text_value)
+	# 胜负由结算层统一展示；这里只留小字，避免大横幅盖住最后一击/阵亡动画。
+	if is_instance_valid(_banner_tween) and _banner_tween.is_valid():
+		_banner_tween.kill()
+	_banner.modulate.a = 0.0
 	set_enabled(false)
+	visible = false
 
 
 func set_enabled(value: bool) -> void:

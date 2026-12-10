@@ -12,11 +12,17 @@ signal attack_visual_requested(
 )
 ## 客机收到新快照时，如果房主发生了三合，请求本地播放一次合成动画。
 signal merge_visual_requested(events: Array)
+## 重赛意愿变化，main 用它刷新结算层按钮/状态。
+signal rematch_status_changed(status: Dictionary)
+## 新局已经开始（房主重建完成 / 客机收到 start），main 隐藏结算层并同步。
+signal rematch_started()
 
 const DIRECTOR_SCRIPT := preload("res://scripts/match/match_director.gd")
 const HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
 const MOVE_CONTROLLER_SCRIPT := preload("res://scripts/match/move_controller.gd")
 const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
+const REMATCH_STATE_SCRIPT := preload("res://core/net/rematch_state.gd")
+const NetUtils := preload("res://autoload/net/net_utils.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 
@@ -32,6 +38,8 @@ const COMMAND_SELL_UNIT := "sell_unit"
 const COMMAND_SELL_BENCH := "sell_bench"
 const COMMAND_ATTACK_UNIT := "attack_unit"
 const COMMAND_PLACE_MERGED_PIECE := "place_merged_piece"
+const COMMAND_OPEN_CHEST := "open_chest"
+const COMMAND_CHOOSE_CHEST_REWARD := "choose_chest_reward"
 
 var director = null
 var hud = null
@@ -42,6 +50,9 @@ var _local_side := ""
 var _was_local_turn := false
 var _pending := false
 var _move_controller = null
+var _rematch = REMATCH_STATE_SCRIPT.new()
+var _rematch_starting := false
+var _suppress_rematch_visual := false
 
 
 func setup(board: Control) -> bool:
@@ -83,6 +94,8 @@ func setup(board: Control) -> bool:
 	hud.set_local_side(_local_side)
 	hud.end_turn_pressed.connect(_on_end_turn_pressed)
 
+	_net.rematch_message_received.connect(_on_rematch_message)
+
 	if _host:
 		_net.match_command_received.connect(_on_command_received)
 		director.turn_started.connect(_on_host_turn_started)
@@ -111,9 +124,14 @@ func _refresh(announce := true) -> void:
 	var local_turn: bool = not over and state.active_side == _local_side
 
 	hud.set_turn(state.active_side, state.round)
-	hud.set_enabled(local_turn and not _pending and not state.is_pending_merge())
+	hud.set_enabled(
+		local_turn and not _pending \
+		and not state.is_pending_merge() and not state.is_pending_chest()
+	)
 	if state.is_pending_merge() and str(state.pending_merge.get("side", "")) == _local_side:
 		hud.set_status("请 选 择 合 成 棋 子 落 点")
+	elif state.is_pending_chest() and state.pending_chest_side() == _local_side:
+		hud.set_status("请 选 择 宝 箱 奖 励")
 	if is_instance_valid(_board):
 		_board.sync_unit_cells(_unit_cells(state))
 		_board.set_actionable_units(director.actionable_unit_ids())
@@ -131,6 +149,8 @@ func _on_end_turn_pressed() -> void:
 		return
 	var state = director.state
 	if state.is_match_over() or state.active_side != _local_side:
+		return
+	if state.is_pending_chest():
 		return
 	_clear_selection()
 
@@ -151,7 +171,8 @@ func request_upgrade_shop() -> bool:
 	var state = director.state
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
+		or state.active_side != _local_side \
+		or state.is_pending_chest():
 		return false
 
 	if _host:
@@ -177,7 +198,8 @@ func request_refresh_shop() -> bool:
 	var state = director.state
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
+		or state.active_side != _local_side \
+		or state.is_pending_chest():
 		return false
 
 	if _host:
@@ -203,7 +225,8 @@ func request_set_shop_lock(locked: bool) -> bool:
 	var state = director.state
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
+		or state.active_side != _local_side \
+		or state.is_pending_chest():
 		return false
 
 	if _host:
@@ -230,7 +253,8 @@ func request_buy_piece(slot_index: int, target: Dictionary) -> bool:
 	var state = director.state
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
+		or state.active_side != _local_side \
+		or state.is_pending_chest():
 		return false
 
 	if _host:
@@ -260,7 +284,8 @@ func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
 	var state = director.state
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
+		or state.active_side != _local_side \
+		or state.is_pending_chest():
 		return false
 
 	if _host:
@@ -291,7 +316,8 @@ func request_sell_unit(unit_id: String) -> bool:
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
 		or state.active_side != _local_side \
-		or state.is_pending_merge():
+		or state.is_pending_merge() \
+		or state.is_pending_chest():
 		return false
 	if unit_id == "":
 		return false
@@ -321,6 +347,7 @@ func request_sell_bench(bench_index: int) -> bool:
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
 		or state.active_side != _local_side \
 		or state.is_pending_merge() \
+		or state.is_pending_chest() \
 		or bench_index < 0:
 		return false
 
@@ -366,6 +393,70 @@ func request_place_merged_piece(cell: Vector2i) -> bool:
 	return true
 
 
+## 打开宝箱：房主生成候选并占池；客机只发 open_chest 命令。
+## 已处于强制选择时，再次打开同一宝箱只走本地浮层，不重复占池。
+func request_open_chest(index: int) -> bool:
+	if index < 0 or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side:
+		return false
+	if state.is_pending_merge():
+		return false
+	if state.is_pending_chest():
+		return state.pending_chest_side() == _local_side \
+			and state.pending_chest_index() == index
+
+	if _host:
+		var result: Dictionary = director.open_chest(index)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if _pending or not _net.send_match_command(COMMAND_OPEN_CHEST, {"index": index}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 从宝箱候选里选一张：房主执行并广播；客机只发 choose_chest_reward 命令。
+func request_choose_chest_reward(index: int, choice_index: int) -> bool:
+	if index < 0 or choice_index < 0 or director == null or director.state == null:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side \
+		or not state.is_pending_chest() \
+		or state.pending_chest_side() != _local_side \
+		or state.pending_chest_index() != index:
+		return false
+
+	if _host:
+		var result: Dictionary = director.choose_chest_reward(index, choice_index)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if _pending or not _net.send_match_command(COMMAND_CHOOSE_CHEST_REWARD, {
+		"index": index,
+		"choice": choice_index,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
 ## 任意单位攻击：房主直接执行并广播；客机只发 attack_unit 命令。
 func request_attack_unit(attacker_id: String, target_id: String) -> bool:
 	if _pending or director == null or director.state == null:
@@ -373,7 +464,8 @@ func request_attack_unit(attacker_id: String, target_id: String) -> bool:
 	var state = director.state
 	if state.is_match_over() \
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
+		or state.active_side != _local_side \
+		or state.is_pending_chest():
 		return false
 
 	if _host:
@@ -434,6 +526,7 @@ func _can_move() -> bool:
 	var state = director.state
 	return not state.is_match_over() \
 		and not state.is_pending_merge() \
+		and not state.is_pending_chest() \
 		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS \
 		and state.active_side == _local_side
 
@@ -475,12 +568,122 @@ func is_pending() -> bool:
 	return _pending
 
 
+## 供 main 在宝箱飞行动画结束后恢复 HUD。
+func refresh_hud() -> void:
+	_refresh()
+
+
 func _unit_cells(state) -> Dictionary:
 	var cells: Dictionary = {}
 	for unit in state.get_units():
 		if unit != null:
 			cells[unit.battle_unit_id] = unit.pos
 	return cells
+
+
+# ---------------------------------------------------------------------------
+# Rematch / return
+# ---------------------------------------------------------------------------
+
+func request_rematch() -> bool:
+	if director == null or director.state == null:
+		return false
+	if not director.state.is_match_over():
+		return false
+	if _rematch.local_want:
+		return false
+
+	_rematch.request_local()
+	if _host:
+		_emit_rematch_status()
+		_net.send_rematch_status(_rematch.local_want, _rematch.remote_want)
+		_maybe_start_rematch()
+		return true
+
+	if not _net.send_rematch_request():
+		_rematch.reset()
+		_emit_rematch_status()
+		return false
+	_emit_rematch_status()
+	return true
+
+
+func _on_rematch_message(body: Dictionary) -> void:
+	if _net == null or director == null or director.state == null:
+		return
+	var action := str(body.get("action", ""))
+	if _host:
+		if action != "request":
+			return
+		if not director.state.is_match_over():
+			return
+		if _rematch.remote_want:
+			return
+		_rematch.set_remote(true)
+		_emit_rematch_status()
+		_net.send_rematch_status(_rematch.local_want, _rematch.remote_want)
+		_maybe_start_rematch()
+		return
+
+	if action == "status":
+		_rematch.set_remote(bool(body.get("host_want", false)))
+		_emit_rematch_status()
+	elif action == "start":
+		_on_client_rematch_start(int(body.get("seed", 0)))
+
+
+func _emit_rematch_status() -> void:
+	rematch_status_changed.emit({
+		"local_want": _rematch.local_want,
+		"remote_want": _rematch.remote_want,
+		"both_ready": _rematch.both_ready(),
+	})
+
+
+func _maybe_start_rematch() -> void:
+	if not _host or _rematch_starting:
+		return
+	if not _rematch.both_ready():
+		return
+	if director == null or director.state == null or not director.state.is_match_over():
+		return
+
+	_rematch_starting = true
+	var seed_value := NetUtils.new_seed()
+	if not director.restart(seed_value):
+		_rematch_starting = false
+		_rematch.reset()
+		_emit_rematch_status()
+		_net.send_rematch_status(false, false)
+		rematch_status_changed.emit({"error": "重赛失败"})
+		return
+
+	if _move_controller != null:
+		_move_controller.bind_state(director.state)
+	_pending = false
+	_was_local_turn = false
+	_clear_selection()
+	_rematch.reset()
+	_net.prepare_rematch(seed_value)
+	_net.send_rematch_start(seed_value)
+	_broadcast_snapshot()
+	_refresh(true)
+	_rematch_starting = false
+	rematch_started.emit()
+
+
+func _on_client_rematch_start(seed_value: int) -> void:
+	if seed_value == 0:
+		return
+	_net.prepare_rematch(seed_value)
+	_rematch.reset()
+	_pending = false
+	_was_local_turn = false
+	_suppress_rematch_visual = true
+	_clear_selection()
+	if is_instance_valid(_board):
+		_board.clear_move_targets()
+	rematch_started.emit()
 
 
 # ---------------------------------------------------------------------------
@@ -513,8 +716,55 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 		_refresh()
 		return
 
+	# 宝箱强制选择期间：只接受“选奖励”；重新打开同一宝箱只回快照。
+	if state.is_pending_chest():
+		if command == COMMAND_CHOOSE_CHEST_REWARD:
+			var chest_pick: Dictionary = _parse_choose_chest_payload(payload)
+			if chest_pick.is_empty() \
+				or state.pending_chest_side() != side \
+				or int(chest_pick["index"]) != state.pending_chest_index():
+				_resync_client()
+				return
+			var chest_result: Dictionary = director.choose_chest_reward(
+				int(chest_pick["index"]), int(chest_pick["choice"])
+			)
+			if not bool(chest_result.get("ok", false)):
+				_resync_client()
+				return
+			_clear_selection()
+			_broadcast_snapshot()
+			_refresh()
+			return
+		if command == COMMAND_OPEN_CHEST:
+			var reopen: Dictionary = _parse_open_chest_payload(payload)
+			if not reopen.is_empty() and int(reopen["index"]) == state.pending_chest_index():
+				_broadcast_snapshot()
+				_refresh()
+				return
+		_resync_client()
+		return
+
 	if command == COMMAND_END_TURN:
 		director.end_turn()
+		return
+
+	if command == COMMAND_OPEN_CHEST:
+		var open_payload: Dictionary = _parse_open_chest_payload(payload)
+		if open_payload.is_empty():
+			_resync_client()
+			return
+		var open_result: Dictionary = director.open_chest(int(open_payload["index"]))
+		if not bool(open_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_CHOOSE_CHEST_REWARD:
+		# 没有 pending_chest 时选奖励一律拒绝。
+		_resync_client()
 		return
 
 	if command == COMMAND_MOVE_UNIT:
@@ -678,6 +928,23 @@ func _parse_deploy_payload(payload: Dictionary) -> Dictionary:
 	}
 
 
+func _parse_open_chest_payload(payload: Dictionary) -> Dictionary:
+	var index = payload.get("index", null)
+	if not _is_number(index) or int(index) < 0:
+		return {}
+	return {"index": int(index)}
+
+
+func _parse_choose_chest_payload(payload: Dictionary) -> Dictionary:
+	var index = payload.get("index", null)
+	var choice = payload.get("choice", null)
+	if not _is_number(index) or int(index) < 0:
+		return {}
+	if not _is_number(choice) or int(choice) < 0:
+		return {}
+	return {"index": int(index), "choice": int(choice)}
+
+
 func _parse_place_merged_payload(payload: Dictionary) -> Dictionary:
 	var col = payload.get("col", null)
 	var row = payload.get("row", null)
@@ -779,20 +1046,24 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_pending = false
 	_clear_selection()
 
-	if int(director.state.merge_seq) > merge_seq_before \
+	var suppress_visual := _suppress_rematch_visual
+	_suppress_rematch_visual = false
+	if not suppress_visual \
+		and int(director.state.merge_seq) > merge_seq_before \
 		and not director.state.merge_events.is_empty():
 		merge_visual_requested.emit(director.state.merge_events.duplicate(true))
 
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。
-	var inferred := _infer_attack_visual(director.state, units_before, acted_before)
-	if not inferred.is_empty():
-		attack_visual_requested.emit(
-			str(inferred.get("attacker", "")),
-			str(inferred.get("target", "")),
-			int(inferred.get("damage", 0)),
-			bool(inferred.get("ranged", false))
-		)
+	if not suppress_visual:
+		var inferred := _infer_attack_visual(director.state, units_before, acted_before)
+		if not inferred.is_empty():
+			attack_visual_requested.emit(
+				str(inferred.get("attacker", "")),
+				str(inferred.get("target", "")),
+				int(inferred.get("damage", 0)),
+				bool(inferred.get("ranged", false))
+			)
 	_refresh()
 
 

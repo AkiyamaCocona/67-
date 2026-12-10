@@ -55,7 +55,10 @@ static func begin_turn(state, economy: Dictionary = {}) -> void:
 
 
 static func can_end_turn(state, side: String) -> bool:
-	return state.winner == "" and state.phase == PHASE_TURN_ACTIONS and side == state.active_side
+	return state.winner == "" \
+		and state.phase == PHASE_TURN_ACTIONS \
+		and side == state.active_side \
+		and not state.is_pending_chest()
 
 
 ## 结束当前方回合，返回简单结果字典。
@@ -72,6 +75,8 @@ static func end_turn(
 		return _fail("ERR_PHASE")
 	if side != state.active_side:
 		return _fail("ERR_NOT_YOUR_TURN")
+	if state.is_pending_chest():
+		return _fail("ERR_PENDING_CHEST")
 
 	# 回合结束：该方当前商店星级的升级价 -1（最低 0），升星后重新按原价。
 	ShopRulesScript.apply_turn_end(state.get_player(side), shop_pool)

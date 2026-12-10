@@ -10,6 +10,7 @@
   "board_id": "standard_8x8",
   "economy_id": "test_economy",
   "shop_pool_id": "standard_pool",
+  "chest_reward_id": "chest_reward",
   "star_scaling": {
     "hp": [1.0, 2.0, 4.0],
     "atk": [1.0, 2.0, 4.0]

@@ -26,6 +26,8 @@ var shop_pool_seed := 0           # 房主抽取种子（调试/复现用）
 var star_scaling: Dictionary = {}
 ## 合成后等待玩家选落点的棋子；{} 表示没有待放置合成。
 var pending_merge: Dictionary = {}
+## 已打开、等待玩家选奖励的宝箱；{side, index}；{} 表示没有强制选择。
+var pending_chest: Dictionary = {}
 ## 最近一次三合事件（供本地/联机一次性播放动画；snapshot 带 seq 防止重播）。
 var merge_events: Array = []
 var merge_seq := 0
@@ -54,6 +56,7 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shop_pool_seed = 0
 	star_scaling = _star_scaling_from_data(match_data)
 	pending_merge = {}
+	pending_chest = {}
 	merge_events = []
 	merge_seq = 0
 	deployment = _deployment_from_data(board_data)
@@ -121,6 +124,18 @@ func is_pending_merge() -> bool:
 
 func pending_merge_side() -> String:
 	return str(pending_merge.get("side", ""))
+
+
+func is_pending_chest() -> bool:
+	return not pending_chest.is_empty()
+
+
+func pending_chest_side() -> String:
+	return str(pending_chest.get("side", ""))
+
+
+func pending_chest_index() -> int:
+	return int(pending_chest.get("index", -1))
 
 
 func get_hero(side: String):

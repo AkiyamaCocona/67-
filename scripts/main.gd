@@ -16,6 +16,9 @@ const SELL_SHOVEL_LAYOUT := preload("res://scripts/shop/sell_shovel_layout.gd")
 const DRAG_LAYER_SCRIPT := preload("res://scripts/ui/piece_drag_layer.gd")
 const MERGE_PROMPT_SCRIPT := preload("res://scripts/ui/merge_place_prompt.gd")
 const MERGE_ANIMATION_SCRIPT := preload("res://scripts/ui/merge_animation.gd")
+const CHEST_REWARD_SCRIPT := preload("res://scripts/ui/chest_reward_view.gd")
+const CHEST_ANIMATION_SCRIPT := preload("res://scripts/ui/chest_animation.gd")
+const RESULT_VIEW_SCRIPT := preload("res://scripts/ui/match_result_view.gd")
 const ATTACK_ARROW_SCRIPT := preload("res://scripts/ui/attack_arrow_layer.gd")
 const ATTACK_GESTURE_SCRIPT := preload("res://scripts/match/attack_gesture.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
@@ -23,6 +26,7 @@ const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
 const SellRulesScript := preload("res://core/rules/sell_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const ShopStyleScript := preload("res://scripts/shop/shop_style.gd")
@@ -31,6 +35,10 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const GEAR_ICON_SCRIPT := preload("res://scripts/ui/gear_icon_button.gd")
 const TURN_HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
 const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
+
+## 结算层至少等这么久，保证最后一击/阵亡动画能播完。
+const RESULT_HOLD := 0.30
+const RESULT_NO_ATTACK_DELAY := 0.50
 
 const INK := Color("#242b24")
 const INK_SOFT := Color("#3f493f")
@@ -48,6 +56,17 @@ var _sell_shovel: Control
 var _drag_layer: Control
 var _merge_prompt: Control
 var _merge_animation: Control
+var _chest_animation: Control
+var _chest_reward: Control
+var _pending_chest_choice: Dictionary = {}
+var _chest_prompt_index := -1
+var _chest_overlay_dismissed := false
+var _chest_pending_key := ""
+var _chest_display_key := ""
+var _chest_hud_blocking := false
+var _chest_online_open_pending := false
+var _chest_flight_active := false
+var _result_view: Control
 var _attack_arrow: Control
 var _attack_gesture: Node
 var _toast: Label
@@ -141,9 +160,12 @@ func _ready() -> void:
 	_build_drag_layer()
 	_build_merge_prompt()
 	_build_merge_animation()
+	_build_chest_animation()
+	_build_chest_reward()
 	_build_toast()
 	_build_hint()
 	_build_settings()
+	_build_result_view()
 
 	_net = get_node_or_null("/root/NetSession")
 	if _net != null and _net.is_online() and bool(_net.match_running):
@@ -156,6 +178,33 @@ func _ready() -> void:
 	resized.connect(_layout)
 	_layout()
 	_play_entrance()
+
+
+## 宝箱关闭候选后：放行 hover，但拦截所有左右键点击（「打开」按钮除外）。
+func _input(event: InputEvent) -> void:
+	if _settings_open:
+		return
+	if not is_instance_valid(_chest_reward) or not _chest_reward.is_showing():
+		return
+	if _chest_reward.mode() != "reopen":
+		return
+	if not (event is InputEventMouseButton):
+		return
+	var button := event as InputEventMouseButton
+	if not button.pressed:
+		return
+	if button.button_index != MOUSE_BUTTON_LEFT and button.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if _chest_reward.reopen_button_global_rect().has_point(button.position):
+		return
+	# 左键设置齿轮：允许直接打开设置面板（与 ESC 相同），其他位置仍拦截。
+	if button.button_index == MOUSE_BUTTON_LEFT \
+		and is_instance_valid(_gear_button) \
+		and _gear_button.is_visible_in_tree() \
+		and _gear_button.get_global_rect().has_point(button.position):
+		return
+	_show_chest_required_hint()
+	get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -318,6 +367,9 @@ func _build_bench() -> void:
 	_bench.name = "Bench"
 	add_child(_bench)
 	_bench.drag_started.connect(_on_bench_drag_started)
+	_bench.chest_pressed.connect(_on_chest_pressed)
+	_bench.chest_left_pressed.connect(_on_chest_left_pressed)
+	_bench.chest_spawned.connect(_on_chest_spawned)
 
 
 ## 金币牌：商店右下 / 备战席右上，显示本地玩家的当前金币与本回合上限。
@@ -371,6 +423,35 @@ func _build_merge_animation() -> void:
 	add_child(_merge_animation)
 
 
+## 宝箱表现层：备战席原地生成 + 选中奖励飞向宝箱格。
+func _build_chest_animation() -> void:
+	_chest_animation = CHEST_ANIMATION_SCRIPT.new()
+	_chest_animation.name = "ChestAnimation"
+	add_child(_chest_animation)
+
+
+## 宝箱浮层：打开按钮 / 1–3 张候选 / 关闭观察。
+func _build_chest_reward() -> void:
+	_chest_reward = CHEST_REWARD_SCRIPT.new()
+	_chest_reward.name = "ChestReward"
+	add_child(_chest_reward)
+	_chest_reward.setup(_kai_font)
+	_chest_reward.open_pressed.connect(_on_chest_open_pressed)
+	_chest_reward.choice_pressed.connect(_on_chest_choice_pressed)
+	_chest_reward.close_pressed.connect(_on_chest_close_pressed)
+	_chest_reward.reopen_pressed.connect(_on_chest_reopen_pressed)
+	_chest_reward.visible = false
+
+
+## 对局结算层：胜负/平局 + 再来一局 + 返回大厅。
+func _build_result_view() -> void:
+	_result_view = RESULT_VIEW_SCRIPT.new()
+	_result_view.name = "MatchResult"
+	add_child(_result_view)
+	_result_view.rematch_pressed.connect(_on_result_rematch_pressed)
+	_result_view.return_pressed.connect(_on_result_return_pressed)
+
+
 ## 轻提示：金币不足 / 此处不可放置。
 func _build_toast() -> void:
 	_toast = _make_chinese_label("", 15, Color(0.96, 0.91, 0.78, 0.98))
@@ -379,7 +460,7 @@ func _build_toast() -> void:
 	_toast.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.02, 0.90))
 	_toast.add_theme_constant_override("shadow_offset_x", 1)
 	_toast.add_theme_constant_override("shadow_offset_y", 2)
-	_toast.z_index = 3600
+	_toast.z_index = 3800
 	_toast.modulate.a = 0.0
 	add_child(_toast)
 
@@ -457,7 +538,7 @@ func _layout_sell_shovel(
 		return
 	var rect := SELL_SHOVEL_LAYOUT.rect_for(gold_rect, shop_rect, bench_rect, screen, ui)
 	_sell_shovel.set_idle_rect(rect)
-	_sell_shovel.visible = rect.size.x > 0.0 and rect.size.y > 0.0
+	_sell_shovel.set_overlay_hidden(_sell_shovel_blocked())
 
 
 func _build_hint() -> void:
@@ -781,7 +862,7 @@ func _layout() -> void:
 	var free_space := s.x - board_right
 	var shop_gap := clampf(free_space * 0.08, 24.0, 90.0)
 	var shop_x := board_right + shop_gap
-	var shop_rect := Rect2(Vector2(shop_x, 94.0 * ui), Vector2(320.0 * ui, 560.0 * ui))
+	var shop_rect: Rect2 = ShopLayoutScript.metrics_for(s, shop_x)["panel"]
 	if is_instance_valid(_shop):
 		_shop.layout_for(s, shop_x)
 		shop_rect = _shop.panel_rect()
@@ -791,7 +872,12 @@ func _layout() -> void:
 	var calligraphy_w := s.x - 28.0 * ui - calligraphy_x
 	_left_group.visible = calligraphy_w > 120.0 * ui
 	if _left_group.visible:
-		_left_group.position = Vector2(calligraphy_x, shop_rect.position.y)
+		# 商店面板向上延伸到接近画面顶部；书法块仍停在原来的顶线，
+		# 避免「玉弈」标题顶到右上角的「结束回合」按钮。
+		_left_group.position = Vector2(
+			calligraphy_x,
+			68.0 * ShopLayoutScript.ui_for(s)
+		)
 
 	# 双方竖排名字：敌人贴棋盘上边，己方放在棋盘底部两行内。
 	var narrow_gap := shop_rect.position.x - board_right
@@ -832,6 +918,12 @@ func _layout() -> void:
 
 	if is_instance_valid(_online_status):
 		_online_status.layout_for(s)
+
+	if is_instance_valid(_result_view):
+		_result_view.layout_for(s)
+
+	if is_instance_valid(_chest_reward):
+		_chest_reward.layout_for(s, ui)
 
 	_layout_settings()
 
@@ -987,6 +1079,11 @@ func _on_quit_pressed() -> void:
 
 func _return_to_lobby() -> void:
 	_cancel_attack_gesture()
+	_cancel_result_wait()
+	_last_attack_duration = 0.0
+	_rematch_in_progress = false
+	if is_instance_valid(_result_view):
+		_result_view.hide_result()
 	_finish_entrance()
 	if _online:
 		_leave_online_to_lobby()
@@ -1028,6 +1125,8 @@ func _wire_state_updates() -> void:
 		online_director.units_merged.connect(_on_merge_events)
 		_online_turn_flow.attack_visual_requested.connect(_on_client_attack_visual)
 		_online_turn_flow.merge_visual_requested.connect(_on_merge_events)
+		_online_turn_flow.rematch_status_changed.connect(_on_rematch_status_changed)
+		_online_turn_flow.rematch_started.connect(_on_rematch_started)
 		if _net != null and not bool(_net.is_host()):
 			_net.match_snapshot_received.connect(_on_state_snapshot)
 	_setup_attack_gesture()
@@ -1043,11 +1142,153 @@ func _on_state_match_ended(_winner: String) -> void:
 
 
 func _on_state_snapshot(_snapshot: Dictionary) -> void:
+	if not _pending_chest_choice.is_empty():
+		var info: Dictionary = _pending_chest_choice
+		_pending_chest_choice = {}
+		var state = _current_match_state()
+		if state != null and not state.is_pending_chest():
+			# 房主已确认选择：先播飞行动画，结束后再刷新备战席。
+			_start_chest_reward_flight(info, {})
+			return
+		# 房主拒绝/仍在等待：重新同步，浮层会按 pending_chest 再显示。
+	_sync_all()
+	if _chest_online_open_pending:
+		_chest_online_open_pending = false
+		var state = _current_match_state()
+		if state != null and not state.is_pending_chest():
+			_show_toast("池 中 暂 无 可 选 · 稍 后 再 开")
+
+
+## 结算层只根据当前 MatchState 显示；新局开始时自动隐藏。
+## 对局结束时不立刻弹窗：先等最后一击/英雄阵亡动画，再留一点余韵。
+func _sync_result_view() -> void:
+	if not is_instance_valid(_result_view):
+		return
+	var state = _current_match_state()
+	var over: bool = state != null and state.is_match_over()
+	_set_play_chrome_visible(not over)
+	if state == null or not state.is_match_over():
+		_cancel_result_wait()
+		_last_attack_duration = 0.0
+		_rematch_in_progress = false
+		_result_view.hide_result()
+		return
+	if _rematch_in_progress:
+		_cancel_result_wait()
+		_result_view.hide_result()
+		return
+	if _result_view.is_showing() or _result_pending:
+		return
+	var delay := RESULT_NO_ATTACK_DELAY
+	if _last_attack_duration > 0.0:
+		delay = maxf(delay, _last_attack_duration + RESULT_HOLD)
+	_schedule_result(delay)
+
+
+func _set_play_chrome_visible(value: bool) -> void:
+	if is_instance_valid(_hint_group):
+		if value and not _hint_group.visible:
+			_hint_group.visible = true
+			_hint_group.modulate.a = 1.0
+		elif not value:
+			_hint_group.visible = false
+			_hint_group.modulate.a = 0.0
+	var hud = null
+	if is_instance_valid(_local_turn_flow):
+		hud = _local_turn_flow.hud
+	elif is_instance_valid(_online_turn_flow):
+		hud = _online_turn_flow.hud
+	if is_instance_valid(hud):
+		hud.visible = value
+
+
+func _schedule_result(delay: float) -> void:
+	_result_pending = true
+	_result_wait_token += 1
+	var token := _result_wait_token
+	if is_instance_valid(_result_tween) and _result_tween.is_valid():
+		_result_tween.kill()
+	_result_tween = create_tween()
+	_result_tween.tween_interval(maxf(0.01, delay))
+	_result_tween.tween_callback(func() -> void: _show_result_now(token))
+
+
+func _show_result_now(token: int) -> void:
+	if token != _result_wait_token:
+		return
+	_result_pending = false
+	var state = _current_match_state()
+	if state == null or not state.is_match_over():
+		return
+	if _result_view.is_showing():
+		return
+	_result_view.show_result(_result_data(state))
+
+
+func _cancel_result_wait() -> void:
+	_result_wait_token += 1
+	_result_pending = false
+	if is_instance_valid(_result_tween) and _result_tween.is_valid():
+		_result_tween.kill()
+
+
+func _result_data(state) -> Dictionary:
+	var local_side := "player"
+	if _online and _net != null:
+		local_side = str(_net.local_side)
+	return {
+		"winner": str(state.winner),
+		"online": _online,
+		"local_side": local_side,
+		"round": int(state.round),
+		"max_rounds": int(state.max_rounds),
+	}
+
+
+func _on_result_rematch_pressed() -> void:
+	var state = _current_match_state()
+	if state == null or not state.is_match_over():
+		return
+	_cancel_attack_gesture()
+	if is_instance_valid(_drag_layer):
+		_drag_layer.cancel()
+	_pending_merge_events.clear()
+	if _online:
+		if is_instance_valid(_online_turn_flow) \
+			and not _online_turn_flow.request_rematch():
+			_result_view.set_rematch_status({"error": "无法提交重赛请求"})
+		return
+	if is_instance_valid(_local_turn_flow) and _local_turn_flow.restart():
+		_sync_all()
+	else:
+		_result_view.set_rematch_status({"error": "重赛失败"})
+
+
+func _on_result_return_pressed() -> void:
+	_return_to_lobby()
+
+
+func _on_rematch_status_changed(status: Dictionary) -> void:
+	if is_instance_valid(_result_view):
+		_result_view.set_rematch_status(status)
+
+
+func _on_rematch_started() -> void:
+	_rematch_in_progress = true
+	_cancel_result_wait()
+	_last_attack_duration = 0.0
+	if is_instance_valid(_result_view):
+		_result_view.hide_result()
 	_sync_all()
 
 
 var _pending_merge_events: Array = []
 var _merge_animation_scheduled := false
+var _rematch_in_progress := false
+var _result_pending := false
+var _result_tween: Tween
+var _result_wait_token := 0
+var _last_attack_duration := 0.0
 
 
 ## 本地/房主：Director 在状态改完后发事件；客机：快照里 merge_seq 增加后发事件。
@@ -1160,8 +1401,11 @@ func _on_unit_attacked(
 	_target_hp: int,
 	ranged: bool
 ) -> void:
+	_cancel_result_wait()
 	if is_instance_valid(_board):
-		_board.play_attack(attacker_id, target_id, damage, ranged)
+		_last_attack_duration = _board.play_attack(
+			attacker_id, target_id, damage, ranged, _target_hp
+		)
 	_sync_all()
 
 
@@ -1172,8 +1416,17 @@ func _on_client_attack_visual(
 	damage: int,
 	ranged: bool
 ) -> void:
+	_cancel_result_wait()
+	var target_hp := -1
 	if is_instance_valid(_board):
-		_board.play_attack(attacker_id, target_id, damage, ranged)
+		var target_view = _board.unit_view(target_id)
+		if target_view != null:
+			var before_hp = target_view.get("hp")
+			if typeof(before_hp) == TYPE_INT or typeof(before_hp) == TYPE_FLOAT:
+				target_hp = maxi(0, int(before_hp) - damage)
+		_last_attack_duration = _board.play_attack(
+			attacker_id, target_id, damage, ranged, target_hp
+		)
 	_sync_all()
 
 
@@ -1249,7 +1502,9 @@ func _sync_all() -> void:
 	_sync_board_units()
 	_sync_hero_stars()
 	_sync_pending_merge()
+	_sync_chest_overlay()
 	_sync_sell_shovel()
+	_sync_result_view()
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。
@@ -1318,10 +1573,17 @@ func _sync_shop_from_state() -> void:
 	_shop.set_slots(_shop_slot_entries(player))
 
 	var can_act: bool = not state.is_match_over() \
-		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS
+		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS \
+		and not state.is_pending_chest()
 	if _online:
 		can_act = can_act and state.active_side == side
-	_shop.set_interactive(can_act)
+	var chest_mine: bool = state.is_pending_chest() and state.pending_chest_side() == side
+	if chest_mine:
+		_shop.set_interactive(false)
+		_shop.set_slots_hover_only(true)
+	else:
+		_shop.set_slots_hover_only(false)
+		_shop.set_interactive(can_act)
 
 
 ## 把状态里的 5 格商店转成视图显示数据；视图不读 ConfigDB。
@@ -1375,9 +1637,18 @@ func _sync_bench_from_state() -> void:
 	player.ensure_bench()
 	var config = get_node_or_null("/root/ConfigDB")
 	var entries: Array = []
+	var pending_chest_here: bool = state.is_pending_chest() \
+		and state.pending_chest_side() == _display_side()
 	for i in player.bench.size():
+		if player.bench_is_chest(i):
+			entries.append({
+				"kind": "chest",
+				"rarity": player.bench_chest_rarity(i),
+				"opened": pending_chest_here and state.pending_chest_index() == i,
+			})
+			continue
 		var piece_id: String = player.bench_piece(i)
-		if piece_id == "":
+		if player.is_bench_empty(i):
 			entries.append({"empty": true})
 			continue
 		var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
@@ -1414,7 +1685,14 @@ func _sync_board_units() -> void:
 	elif is_instance_valid(_online_turn_flow) and _online_turn_flow.director != null:
 		director = _online_turn_flow.director
 	if director != null:
-		_board.set_actionable_units(director.actionable_unit_ids())
+		var chest_hover: bool = state.is_pending_chest() \
+			and state.pending_chest_side() == _display_side()
+		if chest_hover:
+			_board.set_actionable_units([])
+			_board.set_hoverable_units(director.hoverable_unit_ids())
+		else:
+			_board.set_hoverable_units([])
+			_board.set_actionable_units(director.actionable_unit_ids())
 
 
 ## 英雄左上角展示星级：暂定等于英雄所属方自己的商店等级。
@@ -1488,6 +1766,326 @@ func _on_merge_cell_chosen(cell: Vector2i) -> void:
 	_sync_all()
 
 
+# ---------------------------------------------------------------------------
+# 宝箱奖励（右键打开 → 1–3 选 1）
+# ---------------------------------------------------------------------------
+
+func _sync_chest_overlay() -> void:
+	if not is_instance_valid(_chest_reward):
+		return
+	var state = _current_match_state()
+	_sync_local_hud_chest(state)
+	if state == null:
+		_chest_pending_key = ""
+		_chest_display_key = ""
+		_chest_overlay_dismissed = false
+		_chest_prompt_index = -1
+		if _chest_reward.is_showing():
+			_chest_reward.hide_overlay()
+		return
+	if not state.is_pending_chest():
+		_chest_pending_key = ""
+		_chest_display_key = ""
+		_chest_overlay_dismissed = false
+		# 「打开」提示可以留着；已打开候选/常驻打开按钮需要随状态关闭。
+		if _chest_reward.is_showing() \
+			and (_chest_reward.mode() == "choices" or _chest_reward.mode() == "reopen"):
+			_chest_reward.hide_overlay()
+		if state.is_match_over() and _chest_reward.is_showing():
+			_chest_prompt_index = -1
+			_chest_reward.hide_overlay()
+		return
+
+	var side: String = state.pending_chest_side()
+	var local_view := not _online
+	if _online and _net != null:
+		local_view = side == str(_net.local_side)
+	if not local_view:
+		if _chest_reward.is_showing():
+			_chest_reward.hide_overlay()
+		return
+
+	var index: int = state.pending_chest_index()
+	var key := "%s:%d" % [side, index]
+	if key != _chest_pending_key:
+		_chest_pending_key = key
+		_chest_display_key = ""
+		_chest_overlay_dismissed = false
+	if _chest_overlay_dismissed:
+		if not _chest_reward.is_showing() or _chest_reward.mode() != "reopen":
+			_chest_reward.show_reopen()
+		return
+	if _chest_display_key == key and _chest_reward.is_showing() \
+		and _chest_reward.mode() == "choices":
+		return
+
+	var player = state.get_player(side)
+	if player == null or not player.bench_is_chest(index):
+		return
+	var config = get_node_or_null("/root/ConfigDB")
+	var pieces: Dictionary = config.pieces if config != null else {}
+	_chest_display_key = key
+	_chest_prompt_index = -1
+	_chest_reward.show_choices(
+		player.bench_chest_rarity(index), player.bench_chest_choices(index), pieces
+	)
+
+
+## 本地/热座：宝箱强制选择期间锁住「结束回合」，并在 HUD 小字提示。
+func _sync_local_hud_chest(state) -> void:
+	if _online or not is_instance_valid(_local_turn_flow):
+		return
+	var hud = _local_turn_flow.hud
+	if not is_instance_valid(hud):
+		return
+	var blocking: bool = state != null and state.is_pending_chest()
+	if blocking:
+		hud.set_enabled(false)
+		hud.set_status("请 选 择 宝 箱 奖 励")
+	elif _chest_hud_blocking and state != null:
+		hud.set_enabled(true)
+		hud.set_turn(state.active_side, state.round)
+	_chest_hud_blocking = blocking
+
+
+func _on_chest_pressed(index: int) -> void:
+	var state = _current_match_state()
+	if state == null or state.is_match_over():
+		return
+	_clear_board_selection()
+	_cancel_attack_gesture()
+	if is_instance_valid(_drag_layer) and _drag_layer.dragging:
+		_drag_layer.cancel()
+	if state.is_pending_chest():
+		# 不再用右键重新打开：提示玩家点右下角常驻的「打开」按钮。
+		_show_chest_required_hint()
+		return
+
+	var player = state.get_player(_display_side())
+	if player == null or not player.bench_is_chest(index):
+		return
+	if not _can_place_now():
+		_show_toast("现 在 不 能 打 开 宝 箱")
+		return
+	_chest_prompt_index = index
+	_chest_reward.show_prompt(player.bench_chest_rarity(index))
+	_sync_sell_shovel()
+
+
+func _on_chest_spawned(index: int) -> void:
+	if not is_instance_valid(_chest_animation) or not is_instance_valid(_bench):
+		return
+	if _bench.size.x < 8.0:
+		return
+	var state = _current_match_state()
+	if state == null:
+		return
+	var player = state.get_player(_display_side())
+	if player == null or not player.bench_is_chest(index):
+		return
+	_chest_animation.play_spawn(
+		_bench.slot_global_center(index),
+		_piece_token_size() * 0.94,
+		player.bench_chest_rarity(index)
+	)
+
+
+func _on_chest_left_pressed(_index: int) -> void:
+	var state = _current_match_state()
+	if state != null and state.is_pending_chest():
+		_show_chest_required_hint()
+		return
+	_show_toast("右 键 打 开 宝 箱")
+
+
+func _on_chest_reopen_pressed() -> void:
+	var state = _current_match_state()
+	if state == null or not state.is_pending_chest():
+		return
+	_chest_overlay_dismissed = false
+	_chest_display_key = ""
+	_sync_chest_overlay()
+	_sync_sell_shovel()
+
+
+func _show_chest_required_hint() -> void:
+	_show_toast("请 先 选 择 宝 箱 中 的 奖 励", Color("#df5a48"))
+	if is_instance_valid(_chest_reward):
+		_chest_reward.pulse_reopen()
+
+
+func _on_chest_open_pressed() -> void:
+	var index := _chest_prompt_index
+	var state = _current_match_state()
+	if index < 0 or state == null or state.is_match_over():
+		return
+	if not state.is_pending_chest() and not _can_place_now():
+		_show_toast("现 在 不 能 打 开 宝 箱")
+		return
+
+	if _online:
+		if not is_instance_valid(_online_turn_flow):
+			return
+		if not _online_turn_flow.request_open_chest(index):
+			_show_toast("宝 箱 暂 不 能 打 开")
+			return
+		if _net != null and not bool(_net.is_host()):
+			_chest_online_open_pending = true
+		_chest_overlay_dismissed = false
+		_chest_display_key = ""
+		_sync_all()
+		return
+
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.open_chest(index)
+	if not bool(result.get("ok", false)):
+		_show_toast(_chest_error_text(str(result.get("error_code", ""))))
+		return
+	_chest_prompt_index = -1
+	_chest_overlay_dismissed = false
+	_chest_display_key = ""
+	_sync_all()
+
+
+func _on_chest_choice_pressed(choice_index: int) -> void:
+	var state = _current_match_state()
+	if state == null or not state.is_pending_chest():
+		return
+	var index: int = state.pending_chest_index()
+	var player = state.get_player(_display_side())
+	if player == null:
+		return
+	var choices: Array = player.bench_chest_choices(index)
+	if choice_index < 0 or choice_index >= choices.size():
+		return
+	var piece_id := str(choices[choice_index])
+	var config = get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+	var stats := StarRulesScript.stats_for(piece, 1, state.star_scaling)
+	var info := {
+		"index": index,
+		"choice": choice_index,
+		"piece_id": piece_id,
+		"piece": piece,
+		"color": _faction_color(piece),
+		"hp": int(stats.get("hp", 0)),
+		"atk": int(stats.get("atk", 0)),
+		"from_global": _chest_reward.choice_global_center(choice_index),
+		"from_size": maxf(
+			_piece_token_size() * 1.2,
+			_chest_reward.choice_card_size(choice_index).y * 0.78
+		),
+	}
+
+	# 玩家已选：先让卡片消失，再用飞行动画把奖励送到宝箱格。
+	_chest_reward.hide_overlay()
+	_chest_display_key = ""
+	_chest_overlay_dismissed = false
+	_sync_sell_shovel()
+
+	var online_host := _online and _net != null and bool(_net.is_host())
+	if _online and not online_host:
+		if not is_instance_valid(_online_turn_flow):
+			return
+		if not _online_turn_flow.request_choose_chest_reward(index, choice_index):
+			_show_toast("现 在 不 能 选 择")
+			_sync_chest_overlay()
+			return
+		# 等房主快照确认后再播飞行动画。
+		_pending_chest_choice = info
+		return
+
+	if _online:
+		if not is_instance_valid(_online_turn_flow) \
+			or not _online_turn_flow.request_choose_chest_reward(index, choice_index):
+			_show_toast("现 在 不 能 选 择")
+			_sync_chest_overlay()
+			return
+		_start_chest_reward_flight(info, {})
+		return
+
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.choose_chest_reward(index, choice_index)
+	if not bool(result.get("ok", false)):
+		_show_toast(_chest_error_text(str(result.get("error_code", ""))))
+		_sync_chest_overlay()
+		return
+	_start_chest_reward_flight(info, result)
+
+
+## 奖励棋子从卡片中心飞到宝箱格；飞行结束后再刷新备战席，让宝箱变成棋子。
+func _start_chest_reward_flight(info: Dictionary, result: Dictionary) -> void:
+	_chest_flight_active = true
+	var hud = _current_hud()
+	if is_instance_valid(hud):
+		hud.set_enabled(false)
+	var done := func() -> void:
+		_chest_flight_active = false
+		_sync_all()
+		if _online and is_instance_valid(_online_turn_flow):
+			_online_turn_flow.refresh_hud()
+		var merge_text := _merge_result_text(result)
+		if merge_text != "":
+			_show_toast(merge_text)
+		else:
+			_show_toast("宝 箱 已 开 · %s" % _chest_piece_name(str(info.get("piece_id", ""))))
+	if not is_instance_valid(_chest_animation) or not is_instance_valid(_bench):
+		done.call()
+		return
+	var dest: Vector2 = _bench.slot_global_center(int(info.get("index", -1)))
+	_chest_animation.play_fly(
+		info.get("piece", {}),
+		info.get("color", Color("#3f493f")),
+		info.get("from_global", Vector2.ZERO),
+		dest,
+		float(info.get("from_size", _piece_token_size())),
+		_piece_token_size(),
+		1,
+		int(info.get("hp", 0)),
+		int(info.get("atk", 0)),
+		done
+	)
+
+
+func _on_chest_close_pressed() -> void:
+	if not is_instance_valid(_chest_reward):
+		return
+	var state = _current_match_state()
+	if state != null and state.is_pending_chest():
+		# 不真正隐藏：留下「打开」按钮 + 光环，玩家必须先选奖励。
+		_chest_overlay_dismissed = true
+		_chest_reward.show_reopen()
+		_show_toast("点 击 「打 开」继 续 选 择 奖 励")
+	else:
+		_chest_reward.hide_overlay()
+		_chest_prompt_index = -1
+	_sync_sell_shovel()
+
+
+func _chest_piece_name(piece_id: String) -> String:
+	var config = get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+	return _piece_display_name(piece, piece_id)
+
+
+func _chest_error_text(code: String) -> String:
+	match code:
+		ChestRulesScript.ERR_NO_CHOICE:
+			return "池 中 暂 无 可 选 · 稍 后 再 开"
+		ChestRulesScript.ERR_PENDING_CHEST:
+			return "请 先 完 成 当 前 宝 箱"
+		ChestRulesScript.ERR_NO_CHEST:
+			return "宝 箱 不 存 在"
+		ChestRulesScript.ERR_PENDING_MERGE:
+			return "请 先 放 置 合 成 棋 子"
+		ChestRulesScript.ERR_PHASE, ChestRulesScript.ERR_NOT_YOUR_TURN:
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "宝 箱 暂 不 能 打 开"
+
+
 func _piece_display_name(piece: Dictionary, fallback_id: String) -> String:
 	var key := str(piece.get("name_key", ""))
 	if key != "":
@@ -1500,6 +2098,8 @@ func _piece_display_name(piece: Dictionary, fallback_id: String) -> String:
 func _on_shop_refresh_requested() -> void:
 	var state = _current_match_state()
 	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return
+	if state.is_pending_chest():
 		return
 	var side := str(state.active_side)
 	if _online and _net != null:
@@ -1530,6 +2130,9 @@ func _on_shop_lock_toggled(locked: bool) -> void:
 	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		_sync_shop_from_state()
 		return
+	if state.is_pending_chest():
+		_sync_shop_from_state()
+		return
 	var side := str(state.active_side)
 	if _online and _net != null:
 		side = str(_net.local_side)
@@ -1551,6 +2154,8 @@ func _on_shop_lock_toggled(locked: bool) -> void:
 func _on_shop_upgrade_requested() -> void:
 	var state = _current_match_state()
 	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return
+	if state.is_pending_chest():
 		return
 	var side := _display_side()
 	var player = state.get_player(side)
@@ -1593,6 +2198,10 @@ func _can_place_now() -> bool:
 		return false
 	if state.is_pending_merge():
 		return false
+	if state.is_pending_chest():
+		return false
+	if _chest_flight_active:
+		return false
 	if _online:
 		if _net == null or str(state.active_side) != str(_net.local_side):
 			return false
@@ -1604,13 +2213,36 @@ func _can_place_now() -> bool:
 func _can_sell_now() -> bool:
 	if _settings_open:
 		return false
+	if _sell_shovel_blocked():
+		return false
 	return _can_place_now()
+
+
+func _chest_overlay_is_showing() -> bool:
+	return is_instance_valid(_chest_reward) and _chest_reward.is_showing()
+
+
+func _current_hud():
+	if is_instance_valid(_local_turn_flow):
+		return _local_turn_flow.hud
+	if is_instance_valid(_online_turn_flow):
+		return _online_turn_flow.hud
+	return null
+
+
+func _sell_shovel_blocked() -> bool:
+	if _chest_overlay_is_showing():
+		return true
+	var state = _current_match_state()
+	return state != null and state.is_pending_chest()
 
 
 func _sync_sell_shovel() -> void:
 	if not is_instance_valid(_sell_shovel):
 		return
-	_sell_shovel.set_enabled(_can_sell_now())
+	var blocked := _sell_shovel_blocked()
+	_sell_shovel.set_overlay_hidden(blocked)
+	_sell_shovel.set_enabled(not blocked and _can_sell_now())
 
 
 func _on_shop_drag_started(index: int) -> void:
@@ -1678,6 +2310,7 @@ func _begin_piece_drag(
 	hp := -1,
 	atk := -1
 ) -> void:
+	_restore_bench_dim(_drag_source, _drag_slot)
 	_drag_source = source
 	_drag_slot = index
 	_drag_piece_id = piece_id
@@ -1687,7 +2320,14 @@ func _begin_piece_drag(
 			piece, _faction_color(piece), _piece_token_size(), star, hp, atk
 		)
 		_drag_layer.set_valid(false, "")
+	if source == "bench" and is_instance_valid(_bench):
+		_bench.set_piece_dimmed(index, true)
 	_refresh_drag_guides()
+
+
+func _restore_bench_dim(source: String, slot: int) -> void:
+	if source == "bench" and slot >= 0 and is_instance_valid(_bench):
+		_bench.set_piece_dimmed(slot, false)
 
 
 func _refresh_drag_guides() -> void:
@@ -1709,7 +2349,7 @@ func _refresh_drag_guides() -> void:
 			if player != null:
 				player.ensure_bench()
 				for i in player.bench.size():
-					if player.bench_piece(i) == "":
+					if player.is_bench_empty(i):
 						empty_slots.append(i)
 			_bench.set_drop_highlights(empty_slots)
 		else:
@@ -1734,6 +2374,7 @@ func _on_drag_dropped(position: Vector2) -> void:
 	var slot := _drag_slot
 	var target := _drop_target_at(position)
 	_clear_drag_guides()
+	_restore_bench_dim(source, slot)
 	_reset_drag_state()
 	if target.is_empty() or not bool(target.get("valid", false)):
 		return
@@ -1744,7 +2385,10 @@ func _on_drag_dropped(position: Vector2) -> void:
 
 
 func _on_drag_cancelled() -> void:
+	var source := _drag_source
+	var slot := _drag_slot
 	_clear_drag_guides()
+	_restore_bench_dim(source, slot)
 	_reset_drag_state()
 
 
@@ -1780,7 +2424,7 @@ func _drop_target_at(position: Vector2) -> Dictionary:
 	if is_instance_valid(_bench):
 		var slot: int = _bench.slot_at_global(position)
 		if slot >= 0:
-			var valid: bool = _drag_source == "shop" and player.bench_piece(slot) == ""
+			var valid: bool = _drag_source == "shop" and player.is_bench_empty(slot)
 			return {"kind": "bench", "index": slot, "valid": valid}
 	return {}
 
@@ -1943,6 +2587,8 @@ func _sell_bench_target_at(position: Vector2, player) -> Dictionary:
 		return {}
 	var center := _bench_slot_center(slot)
 	var radius := _bench_piece_radius(slot)
+	if player.bench_is_chest(slot):
+		return _make_sell_target("bench", false, "宝 箱 不 可 出 售", center, radius, "", Vector2i(-1, -1), slot)
 	if player.bench_piece(slot) == "":
 		return _make_sell_target("bench", false, "此 处 无 棋 子", center, radius, "", Vector2i(-1, -1), slot)
 	return _make_sell_target("bench", true, "松 开 出 售", center, radius, "", Vector2i(-1, -1), slot)
@@ -2059,6 +2705,8 @@ func _sell_error_text(code: String) -> String:
 			return "英 雄 不 可 出 售"
 		SellRulesScript.ERR_PENDING_MERGE:
 			return "请 先 放 置 合 成 棋 子"
+		SellRulesScript.ERR_PENDING_CHEST:
+			return "请 先 选 择 宝 箱 奖 励"
 		SellRulesScript.ERR_PHASE, SellRulesScript.ERR_NOT_YOUR_TURN:
 			return "现 在 不 是 你 的 回 合"
 		SellRulesScript.ERR_NO_UNIT, SellRulesScript.ERR_BENCH_EMPTY:
@@ -2108,8 +2756,20 @@ func _deploy_bench_piece(bench_index: int, cell: Vector2i) -> void:
 		_show_toast(_error_text(str(result.get("error_code", ""))))
 	else:
 		var merge_text := _merge_result_text(result)
-		_show_toast(merge_text if merge_text != "" else "上 阵 · 本 回 合 待 机")
+		var base := merge_text if merge_text != "" else "上 阵 · 本 回 合 待 机"
+		_show_toast(base + _chest_grant_text(result))
 	_sync_all()
+
+
+func _chest_grant_text(result: Dictionary) -> String:
+	var chest = result.get("chest", {})
+	if typeof(chest) != TYPE_DICTIONARY:
+		return ""
+	if str(chest.get("error_code", "")) == "ERR_BENCH_FULL":
+		return " · 备 战 席 已 满 · 宝 箱 丢 失"
+	if bool(chest.get("ok", false)):
+		return " · 获 得 宝 箱"
+	return ""
 
 
 func _merge_result_text(result: Dictionary) -> String:
@@ -2154,16 +2814,19 @@ func _error_text(code: String) -> String:
 			return "现 在 不 是 你 的 回 合"
 		MergeRulesScript.ERR_PENDING_MERGE:
 			return "请 先 放 置 合 成 棋 子"
+		"ERR_PENDING_CHEST":
+			return "请 先 选 择 宝 箱 奖 励"
 		MergeRulesScript.ERR_INVALID_CELL, MergeRulesScript.ERR_OCCUPIED:
 			return "请 选 择 己 方 空 格"
 		_:
 			return "此 处 不 能 放 置"
 
 
-func _show_toast(text: String) -> void:
+func _show_toast(text: String, color := Color(0.96, 0.91, 0.78, 0.98)) -> void:
 	if not is_instance_valid(_toast) or text == "":
 		return
 	_toast.text = text
+	_toast.add_theme_color_override("font_color", color)
 	_toast.size = Vector2(420.0, 30.0)
 	if is_instance_valid(_board):
 		_toast.position = _board.position + Vector2(

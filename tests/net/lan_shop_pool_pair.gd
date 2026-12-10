@@ -3,7 +3,7 @@ extends Node
 ## 局域网共享池刷新/锁定双进程验证：
 ##   host：开局 5 格 ink_blade、手动刷新 1 金、锁定、结束回合；
 ##   client：己方回合收到自己的 5 格（看不到房主 5 格），刷新 1 金、锁定、结束回合；
-##   host 再回合：锁定格保留并自动解锁，池份数保持 21 - 5(host) - 5(client) = 11。
+##   host 再回合：锁定格保留并自动解锁，池份数保持 20 - 5(host) - 5(client) = 10。
 ## 打印 LAN_SHOP_POOL_OK。
 
 const DEFAULT_PORT := 27016
@@ -64,8 +64,8 @@ func _host_tick() -> void:
 			return
 		var player = state.get_player("player")
 		var enemy = state.get_player("enemy")
-		if state.shop_pool == null or int(state.shop_pool.initial.get("ink_blade", 0)) != 21:
-			_fail("host pool initial ink_blade != 21")
+		if state.shop_pool == null or int(state.shop_pool.initial.get("ink_blade", 0)) != 20:
+			_fail("host pool initial ink_blade != 20")
 			return
 		if int(state.shop_pool.initial.get("jade_spirit", 0)) != 18:
 			_fail("host pool initial jade_spirit != 18")
@@ -73,8 +73,8 @@ func _host_tick() -> void:
 		if player.shop_slots.size() != 5 or _slot_piece(player, 0) != "ink_blade":
 			_fail("host initial shop should be 5 ink_blade")
 			return
-		if int(state.shop_pool.remaining.get("ink_blade", -1)) != 16:
-			_fail("host initial remaining != 16")
+		if int(state.shop_pool.remaining.get("ink_blade", -1)) != 15:
+			_fail("host initial remaining != 15")
 			return
 		if not _all_empty(enemy.shop_slots):
 			_fail("enemy shop should be empty before its turn")
@@ -113,7 +113,7 @@ func _host_tick() -> void:
 		if player.shop_slots.size() != 5 or _slot_piece(player, 0) != "ink_blade":
 			_fail("host locked slots should be preserved")
 			return
-		if int(state.shop_pool.remaining.get("ink_blade", -1)) != 11:
+		if int(state.shop_pool.remaining.get("ink_blade", -1)) != 10:
 			_fail("host locked shop should keep copies reserved: %d" % int(state.shop_pool.remaining.get("ink_blade", -1)))
 			return
 		_ok(state)

@@ -30,11 +30,14 @@ const HP_HURT_COLOR := Color("#ff5544")
 const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
 ## 左上角展示星级：水墨盾形徽记 + 金色五角星。
 const RANK_BADGE := preload("res://scripts/art/hero_rank_badge.gd")
+const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
 
 var side := "player"
 var crest_theme := "ink"
 var faction_color := Color("#3f493f")
 var active := false
+## 仅悬停放大、不接收点击；宝箱强制选择时保留英雄 hover。
+var hoverable := false
 ## 相对当前视角是否为敌方英雄；只影响边框颜色。
 var enemy := false
 
@@ -44,18 +47,33 @@ var max_hp := 0
 ## 左上角展示星级；暂定等于英雄所属方当前商店等级，0 表示不显示。
 var stars := 0
 
+const DEATH_FADE_TIME := 0.56
+
 var _hovering := false
 var _pressing := false
 var _hover_tween: Tween
 var _hp_font_resource: SystemFont
+## 可行动边框持续动画的累计时间（秒）；只在 active 时推进。
+var _anim_time := 0.0
 ## 受击闪红强度（0–1）；只做表现，不参与规则。
 var hit_flash := 0.0
 var _hit_tween: Tween
+## 阵亡动画期间保持视图存在，由 Board 延迟移除。
+var dying := false
 
 
 func _ready() -> void:
+	set_process(false)
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
+
+
+## 可行动时逐帧推进边框动效；不可行动则停表，避免无谓重绘。
+func _process(delta: float) -> void:
+	if not active:
+		return
+	_anim_time += delta
+	queue_redraw()
 
 
 func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
@@ -103,12 +121,44 @@ func set_stars(value: int) -> void:
 
 ## 受击表现：棋子周围红闪一下；只改显示，不参与规则。
 func play_hit() -> void:
+	if dying:
+		return
 	if is_instance_valid(_hit_tween) and _hit_tween.is_valid():
 		_hit_tween.kill()
 	hit_flash = 1.0
 	queue_redraw()
 	_hit_tween = create_tween()
 	_hit_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.36) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## 英雄阵亡：红色闪光 + 轻微倾倒/缩小/淡出，实际移除由 Board 在动画结束后做。
+func play_death() -> void:
+	if dying:
+		return
+	dying = true
+	active = false
+	set_process(false)
+	_set_interactive(false)
+	_hovering = false
+	_pressing = false
+	if is_instance_valid(_hover_tween) and _hover_tween.is_valid():
+		_hover_tween.kill()
+	if is_instance_valid(_hit_tween) and _hit_tween.is_valid():
+		_hit_tween.kill()
+	hit_flash = 1.0
+	queue_redraw()
+	_hit_tween = create_tween()
+	_hit_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.34) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var tilt := 7.0 if side == "player" else -7.0
+	var fall: Tween = create_tween()
+	fall.set_parallel(true)
+	fall.tween_property(self, "scale", Vector2(0.66, 0.66), DEATH_FADE_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	fall.tween_property(self, "rotation", deg_to_rad(tilt), DEATH_FADE_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	fall.tween_property(self, "modulate:a", 0.0, DEATH_FADE_TIME) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
@@ -148,8 +198,22 @@ func set_active(value: bool) -> void:
 	if active == value:
 		return
 	active = value
-	_set_interactive(active)
-	if not active and (_hovering or _pressing):
+	_set_interactive(active or hoverable)
+	set_process(active)
+	if not active and not hoverable and (_hovering or _pressing):
+		_hovering = false
+		_pressing = false
+		_tween_scale(1.0)
+	queue_redraw()
+
+
+## 宝箱强制选择期间：保留 hover 放大，但不接收点击。
+func set_hoverable(value: bool) -> void:
+	if hoverable == value:
+		return
+	hoverable = value
+	_set_interactive(active or hoverable)
+	if not value and not active and (_hovering or _pressing):
 		_hovering = false
 		_pressing = false
 		_tween_scale(1.0)
@@ -170,7 +234,7 @@ func set_enemy(value: bool) -> void:
 
 
 func _on_mouse_entered() -> void:
-	if not active:
+	if not active and not hoverable:
 		return
 	_hovering = true
 	_refresh_scale(0.12)
@@ -237,6 +301,9 @@ func _draw() -> void:
 	_draw_shadow(token_center, radius)
 	_draw_pedestal(token_center, radius, ring)
 	_draw_halo(token_center, radius, ring)
+	if active:
+		var glow_color := BORDER_ENEMY if enemy else BORDER_ACTIVE
+		ACTIVE_GLOW.draw_orbit_halo(self, token_center, radius, _anim_time, glow_color)
 	_draw_token(token_center, radius, ring, face)
 	_draw_emblem(token_center, radius, face, emblem)
 	_draw_crown(token_center, radius, ring)
@@ -272,6 +339,10 @@ func _draw_frame(s: float) -> void:
 	var fill := PLAQUE_FILL
 	var border_color := BORDER_ENEMY if enemy else (BORDER_ACTIVE if active else GOLD)
 
+	# 可行动英雄：底板外侧的呼吸光晕。
+	if active:
+		ACTIVE_GLOW.draw_aura(self, frame, float(radius), float(border_width), _anim_time, border_color)
+
 	# 轻微的接触阴影，让边框从格子里浮起来。
 	for i in range(3):
 		var grow := float(i) * s * 0.010 + s * 0.006
@@ -284,6 +355,8 @@ func _draw_frame(s: float) -> void:
 
 	# 第一层：外框 + 纯色底板；边框颜色随敌我与行动状态变化。
 	draw_style_box(_make_box(fill, border_color, radius, border_width), frame)
+	if active:
+		ACTIVE_GLOW.draw_frame_fx(self, frame, float(radius), float(border_width), _anim_time, border_color)
 
 
 func _face_color() -> Color:
@@ -311,14 +384,17 @@ func _draw_pedestal(token_center: Vector2, radius: float, ring: Color) -> void:
 
 
 func _draw_halo(token_center: Vector2, radius: float, ring: Color) -> void:
-	draw_circle(token_center, radius * 1.14, Color(ring.r, ring.g, ring.b, 0.055))
+	var breath := 0.0
+	if active:
+		breath = 0.5 + 0.5 * sin(TAU * _anim_time / ACTIVE_GLOW.AURA_PERIOD)
+	draw_circle(token_center, radius * 1.14, Color(ring.r, ring.g, ring.b, 0.055 + breath * 0.035))
 	draw_arc(
 		token_center,
 		radius * 1.08,
 		PI * 1.08,
 		PI * 1.92,
 		32,
-		Color(ring.r, ring.g, ring.b, 0.46),
+		Color(ring.r, ring.g, ring.b, 0.46 + breath * 0.24),
 		maxf(1.0, radius * 0.045),
 		true
 	)

@@ -59,6 +59,19 @@ func test_hero_attack_range_is_1c() -> void:
 	db.free()
 
 
+func test_chest_reward_data() -> void:
+	var db = _new_db()
+	db.load_all()
+	var reward: Dictionary = db.get_reward("chest_reward")
+	assert_eq(int(reward.get("rarity_offset", -1)), 1, "chest rarity offset")
+	assert_eq(int(reward.get("max_rarity", -1)), 5, "chest max rarity")
+	assert_eq(int(reward.get("choice_count", -1)), 3, "chest choice count")
+	assert_eq(int(reward.get("reward_star", -1)), 1, "chest reward star")
+	assert_true(bool(reward.get("consume_pool", false)), "chest consumes pool")
+	assert_eq(str(db.get_match("standard_match").get("chest_reward_id", "")), "chest_reward", "match reward id")
+	db.free()
+
+
 func test_shop_excludes_heroes() -> void:
 	var db = _new_db()
 	db.load_all()
@@ -80,11 +93,11 @@ func test_shop_pool_copies_by_rarity() -> void:
 	assert_eq(str(pool.get("draw_mode", "")), "flat_copies", "default draw mode")
 	assert_true(bool(pool.get("allow_duplicates", false)), "duplicates allowed")
 	var copies: Dictionary = pool.get("copies_by_rarity", {})
-	assert_eq(int(copies.get("1", 0)), 21, "rarity 1 copies per piece")
+	assert_eq(int(copies.get("1", 0)), 20, "rarity 1 copies per piece")
 	assert_eq(int(copies.get("2", 0)), 18, "rarity 2 copies per piece")
-	assert_eq(int(copies.get("3", 0)), 15, "rarity 3 copies per piece")
-	assert_eq(int(copies.get("4", 0)), 12, "rarity 4 copies per piece")
-	assert_eq(int(copies.get("5", 0)), 9, "rarity 5 copies per piece")
+	assert_eq(int(copies.get("3", 0)), 16, "rarity 3 copies per piece")
+	assert_eq(int(copies.get("4", 0)), 14, "rarity 4 copies per piece")
+	assert_eq(int(copies.get("5", 0)), 12, "rarity 5 copies per piece")
 	db.free()
 
 

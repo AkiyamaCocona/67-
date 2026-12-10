@@ -1,0 +1,10 @@
+{
+  "id": "chest_reward",
+  "schema_version": 1,
+  "rarity_offset": 1,
+  "max_rarity": 5,
+  "choice_count": 3,
+  "reward_star": 1,
+  "consume_pool": true,
+  "allow_duplicates": false
+}

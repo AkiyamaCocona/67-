@@ -76,7 +76,7 @@ func _host_tick() -> void:
 		enemy.shop_locked = false
 		player.shop_owned["ink_blade"] = 2
 		enemy.shop_owned["ink_blade"] = 2
-		state.shop_pool.remaining["ink_blade"] = 17
+		state.shop_pool.remaining["ink_blade"] = 16
 		player.ensure_bench()
 		enemy.ensure_bench()
 		player.set_bench_piece(0, "ink_blade", 1)
@@ -95,7 +95,7 @@ func _host_tick() -> void:
 		if state.board.unit_at(Vector2i(1, 7)) != "":
 			_fail("host sold board unit is still on the board")
 			return
-		if int(state.shop_pool.remaining.get("ink_blade", 0)) != 18:
+		if int(state.shop_pool.remaining.get("ink_blade", 0)) != 17:
 			_fail("host board sale did not return one copy: %d" %
 				int(state.shop_pool.remaining.get("ink_blade", 0)))
 			return
@@ -109,7 +109,7 @@ func _host_tick() -> void:
 		if player.bench_piece(0) != "":
 			_fail("host sold bench piece is still in the bench")
 			return
-		if int(state.shop_pool.remaining.get("ink_blade", 0)) != 19:
+		if int(state.shop_pool.remaining.get("ink_blade", 0)) != 18:
 			_fail("host bench sale did not return one copy: %d" %
 				int(state.shop_pool.remaining.get("ink_blade", 0)))
 			return
@@ -144,7 +144,7 @@ func _host_tick() -> void:
 		if int(enemy.gold) != 102:
 			_fail("client should own 102 gold after two sales: %d" % int(enemy.gold))
 			return
-		if int(state.shop_pool.remaining.get("ink_blade", 0)) != 21:
+		if int(state.shop_pool.remaining.get("ink_blade", 0)) != 20:
 			_fail("client sales did not return both copies: %d" %
 				int(state.shop_pool.remaining.get("ink_blade", 0)))
 			return

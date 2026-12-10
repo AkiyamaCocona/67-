@@ -28,7 +28,11 @@ var _index_label: Label
 var _hover: Panel
 var _hit: Control
 var _interactive := true
+var _hover_only := false
 var _hovering := false
+
+const DEFAULT_DRAG_TOOLTIP := "按住左键拖到友方区域（最下两行）或备战席"
+const CHEST_LOCK_TOOLTIP := "请先选择宝箱中的奖励"
 
 
 func setup(index: int, font: Font) -> void:
@@ -101,7 +105,7 @@ func _build() -> void:
 	_hit.name = "Hit"
 	_hit.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_hit.tooltip_text = "按住左键拖到友方区域（最下两行）或备战席"
+	_hit.tooltip_text = DEFAULT_DRAG_TOOLTIP
 	_hit.gui_input.connect(_on_hit_input)
 	_hit.mouse_entered.connect(_on_hit_mouse_entered)
 	_hit.mouse_exited.connect(_on_hit_mouse_exited)
@@ -124,7 +128,7 @@ func _on_hit_input(event: InputEvent) -> void:
 
 func _on_hit_mouse_entered() -> void:
 	_hovering = true
-	if _interactive:
+	if _interactive or _hover_only:
 		_hover.visible = true
 
 
@@ -186,16 +190,44 @@ func set_sold_out() -> void:
 	set_empty("空 位", "下 回 合 补 货", "空")
 
 
+func set_hit_tooltip(text: String) -> void:
+	if is_instance_valid(_hit):
+		_hit.tooltip_text = text
+
+
 func set_interactive(value: bool) -> void:
 	if not is_instance_valid(_hit):
 		return
 	_interactive = value
-	_hit.mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_IGNORE
+	_update_hit_state()
+
+
+## 宝箱强制选择期间：保留 hover 金光与提示，但不允许拖拽/点击。
+func set_hover_only(value: bool) -> void:
+	if not is_instance_valid(_hit):
+		return
+	_hover_only = value
+	_update_hit_state()
+
+
+func _update_hit_state() -> void:
+	if not is_instance_valid(_hit):
+		return
+	var enabled := _interactive or _hover_only
+	_hit.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	_hit.mouse_default_cursor_shape = (
-		Control.CURSOR_POINTING_HAND if value else Control.CURSOR_ARROW
+		Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
 	)
-	if not value:
+	if _interactive:
+		_hit.tooltip_text = DEFAULT_DRAG_TOOLTIP
+	elif _hover_only:
+		_hit.tooltip_text = CHEST_LOCK_TOOLTIP
+	else:
+		_hit.tooltip_text = DEFAULT_DRAG_TOOLTIP
+	if not enabled:
 		_hover.visible = false
+	elif _hovering:
+		_hover.visible = true
 
 
 func layout_for(rect_size: Vector2, ui: float) -> void:

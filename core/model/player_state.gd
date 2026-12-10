@@ -83,7 +83,45 @@ func bench_bonuses(index: int) -> Dictionary:
 
 
 func is_bench_empty(index: int) -> bool:
-	return bench_piece(index) == ""
+	# 空格 = 空字典；宝箱条目也不是空格（2026-12-10 宝箱奖励）。
+	return bench_entry(index).is_empty()
+
+
+## 该备战格是否是宝箱。
+func bench_is_chest(index: int) -> bool:
+	return str(bench_entry(index).get("kind", "")) == "chest"
+
+
+## 宝箱稀有度；非宝箱返回 0。
+func bench_chest_rarity(index: int) -> int:
+	if not bench_is_chest(index):
+		return 0
+	return clampi(int(bench_entry(index).get("rarity", 0)), 1, 5)
+
+
+## 宝箱已生成的三选一候选（piece_id 数组）；未开箱/非宝箱返回空。
+func bench_chest_choices(index: int) -> Array:
+	if not bench_is_chest(index):
+		return []
+	var choices = bench_entry(index).get("choices", [])
+	return (choices as Array).duplicate() if typeof(choices) == TYPE_ARRAY else []
+
+
+## 放一个宝箱；choices 由房主开箱后写入。成功返回 true。
+func set_bench_chest(index: int, rarity: int, choices: Array = []) -> bool:
+	if not is_valid_bench_index(index):
+		return false
+	var stored: Array = []
+	for choice in choices:
+		var piece_id := str(choice)
+		if piece_id != "":
+			stored.append(piece_id)
+	bench[index] = {
+		"kind": "chest",
+		"rarity": clampi(int(rarity), 1, 5),
+		"choices": stored,
+	}
+	return true
 
 
 ## 第一个空备战席（左上→右下）；没有返回 -1。

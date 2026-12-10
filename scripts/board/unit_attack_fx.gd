@@ -21,38 +21,59 @@ static func play(
 	attacker_id: String,
 	target_id: String,
 	damage: int,
-	ranged: bool
-) -> void:
+	ranged: bool,
+	target_hp := -1
+) -> float:
 	if board == null:
-		return
+		return 0.0
 	var attacker = board.unit_view(attacker_id)
 	if not is_instance_valid(attacker):
-		return
+		return 0.0
 	var target = board.unit_view(target_id)
 	var target_global: Vector2 = board.unit_global_center(target_id)
 	if target_global == Vector2.ZERO:
-		return
+		return 0.0
 	var target_local: Vector2 = board.get_global_transform().affine_inverse() * target_global
 	var attacker_center: Vector2 = attacker.position + attacker.size * 0.5
 	var direction := (target_local - attacker_center).normalized()
 	if direction == Vector2.ZERO:
 		direction = Vector2.RIGHT
 	var target_size := minf(target.size.x, target.size.y) if is_instance_valid(target) else 72.0
+	var death: bool = target_hp == 0 \
+		and is_instance_valid(target) \
+		and target.has_method("play_death")
+	var death_duration: float = float(board.hero_death_duration()) if death else 0.0
+	if death:
+		# 先锁住英雄视图，防止紧随其后的状态同步把死亡动画正要用的节点移除。
+		board.mark_hero_dying(target_id)
 
 	if ranged:
-		_play_projectile(board, attacker_id, target_id, target_global, target_local, damage, target_size)
-	else:
-		_play_melee(
+		return _play_projectile(
 			board,
 			attacker_id,
-			attacker,
-			target,
 			target_id,
 			target_global,
+			target_local,
 			damage,
 			target_size,
-			direction
+			target_hp,
+			death,
+			death_duration
 		)
+	return _play_melee(
+		board,
+		attacker_id,
+		attacker,
+		target,
+		target_id,
+		target_global,
+		damage,
+		target_size,
+		direction,
+		target_hp,
+		death,
+		death_duration
+	)
 
 
 static func _play_melee(
@@ -64,8 +85,11 @@ static func _play_melee(
 	target_global: Vector2,
 	damage: int,
 	target_size: float,
-	direction: Vector2
-) -> void:
+	direction: Vector2,
+	target_hp: int,
+	death: bool,
+	death_duration: float
+) -> float:
 	board.begin_unit_animation(attacker_id)
 	var base_position: Vector2 = attacker.position
 	var offset := direction * minf(attacker.size.x, attacker.size.y) * 0.24
@@ -90,8 +114,12 @@ static func _play_melee(
 	var impact: Tween = board.create_tween()
 	impact.tween_interval(MELEE_IMPACT_TIME)
 	impact.tween_callback(func() -> void:
-		_impact(board, target_id, target_global, damage, target_size)
+		_impact(board, target_id, target_global, damage, target_size, target_hp, death)
 	)
+	var total := LUNGE_TIME + RETURN_TIME
+	if death:
+		total = maxf(total, MELEE_IMPACT_TIME + death_duration)
+	return total
 
 
 static func _play_projectile(
@@ -101,8 +129,11 @@ static func _play_projectile(
 	target_global: Vector2,
 	target_local: Vector2,
 	damage: int,
-	target_size: float
-) -> void:
+	target_size: float,
+	target_hp: int,
+	death: bool,
+	death_duration: float
+) -> float:
 	var attacker_center: Vector2 = board.unit_global_center(attacker_id)
 	var direction_global := (target_global - attacker_center).normalized()
 	if direction_global == Vector2.ZERO:
@@ -136,9 +167,10 @@ static func _play_projectile(
 	tween.tween_property(projectile, "position", target_local, travel) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func() -> void:
-		_impact(board, target_id, target_global, damage, target_size)
+		_impact(board, target_id, target_global, damage, target_size, target_hp, death)
 	)
 	tween.tween_callback(projectile.queue_free)
+	return travel + (death_duration if death else 0.0)
 
 
 static func _impact(
@@ -146,10 +178,14 @@ static func _impact(
 	target_id: String,
 	target_global: Vector2,
 	damage: int,
-	target_size: float
+	target_size: float,
+	target_hp: int,
+	death: bool
 ) -> void:
 	if target_id != "":
 		var target = board.unit_view(target_id)
-		if is_instance_valid(target) and target.has_method("play_hit"):
+		if death and is_instance_valid(target) and target.has_method("play_death"):
+			board.play_hero_death(target_id, target_global, target_hp, target_size)
+		elif is_instance_valid(target) and target.has_method("play_hit"):
 			target.play_hit()
 	board.spawn_damage_number_at(target_global, damage, target_size)

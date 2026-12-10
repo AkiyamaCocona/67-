@@ -20,6 +20,7 @@ const BORDER_ACTIVE := Color("#57b568")
 
 const EMBLEMS := preload("res://scripts/art/piece_emblems.gd")
 const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
+const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
 
 
 static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
@@ -71,11 +72,16 @@ static func draw_board_token(
 	var ghost := bool(opts.get("ghost", false))
 	var enemy := bool(opts.get("enemy", false))
 	var star := clampi(int(opts.get("star", 1)), 1, 3)
+	var anim_time := float(opts.get("anim_time", 0.0))
 
 	var plaque := Rect2(rect.position + Vector2.ONE * s * 0.02, Vector2(s * 0.96, s * 0.96))
 	var radius := maxi(3, int(s * 0.145))
 	var border := maxf(1.0, s * 0.045)
 	var border_color := BORDER_ENEMY if enemy else (BORDER_ACTIVE if active else Color(pal["gold"]))
+
+	# 可行动棋子：边框颜色保持不变，额外叠一层持续呼吸的光晕。
+	if active and not ghost:
+		ACTIVE_GLOW.draw_aura(canvas, plaque, float(radius), border, anim_time, border_color)
 
 	if not ghost:
 		for i in range(3, 0, -1):
@@ -94,6 +100,8 @@ static func draw_board_token(
 		_box(Color(0, 0, 0, 0), radius - 2, Color(border_color, 0.42), maxi(1, int(s * 0.012))),
 		plaque.grow(-s * 0.075)
 	)
+	if active and not ghost:
+		ACTIVE_GLOW.draw_frame_fx(canvas, plaque, float(radius), border, anim_time, border_color)
 
 	var center := rect.position + rect.size * 0.5 + Vector2(0.0, -s * 0.015)
 	var r := s * 0.285
