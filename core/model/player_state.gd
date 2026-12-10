@@ -23,6 +23,14 @@ var units: Dictionary = {}   # battle_unit_id -> BattleUnit
 var bench: Array[Dictionary] = []
 # 该方生成单位 id 的确定性序号（不使用随机数）。
 var unit_serial := 0
+## 棋盘普通棋子上限 = board_piece_cap_base + bench_unlocked_count。
+## 默认 7；实际数值由 data/match/standard_match.json 的 board_piece_cap 覆盖。
+var board_piece_cap_base := 7
+## 已解锁的备战席格数；解锁顺序由 bench_unlock_order 决定（从下到上、从左到右）。
+var bench_unlocked_count := 0
+## 被锁住的备战格顺序与各步解锁费用；空数组 = 无锁（未配置的测试/旧状态）。
+var bench_unlock_order: Array = []
+var bench_unlock_costs: Array = []
 
 
 func setup(p_side: String, p_hero_id: String, p_hero_unit_id: String) -> void:
@@ -39,6 +47,10 @@ func setup(p_side: String, p_hero_id: String, p_hero_unit_id: String) -> void:
 	bench.clear()
 	ensure_bench()
 	unit_serial = 0
+	board_piece_cap_base = 7
+	bench_unlocked_count = 0
+	bench_unlock_order = []
+	bench_unlock_costs = []
 
 
 ## 把商店格补到指定数量；多出的截掉，缺的补空字典。
@@ -60,6 +72,78 @@ func ensure_bench() -> void:
 
 func is_valid_bench_index(index: int) -> bool:
 	return index >= 0 and index < bench.size()
+
+
+## 应用对局数据里的上限/解锁配置；未配置时保留无锁 + 初始上限 7。
+func configure_board_cap(base: int, order: Array, costs: Array) -> void:
+	board_piece_cap_base = maxi(0, base)
+	bench_unlock_order = []
+	for value in order:
+		var slot := int(value)
+		if slot >= 0 and slot < BENCH_SIZE and not bench_unlock_order.has(slot):
+			bench_unlock_order.append(slot)
+	bench_unlock_costs = []
+	for value in costs:
+		bench_unlock_costs.append(maxi(0, int(value)))
+	while bench_unlock_costs.size() < bench_unlock_order.size():
+		bench_unlock_costs.append(0)
+	if bench_unlock_costs.size() > bench_unlock_order.size():
+		bench_unlock_costs.resize(bench_unlock_order.size())
+	bench_unlocked_count = clampi(bench_unlocked_count, 0, bench_unlock_order.size())
+
+
+## 棋盘上普通棋子（不含英雄）的数量。
+func board_piece_count() -> int:
+	var count := 0
+	for unit in units.values():
+		if unit == null or bool(unit.is_hero) or not unit.is_alive():
+			continue
+		count += 1
+	return count
+
+
+## 当前棋盘普通棋子上限：初始 7，每解锁一个备战格 +1。
+func board_piece_cap() -> int:
+	return board_piece_cap_base + bench_unlocked_count
+
+
+## 这个备战格是否仍被锁住。不在解锁顺序里的格子永远可用。
+func is_bench_locked(index: int) -> bool:
+	if not is_valid_bench_index(index):
+		return true
+	var order_index := bench_unlock_order.find(index)
+	if order_index < 0:
+		return false
+	return order_index >= bench_unlocked_count
+
+
+## 下一个应解锁的格子；全部解锁返回 -1。
+func next_bench_unlock_index() -> int:
+	if bench_unlocked_count < 0 or bench_unlocked_count >= bench_unlock_order.size():
+		return -1
+	return int(bench_unlock_order[bench_unlocked_count])
+
+
+## 下一个解锁费用；全部解锁返回 0。
+func next_bench_unlock_cost() -> int:
+	if bench_unlocked_count < 0 or bench_unlocked_count >= bench_unlock_costs.size():
+		return 0
+	return maxi(0, int(bench_unlock_costs[bench_unlocked_count]))
+
+
+## 仍锁住的格子 -> 解锁费用（供视图显示锁图标/提示）。
+func locked_bench_slots() -> Dictionary:
+	var result: Dictionary = {}
+	for i in range(bench_unlocked_count, bench_unlock_order.size()):
+		var slot := int(bench_unlock_order[i])
+		if is_valid_bench_index(slot):
+			result[slot] = maxi(0, int(bench_unlock_costs[i])) if i < bench_unlock_costs.size() else 0
+	return result
+
+
+## 该格是否可以放棋子/宝箱：索引有效、未锁、且当前为空。
+func is_bench_free(index: int) -> bool:
+	return is_valid_bench_index(index) and not is_bench_locked(index) and is_bench_empty(index)
 
 
 func bench_entry(index: int) -> Dictionary:
@@ -124,18 +208,18 @@ func set_bench_chest(index: int, rarity: int, choices: Array = []) -> bool:
 	return true
 
 
-## 第一个空备战席（左上→右下）；没有返回 -1。
+## 第一个可用（未锁且空）的备战席（左上→右下）；没有返回 -1。
 func first_empty_bench() -> int:
 	for i in bench.size():
-		if is_bench_empty(i):
+		if is_bench_free(i):
 			return i
 	return -1
 
 
-## 三合一优先落位：最左、最下开始，先下排从左到右，再上排从左到右。
+## 三合一优先落位：最左、最下开始，先下排从左到右，再上排从左到右；跳过锁格。
 func first_empty_bench_for_merge() -> int:
 	for i in [4, 5, 6, 7, 0, 1, 2, 3]:
-		if is_valid_bench_index(i) and is_bench_empty(i):
+		if is_valid_bench_index(i) and is_bench_free(i):
 			return i
 	return -1
 

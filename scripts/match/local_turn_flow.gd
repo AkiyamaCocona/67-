@@ -84,6 +84,13 @@ func _on_end_turn_pressed() -> void:
 		push_warning("[LocalTurnFlow] end_turn rejected: " + str(result.get("error_code", "")))
 
 
+## 当前行动方按顺序解锁下一格备战席（单机/热座）。
+func unlock_bench_slot(index: int) -> Dictionary:
+	if director == null:
+		return {"ok": false, "error_code": "ERR_NO_MATCH"}
+	return director.unlock_bench_slot(index)
+
+
 ## 当前行动方升级商店（单机/热座）；扣费与星级由 MatchDirector → ShopRules 校验。
 func upgrade_shop() -> Dictionary:
 	if director == null:

@@ -54,7 +54,7 @@ static func grant(
 	player.ensure_bench()
 	var target_index := -1
 	if preferred_index >= 0 and player.is_valid_bench_index(preferred_index) \
-		and player.is_bench_empty(preferred_index):
+		and player.is_bench_free(preferred_index):
 		target_index = preferred_index
 	else:
 		target_index = player.first_empty_bench()

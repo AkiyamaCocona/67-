@@ -82,10 +82,25 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 
 		var player = PlayerStateScript.new()
 		player.setup(side, hero_id, unit_id)
+		_apply_board_piece_cap(player, match_data)
 		player.add_unit(unit)
 		players[side] = player
 
 	return true
+
+
+## 读取 board_piece_cap：初始普通棋子上限 + 备战席解锁顺序/费用。
+## 未配置时保留 PlayerState 默认（7；[6,7,2,3]；2/4/8/16）。
+static func _apply_board_piece_cap(player, match_data: Dictionary) -> void:
+	var config = match_data.get("board_piece_cap", {})
+	if typeof(config) != TYPE_DICTIONARY or config.is_empty():
+		return
+	var base := int(config.get("base", 7))
+	var order = config.get("bench_unlock_order", [6, 7, 2, 3])
+	var costs = config.get("bench_unlock_costs", [2, 4, 8, 16])
+	if typeof(order) != TYPE_ARRAY or typeof(costs) != TYPE_ARRAY:
+		return
+	player.configure_board_cap(base, order, costs)
 
 
 func get_player(side: String):

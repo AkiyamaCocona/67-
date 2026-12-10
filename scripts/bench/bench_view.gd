@@ -6,6 +6,7 @@ extends Control
 ## 跟随当前盘面样式。空格接受商店拖拽；有棋子的格子按下即开始拖到友方区域。
 
 signal slot_pressed(index: int)
+signal locked_slot_pressed(index: int)
 signal drag_started(index: int, piece_id: String)
 signal chest_pressed(index: int)
 signal chest_left_pressed(index: int)
@@ -16,6 +17,7 @@ const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const BENCH_LAYOUT := preload("res://scripts/bench/bench_layout.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const CHEST_VIEW_SCRIPT := preload("res://scripts/art/chest_view.gd")
+const LOCK_VIEW_SCRIPT := preload("res://scripts/art/bench_lock_view.gd")
 
 const ENTRANCE_DELAY := 0.40
 
@@ -23,9 +25,12 @@ var _frame: ColorRect
 var _tiles: Array = []
 var _piece_views: Array = []
 var _chest_views: Array = []
+var _lock_views: Array = []
 var _hits: Array = []
 var _pieces: Array[String] = []
 var _chest_flags: Array[bool] = []
+var _locked_flags: Array[bool] = []
+var _lock_costs: Array[int] = []
 var _dimmed_index := -1
 var _metrics: Dictionary = {}
 var _style := 0
@@ -80,6 +85,14 @@ func _build() -> void:
 			add_child(chest)
 			_chest_views.append(chest)
 
+			var lock = LOCK_VIEW_SCRIPT.new()
+			lock.name = "BenchLock_%d" % index
+			lock.visible = false
+			add_child(lock)
+			_lock_views.append(lock)
+			_locked_flags.append(false)
+			_lock_costs.append(0)
+
 			var hit := Control.new()
 			hit.name = "BenchHit_%d" % index
 			hit.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -98,6 +111,10 @@ func _on_slot_input(event: InputEvent, index: int) -> void:
 			accept_event()
 		return
 	if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
+		return
+	if _locked_flags[index]:
+		locked_slot_pressed.emit(index)
+		accept_event()
 		return
 	if bench_is_chest(index):
 		# 宝箱左键不打开；提示走右键。仍然消费输入，避免穿透到棋盘。
@@ -210,6 +227,13 @@ func _layout_tiles() -> void:
 		chest.pivot_offset = chest_size * 0.5
 		chest.queue_redraw()
 
+		var lock = _lock_views[i]
+		var lock_size: Vector2 = tile.size * 0.98
+		lock.position = tile.position + (tile.size - lock_size) * 0.5
+		lock.size = lock_size
+		lock.pivot_offset = lock_size * 0.5
+		lock.queue_redraw()
+
 	for i in _hits.size():
 		var tile = _tiles[i]
 		var hit = _hits[i]
@@ -284,13 +308,33 @@ func _apply_piece_dim(index: int, view) -> void:
 
 
 func bench_piece(index: int) -> String:
-	if index < 0 or index >= _pieces.size():
+	if index < 0 or index >= _pieces.size() or _locked_flags[index]:
 		return ""
 	return str(_pieces[index])
 
 
 func bench_is_chest(index: int) -> bool:
-	return index >= 0 and index < _chest_flags.size() and bool(_chest_flags[index])
+	return index >= 0 and index < _chest_flags.size() \
+		and not _locked_flags[index] and bool(_chest_flags[index])
+
+
+func bench_is_locked(index: int) -> bool:
+	return index >= 0 and index < _locked_flags.size() and bool(_locked_flags[index])
+
+
+## 锁格 -> 解锁费用；未锁的格子不显示锁。每次状态同步后调用。
+func set_slot_locks(locks: Dictionary) -> void:
+	for i in _lock_views.size():
+		var is_locked := locks.has(i)
+		_locked_flags[i] = is_locked
+		_lock_costs[i] = int(locks.get(i, 0)) if is_locked else 0
+		var lock = _lock_views[i]
+		lock.set_lock(is_locked, _lock_costs[i])
+		if is_locked:
+			_hits[i].tooltip_text = "花费 %d 金解锁 · 棋盘上限 +1" % _lock_costs[i]
+			_hits[i].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		else:
+			_hits[i].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
 func _rarity_text(rarity: int) -> String:
@@ -327,7 +371,7 @@ func set_drop_highlights(indices: Array) -> void:
 	for index in indices:
 		wanted[int(index)] = true
 	for i in _tiles.size():
-		_tiles[i].set_place_highlight(wanted.has(i))
+		_tiles[i].set_place_highlight(wanted.has(i) and not _locked_flags[i])
 
 
 func clear_drop_highlights() -> void:

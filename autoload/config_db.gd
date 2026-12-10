@@ -349,6 +349,40 @@ func _validate_match(id: String, data: Dictionary) -> void:
 	if data.has("max_rounds") and int(data.get("max_rounds", 0)) < 1:
 		_error("%s: max_rounds must be >= 1" % label)
 
+	if data.has("board_piece_cap"):
+		var cap = data.get("board_piece_cap", null)
+		if typeof(cap) != TYPE_DICTIONARY:
+			_error("%s: board_piece_cap must be an object" % label)
+		else:
+			if int(cap.get("base", 0)) < 0:
+				_error("%s: board_piece_cap.base must be >= 0" % label)
+			var order = cap.get("bench_unlock_order", [])
+			var costs = cap.get("bench_unlock_costs", [])
+			if typeof(order) != TYPE_ARRAY:
+				_error("%s: board_piece_cap.bench_unlock_order must be an array" % label)
+			if typeof(costs) != TYPE_ARRAY:
+				_error("%s: board_piece_cap.bench_unlock_costs must be an array" % label)
+			if typeof(order) == TYPE_ARRAY and typeof(costs) == TYPE_ARRAY:
+				if (order as Array).size() != (costs as Array).size():
+					_error("%s: bench unlock order/costs must have the same length" % label)
+				var seen: Dictionary = {}
+				for index in order:
+					if typeof(index) != TYPE_INT and typeof(index) != TYPE_FLOAT:
+						_error("%s: bench unlock index must be numeric" % label)
+						break
+					var slot := int(index)
+					if slot < 0 or slot > 7 or seen.has(slot):
+						_error("%s: bench unlock index must be unique in 0..7" % label)
+						break
+					seen[slot] = true
+				for cost in costs:
+					if typeof(cost) != TYPE_INT and typeof(cost) != TYPE_FLOAT:
+						_error("%s: bench unlock cost must be numeric" % label)
+						break
+					if int(cost) < 0:
+						_error("%s: bench unlock cost must be >= 0" % label)
+						break
+
 	if data.has("star_scaling"):
 		var scaling = data.get("star_scaling", null)
 		if typeof(scaling) != TYPE_DICTIONARY:

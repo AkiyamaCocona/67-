@@ -367,6 +367,7 @@ func _build_bench() -> void:
 	_bench.name = "Bench"
 	add_child(_bench)
 	_bench.drag_started.connect(_on_bench_drag_started)
+	_bench.locked_slot_pressed.connect(_on_bench_locked_pressed)
 	_bench.chest_pressed.connect(_on_chest_pressed)
 	_bench.chest_left_pressed.connect(_on_chest_left_pressed)
 	_bench.chest_spawned.connect(_on_chest_spawned)
@@ -1668,6 +1669,7 @@ func _sync_bench_from_state() -> void:
 			"atk": int(stats.get("atk", 0)),
 		})
 	_bench.set_slots(entries)
+	_bench.set_slot_locks(player.locked_bench_slots())
 
 
 ## 棋盘单位：英雄 + 普通棋子都由权威状态重建/更新。
@@ -2275,6 +2277,56 @@ func _on_shop_drag_started(index: int) -> void:
 	)
 
 
+## 点击锁格：按顺序花金币解锁；成功后棋盘普通棋子上限 +1。
+func _on_bench_locked_pressed(index: int) -> void:
+	if not _can_place_now():
+		_show_toast("现 在 不 能 解 锁")
+		return
+	var player = _current_match_state().get_player(_display_side())
+	if player == null:
+		return
+	var cost: int = player.next_bench_unlock_cost()
+	if _online:
+		if not is_instance_valid(_online_turn_flow):
+			return
+		if _online_turn_flow.request_unlock_bench_slot(index):
+			if _net != null and _net.is_host():
+				_show_toast("解 锁 成 功 · -%d 金 · 棋 盘 上 限 +1" % cost)
+			else:
+				_show_toast("已 提 交 · 等 待 房 主")
+		_sync_all()
+		return
+	if not is_instance_valid(_local_turn_flow):
+		return
+	var result: Dictionary = _local_turn_flow.unlock_bench_slot(index)
+	if not bool(result.get("ok", false)):
+		_show_toast(_bench_unlock_error_text(str(result.get("error_code", ""))))
+		_sync_all()
+		return
+	_show_toast("解 锁 成 功 · -%d 金 · 棋 盘 上 限 +1" % cost)
+	_sync_all()
+
+
+func _bench_unlock_error_text(code: String) -> String:
+	match code:
+		"ERR_NOT_ENOUGH_GOLD":
+			return "金 币 不 足"
+		"ERR_BENCH_UNLOCK_ORDER":
+			return "请 先 解 锁 前 一 个 格 子"
+		"ERR_ALREADY_UNLOCKED":
+			return "该 格 已 解 锁"
+		"ERR_ALL_UNLOCKED":
+			return "备 战 席 已 全 部 解 锁"
+		"ERR_PENDING_MERGE":
+			return "请 先 放 置 合 成 棋 子"
+		"ERR_PENDING_CHEST":
+			return "请 先 选 择 宝 箱 奖 励"
+		"ERR_NOT_YOUR_TURN", "ERR_PHASE":
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "此 时 不 能 解 锁"
+
+
 func _on_bench_drag_started(index: int, piece_id: String) -> void:
 	if not _can_place_now():
 		return
@@ -2335,22 +2387,22 @@ func _refresh_drag_guides() -> void:
 	if state == null:
 		return
 	var side := _display_side()
+	var player = state.get_player(side)
 	if is_instance_valid(_board):
 		var cells: Array = []
-		for cell in state.friendly_cells(side):
-			if not state.board.is_occupied(cell):
-				cells.append(cell)
+		if player != null and player.board_piece_count() < player.board_piece_cap():
+			for cell in state.friendly_cells(side):
+				if not state.board.is_occupied(cell):
+					cells.append(cell)
 		_board.set_place_targets(cells)
 
 	if is_instance_valid(_bench):
-		if _drag_source == "shop":
-			var player = state.get_player(side)
+		if _drag_source == "shop" and player != null:
 			var empty_slots: Array = []
-			if player != null:
-				player.ensure_bench()
-				for i in player.bench.size():
-					if player.is_bench_empty(i):
-						empty_slots.append(i)
+			player.ensure_bench()
+			for i in player.bench.size():
+				if player.is_bench_free(i):
+					empty_slots.append(i)
 			_bench.set_drop_highlights(empty_slots)
 		else:
 			_bench.clear_drop_highlights()
@@ -2365,7 +2417,7 @@ func _on_drag_moved(position: Vector2) -> void:
 	if valid:
 		hint = "松 开 放 置"
 	elif not target.is_empty():
-		hint = "此 处 不 可 放 置"
+		hint = str(target.get("hint", "此 处 不 可 放 置"))
 	_drag_layer.set_valid(valid, hint)
 
 
@@ -2377,6 +2429,9 @@ func _on_drag_dropped(position: Vector2) -> void:
 	_restore_bench_dim(source, slot)
 	_reset_drag_state()
 	if target.is_empty() or not bool(target.get("valid", false)):
+		var hint := str(target.get("hint", "")) if not target.is_empty() else ""
+		if hint != "":
+			_show_toast(hint)
 		return
 	if source == "shop":
 		_buy_piece_from_shop(slot, target)
@@ -2418,14 +2473,27 @@ func _drop_target_at(position: Vector2) -> Dictionary:
 
 	var cell: Vector2i = _board.cell_at_global(position)
 	if cell != Vector2i(-1, -1):
-		var valid: bool = state.is_friendly_cell(side, cell) and not state.board.is_occupied(cell)
-		return {"kind": "board", "cell": cell, "valid": valid}
+		var friendly: bool = state.is_friendly_cell(side, cell) \
+			and not state.board.is_occupied(cell)
+		var cap_full: bool = player.board_piece_count() >= player.board_piece_cap()
+		var valid: bool = friendly and not cap_full
+		var hint := ""
+		if friendly and cap_full:
+			hint = "棋 盘 上 限 已 满"
+		elif not friendly:
+			hint = "此 处 不 可 放 置"
+		return {"kind": "board", "cell": cell, "valid": valid, "hint": hint}
 
 	if is_instance_valid(_bench):
 		var slot: int = _bench.slot_at_global(position)
 		if slot >= 0:
-			var valid: bool = _drag_source == "shop" and player.is_bench_empty(slot)
-			return {"kind": "bench", "index": slot, "valid": valid}
+			var valid: bool = _drag_source == "shop" and player.is_bench_free(slot)
+			var hint := ""
+			if player.is_bench_locked(slot):
+				hint = "此 格 尚 未 解 锁"
+			elif not valid:
+				hint = "此 处 不 可 放 置"
+			return {"kind": "bench", "index": slot, "valid": valid, "hint": hint}
 	return {}
 
 
@@ -2810,6 +2878,10 @@ func _error_text(code: String) -> String:
 			return "金 币 不 足"
 		DeploymentRulesScript.ERR_BENCH_FULL, DeploymentRulesScript.ERR_OCCUPIED:
 			return "该 位 置 已 被 占 用"
+		DeploymentRulesScript.ERR_BOARD_CAP:
+			return "棋 盘 上 限 已 满"
+		DeploymentRulesScript.ERR_BENCH_LOCKED:
+			return "该 备 战 格 尚 未 解 锁"
 		DeploymentRulesScript.ERR_PHASE, DeploymentRulesScript.ERR_NOT_YOUR_TURN:
 			return "现 在 不 是 你 的 回 合"
 		MergeRulesScript.ERR_PENDING_MERGE:

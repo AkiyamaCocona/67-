@@ -31,6 +31,8 @@ const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
 const ERR_OCCUPIED := "ERR_OCCUPIED"
 const ERR_BENCH_FULL := "ERR_BENCH_FULL"
 const ERR_BENCH_EMPTY := "ERR_BENCH_EMPTY"
+const ERR_BENCH_LOCKED := "ERR_BENCH_LOCKED"
+const ERR_BOARD_CAP := "ERR_BOARD_CAP"
 const ERR_PENDING_MERGE := MergeRulesScript.ERR_PENDING_MERGE
 
 
@@ -166,7 +168,12 @@ static func can_place_on_board(state, side: String, cell: Vector2i) -> bool:
 		return false
 	if not state.is_friendly_cell(side, cell):
 		return false
-	return not state.board.is_occupied(cell)
+	if state.board.is_occupied(cell):
+		return false
+	var player = state.get_player(side)
+	if player == null:
+		return false
+	return player.board_piece_count() < player.board_piece_cap()
 
 
 static func _check_turn(state, side: String) -> Dictionary:
@@ -194,6 +201,9 @@ static func _resolve_target(state, side: String, player, target: Dictionary) -> 
 			return _fail(ERR_INVALID_TARGET)
 		if state.board.is_occupied(board_cell):
 			return _fail(ERR_OCCUPIED)
+		# 棋盘普通棋子上限：英雄不计，初始 7，每解锁一个备战格 +1。
+		if player.board_piece_count() >= player.board_piece_cap():
+			return _fail(ERR_BOARD_CAP)
 		return {"ok": true, "error_code": "", "kind": TARGET_BOARD, "cell": board_cell}
 
 	if kind == TARGET_BENCH:
@@ -204,6 +214,8 @@ static func _resolve_target(state, side: String, player, target: Dictionary) -> 
 		var bench_index := int(index)
 		if not player.is_valid_bench_index(bench_index):
 			return _fail(ERR_INVALID_TARGET)
+		if player.is_bench_locked(bench_index):
+			return _fail(ERR_BENCH_LOCKED)
 		if not player.is_bench_empty(bench_index):
 			return _fail(ERR_BENCH_FULL)
 		return {"ok": true, "error_code": "", "kind": TARGET_BENCH, "index": bench_index}

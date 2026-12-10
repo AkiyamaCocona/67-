@@ -14,5 +14,10 @@
   "star_scaling": {
     "hp": [1.0, 2.0, 4.0],
     "atk": [1.0, 2.0, 4.0]
+  },
+  "board_piece_cap": {
+    "base": 7,
+    "bench_unlock_order": [6, 7, 2, 3],
+    "bench_unlock_costs": [2, 4, 8, 16]
   }
 }

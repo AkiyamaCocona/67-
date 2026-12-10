@@ -40,6 +40,7 @@ const COMMAND_ATTACK_UNIT := "attack_unit"
 const COMMAND_PLACE_MERGED_PIECE := "place_merged_piece"
 const COMMAND_OPEN_CHEST := "open_chest"
 const COMMAND_CHOOSE_CHEST_REWARD := "choose_chest_reward"
+const COMMAND_UNLOCK_BENCH := "unlock_bench_slot"
 
 var director = null
 var hud = null
@@ -162,6 +163,34 @@ func _on_end_turn_pressed() -> void:
 		_pending = true
 		hud.set_enabled(false)
 		hud.set_status("已提交 · 等待房主")
+
+
+## 备战席解锁：房主直接执行并广播；客机只发 unlock_bench_slot 命令。
+func request_unlock_bench_slot(index: int) -> bool:
+	if _pending or director == null or director.state == null or index < 0:
+		return false
+	var state = director.state
+	if state.is_match_over() \
+		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
+		or state.active_side != _local_side \
+		or state.is_pending_merge() \
+		or state.is_pending_chest():
+		return false
+
+	if _host:
+		var result: Dictionary = director.unlock_bench_slot(index)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_UNLOCK_BENCH, {"index": index}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
 
 
 ## 商店升级：房主直接执行并广播；客机只发 upgrade_shop 命令。
@@ -781,6 +810,19 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 		_refresh()
 		return
 
+	if command == COMMAND_UNLOCK_BENCH:
+		var bench_payload: Dictionary = _parse_unlock_bench_payload(payload)
+		if bench_payload.is_empty():
+			_resync_client()
+			return
+		var bench_result: Dictionary = director.unlock_bench_slot(int(bench_payload["index"]))
+		if not bool(bench_result.get("ok", false)):
+			_resync_client()
+			return
+		_broadcast_snapshot()
+		_refresh()
+		return
+
 	if command == COMMAND_UPGRADE_SHOP:
 		var upgrade_result: Dictionary = director.upgrade_shop()
 		if not upgrade_result.ok:
@@ -926,6 +968,13 @@ func _parse_deploy_payload(payload: Dictionary) -> Dictionary:
 		"bench": int(bench_index),
 		"cell": Vector2i(int(col), int(row)),
 	}
+
+
+func _parse_unlock_bench_payload(payload: Dictionary) -> Dictionary:
+	var index = payload.get("index", null)
+	if not _is_number(index) or int(index) < 0 or int(index) >= 8:
+		return {}
+	return {"index": int(index)}
 
 
 func _parse_open_chest_payload(payload: Dictionary) -> Dictionary:

@@ -86,14 +86,14 @@ func _run() -> void:
 
 	# 3) 商店 → 备战席
 	main._on_shop_drag_started(1)
-	var bench_tile = main._bench._tiles[2]
+	var bench_tile = main._bench._tiles[4]
 	var bench_pos: Vector2 = main._bench.get_global_transform() * (
 		bench_tile.position + bench_tile.size * 0.5
 	)
 	main._on_drag_dropped(bench_pos)
 	await process_frame
-	if player.bench_piece(2) != "jade_spirit":
-		_fail("shop drop on bench should store the piece id, got '%s'" % player.bench_piece(2))
+	if player.bench_piece(4) != "jade_spirit":
+		_fail("shop drop on bench should store the piece id, got '%s'" % player.bench_piece(4))
 		return
 	if int(player.gold) != 94:
 		_fail("bench purchase should also cost 3 gold, gold=%d" % int(player.gold))
@@ -101,14 +101,14 @@ func _run() -> void:
 
 	# 4) 备战席 → 友方区域
 	var bench_cell := Vector2i(2, 7)
-	main._on_bench_drag_started(2, "jade_spirit")
+	main._on_bench_drag_started(4, "jade_spirit")
 	main._on_drag_dropped(main._board.cell_global_rect(bench_cell).get_center())
 	await process_frame
 	var bench_unit_id: String = state.board.unit_at(bench_cell)
 	if bench_unit_id == "":
 		_fail("bench piece should deploy onto the board")
 		return
-	if player.bench_piece(2) != "":
+	if player.bench_piece(4) != "":
 		_fail("bench slot should be cleared after deploy")
 		return
 	var bench_unit = state.find_unit(bench_unit_id)

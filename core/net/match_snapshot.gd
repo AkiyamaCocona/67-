@@ -6,7 +6,7 @@ extends RefCounted
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 
-const FORMAT_VERSION := 9
+const FORMAT_VERSION := 10
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -51,6 +51,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 			"own_turn_index": player.own_turn_index,
 			"shop_level": player.shop_level,
 			"shop_upgrade_discount": player.shop_upgrade_discount,
+			# 备战席解锁进度与棋盘普通棋子上限是公开信息。
+			"bench_unlocked": player.bench_unlocked_count,
 			# 备战席是公开信息（docs/11）：双方都能看到对方买了什么。
 			# 宝箱本体公开，候选只给宝箱主人（2026-12-10）。
 			"bench": _capture_bench(
@@ -131,6 +133,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		for key in ["gold", "own_turn_index", "shop_level", "shop_upgrade_discount"]:
 			if not _is_number(player_info.get(key, null)):
+				return false
+		if player_info.has("bench_unlocked"):
+			var unlocked = player_info.get("bench_unlocked")
+			if not _is_number(unlocked) or int(unlocked) < 0 or int(unlocked) > 8:
 				return false
 		if player_info.has("shop_locked") and typeof(player_info.get("shop_locked")) != TYPE_BOOL:
 			return false
@@ -236,6 +242,11 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		player.shop_level = maxi(1, int(player_info.get("shop_level", player.shop_level)))
 		player.shop_upgrade_discount = maxi(
 			0, int(player_info.get("shop_upgrade_discount", player.shop_upgrade_discount))
+		)
+		player.bench_unlocked_count = clampi(
+			int(player_info.get("bench_unlocked", player.bench_unlocked_count)),
+			0,
+			player.bench_unlock_order.size()
 		)
 		if player_info.has("bench"):
 			_apply_bench(player, player_info.get("bench"))

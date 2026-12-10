@@ -28,6 +28,7 @@ const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
 const SellRulesScript := preload("res://core/rules/sell_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
+const BenchUnlockRulesScript := preload("res://core/rules/bench_unlock_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const BattleRNGScript := preload("res://core/rng/battle_rng.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
@@ -196,6 +197,13 @@ func _refresh_turn_start(side: String) -> void:
 	)
 	if not result.ok:
 		push_warning("[MatchDirector] turn-start shop refresh failed: " + str(result.get("error_code", "")))
+
+
+## 当前行动方按顺序解锁下一格备战席；扣金与上限增长由 BenchUnlockRules 校验。
+func unlock_bench_slot(index: int) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": BenchUnlockRulesScript.ERR_NO_MATCH}
+	return BenchUnlockRulesScript.unlock(state, state.active_side, index)
 
 
 ## 当前行动方升级商店星级；金币、星级、折扣都由 ShopRules 校验/扣减。
