@@ -100,8 +100,8 @@ func _run() -> void:
 		_fail("acted hero must not show move targets")
 		return
 
-	# 3. Enemy turn: the enemy hero moves too (hot-seat parity).
-	flow._on_end_turn_pressed()
+	# 3. Enemy turn: the enemy hero moves too (hot-seat parity; bypass handoff guard).
+	flow.director.end_turn()
 	if state.active_side != "enemy":
 		_fail("expected enemy turn, got %s" % state.active_side)
 		return
@@ -118,7 +118,7 @@ func _run() -> void:
 		return
 
 	# 4. Round 2: player hero is actionable again at its new cell.
-	flow._on_end_turn_pressed()
+	flow.director.end_turn()
 	if state.active_side != "player" or state.round != 2:
 		_fail("expected round 2 player, got round %d %s" % [state.round, state.active_side])
 		return

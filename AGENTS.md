@@ -78,7 +78,7 @@ Godot 4.7，GDScript，Windows PC 优先。
 - 视觉原型已完成：8×8 棋盘、6 套盘面、水墨 UI、设置面板。
 - 已有：`data/` 骨架、`ConfigDB` 校验、headless 测试运行器、`core/model` + `core/rules` 基础、1 星棋子 2D 原型、`ActionWindow` + `MatchFlow` 行动窗口/回合流程、`TurnFlowPlayground` 热座原型、**启动联机大厅**（LAN 发现/满 2 自动开局、Steam 准备/房主开始），以及**联机双方进入 `main.tscn` 同一棋盘**（客机视角翻转；回合与棋子移动已同步）。
 - 正在做：设计文档 + 工程框架 + 现有代码拆分；联机大厅已接，回合/移动/购买/部署/三合/全棋子攻击命令与完整单位快照已接；**商店 UI、升级、刷新、共享池、锁定、购买、拖拽部署、三合、出售、宝箱、全棋子攻击已接入 `main.tscn`**（星级/升级/刷新/锁定/5 货位 + 下方 2×4 备战席 + 出售铲子 + 宝箱浮层）；普通棋子→英雄按 rarity 已接。
-- `main.tscn` 已接入回合流程：本地走 `LocalTurnFlow`，联机走 `OnlineTurnFlow`（房主执行、客机发 `end_turn` / `move_unit` / `upgrade_shop` / `refresh_shop` / `set_shop_lock` / `buy_piece` / `deploy_piece` / `sell_unit` / `sell_bench` / `place_merged_piece` / `attack_unit` / `open_chest` / `choose_chest_reward` / `unlock_bench_slot` 命令并应用快照）。右上「结束回合」、中央「你的回合」横幅、可行动单位绿边高亮（敌方红边、其余金边；可行动的边框叠加持续动效：炉石式贴边鲜亮描边 + 向外递减的多层柔光 + 轻呼吸，英雄圆牌外沿加环形辉光，见 `scripts/art/active_glow.gd`）。
+- `main.tscn` 已接入回合流程：本地走 `LocalTurnFlow`，联机走 `OnlineTurnFlow`（房主执行、客机发 `end_turn` / `move_unit` / `upgrade_shop` / `refresh_shop` / `set_shop_lock` / `buy_piece` / `deploy_piece` / `sell_unit` / `sell_bench` / `place_merged_piece` / `attack_unit` / `open_chest` / `choose_chest_reward` / `unlock_bench_slot` 命令并应用快照）。右上「结束回合」、中央「你的回合」横幅、可行动单位绿边高亮（敌方红边、其余金边；可行动的边框叠加持续动效：炉石式贴边鲜亮描边 + 向外递减的多层柔光 + 轻呼吸，英雄圆牌外沿加环形辉光，见 `scripts/art/active_glow.gd`）。单机/热座「结束回合」带 `_ending_turn` 状态锁 + 成功后 300ms 换手保护（`END_TURN_HANDOFF_MS`），防双击连跳两方；失败/重赛/匹配结束复位；联机由 `_pending` / `active_side` 校验，不受影响。所有操作入口（15 条命令、拖拽/攻击/出售、商店按钮、HUD）统一走 `core/rules/action_gate_rules.gd` 的 `check()` 矩阵；`main._sync_all()` 调 `refresh_action_state()` 统一下发按钮状态（A3/A7，2026-12-10）。
 - 右侧商店面板（`scripts/shop/`）：位于**棋盘右侧、书法块左侧**，宣纸底 + 金框 + 朱印「商肆」，上层星级与升级按钮同一行、下方刷新/锁定，下层 5 个货位；费用读取 `data/shop_pools` 与 `data/economy`。**升级已可用**：1–5 星、费用 6/10/15/21，左键升级扣金；每方回合结束当前星级升级价 -1（最低 0），升星后恢复原价；升级后按钮失效 1 秒防连点；5 星显示「满 级」。**刷新/共享池已可用**：每枚棋子按 rarity 20/18/16/14/12 份，双方共用整局池；只刷 `rarity <= 商店等级`，按剩余份数加权，同店可重复；刷出即占用，未买被刷掉退回；池空留「售罄」。自己回合开始自动刷新未锁定格与已购买空格并自动解锁；手动刷新 1 金、清锁、全重 roll（刷新后按钮失效 0.5 秒防误触）。商店升级不自动刷新。联机走 `refresh_shop` / `set_shop_lock`。**购买/拖拽部署/三合/出售已可用。**
 - 商店下方已加 **2 行 × 4 列备战席**（`scripts/bench/`，8 格）：格子复用 `jade_tile`，尺寸/间隙/切图跟随当前盘面样式（净涂/敦煌/墨莲/厚涂/墨框/素面）；两行垂直对齐主棋盘最下面两行；有框样式同步加 `board_frame` 边框（shader 用 `frame_aspect` 做像素等比，四边等宽、无上下厚黑边），素面不加框；外围带与棋盘一致的浮起阴影，商店 `z_index` 更高、始终盖在阴影之上；只在窄屏兜底等比缩小。**已可接收商店拖拽、并按住拖回棋盘友方区域。**
 - **备战席锁格 / 棋盘上限**（`core/rules/bench_unlock_rules.gd` + `scripts/art/bench_lock_view.gd` + `player_state.gd`）：右侧 4 格开局上锁（索引 6→2→7→3，从下到上、从左到右），锁图标为墨底金梁 + 朱砂价格印；点击锁格按 2/4/8/16 金顺序解锁，每次上限 +1。棋盘普通棋子（不含英雄）初始上限 7；达到上限时拖到棋盘显示「棋盘上限已满」且不落子，拖备战席不受影响。联机房主权威：`unlock_bench_slot {index}`，快照 `format 10` 带公开 `bench_unlocked`。
@@ -115,6 +115,8 @@ Godot 4.7，GDScript，Windows PC 优先。
 | 测试 | `docs/08-测试与验收规范.md` |
 | 联机/沙盒/棋盘翻转 | `docs/11-联机与对战模式.md`、`docs/decisions/0009-联机权威模型与传输分层.md` |
 | 新机制/描述不清 | `docs/待确认机制.md`（先登记，确认后再做） |
+| 操作健壮性/防双击 | `docs/13-操作健壮性规范.md`（守卫矩阵、冷却、四层防线） |
+| 未来功能/路线图 | `docs/12-未来功能路线图.md`（**默认不读**；仅当用户点名某项未来功能或要求排期时读；禁止据此预留代码） |
 | 任务上下文 | `docs/prompts/任务上下文模板.md` |
 
 ## 5. 硬规则（不可违反）
@@ -231,6 +233,7 @@ pwsh -File tests/net/run_lan_attack_pair.ps1
 - 不要把所有逻辑塞进 `main.gd`/`board.gd`。
 - 不要用全局随机、魔法数、硬编码中文。
 - 不要跳过测试/文档直接加功能。
+- 不要为 `docs/12` 里未确认的未来功能预留字段、抽象、开关或数据结构；用户点名再做。
 - 不要改无关文件。
 - 不要复活普通棋子/英雄；不要恢复生命值/掉血机制。
 - 不要在联机模式提供破解棋子库/免费放置；不要接受沙盒命令。

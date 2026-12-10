@@ -53,14 +53,31 @@ func _run() -> void:
 		_fail("enemy hero should be highlighted on enemy turn")
 		return
 
+	# A1 回归：热座双击不能连跳两方回合；换手保护期间按钮应置灰。
+	flow._on_end_turn_pressed()
+	if state.active_side != "enemy" or state.round != 1:
+		_fail(
+			"double click must not skip the next side, got round %d %s"
+			% [state.round, state.active_side]
+		)
+		return
+	if not flow.hud._button.disabled:
+		_fail("end-turn button should be disabled during handoff")
+		return
+	await create_timer(0.35).timeout
+	if state.active_side != "enemy" or state.round != 1:
+		_fail("handoff must not change the turn by itself")
+		return
+
 	flow._on_end_turn_pressed()
 	if state.active_side != "player" or state.round != 2:
 		_fail("expected round 2 player, got round %d %s" % [state.round, state.active_side])
 		return
 
+	# 快进到 30 回合：直接走 director，避免每回合等 300ms 换手保护。
 	var guard := 0
 	while state.winner == "" and guard < 80:
-		flow._on_end_turn_pressed()
+		flow.director.end_turn()
 		guard += 1
 
 	if state.winner != "draw":

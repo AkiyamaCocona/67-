@@ -56,8 +56,8 @@ func _run() -> void:
 		_fail("upgrading one shop must not change the other hero, got %d" % enemy_view.stars)
 		return
 
-	# 3. 换到敌方回合升级 → 敌方英雄 2 星，玩家保持 2 星。
-	main._local_turn_flow._on_end_turn_pressed()
+	# 3. 换到敌方回合升级 → 敌方英雄 2 星，玩家保持 2 星（直接走 director 跳过换手保护）。
+	main._local_turn_flow.director.end_turn()
 	await process_frame
 	main._on_shop_upgrade_requested()
 	await process_frame
@@ -69,7 +69,7 @@ func _run() -> void:
 		return
 
 	# 4. 回到玩家回合，双方星级保持。
-	main._local_turn_flow._on_end_turn_pressed()
+	main._local_turn_flow.director.end_turn()
 	await process_frame
 	if player_view.stars != 2 or enemy_view.stars != 2:
 		_fail("stars should persist across turns, got player=%d enemy=%d" % [

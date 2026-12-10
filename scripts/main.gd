@@ -32,6 +32,7 @@ const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const ShopStyleScript := preload("res://scripts/shop/shop_style.gd")
 const ShopLayoutScript := preload("res://scripts/shop/shop_layout.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const ActionGateRulesScript := preload("res://core/rules/action_gate_rules.gd")
 const GEAR_ICON_SCRIPT := preload("res://scripts/ui/gear_icon_button.gd")
 const TURN_HUD_SCRIPT := preload("res://scripts/match/turn_hud.gd")
 const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
@@ -1506,6 +1507,10 @@ func _sync_all() -> void:
 	_sync_chest_overlay()
 	_sync_sell_shovel()
 	_sync_result_view()
+	if is_instance_valid(_local_turn_flow):
+		_local_turn_flow.refresh_action_state()
+	elif is_instance_valid(_online_turn_flow):
+		_online_turn_flow.refresh_action_state()
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。
@@ -1573,11 +1578,9 @@ func _sync_shop_from_state() -> void:
 	_shop.set_locked(bool(player.shop_locked))
 	_shop.set_slots(_shop_slot_entries(player))
 
-	var can_act: bool = not state.is_match_over() \
-		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS \
-		and not state.is_pending_chest()
-	if _online:
-		can_act = can_act and state.active_side == side
+	var can_act: bool = ActionGateRulesScript.check(
+		state, side, ActionGateRulesScript.CMD_INTERACT
+	) == ""
 	var chest_mine: bool = state.is_pending_chest() and state.pending_chest_side() == side
 	if chest_mine:
 		_shop.set_interactive(false)
@@ -1759,7 +1762,8 @@ func _on_merge_cell_chosen(cell: Vector2i) -> void:
 		return
 	if _online:
 		if is_instance_valid(_online_turn_flow):
-			_online_turn_flow.request_place_merged_piece(cell)
+			if _online_turn_flow.request_place_merged_piece(cell):
+				_sync_all()
 		return
 	if is_instance_valid(_local_turn_flow):
 		var result: Dictionary = _local_turn_flow.place_merged_piece(cell)
@@ -2099,15 +2103,14 @@ func _piece_display_name(piece: Dictionary, fallback_id: String) -> String:
 
 func _on_shop_refresh_requested() -> void:
 	var state = _current_match_state()
-	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+	if state == null:
 		return
-	if state.is_pending_chest():
+	var side := _display_side()
+	if ActionGateRulesScript.check(state, side, ActionGateRulesScript.CMD_REFRESH) != "":
+		_sync_shop_from_state()
 		return
-	var side := str(state.active_side)
-	if _online and _net != null:
-		side = str(_net.local_side)
 	if _online:
-		if state.active_side != side or not is_instance_valid(_online_turn_flow):
+		if not is_instance_valid(_online_turn_flow):
 			_sync_shop_from_state()
 			return
 		if _online_turn_flow.request_refresh_shop():
@@ -2129,17 +2132,15 @@ func _on_shop_refresh_requested() -> void:
 
 func _on_shop_lock_toggled(locked: bool) -> void:
 	var state = _current_match_state()
-	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+	if state == null:
 		_sync_shop_from_state()
 		return
-	if state.is_pending_chest():
+	var side := _display_side()
+	if ActionGateRulesScript.check(state, side, ActionGateRulesScript.CMD_LOCK) != "":
 		_sync_shop_from_state()
 		return
-	var side := str(state.active_side)
-	if _online and _net != null:
-		side = str(_net.local_side)
 	if _online:
-		if state.active_side != side or not is_instance_valid(_online_turn_flow):
+		if not is_instance_valid(_online_turn_flow):
 			_sync_shop_from_state()
 			return
 		if not _online_turn_flow.request_set_shop_lock(locked):
@@ -2155,11 +2156,11 @@ func _on_shop_lock_toggled(locked: bool) -> void:
 
 func _on_shop_upgrade_requested() -> void:
 	var state = _current_match_state()
-	if state == null or state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
-		return
-	if state.is_pending_chest():
+	if state == null:
 		return
 	var side := _display_side()
+	if ActionGateRulesScript.check(state, side, ActionGateRulesScript.CMD_UPGRADE) != "":
+		return
 	var player = state.get_player(side)
 	if player == null or not ShopRulesScript.can_upgrade(player, _shop_pool):
 		return
@@ -2194,19 +2195,16 @@ func _on_shop_upgrade_requested() -> void:
 
 func _can_place_now() -> bool:
 	var state = _current_match_state()
-	if state == null or state.is_match_over():
+	if state == null:
 		return false
-	if state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+	if _settings_open:
 		return false
-	if state.is_pending_merge():
-		return false
-	if state.is_pending_chest():
+	var side := _display_side()
+	if ActionGateRulesScript.check(state, side, ActionGateRulesScript.CMD_INTERACT) != "":
 		return false
 	if _chest_flight_active:
 		return false
 	if _online:
-		if _net == null or str(state.active_side) != str(_net.local_side):
-			return false
 		if is_instance_valid(_online_turn_flow) and _online_turn_flow.is_pending():
 			return false
 	return true

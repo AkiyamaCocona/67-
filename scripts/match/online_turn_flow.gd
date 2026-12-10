@@ -25,6 +25,7 @@ const REMATCH_STATE_SCRIPT := preload("res://core/net/rematch_state.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
+const ActionGateRulesScript := preload("res://core/rules/action_gate_rules.gd")
 
 const RESERVED_WIDTH := 166.0
 const COMMAND_END_TURN := "end_turn"
@@ -126,8 +127,10 @@ func _refresh(announce := true) -> void:
 
 	hud.set_turn(state.active_side, state.round)
 	hud.set_enabled(
-		local_turn and not _pending \
-		and not state.is_pending_merge() and not state.is_pending_chest()
+		not _pending
+		and ActionGateRulesScript.check(
+			state, _local_side, ActionGateRulesScript.CMD_END_TURN
+		) == ""
 	)
 	if state.is_pending_merge() and str(state.pending_merge.get("side", "")) == _local_side:
 		hud.set_status("请 选 择 合 成 棋 子 落 点")
@@ -146,12 +149,7 @@ func _refresh(announce := true) -> void:
 
 
 func _on_end_turn_pressed() -> void:
-	if director == null or director.state == null or _pending:
-		return
-	var state = director.state
-	if state.is_match_over() or state.active_side != _local_side:
-		return
-	if state.is_pending_chest():
+	if not _can_request(ActionGateRulesScript.CMD_END_TURN):
 		return
 	_clear_selection()
 
@@ -167,14 +165,7 @@ func _on_end_turn_pressed() -> void:
 
 ## 备战席解锁：房主直接执行并广播；客机只发 unlock_bench_slot 命令。
 func request_unlock_bench_slot(index: int) -> bool:
-	if _pending or director == null or director.state == null or index < 0:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_merge() \
-		or state.is_pending_chest():
+	if index < 0 or not _can_request(ActionGateRulesScript.CMD_UNLOCK_BENCH):
 		return false
 
 	if _host:
@@ -195,13 +186,7 @@ func request_unlock_bench_slot(index: int) -> bool:
 
 ## 商店升级：房主直接执行并广播；客机只发 upgrade_shop 命令。
 func request_upgrade_shop() -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_chest():
+	if not _can_request(ActionGateRulesScript.CMD_UPGRADE):
 		return false
 
 	if _host:
@@ -222,13 +207,7 @@ func request_upgrade_shop() -> bool:
 
 ## 商店手动刷新：房主直接执行并广播；客机只发 refresh_shop 命令。
 func request_refresh_shop() -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_chest():
+	if not _can_request(ActionGateRulesScript.CMD_REFRESH):
 		return false
 
 	if _host:
@@ -249,14 +228,9 @@ func request_refresh_shop() -> bool:
 
 ## 整店锁定：房主直接执行并广播；客机只发 set_shop_lock 命令。
 func request_set_shop_lock(locked: bool) -> bool:
-	if _pending or director == null or director.state == null:
+	if not _can_request(ActionGateRulesScript.CMD_LOCK):
 		return false
 	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_chest():
-		return false
 
 	if _host:
 		var result: Dictionary = director.set_shop_lock(state.active_side, locked)
@@ -277,13 +251,7 @@ func request_set_shop_lock(locked: bool) -> bool:
 ## 购买并放置：房主直接执行并广播；客机只发 buy_piece 命令。
 ## target = {"kind":"board","cell":Vector2i} 或 {"kind":"bench","index":int}
 func request_buy_piece(slot_index: int, target: Dictionary) -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_chest():
+	if not _can_request(ActionGateRulesScript.CMD_BUY):
 		return false
 
 	if _host:
@@ -308,13 +276,7 @@ func request_buy_piece(slot_index: int, target: Dictionary) -> bool:
 
 ## 备战席 → 友方区域：房主直接执行并广播；客机只发 deploy_piece 命令。
 func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_chest():
+	if not _can_request(ActionGateRulesScript.CMD_DEPLOY):
 		return false
 
 	if _host:
@@ -339,16 +301,7 @@ func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
 
 ## 出售棋盘上的己方普通棋子：房主直接执行并广播；客机只发 sell_unit 命令。
 func request_sell_unit(unit_id: String) -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_merge() \
-		or state.is_pending_chest():
-		return false
-	if unit_id == "":
+	if unit_id == "" or not _can_request(ActionGateRulesScript.CMD_SELL_UNIT):
 		return false
 
 	if _host:
@@ -369,15 +322,7 @@ func request_sell_unit(unit_id: String) -> bool:
 
 ## 出售备战席上的己方普通棋子：房主直接执行并广播；客机只发 sell_bench 命令。
 func request_sell_bench(bench_index: int) -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_merge() \
-		or state.is_pending_chest() \
-		or bench_index < 0:
+	if bench_index < 0 or not _can_request(ActionGateRulesScript.CMD_SELL_BENCH):
 		return false
 
 	if _host:
@@ -398,10 +343,7 @@ func request_sell_bench(bench_index: int) -> bool:
 
 ## 三合一待放置：当前行动方选择一个己方两行空格。
 func request_place_merged_piece(cell: Vector2i) -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	if not state.is_pending_merge() or str(state.pending_merge.get("side", "")) != _local_side:
+	if not _can_request(ActionGateRulesScript.CMD_PLACE_MERGED):
 		return false
 	if _host:
 		var result: Dictionary = director.place_merged_piece(_local_side, cell)
@@ -425,18 +367,12 @@ func request_place_merged_piece(cell: Vector2i) -> bool:
 ## 打开宝箱：房主生成候选并占池；客机只发 open_chest 命令。
 ## 已处于强制选择时，再次打开同一宝箱只走本地浮层，不重复占池。
 func request_open_chest(index: int) -> bool:
-	if index < 0 or director == null or director.state == null:
+	if index < 0 or not _can_request(ActionGateRulesScript.CMD_OPEN_CHEST, index):
 		return false
 	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side:
-		return false
-	if state.is_pending_merge():
-		return false
+	# 已处于强制选择时，再次打开同一宝箱只走本地浮层，不重复占池、不发命令。
 	if state.is_pending_chest():
-		return state.pending_chest_side() == _local_side \
-			and state.pending_chest_index() == index
+		return true
 
 	if _host:
 		var result: Dictionary = director.open_chest(index)
@@ -446,7 +382,7 @@ func request_open_chest(index: int) -> bool:
 		_refresh()
 		return true
 
-	if _pending or not _net.send_match_command(COMMAND_OPEN_CHEST, {"index": index}):
+	if not _net.send_match_command(COMMAND_OPEN_CHEST, {"index": index}):
 		return false
 	_pending = true
 	hud.set_enabled(false)
@@ -456,15 +392,8 @@ func request_open_chest(index: int) -> bool:
 
 ## 从宝箱候选里选一张：房主执行并广播；客机只发 choose_chest_reward 命令。
 func request_choose_chest_reward(index: int, choice_index: int) -> bool:
-	if index < 0 or choice_index < 0 or director == null or director.state == null:
-		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or not state.is_pending_chest() \
-		or state.pending_chest_side() != _local_side \
-		or state.pending_chest_index() != index:
+	if index < 0 or choice_index < 0 \
+		or not _can_request(ActionGateRulesScript.CMD_CHOOSE_CHEST, index):
 		return false
 
 	if _host:
@@ -488,13 +417,9 @@ func request_choose_chest_reward(index: int, choice_index: int) -> bool:
 
 ## 任意单位攻击：房主直接执行并广播；客机只发 attack_unit 命令。
 func request_attack_unit(attacker_id: String, target_id: String) -> bool:
-	if _pending or director == null or director.state == null:
+	if attacker_id == "" or target_id == "" or attacker_id == target_id:
 		return false
-	var state = director.state
-	if state.is_match_over() \
-		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
-		or state.active_side != _local_side \
-		or state.is_pending_chest():
+	if not _can_request(ActionGateRulesScript.CMD_ATTACK):
 		return false
 
 	if _host:
@@ -550,14 +475,7 @@ func _on_selection_cancelled() -> void:
 
 
 func _can_move() -> bool:
-	if _pending or director == null or director.state == null:
-		return false
-	var state = director.state
-	return not state.is_match_over() \
-		and not state.is_pending_merge() \
-		and not state.is_pending_chest() \
-		and state.phase == MatchFlowScript.PHASE_TURN_ACTIONS \
-		and state.active_side == _local_side
+	return _can_request(ActionGateRulesScript.CMD_MOVE)
 
 
 func _commit_move(unit_id: String, cell: Vector2i) -> bool:
@@ -597,6 +515,14 @@ func is_pending() -> bool:
 	return _pending
 
 
+## 统一入口检查：连接状态 + 操作守卫矩阵（回合/阶段/pending/命令级例外）。
+## 只做提前拦截；房主执行时仍由 MatchDirector 最终校验。
+func _can_request(command: String, arg := -1) -> bool:
+	if _pending or director == null or director.state == null:
+		return false
+	return ActionGateRulesScript.check(director.state, _local_side, command, arg) == ""
+
+
 ## 供 main 在宝箱飞行动画结束后恢复 HUD。
 func refresh_hud() -> void:
 	_refresh()
@@ -615,9 +541,7 @@ func _unit_cells(state) -> Dictionary:
 # ---------------------------------------------------------------------------
 
 func request_rematch() -> bool:
-	if director == null or director.state == null:
-		return false
-	if not director.state.is_match_over():
+	if not _can_request(ActionGateRulesScript.CMD_REMATCH):
 		return false
 	if _rematch.local_want:
 		return false
@@ -718,6 +642,21 @@ func _on_client_rematch_start(seed_value: int) -> void:
 # ---------------------------------------------------------------------------
 # Host: client commands
 # ---------------------------------------------------------------------------
+
+## 供 main 在状态同步后统一刷新“现在能做什么”（A7 总开关）。
+func refresh_action_state() -> void:
+	if director == null or director.state == null or not is_instance_valid(hud):
+		return
+	var state = director.state
+	hud.set_enabled(
+		not _pending
+		and ActionGateRulesScript.check(
+			state, _local_side, ActionGateRulesScript.CMD_END_TURN
+		) == ""
+	)
+	if is_instance_valid(_board):
+		_board.set_actionable_units(director.actionable_unit_ids())
+
 
 ## 房主：客机命令。任何非法/过期命令都用最新快照把客机拉回权威状态。
 func _on_command_received(side: String, command: String, payload: Dictionary) -> void:

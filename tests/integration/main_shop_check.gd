@@ -170,11 +170,11 @@ func _run() -> void:
 		_fail("refresh button did not re-enable after 1s")
 		return
 
-	main._local_turn_flow._on_end_turn_pressed()
+	main._local_turn_flow.director.end_turn()
 	if player.shop_upgrade_discount != 1:
 		_fail("player turn end should reduce current upgrade price by 1")
 		return
-	main._local_turn_flow._on_end_turn_pressed()
+	main._local_turn_flow.director.end_turn()
 	if shop._level != 2 or shop._upgrade_cost_value != 9:
 		_fail("discounted price did not show after player turn: level=%d cost=%d" % [
 			shop._level, shop._upgrade_cost_value,

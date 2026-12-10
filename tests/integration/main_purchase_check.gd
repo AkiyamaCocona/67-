@@ -116,9 +116,9 @@ func _run() -> void:
 		_fail("deployed piece should be summoning sick")
 		return
 
-	# 5) 过两回合后可以移动
-	main._local_turn_flow._on_end_turn_pressed()
-	main._local_turn_flow._on_end_turn_pressed()
+	# 5) 过两回合后可以移动（直接走 director，跳过热座换手保护）
+	main._local_turn_flow.director.end_turn()
+	main._local_turn_flow.director.end_turn()
 	await process_frame
 	if state.active_side != "player":
 		_fail("expected player's turn again")
