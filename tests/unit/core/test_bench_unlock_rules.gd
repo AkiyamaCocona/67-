@@ -47,7 +47,7 @@ func _state():
 			"star_scaling": {"hp": [1.0, 2.0, 4.0], "atk": [1.0, 2.0, 4.0]},
 			"board_piece_cap": {
 				"base": 7,
-				"bench_unlock_order": [6, 7, 2, 3],
+				"bench_unlock_order": [6, 2, 7, 3],
 				"bench_unlock_costs": [2, 4, 8, 16],
 			},
 		},
@@ -84,7 +84,7 @@ func _buy(state, piece_id: String, cell: Vector2i) -> Dictionary:
 func test_initial_locks_and_board_cap() -> void:
 	var state = _state()
 	var player = state.get_player("player")
-	assert_eq(player.bench_unlock_order, [6, 7, 2, 3], "bottom-to-top, left-to-right")
+	assert_eq(player.bench_unlock_order, [6, 2, 7, 3], "bottom-to-top, left-to-right")
 	assert_eq(player.board_piece_cap(), 7, "initial board cap is 7")
 	assert_eq(player.board_piece_count(), 0, "hero is not counted")
 	assert_true(player.is_bench_locked(6), "slot 6 locked")
@@ -94,8 +94,8 @@ func test_initial_locks_and_board_cap() -> void:
 	assert_false(player.is_bench_locked(0), "slot 0 unlocked")
 	assert_false(player.is_bench_locked(4), "slot 4 unlocked")
 	assert_eq(int(player.locked_bench_slots().get(6, -1)), 2, "slot 6 costs 2")
-	assert_eq(int(player.locked_bench_slots().get(7, -1)), 4, "slot 7 costs 4")
-	assert_eq(int(player.locked_bench_slots().get(2, -1)), 8, "slot 2 costs 8")
+	assert_eq(int(player.locked_bench_slots().get(2, -1)), 4, "slot 2 costs 4")
+	assert_eq(int(player.locked_bench_slots().get(7, -1)), 8, "slot 7 costs 8")
 	assert_eq(int(player.locked_bench_slots().get(3, -1)), 16, "slot 3 costs 16")
 
 
@@ -136,13 +136,13 @@ func test_unlock_order_costs_and_cap_growth() -> void:
 	assert_eq(player.bench_unlocked_count, 1, "one slot unlocked")
 	assert_eq(player.board_piece_cap(), 8, "board cap +1")
 	assert_false(player.is_bench_locked(6), "slot 6 now usable")
-	assert_eq(player.next_bench_unlock_index(), 7, "next is slot 7")
+	assert_eq(player.next_bench_unlock_index(), 2, "next is slot 2")
 	assert_eq(player.next_bench_unlock_cost(), 4, "next costs 4")
 
-	var second: Dictionary = BenchUnlockRulesScript.unlock(state, "player", 7)
-	assert_true(bool(second.get("ok", false)), "unlock slot 7")
-	var third: Dictionary = BenchUnlockRulesScript.unlock(state, "player", 2)
-	assert_true(bool(third.get("ok", false)), "unlock slot 2")
+	var second: Dictionary = BenchUnlockRulesScript.unlock(state, "player", 2)
+	assert_true(bool(second.get("ok", false)), "unlock slot 2")
+	var third: Dictionary = BenchUnlockRulesScript.unlock(state, "player", 7)
+	assert_true(bool(third.get("ok", false)), "unlock slot 7")
 	var fourth: Dictionary = BenchUnlockRulesScript.unlock(state, "player", 3)
 	assert_true(bool(fourth.get("ok", false)), "unlock slot 3")
 	assert_eq(player.board_piece_cap(), 11, "all unlocks add four")
@@ -186,7 +186,7 @@ func test_snapshot_carries_bench_unlock_progress() -> void:
 	var player = state.get_player("player")
 	player.gold = 100
 	BenchUnlockRulesScript.unlock(state, "player", 6)
-	BenchUnlockRulesScript.unlock(state, "player", 7)
+	BenchUnlockRulesScript.unlock(state, "player", 2)
 	assert_eq(player.bench_unlocked_count, 2, "two unlocked")
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
@@ -196,4 +196,5 @@ func test_snapshot_carries_bench_unlock_progress() -> void:
 	assert_eq(mirror_player.bench_unlocked_count, 2, "unlock progress copied")
 	assert_eq(mirror_player.board_piece_cap(), 9, "mirror cap follows unlock")
 	assert_false(mirror_player.is_bench_locked(6), "mirror slot 6 unlocked")
-	assert_true(mirror_player.is_bench_locked(2), "mirror slot 2 still locked")
+	assert_false(mirror_player.is_bench_locked(2), "mirror slot 2 unlocked")
+	assert_true(mirror_player.is_bench_locked(7), "mirror slot 7 still locked")

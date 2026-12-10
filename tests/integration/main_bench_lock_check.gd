@@ -47,8 +47,11 @@ func _run() -> void:
 	if main._bench._lock_views[6].cost != 2:
 		_fail("slot 6 lock should show cost 2")
 		return
-	if main._bench._lock_views[7].cost != 4:
-		_fail("slot 7 lock should show cost 4")
+	if main._bench._lock_views[2].cost != 4:
+		_fail("slot 2 lock should show cost 4")
+		return
+	if main._bench._lock_views[7].cost != 8:
+		_fail("slot 7 lock should show cost 8")
 		return
 
 	# 拖商店棋子时，锁格不亮金边。
@@ -85,34 +88,56 @@ func _run() -> void:
 	if main._bench.bench_is_locked(6) or main._bench._lock_views[6].visible:
 		_fail("unlocked slot should hide its lock icon")
 		return
-	if not main._bench.bench_is_locked(7):
-		_fail("slot 7 should stay locked")
+	if not main._bench.bench_is_locked(2):
+		_fail("slot 2 should stay locked until it is next")
 		return
 
-	# 不能跳序解锁 2 号格。
-	main._on_bench_locked_pressed(2)
+	# 不能跳序解锁 7 号格（当前应先解锁 2）。
+	main._on_bench_locked_pressed(7)
 	await process_frame
 	if player.bench_unlocked_count != 1:
 		_fail("out-of-order unlock must be rejected")
 		return
 
-	# 解锁后上限 8：放满 8 枚普通棋子，拖到棋盘应提示上限已满且不落子。
-	for i in 8:
+	# 再花 4 金解锁 2 号格：可用备战席变成 3 列 × 2 行。
+	main._on_bench_locked_pressed(2)
+	await process_frame
+	if player.bench_unlocked_count != 2:
+		_fail("clicking slot 2 should unlock it")
+		return
+	if player.board_piece_cap() != 9:
+		_fail("two unlocks should raise board cap to 9")
+		return
+	if int(player.gold) != 94:
+		_fail("two unlocks should spend 6 gold, gold=%d" % int(player.gold))
+		return
+	for slot in [0, 1, 2, 4, 5, 6]:
+		if main._bench.bench_is_locked(slot):
+			_fail("slot %d should be usable for the 3x2 bench" % slot)
+			return
+	for slot in [3, 7]:
+		if not main._bench.bench_is_locked(slot):
+			_fail("slot %d should stay locked after two unlocks" % slot)
+			return
+
+	# 两次解锁后上限 9：放满 9 枚普通棋子，拖到棋盘应提示上限已满且不落子。
+	for i in 9:
 		var unit_id := "cap_probe_%d" % i
 		var unit = BattleUnitScript.new()
+		var cell := Vector2i(i, 6) if i < 8 else Vector2i(0, 7)
 		unit.setup_from_data(
 			unit_id, "ink_blade", main._local_turn_flow.director.pieces["ink_blade"],
-			"player", Vector2i(i, 6)
+			"player", cell
 		)
 		player.add_unit(unit)
-		if not state.board.place(unit_id, Vector2i(i, 6)):
+		if not state.board.place(unit_id, cell):
 			_fail("could not seed board unit %d" % i)
 			return
-	if player.board_piece_count() != 8:
-		_fail("board should have 8 normal pieces")
+	if player.board_piece_count() != 9:
+		_fail("board should have 9 normal pieces")
 		return
 	if player.board_piece_count() < player.board_piece_cap():
-		_fail("board should be at cap after one unlock")
+		_fail("board should be at cap after two unlocks")
 		return
 
 	main._drag_source = "shop"
