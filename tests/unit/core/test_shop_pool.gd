@@ -11,7 +11,7 @@ func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 

@@ -26,6 +26,7 @@ func test_required_data_exists() -> void:
 	assert_true(db.pieces.has("ink_scribe"), "ink_scribe missing")
 	assert_true(db.pieces.has("jade_warden"), "jade_warden missing")
 	assert_true(db.pieces.has("ink_dragon"), "ink_dragon missing")
+	assert_true(db.pieces.has("monkey_king"), "monkey_king missing")
 	assert_true(db.heroes.has("hero_ink_general"), "hero_ink_general missing")
 	assert_true(db.heroes.has("hero_jade_sovereign"), "hero_jade_sovereign missing")
 	assert_true(db.economies.has("test_economy"), "test_economy missing")
@@ -46,6 +47,48 @@ func test_hero_points_and_economy() -> void:
 	var economy: Dictionary = db.economies.get("test_economy", {})
 	assert_eq(int(economy.get("grant_per_turn", -1)), 100, "test economy should grant 100")
 	assert_eq(int(economy.get("max_turns_per_side", -1)), 30, "max turns should be 30")
+	db.free()
+
+
+func test_hero_skill_menu_data() -> void:
+	var db = _new_db()
+	db.load_all()
+	for hero_id in ["hero_ink_general", "hero_jade_sovereign"]:
+		var hero: Dictionary = db.heroes.get(hero_id, {})
+		var skills = hero.get("skills", [])
+		assert_true(typeof(skills) == TYPE_ARRAY and not (skills as Array).is_empty(),
+			"%s should expose at least one skill for the right-click menu" % hero_id)
+		for skill_id in skills:
+			var ability: Dictionary = db.abilities.get(str(skill_id), {})
+			assert_true(not ability.is_empty(), "unknown skill '%s' on %s" % [str(skill_id), hero_id])
+			assert_eq(str(ability.get("type", "")), "active", "%s should be an active skill" % str(skill_id))
+			if str(skill_id) == "hero_ink_general_skill":
+				# 墨锋已实装：2 金、1C、只打非英雄、按目标最大生命 50% 向上取整。
+				assert_false(bool(ability.get("placeholder", false)), "墨锋 is implemented")
+				assert_eq(int(ability.get("gold_cost", -1)), 2, "墨锋 costs 2 gold")
+				var target: Dictionary = ability.get("target", {})
+				assert_eq(str(target.get("selector", "")), "enemy_non_hero", "墨锋 target selector")
+				assert_eq(int(target.get("range", -1)), 1, "墨锋 range is 1C")
+				var effects = ability.get("effects", [])
+				assert_eq((effects as Array).size(), 1, "墨锋 has one effect")
+				var effect: Dictionary = (effects as Array)[0]
+				assert_eq(str(effect.get("type", "")), "damage_max_hp_percent", "墨锋 effect type")
+				assert_almost_eq(float(effect.get("percent", 0.0)), 0.5, 0.0001, "墨锋 percent")
+				assert_eq(str(effect.get("rounding", "")), "ceil", "墨锋 rounds up")
+			elif str(skill_id) == "hero_jade_sovereign_skill":
+				# 玉鸣已实装：3 金、3C、只打非英雄、固定 3 点伤害、恰好击杀永久 +1。
+				assert_false(bool(ability.get("placeholder", false)), "玉鸣 is implemented")
+				assert_eq(int(ability.get("gold_cost", -1)), 3, "玉鸣 costs 3 gold")
+				var target: Dictionary = ability.get("target", {})
+				assert_eq(str(target.get("selector", "")), "enemy_non_hero", "玉鸣 target selector")
+				assert_eq(str(target.get("pattern", "")), "chebyshev", "玉鸣 uses Chebyshev")
+				assert_eq(int(target.get("range", -1)), 3, "玉鸣 range is 3C")
+				var effects = ability.get("effects", [])
+				assert_true((effects as Array).size() >= 2, "玉鸣 has damage + bonus effects")
+				assert_eq(str((effects as Array)[0].get("type", "")), "damage", "玉鸣 damage effect")
+				assert_eq(int((effects as Array)[0].get("flat", 0)), 3, "玉鸣 deals 3")
+				assert_eq(str((effects as Array)[1].get("type", "")), "ability_damage_bonus", "玉鸣 bonus effect")
+				assert_eq(str((effects as Array)[1].get("condition", "")), "honorable_kill", "玉鸣 bonus condition")
 	db.free()
 
 
@@ -108,7 +151,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 5, "five shop pieces after 2026-12-07 content pass")
+	assert_eq(ids.size(), 6, "six shop pieces after monkey_king")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)

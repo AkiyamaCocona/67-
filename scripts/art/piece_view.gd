@@ -7,10 +7,14 @@ extends Control
 signal press_started(unit_id: String)
 ## 左键松开：短按选中棋子并显示移动格。
 signal unit_pressed(unit_id: String)
+## 指针进入/离开棋子：只用于介绍框等被动提示层。
+signal hover_started
+signal hover_ended
 
 const ART := preload("res://scripts/art/piece_art.gd")
 const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
 const ATK_BADGE := preload("res://scripts/art/atk_badge.gd")
+const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 
 const HOVER_SCALE := 1.07
 const PRESS_SCALE := 0.98
@@ -41,7 +45,12 @@ var _tween: Tween
 var _anim_time := 0.0
 ## 受击闪红强度（0–1）；只做表现，不参与规则。
 var hit_flash := 0.0
-var _hit_tween: Tween
+## 受击抖动累计时间；< 0 表示当前没有受击动画。
+var _hit_time := -1.0
+## 已经施加到 position 上的抖动偏移，用于逐帧增量移动与收尾归位。
+var _hit_applied := Vector2.ZERO
+## 本次受击强度（按伤害占最大生命比例）；只影响表现。
+var _hit_intensity := 1.0
 ## 普通棋子当前/最大生命；右下角与英雄共用同一套生命徽记。
 var hp := 0
 var max_hp := 0
@@ -58,12 +67,13 @@ func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
 
 
-## 可行动时逐帧推进边框动效；不可行动则停表，避免无谓重绘。
+## 可行动时逐帧推进边框动效；受击动画播放期间也继续走表。
 func _process(delta: float) -> void:
-	if not active:
-		return
-	_anim_time += delta
-	queue_redraw()
+	if active:
+		_anim_time += delta
+		queue_redraw()
+	if _hit_time >= 0.0:
+		_advance_hit(delta)
 
 
 func setup(p_piece: Dictionary, p_color: Color, p_unit_id := "", p_mode := Mode.TOKEN) -> void:
@@ -88,9 +98,11 @@ func set_active(value: bool) -> void:
 		return
 	active = value
 	interactive = value
-	set_process(value)
+	set_process(value or _hit_time >= 0.0)
 	_update_mouse_mode()
 	if not active and not hoverable and (_hovering or _pressing):
+		if _hovering:
+			hover_ended.emit()
 		_hovering = false
 		_pressing = false
 		_tween_scale(1.0)
@@ -104,6 +116,8 @@ func set_hoverable(value: bool) -> void:
 	hoverable = value
 	_update_mouse_mode()
 	if not value and not active and (_hovering or _pressing):
+		if _hovering:
+			hover_ended.emit()
 		_hovering = false
 		_pressing = false
 		_tween_scale(1.0)
@@ -162,20 +176,31 @@ func is_actionable() -> bool:
 	return active
 
 
-## 受击表现：令牌周围红闪一下；只改显示，不参与规则。
-func play_hit() -> void:
-	if is_instance_valid(_hit_tween) and _hit_tween.is_valid():
-		_hit_tween.kill()
+## 受击表现：令牌周围红闪 + 短促横向抖动；intensity 由伤害占最大生命比例决定。
+## 只改显示，不参与规则。
+func play_hit(intensity := 1.0) -> void:
+	_hit_intensity = clampf(intensity, HIT_FEEDBACK.INTENSITY_MIN, HIT_FEEDBACK.INTENSITY_MAX)
 	hit_flash = 1.0
+	_hit_time = 0.0
+	set_process(true)
 	queue_redraw()
-	_hit_tween = create_tween()
-	_hit_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.32) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func _set_hit_flash(value: float) -> void:
-	hit_flash = value
+## 逐帧衰减红闪与抖动；抖动以增量方式写进 position，布局若中途改位也能正确收尾。
+func _advance_hit(delta: float) -> void:
+	_hit_time += delta
+	hit_flash = HIT_FEEDBACK.flash_at(_hit_time, _hit_intensity)
+	var offset := HIT_FEEDBACK.shake_at(_hit_time, minf(size.x, size.y), _hit_intensity)
+	position += offset - _hit_applied
+	_hit_applied = offset
 	queue_redraw()
+	if _hit_time >= HIT_FEEDBACK.flash_time(_hit_intensity):
+		position -= _hit_applied
+		_hit_applied = Vector2.ZERO
+		_hit_time = -1.0
+		hit_flash = 0.0
+		if not active:
+			set_process(false)
 
 
 ## 更新普通棋子生命；只改显示，不改规则。
@@ -248,20 +273,7 @@ func _draw() -> void:
 			"star": star,
 			"anim_time": _anim_time,
 		})
-		if hit_flash > 0.01:
-			var s := minf(size.x, size.y)
-			var center := size * 0.5
-			draw_circle(center, s * 0.48, Color(1.0, 0.18, 0.12, 0.17 * hit_flash))
-			draw_arc(
-				center,
-				s * 0.46,
-				0.0,
-				TAU,
-				40,
-				Color(1.0, 0.28, 0.18, 0.78 * hit_flash),
-				maxf(2.0, s * 0.035),
-				true
-			)
+		HIT_FEEDBACK.draw(self, size, hit_flash, _hit_intensity)
 	if mode == Mode.TOKEN and badges_visible:
 		HP_BADGE.draw(self, size, hp, max_hp, _badge_font())
 		if atk_known:
@@ -272,6 +284,7 @@ func _on_mouse_entered() -> void:
 	if not ((active and interactive) or hoverable):
 		return
 	_hovering = true
+	hover_started.emit()
 	_refresh_scale(0.12)
 
 
@@ -280,6 +293,7 @@ func _on_mouse_exited() -> void:
 		return
 	_hovering = false
 	_pressing = false
+	hover_ended.emit()
 	_refresh_scale(0.12)
 
 

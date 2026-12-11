@@ -9,14 +9,14 @@ func _hero_def(id: String) -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 
 func _unit_def() -> Dictionary:
 	return {
 		"rarity": 1,
-		"stats": {"hp": 10, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 10, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 

@@ -7,7 +7,7 @@ const DamagePipelineScript = preload("res://core/rules/damage_pipeline.gd")
 func _unit(id: String, side: String, hp: int, atk: int):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(id, id, {
-		"stats": {"hp": hp, "atk": atk, "spd": 5, "mov": 2, "rng": 1},
+		"stats": {"hp": hp, "atk": atk, "mov": 2, "rng": 1},
 		"rarity": 1,
 	}, side, Vector2i.ZERO)
 	return unit

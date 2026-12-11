@@ -109,8 +109,9 @@ func _build_cards() -> void:
 
 	var definitions := [
 		["壹", "单 机 对 弈", "进入棋盘，一人推演"],
-		["贰", "局 域 网 联 机", "同网段建房 · 满二人即刻开局"],
-		["叁", "S t e a m  联 机", "好友房 · 双方准备 · 房主开始"],
+		["贰", "沙 盒 推 演", "破解棋子库 · 任意星级 · 自由摆放"],
+		["叁", "局 域 网 联 机", "同网段建房 · 满二人即刻开局"],
+		["肆", "S t e a m  联 机", "好友房 · 双方准备 · 房主开始"],
 	]
 	for i in definitions.size():
 		var card = ModeCard.new()
@@ -200,11 +201,12 @@ func _layout() -> void:
 		card.size = Vector2(card_w, card_h)
 		card.call("apply_ui", ui)
 
-	_hint.position = Vector2(card_x, card_y + 3.0 * (card_h + card_gap) + 8.0 * ui)
+	var rows := float(_cards.size())
+	_hint.position = Vector2(card_x, card_y + rows * (card_h + card_gap) + 8.0 * ui)
 	_hint.size = Vector2(card_w, 22.0 * ui)
 	_hint.add_theme_font_size_override("font_size", maxi(1, int(round(11.0 * ui))))
 
-	_quick_bar.position = Vector2(card_x, card_y + 3.0 * (card_h + card_gap) + 32.0 * ui)
+	_quick_bar.position = Vector2(card_x, card_y + rows * (card_h + card_gap) + 32.0 * ui)
 	_quick_bar.size = Vector2(card_w, 32.0 * ui)
 	_quick_bar.call("apply_ui", ui)
 
@@ -228,10 +230,15 @@ func _on_card_pressed(index: int) -> void:
 	match index:
 		0:
 			NetSession.leave_session()
+			NetSession.set_local_match_mode("standard")
 			_transition_to(MAIN_SCENE)
 		1:
-			_panel_layer.open(LanPanel)
+			NetSession.leave_session()
+			NetSession.set_local_match_mode("sandbox")
+			_transition_to(MAIN_SCENE)
 		2:
+			_panel_layer.open(LanPanel)
+		3:
 			_panel_layer.open(SteamPanel)
 
 

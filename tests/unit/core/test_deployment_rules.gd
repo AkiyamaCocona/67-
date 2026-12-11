@@ -13,7 +13,7 @@ func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 
@@ -24,7 +24,7 @@ func _piece_def(piece_id: String, rarity := 1, cost := 3) -> Dictionary:
 		"cost": cost,
 		"is_hero": false,
 		"flags": {"shop_eligible": true},
-		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": 1},
+		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
 	}
 
 

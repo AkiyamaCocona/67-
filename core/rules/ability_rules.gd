@@ -1,0 +1,293 @@
+class_name AbilityRules
+extends RefCounted
+
+## 主动技能规则（F4）。
+##
+## 2026-12-11 已确认：
+## - 墨将「墨锋」：2 金 + 行动；1C 内敌方非英雄；伤害 = ceil(目标最大生命 × 50%)，
+##   直接扣 HP，不套 ATK/暴击/减伤管线。
+## - 玉主「玉鸣」：3 金 + 行动；3C（切比雪夫 3）内敌方非英雄，不需要视线；
+##   固定伤害（普通伤害管线，可吃未来的加成）；若伤害后 HP 恰好为 0，
+##   该技能永久伤害 +1（整局累积、无上限、重赛重置）。
+##
+## 纯逻辑：不读输入、不碰视图、不执行网络。
+
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
+
+const ERR_NO_MATCH := "ERR_NO_MATCH"
+const ERR_PHASE := "ERR_PHASE"
+const ERR_NOT_YOUR_TURN := "ERR_NOT_YOUR_TURN"
+const ERR_NO_CASTER := "ERR_NO_CASTER"
+const ERR_CANNOT_ACT := "ERR_CANNOT_ACT"
+const ERR_NO_TARGET := "ERR_NO_TARGET"
+const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
+const ERR_NO_ABILITY := "ERR_NO_ABILITY"
+const ERR_NO_EFFECT := "ERR_NO_EFFECT"
+const ERR_NOT_ENOUGH_GOLD := "ERR_NOT_ENOUGH_GOLD"
+
+
+## 技能射程内的所有格子（不含施法者自身）。
+static func target_cells(state, caster, ability: Dictionary) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if state == null or caster == null or ability.is_empty():
+		return result
+	if not _can_act_now(state, caster):
+		return result
+	var target_data := _target_data(ability)
+	var radius := maxi(1, int(target_data.get("range", 1)))
+	var chebyshev := str(target_data.get("pattern", "chebyshev")) != "orthogonal"
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			if dx == 0 and dy == 0:
+				continue
+			var in_range := maxi(absi(dx), absi(dy)) <= radius if chebyshev \
+				else absi(dx) + absi(dy) <= radius
+			if not in_range:
+				continue
+			var cell: Vector2i = caster.pos + Vector2i(dx, dy)
+			if state.board.is_inside(cell):
+				result.append(cell)
+	return result
+
+
+## 当前合法目标：cell -> unit_id。
+static func targets(state, caster, ability: Dictionary) -> Dictionary:
+	var result: Dictionary = {}
+	for cell in target_cells(state, caster, ability):
+		var target_id: String = state.board.unit_at(cell)
+		if target_id == "":
+			continue
+		var target = state.find_unit(target_id)
+		if can_target(state, caster, target, ability):
+			result[cell] = target_id
+	return result
+
+
+## 目标是否合法（阵营 / 非英雄 / 射程 / 可行动）。
+static func can_target(state, caster, target, ability: Dictionary) -> bool:
+	if state == null or caster == null or target == null or ability.is_empty():
+		return false
+	if not _can_act_now(state, caster):
+		return false
+	if not target.is_alive() or caster.side == target.side:
+		return false
+	var selector := str(_target_data(ability).get("selector", ""))
+	if selector == "enemy_non_hero" and bool(target.is_hero):
+		return false
+	return _in_range(caster, target.pos, ability)
+
+
+## 执行技能。返回 ok / error_code / damage / target_hp / events。
+static func apply_ability(
+	state, caster_id: String, target_id: String, ability: Dictionary
+) -> Dictionary:
+	var cast := _check_cast(state, caster_id, target_id, ability)
+	if not bool(cast.get("ok", false)):
+		return _fail(str(cast.get("error_code", "")))
+
+	var caster = cast["caster"]
+	var target = cast["target"]
+	var player = cast["player"]
+	var damage := _effect_damage(caster, target, ability)
+	if damage <= 0:
+		return _fail(ERR_NO_EFFECT)
+
+	var target_cell: Vector2i = target.pos
+	var hp_before: int = target.hp
+	var applied: int = target.take_damage(damage)
+	# 荣誉击杀：伤害结算后 HP 恰好为 0（过量伤害不算；护盾吸收后 HP 恰好为 0 也算）。
+	var honorable := _is_honorable_kill(hp_before, target.hp)
+	player.gold = maxi(0, int(player.gold) - int(cast["gold_cost"]))
+	caster.mark_acted()
+
+	var ability_id := str(ability.get("id", ""))
+	var bonus_before: int = caster.ability_bonus(ability_id)
+	var bonus_after: int = bonus_before
+	if honorable:
+		bonus_after = caster.add_ability_bonus(ability_id, _honorable_kill_bonus(ability))
+	var bonus_delta := bonus_after - bonus_before
+
+	var event := {
+		"type": "ability_used",
+		"caster_id": caster_id,
+		"ability_id": ability_id,
+		"target_id": target_id,
+		"target_cell": target_cell,
+		"damage": applied,
+		"target_hp": maxi(0, int(target.hp)),
+		"hp_before": hp_before,
+		"honorable": honorable,
+		"damage_bonus_after": bonus_after,
+		"damage_bonus_delta": bonus_delta,
+	}
+	state.ability_events = [event]
+	state.ability_seq = int(state.ability_seq) + 1
+	return _finish_event(state, event)
+
+
+## 施法前置校验；成功时返回 caster / target / player / gold_cost。
+static func _check_cast(
+	state, caster_id: String, target_id: String, ability: Dictionary
+) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error_code": ERR_NO_MATCH}
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return {"ok": false, "error_code": ERR_PHASE}
+	var caster = state.find_unit(caster_id)
+	if caster == null:
+		return {"ok": false, "error_code": ERR_NO_CASTER}
+	if caster.side != state.active_side:
+		return {"ok": false, "error_code": ERR_NOT_YOUR_TURN}
+	if not ActionWindowScript.is_actionable(caster, state.active_side):
+		return {"ok": false, "error_code": ERR_CANNOT_ACT}
+	var target = state.find_unit(target_id)
+	if target == null:
+		return {"ok": false, "error_code": ERR_NO_TARGET}
+	if not can_target(state, caster, target, ability):
+		return {"ok": false, "error_code": ERR_INVALID_TARGET}
+	var player = state.get_player(caster.side)
+	if player == null:
+		return {"ok": false, "error_code": ERR_NOT_YOUR_TURN}
+	var gold_cost := maxi(0, int(ability.get("gold_cost", 0)))
+	if int(player.gold) < gold_cost:
+		return {"ok": false, "error_code": ERR_NOT_ENOUGH_GOLD}
+	return {
+		"ok": true,
+		"error_code": "",
+		"caster": caster,
+		"target": target,
+		"player": player,
+		"gold_cost": gold_cost,
+	}
+
+
+## 事件入账后检查英雄胜负，并组装命令结果。
+static func _finish_event(state, event: Dictionary) -> Dictionary:
+	var winner: String = MatchFlowScript.check_match_end(state)
+	var events: Array = [event]
+	if winner != "":
+		events.append({"type": "match_end", "winner": winner})
+	return {
+		"ok": true,
+		"error_code": "",
+		"caster_id": str(event.get("caster_id", "")),
+		"ability_id": str(event.get("ability_id", "")),
+		"target_id": str(event.get("target_id", "")),
+		"target_cell": event.get("target_cell", Vector2i.ZERO),
+		"damage": int(event.get("damage", 0)),
+		"target_hp": int(event.get("target_hp", 0)),
+		"honorable": bool(event.get("honorable", false)),
+		"damage_bonus_after": int(event.get("damage_bonus_after", 0)),
+		"damage_bonus_delta": int(event.get("damage_bonus_delta", 0)),
+		"winner": winner,
+		"events": events,
+	}
+
+
+static func _target_data(ability: Dictionary) -> Dictionary:
+	var value = ability.get("target", {})
+	return value if typeof(value) == TYPE_DICTIONARY else {}
+
+
+static func _in_range(caster, cell: Vector2i, ability: Dictionary) -> bool:
+	var target_data := _target_data(ability)
+	var radius := maxi(1, int(target_data.get("range", 1)))
+	var delta: Vector2i = cell - caster.pos
+	if str(target_data.get("pattern", "chebyshev")) == "orthogonal":
+		return absi(delta.x) + absi(delta.y) <= radius
+	return maxi(absi(delta.x), absi(delta.y)) <= radius
+
+
+## 支持两类伤害效果：
+## - damage_max_hp_percent：按目标最大生命百分比（墨锋，直接扣 HP）。
+## - damage：flat + power × 施法者 ATK，走 DamagePipeline（玉鸣；可吃已有的
+##   damage_bonus / damage_reduction / 易伤），再加该技能的永久伤害加值。
+## 暴击需要随机源，当前不传 can_crit（加成效果尚未实现）。
+static func _effect_damage(caster, target, ability: Dictionary) -> int:
+	var effects = ability.get("effects", [])
+	if typeof(effects) != TYPE_ARRAY:
+		return 0
+	var ability_id := str(ability.get("id", ""))
+	var permanent: int = caster.ability_bonus(ability_id) if caster != null else 0
+	var total := 0
+	for effect in effects:
+		if typeof(effect) != TYPE_DICTIONARY:
+			continue
+		var effect_type := str(effect.get("type", ""))
+		if effect_type == "damage_max_hp_percent":
+			var percent := float(effect.get("percent", 0.0))
+			if percent <= 0.0:
+				continue
+			var raw := float(target.max_hp) * percent
+			var amount := ceili(raw) if str(effect.get("rounding", "ceil")) == "ceil" \
+				else int(floor(raw))
+			total += maxi(0, amount)
+		elif effect_type == "damage":
+			var flat: int = maxi(0, int(effect.get("flat", 0))) + permanent
+			total += DamagePipelineScript.compute_damage(
+				caster,
+				target,
+				float(effect.get("power", 0.0)),
+				flat,
+				str(effect.get("damage_type", "magic")),
+				false
+			)
+	return total
+
+
+## 技能面板预览：flat 伤害 + 该技能的永久加值（不含目标相关修正）。
+static func flat_damage_preview(caster, ability: Dictionary) -> int:
+	var effects = ability.get("effects", [])
+	if typeof(effects) != TYPE_ARRAY:
+		return 0
+	var ability_id := str(ability.get("id", ""))
+	var permanent: int = caster.ability_bonus(ability_id) if caster != null else 0
+	var total := 0
+	for effect in effects:
+		if typeof(effect) != TYPE_DICTIONARY:
+			continue
+		if str(effect.get("type", "")) == "damage":
+			total += maxi(0, int(effect.get("flat", 0))) + permanent
+	return total
+
+
+## 恰好击杀：伤害结算后 HP 正好为 0；过量伤害（HP < 0）不算。
+static func _is_honorable_kill(hp_before: int, hp_after: int) -> bool:
+	return hp_before > 0 and hp_after == 0
+
+
+## 技能数据里声明的「恰好击杀 → 永久伤害 +N」。
+static func _honorable_kill_bonus(ability: Dictionary) -> int:
+	var effects = ability.get("effects", [])
+	if typeof(effects) != TYPE_ARRAY:
+		return 0
+	var total := 0
+	for effect in effects:
+		if typeof(effect) != TYPE_DICTIONARY:
+			continue
+		if str(effect.get("type", "")) != "ability_damage_bonus":
+			continue
+		if str(effect.get("condition", "")) != "honorable_kill":
+			continue
+		total += maxi(0, int(effect.get("amount", 0)))
+	return total
+
+
+static func _can_act_now(state, unit) -> bool:
+	if state == null or unit == null:
+		return false
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return false
+	if unit.side != state.active_side:
+		return false
+	return ActionWindowScript.is_actionable(unit, state.active_side)
+
+
+static func _fail(error_code: String) -> Dictionary:
+	return {
+		"ok": false,
+		"error_code": error_code,
+		"events": [],
+	}

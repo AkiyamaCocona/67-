@@ -10,7 +10,7 @@ func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 
@@ -258,7 +258,7 @@ func test_non_hero_unit_is_created_and_removed() -> void:
 	MatchFlowScript.start_match(state)
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("p_blade", "ink_blade", {
-		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": 1},
+		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
 		"rarity": 1,
 	}, "player", Vector2i(2, 6))
 	state.get_player("player").add_unit(unit)
@@ -292,7 +292,7 @@ func test_star_bonuses_and_pending_merge_are_copied() -> void:
 	var player = state.get_player("player")
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("p_star", "ink_blade", {
-		"stats": {"hp": 140, "atk": 24, "spd": 6, "mov": 3, "rng": 1},
+		"stats": {"hp": 140, "atk": 24, "mov": 3, "rng": 1},
 		"rarity": 1,
 	}, "player", Vector2i(2, 6), 2, {"hp": 10, "atk": 5})
 	player.add_unit(unit)
@@ -339,6 +339,137 @@ func test_star_bonuses_and_pending_merge_are_copied() -> void:
 	assert_eq(int(mirror.pending_merge.get("star", 0)), 2, "pending star copied")
 	assert_eq(int(mirror.merge_seq), 3, "merge seq copied")
 	assert_eq(mirror.merge_events.size(), 1, "merge events copied")
+
+
+func test_ability_events_are_copied() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	state.ability_seq = 2
+	state.ability_events = [{
+		"type": "ability_used",
+		"caster_id": "player_hero",
+		"ability_id": "hero_ink_general_skill",
+		"target_id": "e_blade",
+		"target_cell": Vector2i(4, 4),
+		"damage": 35,
+		"target_hp": 35,
+	}]
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "ability snapshot valid")
+	assert_eq(int(snapshot.get("ability_seq", 0)), 2, "ability seq captured")
+	assert_eq((snapshot.get("ability_events", []) as Array).size(), 1, "ability events captured")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply ability snapshot")
+	assert_eq(int(mirror.ability_seq), 2, "ability seq copied")
+	assert_eq(mirror.ability_events.size(), 1, "ability events copied")
+	assert_eq(
+		mirror.ability_events[0].get("target_cell", Vector2i.ZERO),
+		Vector2i(4, 4),
+		"target cell copied"
+	)
+
+
+func test_ability_bonuses_are_copied() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var hero = state.get_hero("player")
+	hero.ability_bonuses["hero_jade_sovereign_skill"] = 2
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "ability bonus snapshot valid")
+	var unit_info: Dictionary = {}
+	for info in snapshot.get("units", []):
+		if str(info.get("id", "")) == str(hero.battle_unit_id):
+			unit_info = info
+			break
+	assert_eq(
+		int((unit_info.get("ability_bonuses", {}) as Dictionary).get("hero_jade_sovereign_skill", 0)),
+		2, "ability bonus captured"
+	)
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply ability bonus snapshot")
+	var copied = mirror.get_hero("player")
+	assert_eq(copied.ability_bonus("hero_jade_sovereign_skill"), 2, "ability bonus copied")
+	assert_eq(copied.ability_bonus("hero_ink_general_skill"), 0, "missing ability defaults to 0")
+
+
+func test_cloud_state_and_enhancements_are_copied() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data("p_cloud", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+	}, "player", Vector2i(2, 0), 1)
+	unit.cloud_used_this_turn = true
+	unit.set_enhancements(["monkey_enhance_anshen"])
+	player.add_unit(unit)
+	assert_true(state.board.place(unit.battle_unit_id, unit.pos), "place cloud unit")
+	player.set_bench_piece(
+		3, "monkey_king", 1, {}, ["monkey_enhance_huoyan"]
+	)
+	state.cloud_seq = 4
+	state.cloud_events = [{
+		"type": "cloud_used",
+		"caster_id": "p_cloud",
+		"ability_id": "monkey_somersault_cloud",
+		"from_cell": Vector2i(2, 0),
+		"to_cell": Vector2i(5, 7),
+		"enhancement_id": "monkey_enhance_anshen",
+	}]
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "cloud snapshot valid")
+	var unit_info: Dictionary = {}
+	for info in snapshot.get("units", []):
+		if str(info.get("id", "")) == "p_cloud":
+			unit_info = info
+			break
+	assert_true(bool(unit_info.get("cloud_used", false)), "cloud used captured")
+	assert_eq(
+		(unit_info.get("enhancements", []) as Array).size(), 1,
+		"unit enhancements captured"
+	)
+	assert_eq(int(snapshot.get("cloud_seq", 0)), 4, "cloud seq captured")
+	var players: Dictionary = snapshot.get("players", {})
+	var player_info: Dictionary = players.get("player", {})
+	var bench: Array = player_info.get("bench", [])
+	assert_eq(
+		((bench[3] as Dictionary).get("enhancements", []) as Array).size(), 1,
+		"bench enhancements captured"
+	)
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply cloud snapshot")
+	var copied = mirror.find_unit("p_cloud")
+	assert_true(copied != null, "cloud unit copied")
+	if copied != null:
+		assert_true(copied.cloud_used_this_turn, "cloud used copied")
+		assert_true(copied.has_enhancement("monkey_enhance_anshen"), "unit enhanced copied")
+	assert_eq(
+		mirror.get_player("player").bench_enhancements(3),
+		["monkey_enhance_huoyan"],
+		"bench enhancement copied"
+	)
+	assert_eq(int(mirror.cloud_seq), 4, "cloud seq copied")
+	assert_eq(
+		mirror.cloud_events[0].get("to_cell", Vector2i.ZERO),
+		Vector2i(5, 7),
+		"cloud to-cell copied"
+	)
+
+
+func test_duplicate_enhancements_are_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var snapshot := SnapshotScript.capture(state)
+	(snapshot["units"] as Array)[0]["enhancements"] = ["e1", "e1"]
+	assert_false(SnapshotScript.is_valid(snapshot), "duplicate enhancements invalid")
 
 
 func test_invalid_snapshot_rejected() -> void:

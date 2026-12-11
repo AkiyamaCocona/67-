@@ -36,6 +36,8 @@ pwsh -File tests/net/run_lan_purchase_pair.ps1
 pwsh -File tests/net/run_lan_merge_pair.ps1
 pwsh -File tests/net/run_lan_sell_pair.ps1
 pwsh -File tests/net/run_lan_attack_pair.ps1
+pwsh -File tests/net/run_lan_ability_pair.ps1
+pwsh -File tests/net/run_lan_cloud_pair.ps1
 ```
 
 - `lan_lobby_pair`：直接调 `NetSession`，验证握手、阵营、满 2 人 `START`。
@@ -49,6 +51,8 @@ pwsh -File tests/net/run_lan_attack_pair.ps1
 - `lan_merge_pair`：验证客机买第三枚 → 房主合成 2★ + `pending_merge` → 客机发 `place_merged_piece` → 双方断言落点/星级/属性。
 - `lan_sell_pair`：验证房主/客机棋盘与备战席出售、金币 +1、返池、英雄拒绝，以及 `sell_unit` / `sell_bench` 命令与快照同步。
 - `lan_attack_pair`：验证全棋子攻击命令 `attack_unit`、房主执行、英雄/普通棋子 HP 与 `acted` 快照同步，以及客机从快照反推四次攻击动画。
+- `lan_ability_pair`：验证英雄技能命令 `use_ability`、房主执行墨锋（2 金、目标最大生命 50% 向上取整、英雄 `acted`）、客机按 `ability_seq/ability_events` 播放一次技能表现且不误判成普攻，以及客机伪造越权技能命令被拒绝。
+- `lan_cloud_pair`：验证猴哥筋斗云命令 `use_cloud`、房主执行移动 + 随机强化（0 金、不消耗 `acted`）、客机按 `cloud_seq/cloud_events` 播放一次腾云表现并同步 `enhancements/cloud_used`，以及客机伪造越权筋斗云命令被拒绝。
 
 期望各组都 host/client exit 0。
 

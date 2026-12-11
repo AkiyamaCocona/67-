@@ -34,6 +34,11 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 		face = base.darkened(0.38)
 		rim = base.lightened(0.24)
 		accent = Color("#bfe3d4")
+	if theme == "wukong":
+		# 黑 / 金 / 红：黑面、朱红边、金色纹样。
+		face = base.darkened(0.68)
+		rim = Color("#8f2f22")
+		accent = Color("#d9a441")
 	if rarity >= 5:
 		face = face.darkened(0.10)
 		rim = rim.lightened(0.06)

@@ -12,6 +12,10 @@ signal attack_visual_requested(
 )
 ## 客机收到新快照时，如果房主发生了三合，请求本地播放一次合成动画。
 signal merge_visual_requested(events: Array)
+## 客机收到新快照时，如果房主释放了主动技能，请求本地播放一次技能表现。
+signal skill_visual_requested(events: Array)
+## 客机收到新快照时，如果房主释放了筋斗云，请求本地播放腾云移动。
+signal cloud_visual_requested(events: Array)
 ## 重赛意愿变化，main 用它刷新结算层按钮/状态。
 signal rematch_status_changed(status: Dictionary)
 ## 新局已经开始（房主重建完成 / 客机收到 start），main 隐藏结算层并同步。
@@ -35,9 +39,13 @@ const COMMAND_REFRESH_SHOP := "refresh_shop"
 const COMMAND_SET_SHOP_LOCK := "set_shop_lock"
 const COMMAND_BUY_PIECE := "buy_piece"
 const COMMAND_DEPLOY_PIECE := "deploy_piece"
+const COMMAND_MOVE_BENCH := "move_bench"
+const COMMAND_SWAP_BENCH := "swap_bench"
 const COMMAND_SELL_UNIT := "sell_unit"
 const COMMAND_SELL_BENCH := "sell_bench"
 const COMMAND_ATTACK_UNIT := "attack_unit"
+const COMMAND_USE_ABILITY := "use_ability"
+const COMMAND_USE_CLOUD := "use_cloud"
 const COMMAND_PLACE_MERGED_PIECE := "place_merged_piece"
 const COMMAND_OPEN_CHEST := "open_chest"
 const COMMAND_CHOOSE_CHEST_REWARD := "choose_chest_reward"
@@ -299,6 +307,58 @@ func request_deploy_piece(bench_index: int, cell: Vector2i) -> bool:
 	return true
 
 
+## 备战席内部移动（棋子/宝箱 → 空格）：房主直接执行并广播；客机只发 move_bench。
+func request_move_bench(from_index: int, to_index: int) -> bool:
+	if from_index < 0 or to_index < 0 or from_index == to_index:
+		return false
+	if not _can_request(ActionGateRulesScript.CMD_MOVE_BENCH):
+		return false
+
+	if _host:
+		var result: Dictionary = director.move_bench(from_index, to_index)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_MOVE_BENCH, {
+		"from": from_index,
+		"to": to_index,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 备战席内交换（两个占用物互换）：房主直接执行并广播；客机只发 swap_bench。
+func request_swap_bench(from_index: int, to_index: int) -> bool:
+	if from_index < 0 or to_index < 0 or from_index == to_index:
+		return false
+	if not _can_request(ActionGateRulesScript.CMD_SWAP_BENCH):
+		return false
+
+	if _host:
+		var result: Dictionary = director.swap_bench(from_index, to_index)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_SWAP_BENCH, {
+		"from": from_index,
+		"to": to_index,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
 ## 出售棋盘上的己方普通棋子：房主直接执行并广播；客机只发 sell_unit 命令。
 func request_sell_unit(unit_id: String) -> bool:
 	if unit_id == "" or not _can_request(ActionGateRulesScript.CMD_SELL_UNIT):
@@ -433,6 +493,60 @@ func request_attack_unit(attacker_id: String, target_id: String) -> bool:
 	if not _net.send_match_command(COMMAND_ATTACK_UNIT, {
 		"attacker": attacker_id,
 		"target": target_id,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 英雄主动技能：房主直接执行并广播；客机只发 use_ability 命令。
+func request_use_ability(caster_id: String, ability_id: String, target_id: String) -> bool:
+	if caster_id == "" or ability_id == "" or target_id == "":
+		return false
+	if not _can_request(ActionGateRulesScript.CMD_USE_ABILITY):
+		return false
+
+	if _host:
+		var result: Dictionary = director.use_ability(caster_id, ability_id, target_id)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_USE_ABILITY, {
+		"caster": caster_id,
+		"ability": ability_id,
+		"target": target_id,
+	}):
+		return false
+	_pending = true
+	hud.set_enabled(false)
+	hud.set_status("已提交 · 等待房主")
+	return true
+
+
+## 猴哥筋斗云：房主直接执行并广播；客机只发 use_cloud 命令。
+func request_use_cloud(caster_id: String, cell: Vector2i) -> bool:
+	if caster_id == "":
+		return false
+	if not _can_request(ActionGateRulesScript.CMD_USE_CLOUD):
+		return false
+
+	if _host:
+		var result: Dictionary = director.use_cloud(caster_id, cell)
+		if not bool(result.get("ok", false)):
+			return false
+		_broadcast_snapshot()
+		_refresh()
+		return true
+
+	if not _net.send_match_command(COMMAND_USE_CLOUD, {
+		"caster": caster_id,
+		"col": cell.x,
+		"row": cell.y,
 	}):
 		return false
 	_pending = true
@@ -825,6 +939,38 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 		_refresh()
 		return
 
+	if command == COMMAND_MOVE_BENCH:
+		var bench_move_payload: Dictionary = _parse_move_bench_payload(payload)
+		if bench_move_payload.is_empty():
+			_resync_client()
+			return
+		var bench_move_result: Dictionary = director.move_bench(
+			int(bench_move_payload["from"]), int(bench_move_payload["to"])
+		)
+		if not bool(bench_move_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_SWAP_BENCH:
+		var bench_swap_payload: Dictionary = _parse_move_bench_payload(payload)
+		if bench_swap_payload.is_empty():
+			_resync_client()
+			return
+		var bench_swap_result: Dictionary = director.swap_bench(
+			int(bench_swap_payload["from"]), int(bench_swap_payload["to"])
+		)
+		if not bool(bench_swap_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
 	if command == COMMAND_SELL_UNIT:
 		var sell_payload: Dictionary = _parse_sell_unit_payload(payload)
 		if sell_payload.is_empty():
@@ -846,6 +992,40 @@ func _on_command_received(side: String, command: String, payload: Dictionary) ->
 			return
 		var sell_bench_result: Dictionary = director.sell_bench(int(sell_bench_payload["index"]))
 		if not bool(sell_bench_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_USE_ABILITY:
+		var ability_payload: Dictionary = _parse_ability_payload(payload)
+		if ability_payload.is_empty():
+			_resync_client()
+			return
+		var ability_result: Dictionary = director.use_ability(
+			str(ability_payload["caster"]),
+			str(ability_payload["ability"]),
+			str(ability_payload["target"])
+		)
+		if not bool(ability_result.get("ok", false)):
+			_resync_client()
+			return
+		_clear_selection()
+		_broadcast_snapshot()
+		_refresh()
+		return
+
+	if command == COMMAND_USE_CLOUD:
+		var cloud_payload: Dictionary = _parse_cloud_payload(payload)
+		if cloud_payload.is_empty():
+			_resync_client()
+			return
+		var cloud_result: Dictionary = director.use_cloud(
+			str(cloud_payload["caster"]), cloud_payload["cell"]
+		)
+		if not bool(cloud_result.get("ok", false)):
 			_resync_client()
 			return
 		_clear_selection()
@@ -909,6 +1089,32 @@ func _parse_deploy_payload(payload: Dictionary) -> Dictionary:
 	}
 
 
+func _parse_cloud_payload(payload: Dictionary) -> Dictionary:
+	var caster := str(payload.get("caster", ""))
+	var col = payload.get("col", null)
+	var row = payload.get("row", null)
+	if caster == "" or not _is_number(col) or not _is_number(row):
+		return {}
+	return {
+		"caster": caster,
+		"cell": Vector2i(int(col), int(row)),
+	}
+
+
+func _parse_move_bench_payload(payload: Dictionary) -> Dictionary:
+	var from_value = payload.get("from", null)
+	var to_value = payload.get("to", null)
+	if not _is_number(from_value) or not _is_number(to_value):
+		return {}
+	var from_index := int(from_value)
+	var to_index := int(to_value)
+	if from_index < 0 or from_index >= 8 or to_index < 0 or to_index >= 8:
+		return {}
+	if from_index == to_index:
+		return {}
+	return {"from": from_index, "to": to_index}
+
+
 func _parse_unlock_bench_payload(payload: Dictionary) -> Dictionary:
 	var index = payload.get("index", null)
 	if not _is_number(index) or int(index) < 0 or int(index) >= 8:
@@ -961,6 +1167,15 @@ func _parse_attack_payload(payload: Dictionary) -> Dictionary:
 	if attacker_id == "" or target_id == "" or attacker_id == target_id:
 		return {}
 	return {"attacker": attacker_id, "target": target_id}
+
+
+func _parse_ability_payload(payload: Dictionary) -> Dictionary:
+	var caster_id := str(payload.get("caster", ""))
+	var ability_id := str(payload.get("ability", ""))
+	var target_id := str(payload.get("target", ""))
+	if caster_id == "" or ability_id == "" or target_id == "" or caster_id == target_id:
+		return {}
+	return {"caster": caster_id, "ability": ability_id, "target": target_id}
 
 
 func _parse_move_payload(payload: Dictionary) -> Dictionary:
@@ -1029,6 +1244,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
 	var merge_seq_before := int(director.state.merge_seq)
+	var ability_seq_before := int(director.state.ability_seq)
+	var cloud_seq_before := int(director.state.cloud_seq)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, director.state):
 		return
 	_pending = false
@@ -1041,9 +1258,22 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 		and not director.state.merge_events.is_empty():
 		merge_visual_requested.emit(director.state.merge_events.duplicate(true))
 
+	# 技能事件优先：技能也消耗行动并扣 HP，不能让攻击反推把它误判成普攻。
+	var ability_played := false
+	if not suppress_visual \
+		and int(director.state.ability_seq) > ability_seq_before \
+		and not director.state.ability_events.is_empty():
+		ability_played = true
+		skill_visual_requested.emit(director.state.ability_events.duplicate(true))
+
+	if not suppress_visual \
+		and int(director.state.cloud_seq) > cloud_seq_before \
+		and not director.state.cloud_events.is_empty():
+		cloud_visual_requested.emit(director.state.cloud_events.duplicate(true))
+
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。
-	if not suppress_visual:
+	if not suppress_visual and not ability_played:
 		var inferred := _infer_attack_visual(director.state, units_before, acted_before)
 		if not inferred.is_empty():
 			attack_visual_requested.emit(

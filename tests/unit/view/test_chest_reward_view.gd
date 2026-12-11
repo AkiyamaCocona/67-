@@ -16,14 +16,14 @@ func _pieces() -> Dictionary:
 			"rarity": 2,
 			"name_key": "piece.a2.name",
 			"faction": "ink_court",
-			"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": 1},
+			"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
 		},
 		"b2": {
 			"id": "b2",
 			"rarity": 2,
 			"name_key": "piece.b2.name",
 			"faction": "jade_court",
-			"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": 1},
+			"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
 		},
 	}
 

@@ -11,6 +11,9 @@ signal refresh_requested
 signal lock_toggled(locked: bool)
 signal slot_pressed(index: int)
 signal slot_drag_started(index: int)
+## 指针进入/离开货位：介绍框等被动提示层用。
+signal slot_hovered(index: int)
+signal slot_unhovered(index: int)
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const SLOT_SCRIPT := preload("res://scripts/shop/shop_slot_view.gd")
@@ -167,6 +170,8 @@ func _build_slots() -> void:
 		slot.setup(i, _font)
 		slot.pressed.connect(func(index: int) -> void: slot_pressed.emit(index))
 		slot.drag_started.connect(func(index: int) -> void: slot_drag_started.emit(index))
+		slot.hovered.connect(func(index: int) -> void: slot_hovered.emit(index))
+		slot.unhovered.connect(func(index: int) -> void: slot_unhovered.emit(index))
 		_panel.add_child(slot)
 		_slots.append(slot)
 
@@ -197,6 +202,14 @@ func layout_for(screen_size: Vector2, left_x := -1.0) -> void:
 
 func panel_rect() -> Rect2:
 	return Rect2(_panel.position, _panel.size)
+
+
+## 某货位在屏幕上的矩形（介绍框定位用）。
+func slot_global_rect(index: int) -> Rect2:
+	if index < 0 or index >= _slots.size():
+		return Rect2()
+	var slot: Control = _slots[index]
+	return slot.get_global_rect()
 
 
 func _layout_frame() -> void:

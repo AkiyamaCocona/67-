@@ -27,13 +27,23 @@ func test_piece_and_hero_fields() -> void:
 func test_turn_flags() -> void:
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "ink_blade", {
-		"stats": {"hp": 10, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 10, "atk": 1, "mov": 1, "rng": 1},
 		"rarity": 1,
 	}, "player", Vector2i.ZERO)
 
 	unit.entered_board_this_turn = true
+	unit.cloud_used_this_turn = true
 	unit.mark_acted()
 	assert_true(unit.has_acted_this_turn)
+	assert_true(unit.cloud_used_this_turn)
 	unit.begin_turn()
 	assert_false(unit.has_acted_this_turn)
 	assert_false(unit.entered_board_this_turn)
+	assert_false(unit.cloud_used_this_turn)
+	assert_true(unit.add_enhancement("e1"), "first enhancement added")
+	assert_false(unit.add_enhancement("e1"), "duplicate enhancement ignored")
+	assert_true(unit.has_enhancement("e1"))
+	unit.set_enhancements(["e2", "e1", "e2"])
+	assert_eq(unit.enhancements, ["e2", "e1"], "bulk restore dedupes in order")
+	unit.begin_turn()
+	assert_eq(unit.enhancements, ["e2", "e1"], "enhancements persist across turns")

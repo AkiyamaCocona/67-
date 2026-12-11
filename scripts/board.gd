@@ -9,6 +9,9 @@ signal unit_pressed(unit_id: String)
 signal move_target_pressed(cell: Vector2i)
 ## 移动选择中点击了其他位置（含棋子本身/不可达格）。
 signal selection_cancelled()
+## 指针进入/离开有棋子的格子（含棋子本体）：只用于介绍框等被动提示层。
+signal unit_hovered(unit_id: String)
+signal unit_hover_ended(unit_id: String)
 
 const FRAME_SHADER := preload("res://shaders/board_frame.gdshader")
 const MURAL_FRAME_SHADER := preload("res://shaders/dunhuang_frame.gdshader")
@@ -22,8 +25,14 @@ const HERO_PIECE_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const UNIT_ATTACK_FX_SCRIPT := preload("res://scripts/board/unit_attack_fx.gd")
+const INK_SLASH_FX_SCRIPT := preload("res://scripts/board/ink_slash_fx.gd")
+const JADE_SKILL_FX_SCRIPT := preload("res://scripts/board/jade_skill_fx.gd")
+const CLOUD_MOVE_FX_SCRIPT := preload("res://scripts/board/cloud_move_fx.gd")
 const HERO_DEATH_FX_SCRIPT := preload("res://scripts/board/hero_death_fx.gd")
+const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 const HERO_DEATH_DURATION := 0.72
+## 技能命中后，阵亡棋子视图在受击表现播完前保留的时长（秒）。
+const SKILL_HIT_HOLD := 0.24
 
 const FRAME_RATIO := 0.0923
 const LOTUS_PAD_RATIO := 0.040
@@ -158,6 +167,7 @@ var _unit_tweens: Dictionary = {}
 var _animated_units: Dictionary = {}
 var _move_targets: Dictionary = {}
 var _place_targets: Dictionary = {}
+var _skill_targets: Dictionary = {}
 var _damage_font: SystemFont
 
 
@@ -242,6 +252,7 @@ func set_locked(value: bool) -> void:
 	if _locked:
 		clear_move_targets()
 		clear_place_targets()
+		clear_skill_targets()
 
 
 ## 设置当前视角的己方：视角另一侧的单位统一用红色边框区分。
@@ -350,6 +361,32 @@ func clear_place_targets() -> void:
 	_place_targets.clear()
 
 
+## 技能瞄准高亮：红色准星框标出合法目标格。
+func set_skill_targets(cells: Array) -> void:
+	clear_skill_targets()
+	if _locked:
+		return
+	for cell in cells:
+		var pos := Vector2i(cell)
+		var index := _cell_index(pos)
+		if index < 0 or index >= _tiles.size():
+			continue
+		_skill_targets[pos] = true
+		_tiles[index].set_skill_highlight(true)
+
+
+func clear_skill_targets() -> void:
+	for cell in _skill_targets:
+		var index := _cell_index(cell)
+		if index >= 0 and index < _tiles.size():
+			_tiles[index].set_skill_highlight(false)
+	_skill_targets.clear()
+
+
+func has_skill_targets() -> bool:
+	return not _skill_targets.is_empty()
+
+
 ## 全局坐标 → 棋盘逻辑格；不在任何格子上返回 (-1, -1)。
 ## 走 tile.position 而不是自己反算，翻转视角时也正确。
 func cell_at_global(global_pos: Vector2) -> Vector2i:
@@ -449,6 +486,92 @@ func play_attack(
 	return UNIT_ATTACK_FX_SCRIPT.play(
 		self, attacker_id, target_id, damage, ranged, target_hp
 	)
+
+
+## 播放一次技能表现。visual_id 来自技能数据（ink_slash / jade_chime）。
+## target_cell 由权威事件给出，目标已被移除时仍能在正确位置显示。
+## target_hp == 0 时暂时保留阵亡棋子视图，等受击表现播完再移除。
+## 返回表现时长。
+func play_skill(
+	caster_id: String,
+	target_id: String,
+	damage: int,
+	target_cell: Vector2i,
+	visual_id := "ink_slash",
+	honorable := false,
+	bonus_after := 0,
+	bonus_delta := 0,
+	target_hp := -1
+) -> float:
+	var target_global := cell_global_center(target_cell)
+	var from := unit_global_center(caster_id)
+	if is_instance_valid(unit_view(caster_id)):
+		from = unit_edge_point(caster_id, target_global - from)
+
+	var held_id := ""
+	var target_view = unit_view(target_id)
+	if target_hp == 0 and is_instance_valid(target_view) \
+		and not target_view.has_method("play_death"):
+		held_id = target_id
+		_dying_units[target_id] = true
+		begin_unit_animation(target_id)
+
+	if visual_id == "jade_chime":
+		var cell_rect := cell_global_rect(target_cell)
+		var cell_size := cell_rect.size.x if cell_rect.size.x > 0.0 else 64.0
+		var jade_fx = JADE_SKILL_FX_SCRIPT.new()
+		add_fx(jade_fx)
+		jade_fx.play(
+			self, from, target_global, cell_size, target_id,
+			damage, honorable, bonus_after, bonus_delta
+		)
+		return float(jade_fx.duration())
+
+	var fx = INK_SLASH_FX_SCRIPT.new()
+	add_fx(fx)
+	fx.play(from, target_global)
+	play_unit_hit(target_id, damage, target_hp == 0)
+	spawn_damage_number_at(target_global, damage, 72.0, hit_intensity(target_id, damage, target_hp == 0))
+	if held_id != "":
+		_release_held_unit_later(held_id)
+	return float(fx.duration())
+
+
+## 受击强度：伤害占目标最大生命的比例；lethal 时至少进入最高档。
+func hit_intensity(unit_id: String, damage: int, lethal := false) -> float:
+	var target_view = unit_view(unit_id)
+	var max_hp := 0
+	if is_instance_valid(target_view):
+		max_hp = int(target_view.get("max_hp"))
+	return HIT_FEEDBACK.intensity_for(damage, max_hp, lethal)
+
+
+## 受击表现：红闪 + 短促抖动，强度按伤害占最大生命的比例；若目标正被保留（阵亡），等表现播完再释放。
+func play_unit_hit(unit_id: String, damage := 0, lethal := false) -> void:
+	var target_view = unit_view(unit_id)
+	if not is_instance_valid(target_view):
+		return
+	if target_view.has_method("play_hit"):
+		target_view.play_hit(hit_intensity(unit_id, damage, lethal))
+	# 英雄阵亡走自己的死亡动画，不在这里提前释放。
+	if _dying_units.has(unit_id) and not target_view.has_method("play_death"):
+		_release_held_unit_later(unit_id)
+
+
+## 受击表现结束后再移除被保留的阵亡视图，避免命中帧同帧消失。
+func _release_held_unit_later(unit_id: String) -> void:
+	var tween := create_tween()
+	tween.tween_interval(SKILL_HIT_HOLD)
+	tween.tween_callback(func() -> void: release_held_unit(unit_id))
+
+
+## 技能动画结束时释放被暂时保留的阵亡棋子视图。
+func release_held_unit(unit_id: String) -> void:
+	if unit_id == "" or not _dying_units.has(unit_id):
+		return
+	_dying_units.erase(unit_id)
+	_animated_units.erase(unit_id)
+	_remove_unit_view(unit_id)
 
 
 ## 目标若是英雄且即将死亡，先锁住视图；真正的死亡动画在命中时播放。
@@ -552,6 +675,77 @@ func move_hero(side: String, cell: Vector2i, animated := true) -> void:
 	move_unit("%s_hero" % side, cell, animated)
 
 
+## 猴哥筋斗云：沿轻微弧线腾云移动，并留下云雾轨迹。
+## 动画期间锁住单位视图；结束前把逻辑格记录为目标格，快照同步不会把位置拉回。
+func play_cloud_move(
+	unit_id: String,
+	from_cell: Vector2i,
+	to_cell: Vector2i,
+	duration := 0.46
+) -> float:
+	var view = _unit_views.get(unit_id, null)
+	if not is_instance_valid(view):
+		return 0.0
+	var start_rect := _unit_rect(from_cell, view)
+	var end_rect := _unit_rect(to_cell, view)
+	if start_rect.size == Vector2.ZERO or end_rect.size == Vector2.ZERO:
+		return 0.0
+	_kill_unit_tween(unit_id)
+	begin_unit_animation(unit_id)
+	_unit_cells[unit_id] = to_cell
+	var hero_side := _hero_side_for_unit(unit_id)
+	if hero_side != "":
+		_hero_cells[hero_side] = to_cell
+	clear_move_targets()
+
+	view.size = start_rect.size
+	view.pivot_offset = start_rect.size * 0.5
+	view.position = start_rect.position
+
+	var fx = CLOUD_MOVE_FX_SCRIPT.new()
+	add_fx(fx)
+	var to_local := get_global_transform().affine_inverse()
+	fx.play(
+		to_local * cell_global_center(from_cell),
+		to_local * cell_global_center(to_cell),
+		start_rect.size,
+		duration
+	)
+
+	var arc := Vector2(0.0, -maxf(22.0, start_rect.size.y * 0.55))
+	var tween := create_tween()
+	tween.tween_method(
+		Callable(self, "_step_cloud_view").bind(
+			view, start_rect.position, end_rect.position, arc
+		),
+		0.0,
+		1.0,
+		duration
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(
+		Callable(self, "_finish_cloud_move").bind(unit_id, view)
+	)
+	_unit_tweens[unit_id] = tween
+	return duration
+
+
+func _step_cloud_view(
+	t: float,
+	view,
+	from: Vector2,
+	to: Vector2,
+	arc: Vector2
+) -> void:
+	if not is_instance_valid(view):
+		return
+	view.position = from.lerp(to, t) + arc * sin(PI * t)
+
+
+func _finish_cloud_move(unit_id: String, view) -> void:
+	_animated_units.erase(unit_id)
+	_layout_unit_view(unit_id, view)
+
+
 ## 用权威状态（或快照）覆盖棋盘上所有单位视图的坐标。
 func sync_unit_cells(cells: Dictionary) -> void:
 	for unit_id in _unit_views.keys():
@@ -613,9 +807,19 @@ func sync_units(units: Array) -> void:
 
 
 ## 在指定全局位置飘出伤害数字；攻击动画在命中时调用。
-func spawn_damage_number_at(global_pos: Vector2, amount: int, base_size := 72.0) -> void:
+## 默认朱红；玉鸣等技能可传入自己的字色/描边；intensity 控制字号。
+func spawn_damage_number_at(
+	global_pos: Vector2,
+	amount: int,
+	base_size := 72.0,
+	intensity := 1.0,
+	color := Color("#ff6a55"),
+	outline := Color(0.16, 0.02, 0.01, 0.95)
+) -> void:
 	if amount <= 0:
 		return
+	var strength := clampf(intensity, HIT_FEEDBACK.INTENSITY_MIN, HIT_FEEDBACK.INTENSITY_MAX)
+	var number_scale := 0.85 + 0.25 * strength
 	var label := Label.new()
 	label.name = "DamageNumber"
 	label.text = "-%d" % amount
@@ -623,9 +827,11 @@ func spawn_damage_number_at(global_pos: Vector2, amount: int, base_size := 72.0)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font", _damage_number_font())
-	label.add_theme_font_size_override("font_size", maxi(14, int(round(base_size * 0.24))))
-	label.add_theme_color_override("font_color", Color("#ff6a55"))
-	label.add_theme_color_override("font_outline_color", Color(0.16, 0.02, 0.01, 0.95))
+	label.add_theme_font_size_override(
+		"font_size", maxi(14, int(round(base_size * 0.24 * number_scale)))
+	)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", outline)
 	label.add_theme_constant_override("outline_size", 4)
 	label.size = Vector2(maxf(64.0, base_size * 0.9), maxf(28.0, base_size * 0.35))
 	var local_center: Vector2 = get_global_transform().affine_inverse() * global_pos
@@ -673,6 +879,8 @@ func _spawn_unit_view(unit):
 		hero_view.z_index = 900
 		hero_view.hero_press_started.connect(_on_hero_press_started)
 		hero_view.hero_pressed.connect(_on_hero_pressed)
+		hero_view.hover_started.connect(func() -> void: unit_hovered.emit(unit_id))
+		hero_view.hover_ended.connect(func() -> void: unit_hover_ended.emit(unit_id))
 		add_child(hero_view)
 		_unit_views[unit_id] = hero_view
 		_unit_cells[unit_id] = unit.pos
@@ -695,6 +903,8 @@ func _spawn_unit_view(unit):
 	view.z_index = 880
 	view.press_started.connect(_on_piece_press_started)
 	view.unit_pressed.connect(_on_unit_view_pressed)
+	view.hover_started.connect(func() -> void: unit_hovered.emit(unit_id))
+	view.hover_ended.connect(func() -> void: unit_hover_ended.emit(unit_id))
 	add_child(view)
 	_unit_views[unit_id] = view
 	_unit_cells[unit_id] = unit.pos
@@ -729,6 +939,27 @@ func _on_unit_view_pressed(unit_id: String) -> void:
 		selection_cancelled.emit()
 		return
 	unit_pressed.emit(unit_id)
+
+
+## 指针停在有棋子的格子上（棋子本体不接收事件时由瓷砖转发）。
+func _on_tile_hovered(cell: Vector2i) -> void:
+	var unit_id := _unit_id_at_cell(cell)
+	if unit_id != "":
+		unit_hovered.emit(unit_id)
+
+
+func _on_tile_unhovered(cell: Vector2i) -> void:
+	var unit_id := _unit_id_at_cell(cell)
+	if unit_id != "":
+		unit_hover_ended.emit(unit_id)
+
+
+## 该格上的单位 id（英雄/普通棋子）；空格返回空串。只读显示数据。
+func _unit_id_at_cell(cell: Vector2i) -> String:
+	for unit_id in _unit_cells:
+		if _unit_cells[unit_id] == cell:
+			return str(unit_id)
+	return ""
 
 
 func _apply_style() -> void:
@@ -794,6 +1025,8 @@ func _build_tiles() -> void:
 			tile.grid_position = Vector2i(col, row)
 			tile.dark_tile = (row + col) % 2 == 1
 			tile.clicked.connect(_on_tile_clicked)
+			tile.mouse_entered.connect(_on_tile_hovered.bind(tile.grid_position))
+			tile.mouse_exited.connect(_on_tile_unhovered.bind(tile.grid_position))
 			_grid_layer.add_child(tile)
 			_tiles.append(tile)
 
@@ -851,6 +1084,8 @@ func _build_heroes() -> void:
 		view.z_index = 900
 		view.hero_press_started.connect(_on_hero_press_started)
 		view.hero_pressed.connect(_on_hero_pressed)
+		view.hover_started.connect(func() -> void: unit_hovered.emit(unit_id))
+		view.hover_ended.connect(func() -> void: unit_hover_ended.emit(unit_id))
 		add_child(view)
 		_hero_views[side] = view
 		_hero_cells[side] = cell

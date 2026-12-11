@@ -1,0 +1,29 @@
+{
+  "id": "hero_jade_sovereign_skill",
+  "schema_version": 3,
+  "name_key": "ability.hero_jade_sovereign_skill.name",
+  "description_key": "ability.hero_jade_sovereign_skill.desc",
+  "type": "active",
+  "gold_cost": 3,
+  "target": {
+    "selector": "enemy_non_hero",
+    "pattern": "chebyshev",
+    "range": 3,
+    "max_targets": 1
+  },
+  "effects": [
+    {
+      "type": "damage",
+      "target": { "selector": "current_target" },
+      "damage_type": "magic",
+      "power": 0.0,
+      "flat": 3
+    },
+    {
+      "type": "ability_damage_bonus",
+      "condition": "honorable_kill",
+      "amount": 1
+    }
+  ],
+  "visual": { "skill": "jade_chime" }
+}

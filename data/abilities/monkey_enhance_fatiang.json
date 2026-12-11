@@ -1,0 +1,10 @@
+{
+  "id": "monkey_enhance_fatiang",
+  "schema_version": 3,
+  "name_key": "ability.monkey_enhance_fatiang.name",
+  "description_key": "ability.monkey_enhance_fatiang.desc",
+  "type": "enhancement",
+  "placeholder": true,
+  "gold_cost": 0,
+  "visual": { "skill": "somersault_cloud" }
+}

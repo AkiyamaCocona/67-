@@ -18,7 +18,7 @@ var hero_id := ""
 var hero_unit_id := ""
 
 var units: Dictionary = {}   # battle_unit_id -> BattleUnit
-## 备战席固定 8 格，{} 表示空格；否则 {piece_id, star, bonuses}。
+## 备战席固定 8 格，{} 表示空格；否则 {piece_id, star, bonuses, enhancements}。
 ## 索引 = row * 4 + col（row 0 上排、row 1 下排）。
 var bench: Array[Dictionary] = []
 # 该方生成单位 id 的确定性序号（不使用随机数）。
@@ -166,6 +166,19 @@ func bench_bonuses(index: int) -> Dictionary:
 	return bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {}
 
 
+## 备战席棋子的筋斗云强化（去重、保持顺序）；非棋子/空格返回空。
+func bench_enhancements(index: int) -> Array[String]:
+	var result: Array[String] = []
+	var values = bench_entry(index).get("enhancements", [])
+	if not (values is Array):
+		return result
+	for value in values:
+		var enhancement_id := str(value)
+		if enhancement_id != "" and not result.has(enhancement_id):
+			result.append(enhancement_id)
+	return result
+
+
 func is_bench_empty(index: int) -> bool:
 	# 空格 = 空字典；宝箱条目也不是空格（2026-12-10 宝箱奖励）。
 	return bench_entry(index).is_empty()
@@ -236,17 +249,24 @@ func set_bench_piece(
 	index: int,
 	piece_id: String,
 	star := 1,
-	bonuses: Dictionary = {}
+	bonuses: Dictionary = {},
+	enhancements: Array = []
 ) -> bool:
 	if not is_valid_bench_index(index):
 		return false
 	if piece_id == "":
 		bench[index] = {}
 		return true
+	var stored: Array = []
+	for value in enhancements:
+		var enhancement_id := str(value)
+		if enhancement_id != "" and not stored.has(enhancement_id):
+			stored.append(enhancement_id)
 	bench[index] = {
 		"piece_id": piece_id,
 		"star": clampi(int(star), 1, 3),
 		"bonuses": bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {},
+		"enhancements": stored,
 	}
 	return true
 

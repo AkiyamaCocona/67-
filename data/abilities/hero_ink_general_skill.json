@@ -1,0 +1,23 @@
+{
+  "id": "hero_ink_general_skill",
+  "schema_version": 3,
+  "name_key": "ability.hero_ink_general_skill.name",
+  "description_key": "ability.hero_ink_general_skill.desc",
+  "type": "active",
+  "gold_cost": 2,
+  "target": {
+    "selector": "enemy_non_hero",
+    "pattern": "chebyshev",
+    "range": 1,
+    "max_targets": 1
+  },
+  "visual": { "skill": "ink_slash" },
+  "effects": [
+    {
+      "type": "damage_max_hp_percent",
+      "target": { "selector": "current_target" },
+      "percent": 0.5,
+      "rounding": "ceil"
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+extends RefCounted
+
+## 棋子介绍框的纯几何：框尺寸、内容排布与屏幕内落点。
+## 不建节点、不读配置；文字尺寸全部交给传入的 Font 测量，便于 headless 单测。
+
+const WIDTH := 296.0
+const MIN_WIDTH := 250.0
+const MAX_WIDTH := 400.0
+const PAD := 14.0
+const PREVIEW := 96.0
+const PREVIEW_GAP := 14.0
+const HEADER_EXTRA := 10.0
+const CHIP_H := 26.0
+const CHIP_GAP := 6.0
+const SECTION_GAP := 10.0
+const TITLE_H := 18.0
+const TITLE_TO_TEXT := 8.0
+const MARGIN := 10.0
+const GAP := 12.0
+const TAIL_INSET := 12.0
+
+
+static func scale_for(ui: float) -> float:
+	return clampf(ui, 0.72, 2.2)
+
+
+static func name_font_size(s: float) -> int:
+	return maxi(13, int(round(22.0 * s)))
+
+
+static func meta_font_size(s: float) -> int:
+	return maxi(9, int(round(12.0 * s)))
+
+
+static func chip_label_size(s: float) -> int:
+	return maxi(8, int(round(10.5 * s)))
+
+
+static func chip_value_size(s: float) -> int:
+	return maxi(9, int(round(12.5 * s)))
+
+
+static func title_font_size(s: float) -> int:
+	return maxi(9, int(round(12.5 * s)))
+
+
+static func body_font_size(s: float) -> int:
+	return maxi(9, int(round(12.0 * s)))
+
+
+## 组合整个介绍框的尺寸与内部基线位置。anchor/screen 为同一坐标系（全局坐标）。
+static func compute(
+	font: Font,
+	info: Dictionary,
+	anchor: Rect2,
+	screen: Vector2,
+	ui: float
+) -> Dictionary:
+	var s := scale_for(ui)
+	var available_w := maxf(MIN_WIDTH, screen.x - MARGIN * s * 2.0)
+	var width := clampf(WIDTH * s, MIN_WIDTH, minf(MAX_WIDTH, available_w))
+	var pad := PAD * s
+	var inner_w := maxf(1.0, width - pad * 2.0)
+	var body := body_font_size(s)
+
+	var preview := Rect2(Vector2(pad, pad), Vector2(PREVIEW * s, PREVIEW * s))
+	var name_pos := Vector2(preview.end.x + PREVIEW_GAP * s, pad + 26.0 * s)
+	var meta_pos := Vector2(name_pos.x, pad + 50.0 * s)
+	# 稀有度行：普通棋子先写「稀有度」标签，菱形点排在标签之后，远离左侧大图；
+	# 英雄没有标签，保持原来的「英」字朱印位置。
+	var rarity_size := meta_font_size(s)
+	var rarity_anchor := Vector2(name_pos.x + 4.0 * s, pad + 73.0 * s)
+	var rarity_label_pos := rarity_anchor
+	var rarity_center := rarity_anchor
+	if not bool(info.get("is_hero", false)):
+		var rarity_label := "稀有度"
+		var rarity_label_w := font.get_string_size(
+			rarity_label, HORIZONTAL_ALIGNMENT_LEFT, -1, rarity_size
+		).x
+		rarity_label_pos = Vector2(
+			rarity_anchor.x,
+			rarity_anchor.y \
+				+ (font.get_ascent(rarity_size) - font.get_descent(rarity_size)) * 0.5
+		)
+		rarity_center = Vector2(
+			rarity_anchor.x + rarity_label_w + 8.0 * s + 8.4 * s * 2.0,
+			rarity_anchor.y
+		)
+	var seal := Rect2(
+		Vector2(width - pad - 20.0 * s, pad),
+		Vector2(20.0 * s, 20.0 * s)
+	)
+
+	var divider := pad + preview.size.y + HEADER_EXTRA * s
+	var chip_top := divider + SECTION_GAP * s
+	var col_gap := CHIP_GAP * s
+	var col_w := maxf(1.0, (width - pad * 2.0 - col_gap) * 0.5)
+	var rows_data: Array = info.get("stat_rows", [])
+	var chips: Array = []
+	for i in rows_data.size():
+		var entry: Dictionary = rows_data[i]
+		var row := i / 2
+		var col := i % 2
+		var chip_rect := Rect2(
+			Vector2(
+				pad + float(col) * (col_w + col_gap),
+				chip_top + float(row) * (CHIP_H + CHIP_GAP) * s
+			),
+			Vector2(col_w, CHIP_H * s)
+		)
+		chips.append({
+			"label": str(entry.get("label", "")),
+			"value": str(entry.get("value", "")),
+			"rect": chip_rect,
+			"gold": bool(entry.get("gold", false)),
+		})
+	var row_count := int(ceil(float(rows_data.size()) / 2.0))
+	var chips_bottom := chip_top
+	if row_count > 0:
+		chips_bottom = chip_top \
+			+ float(row_count) * (CHIP_H + CHIP_GAP) * s - CHIP_GAP * s
+
+	var skill_divider := chips_bottom + SECTION_GAP * s
+	var skill_title_y := skill_divider + TITLE_H * s
+	var desc_top := skill_title_y + TITLE_TO_TEXT * s
+	var desc_text := str(info.get("skill_desc", "暂无"))
+	var desc_measured := font.get_multiline_string_size(
+		desc_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+	)
+	var desc_h := maxf(float(body) + 2.0 * s, desc_measured.y)
+
+	var bonus_lines: Array = info.get("bonus_lines", [])
+	var has_bonus := not bonus_lines.is_empty()
+	var bonus_divider := desc_top + desc_h + SECTION_GAP * s
+	var bonus_title_y := 0.0
+	var bonus_top := 0.0
+	var bonus_text := ""
+	var bonus_h := 0.0
+	if has_bonus:
+		bonus_title_y = bonus_divider + TITLE_H * s
+		bonus_top = bonus_title_y + TITLE_TO_TEXT * s
+		for line in bonus_lines:
+			if bonus_text != "":
+				bonus_text += " · "
+			bonus_text += str(line)
+		var bonus_measured := font.get_multiline_string_size(
+			bonus_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+		)
+		bonus_h = maxf(float(body) + 2.0 * s, bonus_measured.y)
+
+	var height := (bonus_top + bonus_h + pad) if has_bonus else (desc_top + desc_h + pad)
+	var box := Vector2(width, height)
+	var placement := rect_for(anchor, box, screen, s)
+	return {
+		"box": box,
+		"rect": placement["rect"],
+		"side": placement["side"],
+		"tail_y": placement["tail_y"],
+		"scale": s,
+		"pad": pad,
+		"inner_w": inner_w,
+		"preview": preview,
+		"seal": seal,
+		"name_pos": name_pos,
+		"meta_pos": meta_pos,
+		"rarity_label_pos": rarity_label_pos,
+		"rarity_center": rarity_center,
+		"divider": divider,
+		"chips": chips,
+		"skill_divider": skill_divider,
+		"skill_title_pos": Vector2(pad, skill_title_y),
+		"desc_pos": Vector2(pad, desc_top),
+		"desc_size": Vector2(inner_w, desc_h),
+		"bonus_divider": bonus_divider,
+		"bonus_title_pos": Vector2(pad, bonus_title_y),
+		"bonus_pos": Vector2(pad, bonus_top),
+		"bonus_size": Vector2(inner_w, bonus_h),
+		"bonus_text": bonus_text,
+		"has_bonus": has_bonus,
+	}
+
+
+## 框相对棋子格子的落点：优先放在棋子朝画面中心的一侧，放不下自动翻边，
+## 并始终夹在屏幕安全边距内。返回 { rect, side, tail_y }。
+static func rect_for(anchor: Rect2, box: Vector2, screen: Vector2, scale := 1.0) -> Dictionary:
+	var margin := MARGIN * scale
+	var gap := GAP * scale
+	var center := anchor.get_center()
+	var side := "right" if center.x <= screen.x * 0.5 else "left"
+	var x := anchor.end.x + gap if side == "right" else anchor.position.x - gap - box.x
+	if side == "right" and x + box.x > screen.x - margin:
+		side = "left"
+		x = anchor.position.x - gap - box.x
+	elif side == "left" and x < margin:
+		side = "right"
+		x = anchor.end.x + gap
+	x = clampf(x, margin, maxf(margin, screen.x - box.x - margin))
+	var y := clampf(
+		center.y - box.y * 0.5,
+		margin,
+		maxf(margin, screen.y - box.y - margin)
+	)
+	var tail_y := clampf(
+		center.y - y,
+		TAIL_INSET * scale,
+		maxf(TAIL_INSET * scale, box.y - TAIL_INSET * scale)
+	)
+	return {"rect": Rect2(Vector2(x, y), box), "side": side, "tail_y": tail_y}

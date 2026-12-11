@@ -7,7 +7,7 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 func _unit():
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "ink_blade", {
-		"stats": {"hp": 10, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 10, "atk": 1, "mov": 1, "rng": 1},
 		"rarity": 1,
 	}, "player", Vector2i.ZERO)
 	return unit
@@ -24,7 +24,7 @@ func test_summoning_sickness() -> void:
 	assert_false(ActionRulesScript.is_summoning_sick(unit))
 	assert_true(ActionRulesScript.can_act(unit))
 	assert_true(ActionRulesScript.can_activate(unit))
-	assert_eq(ActionRulesScript.available_actions(unit).size(), 4)
+	assert_eq(ActionRulesScript.available_actions(unit).size(), 3)
 
 
 func test_one_action_per_turn() -> void:

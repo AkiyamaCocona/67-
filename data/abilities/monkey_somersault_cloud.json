@@ -1,0 +1,27 @@
+{
+  "id": "monkey_somersault_cloud",
+  "schema_version": 3,
+  "name_key": "ability.monkey_somersault_cloud.name",
+  "description_key": "ability.monkey_somersault_cloud.desc",
+  "type": "active",
+  "gold_cost": 0,
+  "action_cost": "none",
+  "target": {
+    "selector": "friendly_empty",
+    "area": "friendly",
+    "max_targets": 1
+  },
+  "effects": [
+    {
+      "type": "cloud_move",
+      "area": "friendly",
+      "grant_enhancement": true
+    }
+  ],
+  "enhancement_pools": {
+    "1": ["monkey_enhance_anshen", "monkey_enhance_huoyan", "monkey_enhance_dingshen"],
+    "2": ["monkey_enhance_ruyi", "monkey_enhance_santou", "monkey_enhance_qishier"],
+    "3": ["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao"]
+  },
+  "visual": { "skill": "somersault_cloud" }
+}

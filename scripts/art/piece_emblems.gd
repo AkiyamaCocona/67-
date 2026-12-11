@@ -35,6 +35,8 @@ static func draw(
 			_draw_jade_sword(canvas, center, r, pal)
 		"dragon":
 			_draw_dragon(canvas, center, r, pal)
+		"monkey":
+			_draw_monkey(canvas, center, r, pal)
 		_:
 			_draw_blade(canvas, center, r, pal)
 
@@ -239,3 +241,56 @@ static func _draw_dragon(canvas: CanvasItem, center: Vector2, r: float, pal: Dic
 			PI * 1.05, PI * 1.95, 10,
 			Color(pal["gold"], 0.45), maxf(1.0, r * 0.022), true
 		)
+
+
+## 猴哥：黑金红配色的猴王面首 + 金箍 + 背后金箍棒。
+static func _draw_monkey(canvas: CanvasItem, center: Vector2, r: float, pal: Dictionary) -> void:
+	var fur := Color(pal["ink"], 0.96)
+	var gold: Color = pal["gold"]
+	var gold_light: Color = pal["gold_light"]
+	var red: Color = pal["seal"]
+	var face := Color("#e6c88f")
+
+	# 背后斜插的金箍棒（两端朱红）。
+	var staff_a := center + Vector2(-r * 0.92, r * 0.82)
+	var staff_b := center + Vector2(r * 0.86, -r * 0.86)
+	canvas.draw_line(staff_a, staff_b, Color(gold, 0.55), maxf(1.0, r * 0.09), true)
+	canvas.draw_line(staff_a, staff_a.lerp(staff_b, 0.12), red, maxf(1.0, r * 0.09), true)
+	canvas.draw_line(staff_b.lerp(staff_a, 0.12), staff_b, red, maxf(1.0, r * 0.09), true)
+
+	# 耳朵。
+	for side in [-1.0, 1.0]:
+		var ear := center + Vector2(float(side) * r * 0.62, r * 0.02)
+		canvas.draw_circle(ear, r * 0.26, fur)
+		canvas.draw_arc(ear, r * 0.26, 0.0, TAU, 20, Color(gold, 0.80), maxf(1.0, r * 0.035), true)
+		canvas.draw_circle(ear, r * 0.13, Color(red, 0.72))
+
+	# 头与金色轮廓。
+	canvas.draw_circle(center, r * 0.64, fur)
+	canvas.draw_arc(center, r * 0.64, 0.0, TAU, 28, Color(gold, 0.85), maxf(1.0, r * 0.04), true)
+
+	# 桃心面罩。
+	canvas.draw_circle(center + Vector2(-r * 0.17, -r * 0.10), r * 0.32, face)
+	canvas.draw_circle(center + Vector2(r * 0.17, -r * 0.10), r * 0.32, face)
+	canvas.draw_circle(center + Vector2(0.0, r * 0.18), r * 0.29, face)
+
+	# 火眼金睛。
+	for side in [-1.0, 1.0]:
+		var eye := center + Vector2(float(side) * r * 0.19, -r * 0.14)
+		canvas.draw_circle(eye, r * 0.105, Color(red, 0.95))
+		canvas.draw_circle(eye, r * 0.05, Color("#1a120c"))
+		canvas.draw_circle(eye + Vector2(-r * 0.03, -r * 0.03), r * 0.022, Color(1, 1, 1, 0.82))
+
+	# 鼻与嘴。
+	canvas.draw_circle(center + Vector2(0.0, r * 0.08), r * 0.052, Color("#7a3b2a"))
+	canvas.draw_arc(
+		center + Vector2(0.0, r * 0.16), r * 0.15,
+		PI * 0.18, PI * 0.82, 12,
+		Color("#7a3b2a"), maxf(1.0, r * 0.03), true
+	)
+
+	# 紧箍咒与额前朱珠。
+	canvas.draw_arc(center, r * 0.64, PI * 1.10, PI * 1.90, 20, gold_light, maxf(1.5, r * 0.07), true)
+	var gem := center + Vector2(0.0, -r * 0.62)
+	canvas.draw_circle(gem, r * 0.10, red)
+	canvas.draw_arc(gem, r * 0.10, 0.0, TAU, 18, Color(gold_light, 0.90), maxf(1.0, r * 0.025), true)

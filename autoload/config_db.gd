@@ -225,7 +225,7 @@ func _validate_hero(id: String, data: Dictionary) -> void:
 
 func _validate_stats(data: Dictionary, label: String) -> void:
 	var stats: Dictionary = data.get("stats", {})
-	for key in ["hp", "atk", "spd", "mov", "rng"]:
+	for key in ["hp", "atk", "mov", "rng"]:
 		if not stats.has(key):
 			_error("%s: missing stats.%s" % [label, key])
 

@@ -1,0 +1,143 @@
+extends TestCase
+
+## 棋子介绍框几何：朝画面中心落点、屏幕夹取、内容高度。
+
+const LAYOUT := preload("res://scripts/ui/piece_info_layout.gd")
+
+
+func _font() -> SystemFont:
+	return SystemFont.new()
+
+
+func _info() -> Dictionary:
+	return {
+		"name": "墨刀客",
+		"meta": "墨庭 · 3 金",
+		"rarity": 1,
+		"star": 2,
+		"is_hero": false,
+		"stat_rows": [
+			{"label": "生命", "value": "140"},
+			{"label": "攻击", "value": "24"},
+			{"label": "速度", "value": "6"},
+			{"label": "移动", "value": "3"},
+			{"label": "射程", "value": "1"},
+			{"label": "三合", "value": "★★☆", "gold": true},
+		],
+		"skill_title": "普攻",
+		"skill_desc": "暂无",
+		"bonus_lines": [],
+	}
+
+
+func test_opens_on_the_side_facing_the_screen_center() -> void:
+	var box := Vector2(300, 300)
+	var left: Dictionary = LAYOUT.rect_for(
+		Rect2(100, 400, 80, 80), box, Vector2(1600, 1000), 1.0
+	)
+	assert_eq(str(left["side"]), "right", "left-side anchor opens right")
+	var right: Dictionary = LAYOUT.rect_for(
+		Rect2(1300, 400, 80, 80), box, Vector2(1600, 1000), 1.0
+	)
+	assert_eq(str(right["side"]), "left", "right-side anchor opens left")
+
+
+func test_stays_inside_the_screen() -> void:
+	var box := Vector2(300, 320)
+	for anchor in [
+		Rect2(1450, 20, 80, 80),
+		Rect2(20, 20, 80, 80),
+		Rect2(760, 940, 80, 80),
+		Rect2(760, 0, 80, 80),
+	]:
+		var result: Dictionary = LAYOUT.rect_for(anchor, box, Vector2(1600, 1000), 1.0)
+		var rect: Rect2 = result["rect"]
+		assert_ge(rect.position.x, 0.0, "left edge inside %s" % str(anchor))
+		assert_ge(rect.position.y, 0.0, "top edge inside %s" % str(anchor))
+		assert_le(rect.end.x, 1600.0, "right edge inside %s" % str(anchor))
+		assert_le(rect.end.y, 1000.0, "bottom edge inside %s" % str(anchor))
+
+
+func test_anchor_side_is_never_covered_when_room_exists() -> void:
+	var anchor := Rect2(600, 400, 80, 80)
+	var box := Vector2(300, 320)
+	var result: Dictionary = LAYOUT.rect_for(anchor, box, Vector2(1600, 1000), 1.0)
+	var rect: Rect2 = result["rect"]
+	assert_false(
+		rect.intersects(anchor),
+		"panel must not sit on top of the hovered piece"
+	)
+
+
+func test_box_is_large_and_grows_with_bonus_lines() -> void:
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_gt(float(layout["box"].y), 220.0, "info box is a large panel")
+	assert_gt(float(layout["box"].x), 240.0, "info box is wide")
+
+	var with_bonus := _info()
+	with_bonus["bonus_lines"] = ["生命 +10", "玉鸣 伤害 +1"]
+	var taller: Dictionary = LAYOUT.compute(
+		_font(), with_bonus, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_gt(
+		float(taller["box"].y), float(layout["box"].y),
+		"bonus section adds height"
+	)
+	assert_true(bool(taller["has_bonus"]), "bonus section flagged")
+
+
+func test_long_skill_text_wraps_instead_of_clipping() -> void:
+	var short_info := _info()
+	var long_info := _info()
+	long_info["skill_desc"] = "挥出一道水墨残影，对目标造成其最大生命一半的伤害；若恰好击杀，该技能伤害永久提升。".repeat(3)
+	var short_layout: Dictionary = LAYOUT.compute(
+		_font(), short_info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	var long_layout: Dictionary = LAYOUT.compute(
+		_font(), long_info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_gt(
+		float(long_layout["desc_size"].y), float(short_layout["desc_size"].y),
+		"wrapped description is taller"
+	)
+	assert_gt(
+		float(long_layout["box"].y), float(short_layout["box"].y),
+		"panel follows the wrapped text"
+	)
+
+
+func test_ui_scale_makes_the_panel_bigger() -> void:
+	var small: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 0.8
+	)
+	var large: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(2560, 1440), 1.6
+	)
+	assert_gt(float(large["box"].x), float(small["box"].x), "ui scales the width")
+	assert_gt(float(large["box"].y), float(small["box"].y), "ui scales the height")
+
+
+func test_rarity_pips_clear_the_preview_and_hero_keeps_the_seal_slot() -> void:
+	var normal: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	var preview: Rect2 = normal["preview"]
+	assert_ge(
+		float(normal["rarity_label_pos"].x), preview.end.x,
+		"rarity label starts after the preview"
+	)
+	assert_gt(
+		float(normal["rarity_center"].x), preview.end.x + 40.0,
+		"rarity pips sit well clear of the preview"
+	)
+	var hero_info := _info()
+	hero_info["is_hero"] = true
+	var hero: Dictionary = LAYOUT.compute(
+		_font(), hero_info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_almost_eq(
+		float(hero["rarity_center"].x), float(hero["name_pos"].x) + 4.0, 0.01,
+		"hero seal keeps its original slot"
+	)

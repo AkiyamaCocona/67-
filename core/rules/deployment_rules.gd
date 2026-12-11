@@ -136,6 +136,7 @@ static func deploy_from_bench(
 		return _fail(ERR_BENCH_EMPTY)
 	var star: int = player.bench_star(bench_index)
 	var bonuses: Dictionary = player.bench_bonuses(bench_index)
+	var enhancements: Array[String] = player.bench_enhancements(bench_index)
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -150,7 +151,8 @@ static func deploy_from_bench(
 
 	var unit_id := _next_unit_id(player, piece_id)
 	var unit = _make_unit(
-		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling
+		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
+		enhancements
 	)
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
@@ -231,10 +233,12 @@ static func _make_unit(
 	cell: Vector2i,
 	star: int,
 	bonuses: Dictionary,
-	star_scaling: Dictionary
+	star_scaling: Dictionary,
+	enhancements: Array = []
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	unit.set_enhancements(enhancements)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	# 新上阵：召唤失调，当回合不能行动。
 	unit.entered_board_this_turn = true

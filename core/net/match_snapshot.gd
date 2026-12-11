@@ -6,11 +6,11 @@ extends RefCounted
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 
-const FORMAT_VERSION := 10
+const FORMAT_VERSION := 12
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
-const UNIT_NUMERIC_FIELDS := ["hp", "max_hp", "atk", "spd", "mov", "rng", "rarity", "star"]
+const UNIT_NUMERIC_FIELDS := ["hp", "max_hp", "atk", "mov", "rng", "rarity", "star"]
 const UNIT_FLOAT_FIELDS := [
 	"damage_bonus",
 	"damage_reduction",
@@ -84,6 +84,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"pending_chest": state.pending_chest.duplicate(true),
 		"merge_seq": state.merge_seq,
 		"merge_events": state.merge_events.duplicate(true),
+		"ability_seq": state.ability_seq,
+		"ability_events": state.ability_events.duplicate(true),
+		"cloud_seq": state.cloud_seq,
+		"cloud_events": state.cloud_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -157,6 +161,9 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		if not _is_bonuses(pending_merge.get("bonuses", {})):
 			return false
+		if pending_merge.has("enhancements") \
+			and not _is_enhancements(pending_merge.get("enhancements")):
+			return false
 	var pending_chest = snapshot.get("pending_chest", {})
 	if typeof(pending_chest) != TYPE_DICTIONARY:
 		return false
@@ -168,6 +175,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if not _is_number(snapshot.get("merge_seq", 0)):
 		return false
 	if typeof(snapshot.get("merge_events", [])) != TYPE_ARRAY:
+		return false
+	if not _is_number(snapshot.get("ability_seq", 0)):
+		return false
+	if typeof(snapshot.get("ability_events", [])) != TYPE_ARRAY:
+		return false
+	if not _is_number(snapshot.get("cloud_seq", 0)):
+		return false
+	if typeof(snapshot.get("cloud_events", [])) != TYPE_ARRAY:
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -269,6 +284,12 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	state.merge_seq = maxi(0, int(snapshot.get("merge_seq", 0)))
 	var merge_events = snapshot.get("merge_events", [])
 	state.merge_events = merge_events.duplicate(true) if typeof(merge_events) == TYPE_ARRAY else []
+	state.ability_seq = maxi(0, int(snapshot.get("ability_seq", 0)))
+	var ability_events = snapshot.get("ability_events", [])
+	state.ability_events = ability_events.duplicate(true) if typeof(ability_events) == TYPE_ARRAY else []
+	state.cloud_seq = maxi(0, int(snapshot.get("cloud_seq", 0)))
+	var cloud_events = snapshot.get("cloud_events", [])
+	state.cloud_events = cloud_events.duplicate(true) if typeof(cloud_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -323,6 +344,7 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 				"piece_id": str(entry.get("piece_id", "")),
 				"star": int(entry.get("star", 1)),
 				"bonuses": entry.get("bonuses", {}).duplicate(true),
+				"enhancements": _string_array(entry.get("enhancements", [])),
 			})
 		else:
 			out.append({})
@@ -354,6 +376,8 @@ static func _is_valid_bench(bench: Variant) -> bool:
 			return false
 		if not _is_bonuses(value.get("bonuses", {})):
 			return false
+		if value.has("enhancements") and not _is_enhancements(value.get("enhancements")):
+			return false
 	return true
 
 
@@ -377,7 +401,8 @@ static func _apply_bench(player, bench: Variant) -> void:
 			i,
 			str(entry.get("piece_id", "")),
 			maxi(1, int(entry.get("star", 1))),
-			entry.get("bonuses", {})
+			entry.get("bonuses", {}),
+			entry.get("enhancements", [])
 		)
 
 
@@ -455,12 +480,13 @@ static func _capture_unit(unit) -> Dictionary:
 		"hp": unit.hp,
 		"max_hp": unit.max_hp,
 		"atk": unit.atk,
-		"spd": unit.spd,
 		"mov": unit.mov,
 		"rng": unit.rng,
 		"rarity": unit.rarity,
 		"star": unit.star,
 		"bonuses": unit.bonuses.duplicate(true),
+		"ability_bonuses": unit.ability_bonuses.duplicate(true),
+		"enhancements": unit.enhancements.duplicate(),
 		"attack_pattern": unit.attack_pattern,
 		"move_pattern": unit.move_pattern,
 		"damage_bonus": unit.damage_bonus,
@@ -474,6 +500,7 @@ static func _capture_unit(unit) -> Dictionary:
 		"acted": unit.has_acted_this_turn,
 		"entered": unit.entered_board_this_turn,
 		"summoned": unit.summoned_this_turn,
+		"cloud_used": unit.cloud_used_this_turn,
 	}
 
 
@@ -508,6 +535,12 @@ static func _is_valid_unit(entry: Variant) -> bool:
 			return false
 	if not _is_bonuses(entry.get("bonuses", {})):
 		return false
+	if not _is_ability_bonuses(entry.get("ability_bonuses", {})):
+		return false
+	if entry.has("enhancements") and not _is_enhancements(entry.get("enhancements")):
+		return false
+	if entry.has("cloud_used") and typeof(entry.get("cloud_used")) != TYPE_BOOL:
+		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
 		return false
@@ -526,13 +559,17 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.max_hp = maxi(1, int(info.get("max_hp", unit.max_hp)))
 	unit.hp = clampi(int(info.get("hp", unit.hp)), 0, unit.max_hp)
 	unit.atk = int(info.get("atk", unit.atk))
-	unit.spd = maxi(1, int(info.get("spd", unit.spd)))
 	unit.mov = maxi(0, int(info.get("mov", unit.mov)))
 	unit.rng = maxi(1, int(info.get("rng", unit.rng)))
 	unit.rarity = int(info.get("rarity", unit.rarity))
 	unit.star = clampi(int(info.get("star", unit.star)), 1, 3)
 	var bonuses = info.get("bonuses", {})
 	unit.bonuses = bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {}
+	unit.ability_bonuses = {}
+	var ability_bonuses = info.get("ability_bonuses", {})
+	if typeof(ability_bonuses) == TYPE_DICTIONARY:
+		for key in ability_bonuses:
+			unit.ability_bonuses[str(key)] = maxi(0, int(ability_bonuses[key]))
 	unit.attack_pattern = str(info.get("attack_pattern", unit.attack_pattern))
 	unit.move_pattern = str(info.get("move_pattern", unit.move_pattern))
 	unit.damage_bonus = float(info.get("damage_bonus", unit.damage_bonus))
@@ -549,11 +586,15 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.abilities.clear()
 	for ability in info.get("abilities", []):
 		unit.abilities.append(str(ability))
+	unit.set_enhancements(info.get("enhancements", []))
 
 	unit.alive = bool(info.get("alive", unit.hp > 0)) and unit.hp > 0
 	unit.has_acted_this_turn = bool(info.get("acted", unit.has_acted_this_turn))
 	unit.entered_board_this_turn = bool(info.get("entered", unit.entered_board_this_turn))
 	unit.summoned_this_turn = bool(info.get("summoned", unit.summoned_this_turn))
+	unit.cloud_used_this_turn = bool(
+		info.get("cloud_used", unit.cloud_used_this_turn)
+	)
 
 
 ## 按快照里的坐标重建占用表；死掉的英雄仍保留在棋盘上。
@@ -576,6 +617,34 @@ static func _is_bonuses(value: Variant) -> bool:
 	for key in value:
 		var amount = value[key]
 		if typeof(amount) != TYPE_INT and typeof(amount) != TYPE_FLOAT:
+			return false
+	return true
+
+
+## 筋斗云强化：非空、不重复的字符串数组。
+static func _is_enhancements(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	var seen: Dictionary = {}
+	for item in value:
+		if typeof(item) != TYPE_STRING or str(item) == "":
+			return false
+		if seen.has(str(item)):
+			return false
+		seen[str(item)] = true
+		if seen.size() > 32:
+			return false
+	return true
+
+
+## 主动技能永久加值：字符串键 → 非负数字。
+static func _is_ability_bonuses(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	for key in value:
+		if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
+			return false
+		if not _is_number(value[key]) or int(value[key]) < 0:
 			return false
 	return true
 

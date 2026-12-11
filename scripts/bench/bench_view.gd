@@ -8,9 +8,13 @@ extends Control
 signal slot_pressed(index: int)
 signal locked_slot_pressed(index: int)
 signal drag_started(index: int, piece_id: String)
+signal chest_drag_started(index: int)
 signal chest_pressed(index: int)
 signal chest_left_pressed(index: int)
 signal chest_spawned(index: int)
+## 指针进入/离开某个备战格：介绍框等被动提示层用。
+signal slot_hovered(index: int)
+signal slot_unhovered(index: int)
 
 const TILE_SCRIPT := preload("res://scripts/jade_tile.gd")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
@@ -31,6 +35,8 @@ var _pieces: Array[String] = []
 var _chest_flags: Array[bool] = []
 var _locked_flags: Array[bool] = []
 var _lock_costs: Array[int] = []
+var _hidden_flags: Array[bool] = []
+var _suppress_spawn := false
 var _dimmed_index := -1
 var _metrics: Dictionary = {}
 var _style := 0
@@ -92,12 +98,15 @@ func _build() -> void:
 			_lock_views.append(lock)
 			_locked_flags.append(false)
 			_lock_costs.append(0)
+			_hidden_flags.append(false)
 
 			var hit := Control.new()
 			hit.name = "BenchHit_%d" % index
 			hit.mouse_filter = Control.MOUSE_FILTER_STOP
 			hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			hit.gui_input.connect(_on_slot_input.bind(index))
+			hit.mouse_entered.connect(func() -> void: slot_hovered.emit(index))
+			hit.mouse_exited.connect(func() -> void: slot_unhovered.emit(index))
 			add_child(hit)
 			_hits.append(hit)
 
@@ -117,8 +126,9 @@ func _on_slot_input(event: InputEvent, index: int) -> void:
 		accept_event()
 		return
 	if bench_is_chest(index):
-		# 宝箱左键不打开；提示走右键。仍然消费输入，避免穿透到棋盘。
+		# 左键提示走右键；同时开始拖拽（可拖到其他空格）。仍然消费输入，避免穿透到棋盘。
 		chest_left_pressed.emit(index)
+		chest_drag_started.emit(index)
 		accept_event()
 		return
 	var piece_id := bench_piece(index)
@@ -259,13 +269,14 @@ func set_slots(entries: Array) -> void:
 			_chest_flags[i] = true
 			view.visible = false
 			view.modulate = Color.WHITE
-			chest.visible = true
+			chest.visible = not _hidden_flags[i]
 			chest.set_rarity(int(entry.get("rarity", 1)))
+			_apply_chest_dim(i, chest)
 			var hint := "右键打开宝箱 · 稀有度 %s" % _rarity_text(int(entry.get("rarity", 1)))
 			if bool(entry.get("opened", false)):
 				hint = "请先选择宝箱中的奖励"
 			_hits[i].tooltip_text = hint
-			if not was_chest:
+			if not was_chest and not _suppress_spawn:
 				chest.play_spawn()
 				chest_spawned.emit(i)
 			continue
@@ -287,24 +298,47 @@ func set_slots(entries: Array) -> void:
 		if entry.has("atk"):
 			view.set_atk(int(entry.get("atk", 0)))
 		view.set_sick(bool(entry.get("sick", false)))
-		view.visible = true
+		view.visible = not _hidden_flags[i]
 		_apply_piece_dim(i, view)
 
 
-## 拖动中的源棋子虚化：保留原格位置，避免看起来像复制了一枚。
-func set_piece_dimmed(index: int, value: bool) -> void:
+## 拖动中的源棋子/宝箱虚化：保留原格位置，避免看起来像复制了一份。
+func set_occupant_dimmed(index: int, value: bool) -> void:
 	if value:
 		_dimmed_index = index
 	elif _dimmed_index == index:
 		_dimmed_index = -1
 	if index >= 0 and index < _piece_views.size():
 		_apply_piece_dim(index, _piece_views[index])
+		_apply_chest_dim(index, _chest_views[index])
 
 
 func _apply_piece_dim(index: int, view) -> void:
 	if not is_instance_valid(view):
 		return
 	view.modulate = Color(0.78, 0.78, 0.78, 0.30) if index == _dimmed_index else Color.WHITE
+
+
+func _apply_chest_dim(index: int, view) -> void:
+	if not is_instance_valid(view):
+		return
+	view.modulate = Color(0.78, 0.78, 0.78, 0.30) if index == _dimmed_index else Color.WHITE
+
+
+## 交换动画期间临时隐藏两个落点上的占用物；结束后恢复。
+func set_occupant_hidden(index: int, hidden: bool) -> void:
+	if index < 0 or index >= _hidden_flags.size():
+		return
+	_hidden_flags[index] = hidden
+	var piece_visible := not hidden and str(_pieces[index]) != ""
+	var chest_visible := not hidden and bool(_chest_flags[index])
+	_piece_views[index].visible = piece_visible
+	_chest_views[index].visible = chest_visible
+
+
+## 交换动画期间禁止宝箱“新生成”弹环，避免箱子换格时误播生成动画。
+func set_spawn_suppressed(value: bool) -> void:
+	_suppress_spawn = value
 
 
 func bench_piece(index: int) -> String:
@@ -365,18 +399,34 @@ func slot_at_global(global_pos: Vector2) -> int:
 	return -1
 
 
-## 拖拽时给所有空位（或指定格）加金色高亮。
-func set_drop_highlights(indices: Array) -> void:
-	var wanted: Dictionary = {}
-	for index in indices:
-		wanted[int(index)] = true
+## 某格在屏幕上的矩形（介绍框定位用）；未布局时返回空矩形。
+func slot_global_rect(index: int) -> Rect2:
+	if index < 0 or index >= _tiles.size():
+		return Rect2()
+	var tile: Control = _tiles[index]
+	var xform := get_global_transform()
+	var origin: Vector2 = xform * tile.position
+	return Rect2(origin, tile.size * xform.get_scale())
+
+
+## 拖拽时更新备战席高亮：空格金边、可交换占用格朱砂边。
+func set_drag_highlights(drop_indices: Array, swap_indices: Array) -> void:
+	var drops: Dictionary = {}
+	for index in drop_indices:
+		drops[int(index)] = true
+	var swaps: Dictionary = {}
+	for index in swap_indices:
+		swaps[int(index)] = true
 	for i in _tiles.size():
-		_tiles[i].set_place_highlight(wanted.has(i) and not _locked_flags[i])
+		var unlocked := not _locked_flags[i]
+		_tiles[i].set_place_highlight(unlocked and drops.has(i))
+		_tiles[i].set_swap_highlight(unlocked and swaps.has(i))
 
 
 func clear_drop_highlights() -> void:
 	for tile in _tiles:
 		tile.set_place_highlight(false)
+		tile.set_swap_highlight(false)
 
 
 func play_entrance() -> void:

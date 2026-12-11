@@ -1,0 +1,200 @@
+extends SceneTree
+
+## Headless check: 悬停商店货位/备战席/棋盘棋子 → 棋子介绍框弹出，
+## 数据为当前属性且落点不遮住棋子；离开/空格/宝箱 → 收起。
+## 用法：godot --headless --path . -s tests/integration/main_piece_info_check.gd
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	await process_frame
+	var host := Control.new()
+	host.size = Vector2(1600, 1000)
+	root.add_child(host)
+
+	var main = load("res://scripts/main.gd").new()
+	main.size = Vector2(1600, 1000)
+	host.add_child(main)
+	await process_frame
+	await process_frame
+
+	if not is_instance_valid(main._piece_info):
+		_fail("main did not build the piece info panel")
+		return
+	if main._piece_info.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		_fail("piece info must be a passive layer (MOUSE_FILTER_IGNORE)")
+		return
+	if not is_instance_valid(main._sell_shovel) \
+		or main._piece_info.z_index <= main._sell_shovel.z_index:
+		_fail("piece info hover layer must render above the sell shovel")
+		return
+
+	var state = main._local_turn_flow.director.state
+	var player = state.get_player("player")
+	player.gold = 100
+	player.shop_slots = [
+		{"piece_id": "ink_blade", "star": 1},
+		{"piece_id": "jade_spirit", "star": 1},
+		{},
+		{"piece_id": "ink_scribe", "star": 1},
+		{"piece_id": "ink_dragon", "star": 1},
+	]
+	player.set_bench_piece(0, "ink_blade", 2, {"hp": 10})
+	player.set_bench_piece(1, "jade_warden", 3, {"atk": 5})
+	main._sync_all()
+	await process_frame
+
+	# --- 商店货位 ---
+	main._shop._slots[0]._hit.mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering a shop slot should show the piece info")
+		return
+	if main._piece_info.current_key() != "shop:0":
+		_fail("unexpected key: " + main._piece_info.current_key())
+		return
+	var info: Dictionary = main._piece_info.current_info()
+	if str(info.get("name", "")) != "墨刀客":
+		_fail("shop piece name should be localized, got: " + str(info.get("name", "")))
+		return
+	if int(info.get("rarity", 0)) != 1:
+		_fail("shop piece rarity should come from data")
+		return
+	_assert_on_screen(main, "shop hover")
+	_assert_not_covering(main, main._shop.slot_global_rect(0), "shop hover")
+
+	# 移到空格货位：等过防闪烁延迟后收起。
+	main._shop._slots[1]._hit.mouse_exited.emit()
+	main._shop._slots[2]._hit.mouse_entered.emit()
+	await create_timer(0.2).timeout
+	if main._piece_info.is_showing():
+		_fail("hovering an empty shop slot should hide the info")
+		return
+
+	# --- 备战席：2★ 且带永久生命加成 ---
+	main._bench._hits[0].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering a bench piece should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	if int(info.get("star", 0)) != 2:
+		_fail("bench star should be 2")
+		return
+	if str(info.get("stat_rows")[0]["value"]) != "150":
+		_fail("bench HP should be 2★ 140 + 10 bonus, got %s" % str(info.get("stat_rows")[0]["value"]))
+		return
+	if not (info.get("bonus_lines") as Array).has("生命 +10"):
+		_fail("bench bonuses should be listed")
+		return
+	_assert_on_screen(main, "bench hover")
+	_assert_not_covering(main, main._bench.slot_global_rect(0), "bench hover")
+
+	# 宝箱格不出棋子介绍。
+	player.set_bench_chest(2, 3)
+	main._sync_all()
+	main._bench._hits[0].mouse_exited.emit()
+	main._bench._hits[2].mouse_entered.emit()
+	await create_timer(0.2).timeout
+	if main._piece_info.is_showing():
+		_fail("hovering a chest slot should not show piece info")
+		return
+
+	# --- 棋盘：格子 hover 命中英雄（英雄不是可行动时也走瓷砖） ---
+	var hero_cell: Vector2i = main._board.hero_cell("player")
+	var tile_index: int = hero_cell.y * 8 + hero_cell.x
+	main._board._tiles[tile_index].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering the hero cell should show the hero info")
+		return
+	info = main._piece_info.current_info()
+	if not bool(info.get("is_hero", false)):
+		_fail("hero hover should be marked as hero")
+		return
+	if str(info.get("skill_title", "")) != "墨锋":
+		_fail("hero skill title should be 墨锋, got: " + str(info.get("skill_title", "")))
+		return
+	if str(info.get("skill_desc", "")) == "" or str(info.get("skill_desc", "")) == "暂无":
+		_fail("hero skill should have a real description")
+		return
+	_assert_on_screen(main, "board hero hover")
+	_assert_not_covering(main, main._board.cell_global_rect(hero_cell), "board hero hover")
+
+	# 离开棋子格：延迟后收起。
+	main._board._tiles[tile_index].mouse_exited.emit()
+	await create_timer(0.2).timeout
+	if main._piece_info.is_showing():
+		_fail("leaving the piece cell should hide the info")
+		return
+
+	# --- 悬停可行动棋子本体也显示信息 ---
+	var unit_id := ""
+	for id in main._board._unit_views:
+		var view = main._board._unit_views[id]
+		if is_instance_valid(view) and view.active and not str(id).ends_with("_hero"):
+			unit_id = str(id)
+			break
+	if unit_id == "":
+		# 没有普通可行动棋子时，用英雄视图的信号路径验证。
+		for id in main._board._unit_views:
+			var view = main._board._unit_views[id]
+			if is_instance_valid(view) and str(id).ends_with("_hero"):
+				unit_id = str(id)
+				break
+	if unit_id != "":
+		var view = main._board._unit_views[unit_id]
+		view.hover_started.emit()
+		await process_frame
+		if not main._piece_info.is_showing():
+			_fail("hovering the piece view itself should show the info")
+			return
+		view.hover_ended.emit()
+		await create_timer(0.2).timeout
+
+	# --- 打开技能菜单时介绍框让位 ---
+	player.shop_slots = [{"piece_id": "ink_blade", "star": 1}]
+	main._sync_all()
+	main._shop._slots[0]._hit.mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("info should show before opening the skill menu")
+		return
+	main._open_skill_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
+	await create_timer(0.2).timeout
+	if main._piece_info.is_showing():
+		_fail("the skill menu should hide the piece info")
+		return
+	main._close_skill_menu(false)
+
+	# --- 锁定/空备战格不出介绍 ---
+	main._bench._hits[0].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("bench info should show again")
+		return
+	main._bench._hits[0].mouse_exited.emit()
+	await create_timer(0.2).timeout
+
+	print("main piece info check: OK")
+	quit(0)
+
+
+func _assert_on_screen(main, label: String) -> void:
+	var rect: Rect2 = main._piece_info.panel_rect()
+	if rect.position.x < 0.0 or rect.position.y < 0.0 \
+		or rect.end.x > 1600.0 or rect.end.y > 1000.0:
+		_fail("%s: panel should stay on screen: %s" % [label, str(rect)])
+
+
+func _assert_not_covering(main, anchor: Rect2, label: String) -> void:
+	var rect: Rect2 = main._piece_info.panel_rect()
+	if rect.intersects(anchor):
+		_fail("%s: panel must not cover the piece: %s vs %s" % [label, str(rect), str(anchor)])
+
+
+func _fail(message: String) -> void:
+	printerr("main piece info check FAIL: " + message)
+	quit(1)

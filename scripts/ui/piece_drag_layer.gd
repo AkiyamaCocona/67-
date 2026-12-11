@@ -10,6 +10,7 @@ signal dropped(position: Vector2)
 signal cancelled
 
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
+const CHEST_VIEW_SCRIPT := preload("res://scripts/art/chest_view.gd")
 const GOLD := Color("#c8a45e")
 const SEAL := Color("#a64230")
 const INK := Color("#242b24")
@@ -20,6 +21,7 @@ var _color := Color("#3f493f")
 var _token_size := 72.0
 var _valid := false
 var _ghost: Control
+var _chest_ghost: Control
 var _hint: Label
 var _pos := Vector2.ZERO
 
@@ -44,6 +46,12 @@ func _build_nodes() -> void:
 	_ghost.set_ghost(true)
 	_ghost.set_interactive(false)
 	add_child(_ghost)
+
+	_chest_ghost = CHEST_VIEW_SCRIPT.new()
+	_chest_ghost.name = "DragChestGhost"
+	_chest_ghost.visible = false
+	_chest_ghost.modulate.a = 0.92
+	add_child(_chest_ghost)
 
 	_hint = Label.new()
 	_hint.name = "DragHint"
@@ -82,7 +90,25 @@ func begin(
 		_ghost.set_atk(atk)
 	_ghost.set_ghost(true)
 	_ghost.visible = true
+	if is_instance_valid(_chest_ghost):
+		_chest_ghost.visible = false
 	_ghost.size = Vector2(_token_size, _token_size)
+	_hint.visible = false
+	dragging = true
+	_valid = false
+	_follow(get_global_mouse_position())
+	queue_redraw()
+
+
+## 拖拽宝箱影子：外形用备战席同款水墨宝箱，不参与规则。
+func begin_chest(rarity: int, token_size: float) -> void:
+	_build_nodes()
+	_piece = {}
+	_token_size = maxf(28.0, token_size)
+	_ghost.visible = false
+	_chest_ghost.visible = true
+	_chest_ghost.set_rarity(rarity)
+	_chest_ghost.modulate.a = 0.92
 	_hint.visible = false
 	dragging = true
 	_valid = false
@@ -111,6 +137,8 @@ func cancel() -> void:
 func _hide() -> void:
 	if is_instance_valid(_ghost):
 		_ghost.visible = false
+	if is_instance_valid(_chest_ghost):
+		_chest_ghost.visible = false
 	if is_instance_valid(_hint):
 		_hint.visible = false
 	modulate.a = 1.0
@@ -131,6 +159,10 @@ func _layout_nodes() -> void:
 	_ghost.size = Vector2(_token_size, _token_size)
 	_ghost.pivot_offset = Vector2(_token_size, _token_size) * 0.5
 	_ghost.position = _pos - Vector2(_token_size, _token_size) * 0.5
+	if is_instance_valid(_chest_ghost):
+		_chest_ghost.size = Vector2(_token_size, _token_size)
+		_chest_ghost.pivot_offset = Vector2(_token_size, _token_size) * 0.5
+		_chest_ghost.position = _pos - Vector2(_token_size, _token_size) * 0.5
 	if not is_instance_valid(_hint):
 		return
 	_hint.size = Vector2(maxf(180.0, _token_size * 3.2), 22.0)

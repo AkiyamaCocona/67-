@@ -83,6 +83,8 @@ var press_scale := 1.0
 var _face: ColorRect
 var _move_highlight: Panel
 var _place_highlight: Panel
+var _swap_highlight: Panel
+var _skill_highlight: Panel
 var _material: ShaderMaterial
 var _state_tween: Tween
 var _flash_tween: Tween
@@ -141,6 +143,44 @@ func _ready() -> void:
 	place_style.corner_radius_bottom_right = 4
 	_place_highlight.add_theme_stylebox_override("panel", place_style)
 	add_child(_place_highlight)
+
+	_swap_highlight = Panel.new()
+	_swap_highlight.name = "SwapHighlight"
+	_swap_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_swap_highlight.visible = false
+	_swap_highlight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var swap_style := StyleBoxFlat.new()
+	swap_style.bg_color = Color(0.62, 0.28, 0.22, 0.20)
+	swap_style.border_color = Color(0.86, 0.48, 0.34, 0.96)
+	swap_style.border_width_left = 2
+	swap_style.border_width_top = 2
+	swap_style.border_width_right = 2
+	swap_style.border_width_bottom = 2
+	swap_style.corner_radius_top_left = 4
+	swap_style.corner_radius_top_right = 4
+	swap_style.corner_radius_bottom_left = 4
+	swap_style.corner_radius_bottom_right = 4
+	_swap_highlight.add_theme_stylebox_override("panel", swap_style)
+	add_child(_swap_highlight)
+
+	_skill_highlight = Panel.new()
+	_skill_highlight.name = "SkillHighlight"
+	_skill_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_highlight.visible = false
+	_skill_highlight.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var skill_style := StyleBoxFlat.new()
+	skill_style.bg_color = Color(0.66, 0.16, 0.11, 0.24)
+	skill_style.border_color = Color(1.0, 0.36, 0.25, 0.96)
+	skill_style.border_width_left = 2
+	skill_style.border_width_top = 2
+	skill_style.border_width_right = 2
+	skill_style.border_width_bottom = 2
+	skill_style.corner_radius_top_left = 4
+	skill_style.corner_radius_top_right = 4
+	skill_style.corner_radius_bottom_left = 4
+	skill_style.corner_radius_bottom_right = 4
+	_skill_highlight.add_theme_stylebox_override("panel", skill_style)
+	add_child(_skill_highlight)
 
 	_apply_palette()
 	_sync_face_rect()
@@ -297,6 +337,18 @@ func set_move_highlight(value: bool) -> void:
 func set_place_highlight(value: bool) -> void:
 	if is_instance_valid(_place_highlight):
 		_place_highlight.visible = value
+
+
+## 拖拽交换目标（朱砂描边），与放置空格（金色）区分。
+func set_swap_highlight(value: bool) -> void:
+	if is_instance_valid(_swap_highlight):
+		_swap_highlight.visible = value
+
+
+## 技能可选目标（红色准星框），与移动绿框、放置金框区分。
+func set_skill_highlight(value: bool) -> void:
+	if is_instance_valid(_skill_highlight):
+		_skill_highlight.visible = value
 
 
 func get_side_color() -> Color:

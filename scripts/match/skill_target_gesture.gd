@@ -1,0 +1,199 @@
+extends Control
+
+## 英雄技能目标选择：
+## - 选定技能后进入瞄准，合法目标格亮红框。
+## - 按住左键拉出红色箭片，松开在合法目标上释放；松开在别处取消。
+## - 右键 / Esc / 窗口失焦取消。
+## 只做输入编排和预览；是否合法由 AbilityRules 校验，执行由 main/导演负责。
+
+signal ability_targeted(caster_id: String, ability_id: String, target_id: String)
+signal ability_cancelled
+
+const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
+
+var _board = null
+var _arrow = null
+var _get_state: Callable
+var _can_interact: Callable
+
+var _active := false
+var _pressed := false
+var _caster_id := ""
+var _ability: Dictionary = {}
+var _targets: Dictionary = {}
+
+
+func setup(board, arrow, get_state: Callable, can_interact: Callable) -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_board = board
+	_arrow = arrow
+	_get_state = get_state
+	_can_interact = can_interact
+	set_process_input(false)
+
+
+func is_active() -> bool:
+	return _active
+
+
+## targets：cell -> unit_id，由 main 用 AbilityRules.targets() 预先算好。
+## carry_press：技能按钮上的左键还按着时进入瞄准，直接拉箭并沿用手上这次按压。
+func begin(
+	caster_id: String,
+	ability: Dictionary,
+	targets: Dictionary,
+	carry_press := false,
+	global_pos := Vector2.ZERO
+) -> bool:
+	if _active:
+		cancel()
+	if caster_id == "" or ability.is_empty() or targets.is_empty():
+		return false
+	if not is_instance_valid(_board) or not is_instance_valid(_arrow):
+		return false
+	_caster_id = caster_id
+	_ability = ability.duplicate(true)
+	_targets = targets.duplicate(true)
+	_active = true
+	_pressed = false
+	_board.set_skill_targets(_targets.keys())
+	set_process_input(true)
+	if carry_press:
+		press_at(global_pos)
+	return true
+
+
+func cancel() -> void:
+	if not _active:
+		return
+	_active = false
+	_pressed = false
+	if is_instance_valid(_board):
+		_board.clear_skill_targets()
+	if is_instance_valid(_arrow):
+		_arrow.stop()
+	set_process_input(false)
+	ability_cancelled.emit()
+
+
+## 测试/外部操作：模拟在 global_pos 按住左键开始瞄准。
+func press_at(global_pos: Vector2) -> void:
+	if not _active:
+		return
+	_pressed = true
+	_begin_arrow()
+	_update_aim(global_pos)
+
+
+## 测试/外部操作：模拟在 global_pos 松开左键；返回是否落在合法目标上。
+func release_at(global_pos: Vector2) -> bool:
+	if not _active or not _pressed:
+		return false
+	var cell: Vector2i = _board.cell_at_global(global_pos)
+	var target_id := _valid_target_at(cell)
+	_finish_with(target_id)
+	return target_id != ""
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel()
+
+
+func _input(event: InputEvent) -> void:
+	if not _active or not _allowed():
+		if _active:
+			cancel()
+		return
+
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			if button.pressed:
+				press_at(_mouse_global())
+			elif _pressed:
+				release_at(_mouse_global())
+			get_viewport().set_input_as_handled()
+			return
+		if button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
+			cancel()
+			get_viewport().set_input_as_handled()
+			return
+
+	if event is InputEventMouseMotion and _pressed:
+		_update_aim(_mouse_global())
+		return
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo and key.keycode == KEY_ESCAPE:
+			cancel()
+			get_viewport().set_input_as_handled()
+
+
+func _begin_arrow() -> void:
+	if not is_instance_valid(_arrow) or not is_instance_valid(_board):
+		return
+	_arrow.begin(
+		_board.unit_global_center(_caster_id),
+		func(direction: Vector2) -> Vector2:
+			return _board.unit_edge_point(_caster_id, direction)
+	)
+
+
+func _update_aim(global_pos: Vector2) -> void:
+	if not is_instance_valid(_arrow) or not is_instance_valid(_board):
+		return
+	var cell: Vector2i = _board.cell_at_global(global_pos)
+	var target_id := _valid_target_at(cell)
+	if target_id == "":
+		_arrow.set_aim(global_pos, false)
+		return
+	_arrow.set_aim(
+		global_pos,
+		true,
+		_board.cell_global_center(cell),
+		_board.cell_global_rect(cell)
+	)
+
+
+## 目标必须仍在本次技能的目标表里，并且核心规则此刻仍判定合法。
+func _valid_target_at(cell: Vector2i) -> String:
+	var target_id := str(_targets.get(cell, ""))
+	if target_id == "":
+		return ""
+	var state = _get_state.call()
+	if state == null:
+		return ""
+	var caster = state.find_unit(_caster_id)
+	var target = state.find_unit(target_id)
+	if not AbilityRulesScript.can_target(state, caster, target, _ability):
+		return ""
+	return target_id
+
+
+func _finish_with(target_id: String) -> void:
+	var caster_id := _caster_id
+	var ability_id := str(_ability.get("id", ""))
+	_active = false
+	_pressed = false
+	if is_instance_valid(_board):
+		_board.clear_skill_targets()
+	if is_instance_valid(_arrow):
+		_arrow.stop()
+	set_process_input(false)
+	if target_id == "":
+		ability_cancelled.emit()
+		return
+	ability_targeted.emit(caster_id, ability_id, target_id)
+
+
+func _allowed() -> bool:
+	if _can_interact.is_valid():
+		return bool(_can_interact.call())
+	return true
+
+
+func _mouse_global() -> Vector2:
+	return get_global_mouse_position()

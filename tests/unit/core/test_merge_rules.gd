@@ -16,7 +16,7 @@ func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 
@@ -27,7 +27,7 @@ func _piece_def(piece_id: String, rarity := 1, cost := 3) -> Dictionary:
 		"cost": cost,
 		"is_hero": false,
 		"flags": {"shop_eligible": true},
-		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": 1},
+		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
 	}
 
 
@@ -258,6 +258,31 @@ func test_merge_carries_bonuses() -> void:
 	if unit != null:
 		assert_eq(int(unit.max_hp), 170, "2★ hp + buff")
 		assert_eq(int(unit.atk), 39, "2★ atk + buff")
+
+
+func test_merge_carries_enhancements_without_duplicates() -> void:
+	var state = _state()
+	var first = _make_unit(state, "ink_blade", 1, Vector2i(0, 7))
+	var second = _make_unit(state, "ink_blade", 1, Vector2i(1, 7))
+	var third = _make_unit(state, "ink_blade", 1, Vector2i(2, 7))
+	first.set_enhancements(["e1"])
+	second.set_enhancements(["e2", "e1"])
+	third.set_enhancements(["e2"])
+	var result: Dictionary = MergeRulesScript.try_merge(
+		state, "player", "ink_blade", 1, _pieces()
+	)
+	assert_true(bool(result.get("ok", false)), "merge ok")
+	var player = state.get_player("player")
+	assert_eq(player.bench_piece(4), "ink_blade", "merged on bench")
+	assert_eq(player.bench_enhancements(4), ["e1", "e2"], "union without duplicates")
+	var deploy: Dictionary = DeploymentRulesScript.deploy_from_bench(
+		state, "player", 4, Vector2i(4, 7), _pieces()
+	)
+	assert_true(bool(deploy.get("ok", false)), "deploy merged unit")
+	var deployed = player.get_unit(str(deploy.get("unit_id", "")))
+	assert_true(deployed != null, "deployed unit exists")
+	if deployed != null:
+		assert_eq(deployed.enhancements, ["e1", "e2"], "enhancements survive deploy")
 
 
 func test_heroes_and_shop_slots_do_not_count() -> void:

@@ -16,6 +16,9 @@ var round := 1
 var max_rounds := 30              # 平局上限；来自 match_data.max_rounds，默认 30
 var active_side := "player"
 var first_side := "player"        # 每轮固定先手方
+## 对局模式："standard" 正常对局；"sandbox" 单机沙盒（破解棋子库/自由摆放）。
+## 只影响本地调试能力；联机永远走 standard。
+var match_mode := "standard"
 var phase := "TURN_START"
 var winner := ""
 var turns_completed_this_round: Dictionary = {}  # side -> true
@@ -31,6 +34,12 @@ var pending_chest: Dictionary = {}
 ## 最近一次三合事件（供本地/联机一次性播放动画；snapshot 带 seq 防止重播）。
 var merge_events: Array = []
 var merge_seq := 0
+## 最近一次主动技能事件（公开信息；供联机播放技能表现，snapshot 带 seq 防止重播）。
+var ability_events: Array = []
+var ability_seq := 0
+## 最近一次筋斗云事件（公开信息；供联机播放腾云动画，snapshot 带 seq 防止重播）。
+var cloud_events: Array = []
+var cloud_seq := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
 ## 来自 data/boards/*.json 的 deployment；缺省为底部两行 / 顶部两行。
 var deployment: Dictionary = {}
@@ -48,6 +57,7 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	max_rounds = maxi(1, int(match_data.get("max_rounds", 30)))
 	active_side = str(match_data.get("first_side", "player"))
 	first_side = active_side
+	match_mode = "standard"
 	phase = "TURN_START"
 	winner = ""
 	turns_completed_this_round.clear()
@@ -59,6 +69,10 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	pending_chest = {}
 	merge_events = []
 	merge_seq = 0
+	ability_events = []
+	ability_seq = 0
+	cloud_events = []
+	cloud_seq = 0
 	deployment = _deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
@@ -131,6 +145,11 @@ func find_unit(unit_id: String):
 
 func is_match_over() -> bool:
 	return winner != "" or phase == "MATCH_END"
+
+
+## 单机沙盒：只有这个模式接受破解棋子库/自由摆放命令。
+func is_sandbox() -> bool:
+	return match_mode == "sandbox"
 
 
 func is_pending_merge() -> bool:

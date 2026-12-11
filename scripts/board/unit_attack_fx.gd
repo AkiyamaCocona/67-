@@ -182,10 +182,12 @@ static func _impact(
 	target_hp: int,
 	death: bool
 ) -> void:
+	var intensity := 1.0
 	if target_id != "":
+		intensity = board.hit_intensity(target_id, damage, target_hp == 0)
 		var target = board.unit_view(target_id)
 		if death and is_instance_valid(target) and target.has_method("play_death"):
 			board.play_hero_death(target_id, target_global, target_hp, target_size)
 		elif is_instance_valid(target) and target.has_method("play_hit"):
-			target.play_hit()
-	board.spawn_damage_number_at(target_global, damage, target_size)
+			target.play_hit(intensity)
+	board.spawn_damage_number_at(target_global, damage, target_size, intensity)

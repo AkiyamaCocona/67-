@@ -18,7 +18,7 @@ func _hero_def() -> Dictionary:
 		"is_hero": true,
 		"rarity": 0,
 		"attack_pattern": "any",
-		"stats": {"hp": 30, "atk": 10, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 10, "mov": 1, "rng": 1},
 	}
 
 
@@ -66,7 +66,7 @@ func _add_unit(
 		"is_hero": false,
 		"rarity": rarity,
 		"attack_pattern": attack_pattern,
-		"stats": {"hp": hp, "atk": atk, "spd": 6, "mov": 3, "rng": rng},
+		"stats": {"hp": hp, "atk": atk, "mov": 3, "rng": rng},
 	}, side, pos)
 	state.get_player(side).add_unit(unit)
 	state.board.place(unit_id, pos)

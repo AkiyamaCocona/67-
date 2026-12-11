@@ -1,0 +1,118 @@
+extends TestCase
+
+## 棋子介绍框数据：属性/星级/稀有度、永久加成、技能描述兜底。
+
+const BUILDER := preload("res://scripts/ui/piece_info_builder.gd")
+
+
+class FakeConfig:
+	var factions := {
+		"ink_court": {"name_key": "", "color": "#3f493f"},
+	}
+	var pieces := {
+		"ink_blade": {
+			"id": "ink_blade",
+			"rarity": 3,
+			"cost": 3,
+			"faction": "ink_court",
+			"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
+			"abilities": ["basic_attack"],
+		},
+		"ink_dragon": {
+			"id": "ink_dragon",
+			"rarity": 5,
+			"cost": 3,
+			"faction": "ink_court",
+			"stats": {"hp": 230, "atk": 44, "mov": 3, "rng": 1},
+			"abilities": ["basic_attack", "hero_ink_general_skill"],
+		},
+	}
+	var abilities := {
+		"basic_attack": {"id": "basic_attack", "type": "basic"},
+		"hero_ink_general_skill": {"id": "hero_ink_general_skill", "type": "active"},
+	}
+
+	func get_piece(id: String) -> Dictionary:
+		return pieces.get(id, {})
+
+	func get_ability(id: String) -> Dictionary:
+		return abilities.get(id, {})
+
+
+func test_bench_piece_reports_star_stats_and_rarity() -> void:
+	var info: Dictionary = BUILDER.for_bench(
+		FakeConfig.new(), "ink_blade", 2, {}, {}
+	)
+	assert_eq(str(info["name"]), "ink_blade", "falls back to id without a key")
+	assert_eq(int(info["rarity"]), 3, "rarity from piece data")
+	assert_eq(int(info["star"]), 2, "merge star")
+	assert_eq(str(info["stat_rows"][0]["value"]), "140", "2★ doubles HP")
+	assert_eq(str(info["stat_rows"][1]["value"]), "24", "2★ doubles ATK")
+	var labels: Array = []
+	for row in info["stat_rows"]:
+		labels.append(str(row["label"]))
+	assert_eq(labels, ["生命", "攻击", "移动", "射程", "星级"], "stat rows have no speed")
+	assert_eq(str(info["skill_desc"]), "暂无", "basic-only piece has no skill text")
+	assert_true((info["bonus_lines"] as Array).is_empty(), "no bonuses")
+
+
+func test_bonuses_and_ability_bonuses_become_lines() -> void:
+	var info: Dictionary = BUILDER.for_bench(
+		FakeConfig.new(),
+		"ink_dragon",
+		1,
+		{"hp": 10, "atk": 4},
+		{}
+	)
+	var lines: Array = info["bonus_lines"]
+	assert_true(lines.has("生命 +10"), "hp bonus line")
+	assert_true(lines.has("攻击 +4"), "atk bonus line")
+
+	var with_ability: Dictionary = BUILDER.build(
+		FakeConfig.new(),
+		FakeConfig.new().get_piece("ink_dragon"),
+		"ink_dragon",
+		{"star": 1, "rarity": 5, "hp": 230, "max_hp": 230, "atk": 44,
+			"ability_bonuses": {"hero_ink_general_skill": 2}}
+	)
+	assert_true(
+		(with_ability["bonus_lines"] as Array).has("hero_ink_general_skill 伤害 +2"),
+		"ability bonus line"
+	)
+
+
+func test_hp_shows_current_over_max_only_when_hurt() -> void:
+	var hurt: Dictionary = BUILDER.build(
+		FakeConfig.new(), FakeConfig.new().get_piece("ink_blade"), "ink_blade",
+		{"star": 1, "hp": 30, "max_hp": 70, "atk": 12, "rarity": 1}
+	)
+	assert_eq(str(hurt["stat_rows"][0]["value"]), "30/70", "hurt shows current/max")
+	var full: Dictionary = BUILDER.build(
+		FakeConfig.new(), FakeConfig.new().get_piece("ink_blade"), "ink_blade",
+		{"star": 1, "hp": 70, "max_hp": 70, "atk": 12, "rarity": 1}
+	)
+	assert_eq(str(full["stat_rows"][0]["value"]), "70", "full HP shows one number")
+
+
+func test_active_skill_becomes_the_skill_section() -> void:
+	var info: Dictionary = BUILDER.build(
+		FakeConfig.new(), FakeConfig.new().get_piece("ink_dragon"), "ink_dragon",
+		{"star": 1, "rarity": 5, "hp": 230, "max_hp": 230, "atk": 44}
+	)
+	assert_eq(
+		str(info["skill_title"]), "hero_ink_general_skill",
+		"active skill name is the section title"
+	)
+	assert_eq(str(info["skill_desc"]), "暂无", "missing description falls back")
+
+
+func test_hero_has_no_identity_row() -> void:
+	var info: Dictionary = BUILDER.build(
+		FakeConfig.new(), FakeConfig.new().get_piece("ink_dragon"), "ink_dragon",
+		{"star": 1, "rarity": 0, "is_hero": true, "hp": 30, "max_hp": 30, "atk": 25}
+	)
+	assert_eq((info["stat_rows"] as Array).size(), 4, "hero only has the four stats")
+	for row in info["stat_rows"]:
+		assert_true(str(row["label"]) != "身份", "hero has no identity row")
+		assert_true(str(row["label"]) != "星级", "hero has no star row")
+	assert_true(str(info["meta"]).contains("英雄"), "meta marks hero")

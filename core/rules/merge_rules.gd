@@ -54,6 +54,7 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			break
 		var selected: Array = copies.slice(0, MERGE_COUNT)
 		var bonuses := StarRulesScript.merge_bonuses(selected)
+		var enhancements := _merge_enhancements(selected)
 		var sources: Array = []
 		for copy in selected:
 			sources.append({
@@ -66,12 +67,13 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			_remove_copy(state, player, copy)
 		var next_star := current_star + 1
 		var placement := _place_merged(
-			state, side, player, piece_id, next_star, bonuses
+			state, side, player, piece_id, next_star, bonuses, enhancements
 		)
 		placement["side"] = side
 		placement["from_star"] = current_star
 		placement["to_star"] = next_star
 		placement["bonuses"] = bonuses
+		placement["enhancements"] = enhancements
 		placement["sources"] = sources
 		merges.append(placement.duplicate(true))
 		if str(placement.get("kind", "")) == "recycled":
@@ -112,6 +114,7 @@ static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionar
 	var piece_id := str(pending.get("piece_id", ""))
 	var star: int = clampi(int(pending.get("star", 1)), 1, MAX_STAR)
 	var bonuses: Dictionary = pending.get("bonuses", {})
+	var enhancements: Array = pending.get("enhancements", [])
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -122,7 +125,10 @@ static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionar
 
 	var player = state.get_player(side)
 	var unit_id := _next_unit_id(player, piece_id)
-	var unit = _make_unit(unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling)
+	var unit = _make_unit(
+		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
+		enhancements
+	)
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)
@@ -172,6 +178,7 @@ static func _collect_copies(state, side: String, piece_id: String, star: int) ->
 			"unit": unit,
 			"cell": unit.pos,
 			"bonuses": unit.bonuses.duplicate(true),
+			"enhancements": unit.enhancements.duplicate(),
 		})
 
 	player.ensure_bench()
@@ -182,6 +189,7 @@ static func _collect_copies(state, side: String, piece_id: String, star: int) ->
 			"kind": "bench",
 			"index": i,
 			"bonuses": player.bench_bonuses(i),
+			"enhancements": player.bench_enhancements(i),
 		})
 	return copies
 
@@ -204,12 +212,13 @@ static func _place_merged(
 	player,
 	piece_id: String,
 	star: int,
-	bonuses: Dictionary
+	bonuses: Dictionary,
+	enhancements: Array = []
 ) -> Dictionary:
 	player.ensure_bench()
 	var bench_index: int = player.first_empty_bench_for_merge()
 	if bench_index >= 0:
-		if player.set_bench_piece(bench_index, piece_id, star, bonuses):
+		if player.set_bench_piece(bench_index, piece_id, star, bonuses, enhancements):
 			return {
 				"ok": true,
 				"error_code": "",
@@ -217,6 +226,7 @@ static func _place_merged(
 				"piece_id": piece_id,
 				"star": star,
 				"index": bench_index,
+				"enhancements": enhancements.duplicate(),
 			}
 
 	if pending_cells(state, side).is_empty():
@@ -236,6 +246,7 @@ static func _place_merged(
 		"piece_id": piece_id,
 		"star": star,
 		"bonuses": bonuses.duplicate(true),
+		"enhancements": enhancements.duplicate(),
 	}
 	return {
 		"ok": true,
@@ -243,6 +254,7 @@ static func _place_merged(
 		"kind": "pending",
 		"piece_id": piece_id,
 		"star": star,
+		"enhancements": enhancements.duplicate(),
 	}
 
 
@@ -254,10 +266,12 @@ static func _make_unit(
 	cell: Vector2i,
 	star: int,
 	bonuses: Dictionary,
-	star_scaling: Dictionary
+	star_scaling: Dictionary,
+	enhancements: Array = []
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	unit.set_enhancements(enhancements)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	unit.entered_board_this_turn = true
 	unit.summoned_this_turn = true
@@ -267,6 +281,20 @@ static func _make_unit(
 static func _next_unit_id(player, piece_id: String) -> String:
 	player.unit_serial = int(player.unit_serial) + 1
 	return "%s_%s_%d" % [player.side, piece_id, int(player.unit_serial)]
+
+
+## 三枚棋子的筋斗云强化合并：保留顺序、去重；已获得的强化不会丢失。
+static func _merge_enhancements(selected: Array) -> Array:
+	var merged: Array = []
+	for copy in selected:
+		var values = copy.get("enhancements", [])
+		if not (values is Array):
+			continue
+		for value in values:
+			var enhancement_id := str(value)
+			if enhancement_id != "" and not merged.has(enhancement_id):
+				merged.append(enhancement_id)
+	return merged
 
 
 static func _fail(error_code: String) -> Dictionary:

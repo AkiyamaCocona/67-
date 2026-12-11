@@ -23,10 +23,10 @@ func _state(max_rounds := 5):
 		{"first_side": "player", "max_rounds": max_rounds, "heroes": {"player": "h_p", "enemy": "h_e"}},
 		{
 			"h_p": {"is_hero": true, "rarity": 0, "stats": {
-				"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1,
+				"hp": 30, "atk": 1, "mov": 1, "rng": 1,
 			}},
 			"h_e": {"is_hero": true, "rarity": 0, "stats": {
-				"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1,
+				"hp": 30, "atk": 1, "mov": 1, "rng": 1,
 			}},
 		},
 		{

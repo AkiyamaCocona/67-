@@ -3,7 +3,7 @@ extends RefCounted
 
 ## 行动规则（H2 已确认部分）：
 ## - 召唤失调：新上阵/新召唤当回合不能行动。
-## - 四选一：移动/普攻/主动技能/待机。
+## - 每回合最多一种行动：移动/普攻/主动技能；未执行称为“未行动”。
 ## - 默认不反击（反击不在这里实现）。
 ## - 没有速度队列；行动顺序由玩家决定。
 
@@ -37,7 +37,6 @@ static func available_actions(unit) -> Array[String]:
 	result.append("move")
 	result.append("attack")
 	result.append("ability")
-	result.append("wait")
 	return result
 
 
@@ -50,8 +49,4 @@ static func can_attack(unit) -> bool:
 
 
 static func can_use_ability(unit) -> bool:
-	return can_act(unit)
-
-
-static func can_wait(unit) -> bool:
 	return can_act(unit)

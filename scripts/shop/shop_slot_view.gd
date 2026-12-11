@@ -5,6 +5,9 @@ extends Control
 
 signal pressed(index: int)
 signal drag_started(index: int)
+## 指针进入/离开货位：介绍框等被动提示层用。
+signal hovered(index: int)
+signal unhovered(index: int)
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
@@ -30,6 +33,8 @@ var _hit: Control
 var _interactive := true
 var _hover_only := false
 var _hovering := false
+## 货位上是否有真实棋子；有棋子时关掉原生 tooltip，改由介绍框显示详情。
+var _has_piece := false
 
 const DEFAULT_DRAG_TOOLTIP := "按住左键拖到友方区域（最下两行）或备战席"
 const CHEST_LOCK_TOOLTIP := "请先选择宝箱中的奖励"
@@ -128,12 +133,14 @@ func _on_hit_input(event: InputEvent) -> void:
 
 func _on_hit_mouse_entered() -> void:
 	_hovering = true
+	hovered.emit(_index)
 	if _interactive or _hover_only:
 		_hover.visible = true
 
 
 func _on_hit_mouse_exited() -> void:
 	_hovering = false
+	unhovered.emit(_index)
 	_hover.visible = false
 
 
@@ -159,6 +166,7 @@ func set_piece_full(
 	set_piece(display_name, subtitle, cost_text, disc_text)
 	if not _built:
 		return
+	_has_piece = not piece.is_empty()
 	_art.setup(piece, faction_color, "", PIECE_VIEW_SCRIPT.Mode.BANNER)
 	_art.visible = not piece.is_empty()
 	_disc.visible = piece.is_empty()
@@ -168,11 +176,13 @@ func set_piece_full(
 		"font_color",
 		Color(0.96, 0.90, 0.76, 0.98) if not piece.is_empty() else ShopStyle.gold(0.72)
 	)
+	_update_hit_state()
 
 
 func set_empty(label := "虚 位", subtitle := "待 刷 新", disc := "虚") -> void:
 	if not _built:
 		return
+	_has_piece = false
 	_name_label.text = label
 	_sub_label.text = subtitle
 	_index_label.text = _slot_char()
@@ -183,6 +193,7 @@ func set_empty(label := "虚 位", subtitle := "待 刷 新", disc := "虚") -> 
 	_cost_seal.visible = false
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_index_label.add_theme_color_override("font_color", ShopStyle.gold(0.72))
+	_update_hit_state()
 
 
 func set_sold_out() -> void:
@@ -218,12 +229,13 @@ func _update_hit_state() -> void:
 	_hit.mouse_default_cursor_shape = (
 		Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
 	)
-	if _interactive:
-		_hit.tooltip_text = DEFAULT_DRAG_TOOLTIP
-	elif _hover_only:
-		_hit.tooltip_text = CHEST_LOCK_TOOLTIP
-	else:
-		_hit.tooltip_text = DEFAULT_DRAG_TOOLTIP
+	# 有真实棋子时由介绍框负责详情，关掉原生 tooltip 避免两层提示叠在一起。
+	var tooltip := DEFAULT_DRAG_TOOLTIP
+	if _has_piece:
+		tooltip = ""
+	elif not _interactive and _hover_only:
+		tooltip = CHEST_LOCK_TOOLTIP
+	_hit.tooltip_text = tooltip
 	if not enabled:
 		_hover.visible = false
 	elif _hovering:

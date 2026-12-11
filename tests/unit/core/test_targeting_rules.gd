@@ -7,7 +7,7 @@ const TargetingRulesScript = preload("res://core/rules/targeting_rules.gd")
 func _unit(pos: Vector2i, attack_pattern := "any", rng := 1):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "ink_blade", {
-		"stats": {"hp": 70, "atk": 12, "spd": 6, "mov": 3, "rng": rng},
+		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": rng},
 		"rarity": 1,
 		"attack_pattern": attack_pattern,
 	}, "player", pos)
@@ -45,3 +45,32 @@ func test_can_attack_unit() -> void:
 
 	target.pos = Vector2i(5, 5)
 	assert_false(TargetingRulesScript.can_attack_unit(attacker, target))
+
+
+# --- 前方三格（forward_arc） ---
+
+func test_forward_arc_player_three_cells() -> void:
+	var unit = _unit(Vector2i(3, 3), "forward_arc", 1)
+	var cells: Array[Vector2i] = TargetingRulesScript.attack_cells(unit)
+	assert_eq(cells.size(), 3)
+	assert_true(cells.has(Vector2i(2, 2)))
+	assert_true(cells.has(Vector2i(3, 2)))
+	assert_true(cells.has(Vector2i(4, 2)))
+	assert_false(cells.has(Vector2i(3, 4)), "does not attack backwards")
+	assert_false(cells.has(Vector2i(2, 3)), "does not attack sideways")
+
+
+func test_forward_arc_enemy_mirrors() -> void:
+	var unit = _unit(Vector2i(3, 3), "forward_arc", 1)
+	unit.side = "enemy"
+	var cells: Array[Vector2i] = TargetingRulesScript.attack_cells(unit)
+	assert_true(cells.has(Vector2i(3, 4)), "enemy forward is down")
+	assert_false(cells.has(Vector2i(3, 2)), "enemy does not attack backwards")
+
+
+func test_forward_arc_range_check() -> void:
+	var unit = _unit(Vector2i(3, 3), "forward_arc", 1)
+	assert_true(TargetingRulesScript.is_in_attack_range_to_cell(unit, Vector2i(2, 2)))
+	assert_true(TargetingRulesScript.is_in_attack_range_to_cell(unit, Vector2i(3, 2)))
+	assert_false(TargetingRulesScript.is_in_attack_range_to_cell(unit, Vector2i(3, 4)))
+	assert_false(TargetingRulesScript.is_in_attack_range_to_cell(unit, Vector2i(5, 2)))

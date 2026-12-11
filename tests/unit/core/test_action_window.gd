@@ -4,20 +4,20 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const ActionWindowScript = preload("res://core/rules/action_window.gd")
 
 
-func _unit(id: String, side: String, spd: int):
+func _unit(id: String, side: String):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(id, id, {
-		"stats": {"hp": 10, "atk": 1, "spd": spd, "mov": 1, "rng": 1},
+		"stats": {"hp": 10, "atk": 1, "mov": 1, "rng": 1},
 		"rarity": 1,
 	}, side, Vector2i.ZERO)
 	unit.battle_unit_id = id
 	return unit
 
 
-func test_no_speed_sorting() -> void:
-	var low = _unit("low", "player", 1)
-	var high = _unit("high", "player", 9)
-	var mid = _unit("mid", "player", 5)
+func test_keeps_input_order_without_sorting() -> void:
+	var low = _unit("low", "player")
+	var high = _unit("high", "player")
+	var mid = _unit("mid", "player")
 
 	var result: Array = ActionWindowScript.get_actionable_units([low, high, mid], "player")
 
@@ -28,14 +28,14 @@ func test_no_speed_sorting() -> void:
 
 
 func test_filters_enemy_sick_acted_dead() -> void:
-	var sick = _unit("sick", "player", 6)
+	var sick = _unit("sick", "player")
 	sick.entered_board_this_turn = true
-	var acted = _unit("acted", "player", 6)
+	var acted = _unit("acted", "player")
 	acted.has_acted_this_turn = true
-	var dead = _unit("dead", "player", 6)
+	var dead = _unit("dead", "player")
 	dead.alive = false
-	var enemy = _unit("enemy", "enemy", 6)
-	var alive = _unit("alive", "player", 6)
+	var enemy = _unit("enemy", "enemy")
+	var alive = _unit("alive", "player")
 
 	var result: Array = ActionWindowScript.get_actionable_units(
 		[sick, acted, dead, enemy, alive], "player"
@@ -46,14 +46,14 @@ func test_filters_enemy_sick_acted_dead() -> void:
 
 
 func test_is_actionable_checks_side() -> void:
-	var unit = _unit("u1", "player", 3)
+	var unit = _unit("u1", "player")
 	assert_true(ActionWindowScript.is_actionable(unit, "player"))
 	assert_false(ActionWindowScript.is_actionable(unit, "enemy"))
 	assert_false(ActionWindowScript.is_actionable(null, "player"))
 
 
 func test_sandbox_style_spawn_is_not_actionable_until_ready() -> void:
-	var spawned = _unit("spawned", "player", 4)
+	var spawned = _unit("spawned", "player")
 	spawned.entered_board_this_turn = true
 	assert_false(ActionWindowScript.is_actionable(spawned, "player"))
 

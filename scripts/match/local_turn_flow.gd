@@ -25,8 +25,8 @@ var _end_turn_guard_active := false
 var _end_turn_guard_until_ms := 0
 
 
-## 建立对局与 HUD；失败返回 false。
-func setup(board: Control) -> bool:
+## 建立对局与 HUD；失败返回 false。sandbox = true 时启用破解棋子库/自由摆放。
+func setup(board: Control, sandbox := false) -> bool:
 	_board = board
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -39,7 +39,7 @@ func setup(board: Control) -> bool:
 	director = DIRECTOR_SCRIPT.new()
 	director.name = "MatchDirector"
 	add_child(director)
-	if not director.setup():
+	if not director.setup(0, true, "sandbox" if sandbox else "standard"):
 		director.queue_free()
 		director = null
 		return false
@@ -202,6 +202,57 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	return director.deploy_from_bench(bench_index, cell)
 
 
+## 单机沙盒：生成任意一方、任意星级的棋子（仓库拖拽）。
+func sandbox_spawn(
+	side: String,
+	cell: Vector2i,
+	piece_id: String,
+	star: int,
+	immediate_action := false
+) -> Dictionary:
+	if director == null or director.state == null:
+		return {"ok": false, "error_code": ActionGateRulesScript.ERR_NO_MATCH}
+	var result: Dictionary = director.sandbox_spawn(
+		side, cell, piece_id, star, immediate_action
+	)
+	if bool(result.get("ok", false)):
+		_after_sandbox_change()
+	return result
+
+
+## 单机沙盒：清空普通棋子与备战席。
+func sandbox_clear() -> Dictionary:
+	if director == null or director.state == null:
+		return {"ok": false, "error_code": ActionGateRulesScript.ERR_NO_MATCH}
+	var result: Dictionary = director.sandbox_clear()
+	if bool(result.get("ok", false)):
+		_after_sandbox_change()
+	return result
+
+
+## 沙盒改动后刷新可行动高亮；其余同步由 main._sync_all() 统一处理。
+func _after_sandbox_change() -> void:
+	_clear_selection()
+	if is_instance_valid(_board) and director != null:
+		_board.set_actionable_units(director.actionable_unit_ids())
+
+
+## 当前行动方把备战席上的棋子/宝箱拖到另一个空格。
+func move_bench(from_index: int, to_index: int) -> Dictionary:
+	var err := _gate_error(ActionGateRulesScript.CMD_MOVE_BENCH)
+	if err != "":
+		return {"ok": false, "error_code": err}
+	return director.move_bench(from_index, to_index)
+
+
+## 当前行动方交换备战席上的两个占用物。
+func swap_bench(from_index: int, to_index: int) -> Dictionary:
+	var err := _gate_error(ActionGateRulesScript.CMD_SWAP_BENCH)
+	if err != "":
+		return {"ok": false, "error_code": err}
+	return director.swap_bench(from_index, to_index)
+
+
 ## 当前行动方出售棋盘上的己方普通棋子。
 func sell_unit(unit_id: String) -> Dictionary:
 	var err := _gate_error(ActionGateRulesScript.CMD_SELL_UNIT)
@@ -248,6 +299,22 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if err != "":
 		return {"ok": false, "error_code": err, "events": []}
 	return director.attack_unit(attacker_id, target_id)
+
+
+## 当前行动方英雄释放主动技能；本地/热座直接由导演执行。
+func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:
+	var err := _gate_error(ActionGateRulesScript.CMD_USE_ABILITY)
+	if err != "":
+		return {"ok": false, "error_code": err, "events": []}
+	return director.use_ability(caster_id, ability_id, target_id)
+
+
+## 猴哥筋斗云：本地/热座直接由导演执行。
+func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
+	var err := _gate_error(ActionGateRulesScript.CMD_USE_CLOUD)
+	if err != "":
+		return {"ok": false, "error_code": err, "events": []}
+	return director.use_cloud(caster_id, cell)
 
 
 func _on_turn_started(side: String, round: int) -> void:

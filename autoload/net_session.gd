@@ -34,6 +34,8 @@ enum Role { NONE, HOST, CLIENT }
 
 var mode := Mode.NONE
 var role := Role.NONE
+## 单机入口模式："standard" 正常对局 / "sandbox" 沙盒。只在 mode = NONE 时有意义。
+var local_match_mode := "standard"
 var local_side := ""
 var remote_side := ""
 var player_name := "棋手"
@@ -113,6 +115,15 @@ func get_profile_name() -> String:
 
 func is_online() -> bool:
 	return mode != Mode.NONE
+
+
+## 大厅选择单机入口时设置；联机模式下 is_sandbox() 永远为 false。
+func set_local_match_mode(value: String) -> void:
+	local_match_mode = "sandbox" if value == "sandbox" else "standard"
+
+
+func is_sandbox() -> bool:
+	return mode == Mode.NONE and local_match_mode == "sandbox"
 
 
 func is_host() -> bool:
@@ -233,6 +244,7 @@ func _teardown_session() -> void:
 	LanBackend.close(multiplayer)
 	mode = Mode.NONE
 	role = Role.NONE
+	local_match_mode = "standard"
 	local_side = ""
 	remote_side = ""
 	room_name = ""

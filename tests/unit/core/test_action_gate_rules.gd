@@ -11,6 +11,7 @@ const COMMON_COMMANDS := [
 	Gate.CMD_INTERACT,
 	Gate.CMD_MOVE,
 	Gate.CMD_ATTACK,
+	Gate.CMD_USE_ABILITY,
 	Gate.CMD_END_TURN,
 	Gate.CMD_UPGRADE,
 	Gate.CMD_REFRESH,
@@ -27,7 +28,7 @@ func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
 		"rarity": 0,
-		"stats": {"hp": 30, "atk": 1, "spd": 1, "mov": 1, "rng": 1},
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
 	}
 
 

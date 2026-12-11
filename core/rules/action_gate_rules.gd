@@ -13,12 +13,16 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const CMD_INTERACT := "interact"
 const CMD_MOVE := "move_unit"
 const CMD_ATTACK := "attack_unit"
+const CMD_USE_ABILITY := "use_ability"
+const CMD_USE_CLOUD := "use_cloud"
 const CMD_END_TURN := "end_turn"
 const CMD_UPGRADE := "upgrade_shop"
 const CMD_REFRESH := "refresh_shop"
 const CMD_LOCK := "set_shop_lock"
 const CMD_BUY := "buy_piece"
 const CMD_DEPLOY := "deploy_piece"
+const CMD_MOVE_BENCH := "move_bench"
+const CMD_SWAP_BENCH := "swap_bench"
 const CMD_SELL_UNIT := "sell_unit"
 const CMD_SELL_BENCH := "sell_bench"
 const CMD_UNLOCK_BENCH := "unlock_bench_slot"
@@ -39,12 +43,16 @@ const _COMMANDS := [
 	CMD_INTERACT,
 	CMD_MOVE,
 	CMD_ATTACK,
+	CMD_USE_ABILITY,
+	CMD_USE_CLOUD,
 	CMD_END_TURN,
 	CMD_UPGRADE,
 	CMD_REFRESH,
 	CMD_LOCK,
 	CMD_BUY,
 	CMD_DEPLOY,
+	CMD_MOVE_BENCH,
+	CMD_SWAP_BENCH,
 	CMD_SELL_UNIT,
 	CMD_SELL_BENCH,
 	CMD_UNLOCK_BENCH,

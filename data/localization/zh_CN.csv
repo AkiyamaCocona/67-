@@ -9,14 +9,43 @@ piece.jade_warden.name,玉衡剑卫,Jade Warden
 piece.jade_warden.desc,玉京的剑卫，攻守兼备的近战精锐。,
 piece.ink_dragon.name,墨渊龙将,Ink Dragon
 piece.ink_dragon.desc,墨庭传说中的龙将，极高生命与攻击的前排。,
+piece.monkey_king.name,猴哥,Monkey King
+piece.monkey_king.desc,动物园的灵猴；凌空突进，专偷后排。,
 hero.hero_ink_general.name,墨将,Ink General
 hero.hero_ink_general.desc,墨庭的英雄；死亡即失败。,
 hero.hero_jade_sovereign.name,玉主,Jade Sovereign
 hero.hero_jade_sovereign.desc,玉京的英雄；死亡即失败。,
 ability.basic_attack.name,普攻,Basic Attack
+ability.hero_ink_general_skill.name,墨锋,Ink Edge
+ability.hero_ink_general_skill.desc,挥出一道水墨残影，对 1 格内 1 个敌方非英雄棋子造成其最大生命 50%（向上取整）的伤害。,
+ability.hero_jade_sovereign_skill.name,玉鸣,Jade Chime
+ability.hero_jade_sovereign_skill.desc,对 3 格内 1 个敌方非英雄棋子造成 3 点伤害；若恰好击杀，该技能伤害永久 +1。,Deal 3 damage to an enemy non-hero within 3 tiles. If this exactly kills it permanently gain +1 damage.
+ability.monkey_somersault_cloud.name,筋斗云,Somersault Cloud
+ability.monkey_somersault_cloud.desc,位于敌方区域时可用：腾云移动到己方两行的一个空格，不消耗行动，每回合 1 次，并获得 1 个尚未拥有的随机强化。,
+ability.monkey_enhance_anshen.name,安身术,Steady Body
+ability.monkey_enhance_anshen.desc,效果尚未接入。,
+ability.monkey_enhance_huoyan.name,火眼金睛,Fiery Eyes
+ability.monkey_enhance_huoyan.desc,效果尚未接入。,
+ability.monkey_enhance_dingshen.name,定身术,Immobilize
+ability.monkey_enhance_dingshen.desc,效果尚未接入。,
+ability.monkey_enhance_ruyi.name,如意金箍棒,Ruyi Jingu Bang
+ability.monkey_enhance_ruyi.desc,效果尚未接入。,
+ability.monkey_enhance_santou.name,三头六臂,Three Heads Six Arms
+ability.monkey_enhance_santou.desc,效果尚未接入。,
+ability.monkey_enhance_qishier.name,七十二变,Seventy-Two Transformations
+ability.monkey_enhance_qishier.desc,效果尚未接入。,
+ability.monkey_enhance_fatiang.name,法天象地,Cosmic Body
+ability.monkey_enhance_fatiang.desc,效果尚未接入。,
+ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body
+ability.monkey_enhance_jingang.desc,效果尚未接入。,
+ability.monkey_enhance_haomao.name,救命毫毛,Life-Saving Hair
+ability.monkey_enhance_haomao.desc,效果尚未接入。,
+
 status.burn.name,灼烧,Burn
 status.burn.desc,每回合结束受到法术伤害。,
 status.freeze.name,冻结,Freeze
 status.freeze.desc,不能移动或普攻，但可以放技能。,
 faction.ink_court.name,墨庭,Ink Court
 faction.jade_court.name,玉京,Jade Court
+faction.zoo.name,动物园,Zoo
+faction.zoo.desc,来自动物园的兽群。,

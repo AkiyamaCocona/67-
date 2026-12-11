@@ -7,6 +7,9 @@ extends Control
 signal hero_press_started(side: String)
 ## 左键松开：短按选中英雄并显示移动格；长按攻击时不会收到。
 signal hero_pressed(side: String)
+## 指针进入/离开英雄：只用于介绍框等被动提示层。
+signal hover_started
+signal hover_ended
 
 const HOVER_SCALE := 1.06
 const PRESS_SCALE := 0.97
@@ -31,6 +34,7 @@ const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
 ## 左上角展示星级：水墨盾形徽记 + 金色五角星。
 const RANK_BADGE := preload("res://scripts/art/hero_rank_badge.gd")
 const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
+const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 
 var side := "player"
 var crest_theme := "ink"
@@ -57,7 +61,14 @@ var _hp_font_resource: SystemFont
 var _anim_time := 0.0
 ## 受击闪红强度（0–1）；只做表现，不参与规则。
 var hit_flash := 0.0
-var _hit_tween: Tween
+## 受击抖动累计时间；< 0 表示当前没有受击动画。
+var _hit_time := -1.0
+## 已经施加到 position 上的抖动偏移，用于逐帧增量移动与收尾归位。
+var _hit_applied := Vector2.ZERO
+## 本次受击强度（按伤害占最大生命比例）；只影响表现。
+var _hit_intensity := 1.0
+## 阵亡时的红闪衰减（与受击共用 hit_flash 数值）。
+var _death_flash_tween: Tween
 ## 阵亡动画期间保持视图存在，由 Board 延迟移除。
 var dying := false
 
@@ -68,12 +79,13 @@ func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
 
 
-## 可行动时逐帧推进边框动效；不可行动则停表，避免无谓重绘。
+## 可行动时逐帧推进边框动效；受击动画播放期间也继续走表。
 func _process(delta: float) -> void:
-	if not active:
-		return
-	_anim_time += delta
-	queue_redraw()
+	if active:
+		_anim_time += delta
+		queue_redraw()
+	if _hit_time >= 0.0:
+		_advance_hit(delta)
 
 
 func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
@@ -119,17 +131,39 @@ func set_stars(value: int) -> void:
 	queue_redraw()
 
 
-## 受击表现：棋子周围红闪一下；只改显示，不参与规则。
-func play_hit() -> void:
+## 受击表现：与普通棋子同一套红闪 + 冲击环 + 横向抖动；intensity 由伤害占最大生命比例决定。
+## 只改显示，不参与规则。
+func play_hit(intensity := 1.0) -> void:
 	if dying:
 		return
-	if is_instance_valid(_hit_tween) and _hit_tween.is_valid():
-		_hit_tween.kill()
+	_hit_intensity = clampf(intensity, HIT_FEEDBACK.INTENSITY_MIN, HIT_FEEDBACK.INTENSITY_MAX)
 	hit_flash = 1.0
+	_hit_time = 0.0
+	set_process(true)
 	queue_redraw()
-	_hit_tween = create_tween()
-	_hit_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.36) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## 逐帧衰减红闪与抖动；抖动以增量方式写进 position，布局若中途改位也能正确收尾。
+func _advance_hit(delta: float) -> void:
+	_hit_time += delta
+	hit_flash = HIT_FEEDBACK.flash_at(_hit_time, _hit_intensity)
+	var offset := HIT_FEEDBACK.shake_at(_hit_time, minf(size.x, size.y), _hit_intensity)
+	position += offset - _hit_applied
+	_hit_applied = offset
+	queue_redraw()
+	if _hit_time >= HIT_FEEDBACK.flash_time(_hit_intensity):
+		_finish_hit()
+		if not active and not dying:
+			set_process(false)
+
+
+## 立即结束受击动画并把抖动偏移归位。
+func _finish_hit() -> void:
+	if _hit_time < 0.0:
+		return
+	position -= _hit_applied
+	_hit_applied = Vector2.ZERO
+	_hit_time = -1.0
 
 
 ## 英雄阵亡：红色闪光 + 轻微倾倒/缩小/淡出，实际移除由 Board 在动画结束后做。
@@ -138,18 +172,19 @@ func play_death() -> void:
 		return
 	dying = true
 	active = false
+	_finish_hit()
 	set_process(false)
 	_set_interactive(false)
 	_hovering = false
 	_pressing = false
 	if is_instance_valid(_hover_tween) and _hover_tween.is_valid():
 		_hover_tween.kill()
-	if is_instance_valid(_hit_tween) and _hit_tween.is_valid():
-		_hit_tween.kill()
+	if is_instance_valid(_death_flash_tween) and _death_flash_tween.is_valid():
+		_death_flash_tween.kill()
 	hit_flash = 1.0
 	queue_redraw()
-	_hit_tween = create_tween()
-	_hit_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.34) \
+	_death_flash_tween = create_tween()
+	_death_flash_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.34) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	var tilt := 7.0 if side == "player" else -7.0
 	var fall: Tween = create_tween()
@@ -199,8 +234,10 @@ func set_active(value: bool) -> void:
 		return
 	active = value
 	_set_interactive(active or hoverable)
-	set_process(active)
+	set_process(active or _hit_time >= 0.0)
 	if not active and not hoverable and (_hovering or _pressing):
+		if _hovering:
+			hover_ended.emit()
 		_hovering = false
 		_pressing = false
 		_tween_scale(1.0)
@@ -214,6 +251,8 @@ func set_hoverable(value: bool) -> void:
 	hoverable = value
 	_set_interactive(active or hoverable)
 	if not value and not active and (_hovering or _pressing):
+		if _hovering:
+			hover_ended.emit()
 		_hovering = false
 		_pressing = false
 		_tween_scale(1.0)
@@ -237,6 +276,7 @@ func _on_mouse_entered() -> void:
 	if not active and not hoverable:
 		return
 	_hovering = true
+	hover_started.emit()
 	_refresh_scale(0.12)
 
 
@@ -245,6 +285,7 @@ func _on_mouse_exited() -> void:
 		return
 	_hovering = false
 	_pressing = false
+	hover_ended.emit()
 	_refresh_scale(0.12)
 
 
@@ -310,26 +351,7 @@ func _draw() -> void:
 	HP_BADGE.draw(self, size, hp, max_hp, _hp_font())
 	# 星级徽记最后画，压在圆牌/金环边缘之上，像别在棋子左上角。
 	RANK_BADGE.draw(self, size, stars)
-	_draw_hit_flash(center, s)
-
-
-func _draw_hit_flash(center: Vector2, s: float) -> void:
-	if hit_flash <= 0.01:
-		return
-	var flash_center := center + Vector2(0.0, s * 0.03)
-	var radius := s * 0.47
-	draw_circle(flash_center, radius, Color(1.0, 0.18, 0.12, 0.18 * hit_flash))
-	draw_circle(flash_center, radius * 0.72, Color(1.0, 0.55, 0.40, 0.10 * hit_flash))
-	draw_arc(
-		flash_center,
-		radius * 0.98,
-		0.0,
-		TAU,
-		48,
-		Color(1.0, 0.28, 0.18, 0.82 * hit_flash),
-		maxf(2.0, s * 0.028),
-		true
-	)
+	HIT_FEEDBACK.draw(self, size, hit_flash, _hit_intensity)
 
 
 func _draw_frame(s: float) -> void:

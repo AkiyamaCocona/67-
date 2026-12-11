@@ -1,0 +1,9 @@
+{
+  "id": "zoo",
+  "schema_version": 1,
+  "name_key": "faction.zoo.name",
+  "description_key": "faction.zoo.desc",
+  "color": "#6d241a",
+  "keywords": ["兽群", "灵动"],
+  "shop_pool": "standard_pool"
+}

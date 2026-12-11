@@ -1,0 +1,34 @@
+{
+  "id": "monkey_king",
+  "schema_version": 3,
+  "name_key": "piece.monkey_king.name",
+  "description_key": "piece.monkey_king.desc",
+  "faction": "zoo",
+  "class": "warrior",
+  "rarity": 1,
+  "cost": 3,
+  "stats": {
+    "hp": 3,
+    "atk": 3,
+    "mov": 2,
+    "rng": 1
+  },
+  "tags": ["animal", "monkey", "melee"],
+  "abilities": ["basic_attack", "monkey_somersault_cloud"],
+  "attack_pattern": "forward_arc",
+  "move_pattern": "airwalk",
+  "ai_role": "assassin",
+  "visual": {
+    "motif": "monkey",
+    "theme": "wukong",
+    "icon": "res://assets/art/pieces/zoo/monkey_king/icon.png",
+    "portrait": "res://assets/art/pieces/zoo/monkey_king/portrait.png"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": true,
+    "shop_eligible": true,
+    "sellable": true,
+    "benchable": true
+  }
+}
