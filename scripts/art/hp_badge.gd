@@ -7,7 +7,7 @@ const HP_FULL_COLOR := Color("#f7f7f1")
 const HP_HURT_COLOR := Color("#ff5544")
 const HP_OUTLINE_COLOR := Color(0.09, 0.02, 0.02, 0.95)
 ## 属性高于默认值（永久/临时加成）时的水墨风翠绿；HP/ATK 共用。
-const BADGE_BUFF_COLOR := Color("#62e08a")
+const BADGE_BUFF_COLOR := Color("#3fbf63")
 const BADGE_BUFF_OUTLINE_COLOR := Color(0.03, 0.12, 0.06, 0.96)
 const HP_DROP_FILL := Color("#93241a")
 const HP_DROP_LIGHT := Color("#b83f30")
