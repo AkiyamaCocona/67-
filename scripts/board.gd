@@ -23,6 +23,7 @@ const MURAL_ORNAMENT_SCRIPT := preload("res://scripts/dunhuang_ornaments.gd")
 const RIPPLE_SCRIPT := preload("res://scripts/ink_ripple.gd")
 const HERO_PIECE_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
+const STAR_RULES_SCRIPT := preload("res://core/rules/star_rules.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const UNIT_ATTACK_FX_SCRIPT := preload("res://scripts/board/unit_attack_fx.gd")
 const INK_SLASH_FX_SCRIPT := preload("res://scripts/board/ink_slash_fx.gd")
@@ -169,6 +170,9 @@ var _move_targets: Dictionary = {}
 var _place_targets: Dictionary = {}
 var _skill_targets: Dictionary = {}
 var _damage_font: SystemFont
+## 上一帧同步时的单位属性 {unit_id: {hp: max_hp, atk}}，用于检测永久增益并播飘字。
+var _last_unit_stats: Dictionary = {}
+var _stat_gain_font: SystemFont
 
 
 func _ready() -> void:
@@ -768,7 +772,7 @@ func sync_hero_cells(cells: Dictionary) -> void:
 
 ## 用权威状态覆盖棋盘上所有单位视图：新单位补视图，消失的单位移除。
 ## 英雄沿用英雄视图；普通棋子用矢量令牌视图。只改显示，不碰规则状态。
-func sync_units(units: Array) -> void:
+func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 	var seen: Dictionary = {}
 	for unit in units:
 		if unit == null:
@@ -781,14 +785,22 @@ func sync_units(units: Array) -> void:
 			continue
 		_unit_sides[unit_id] = str(unit.side)
 		var view = _unit_views.get(unit_id, null)
-		if not is_instance_valid(view):
-			view = _spawn_unit_view(unit)
+		var existed := is_instance_valid(view)
+		if not existed:
+			view = _spawn_unit_view(unit, star_scaling)
 			if view == null:
 				continue
 		elif view.has_method("set_sick"):
 			view.set_sick(bool(unit.entered_board_this_turn))
 		if view.has_method("set_star"):
 			view.set_star(int(unit.star))
+		if view.has_method("set_stat_baseline") and not bool(unit.is_hero):
+			var piece_config := _piece_config(str(unit.def_id))
+			if not piece_config.is_empty():
+				var base_stats := STAR_RULES_SCRIPT.base_stats_for(
+					piece_config, int(unit.star), star_scaling
+				)
+				view.set_stat_baseline(int(base_stats["hp"]), int(base_stats["atk"]))
 		if view.has_method("set_hp"):
 			view.set_hp(int(unit.hp), int(unit.max_hp))
 		if view.has_method("set_atk"):
@@ -801,9 +813,48 @@ func sync_units(units: Array) -> void:
 		else:
 			_layout_unit_view(unit_id, view)
 
+		# 已存在的单位属性变大（如硕根「内卷」）：飘 +N/+N。新上阵/三合新棋子不飘。
+		var stats := {"hp": int(unit.max_hp), "atk": int(unit.atk)}
+		if existed and _last_unit_stats.has(unit_id):
+			var delta := stat_gain_delta(_last_unit_stats[unit_id], stats)
+			var atk_gain := int(delta.get("atk", 0))
+			var hp_gain := int(delta.get("hp", 0))
+			if atk_gain > 0 or hp_gain > 0:
+				spawn_stat_gain_at(unit_id, atk_gain, hp_gain)
+		_last_unit_stats[unit_id] = stats
+
 	for unit_id in _unit_views.keys():
 		if not seen.has(unit_id) and not _dying_units.has(unit_id):
 			_remove_unit_view(unit_id)
+	for unit_id in _last_unit_stats.keys():
+		if not seen.has(unit_id):
+			_last_unit_stats.erase(unit_id)
+
+
+## 重赛时清空增益检测缓存，避免复用的单位 id 误飘字。
+func clear_stat_gain_cache() -> void:
+	_last_unit_stats.clear()
+
+
+## 属性增量：只取正增长；缺省键视为无变化（首次同步不飘字）。
+static func stat_gain_delta(prev: Dictionary, now: Dictionary) -> Dictionary:
+	var result := {}
+	for key in ["hp", "atk"]:
+		var before := int(prev.get(key, now.get(key, 0)))
+		var after := int(now.get(key, before))
+		result[key] = maxi(0, after - before)
+	return result
+
+
+## 飘字文本：+攻击/+生命；都为正时合并为 +A/H。
+static func stat_gain_text(atk_gain: int, hp_gain: int) -> String:
+	if atk_gain > 0 and hp_gain > 0:
+		return "+%d/+%d" % [atk_gain, hp_gain]
+	if atk_gain > 0:
+		return "+%d 攻" % atk_gain
+	if hp_gain > 0:
+		return "+%d 命" % hp_gain
+	return ""
 
 
 ## 在指定全局位置飘出伤害数字；攻击动画在命中时调用。
@@ -856,12 +907,75 @@ func _damage_number_font() -> SystemFont:
 	return _damage_font
 
 
-func _spawn_unit_view(unit):
-	var unit_id := str(unit.battle_unit_id)
-	var def_data: Dictionary = {}
+## 永久增益飘字（如硕根「内卷」）：绿色 +N/+N，轻微放大后上浮淡出；
+## 同时让棋子视图播放金色光晕 + 墨环（BuffFeedback 第 3、4 层）。
+## 纯表现：数值已由规则层结算，这里只读结果。
+func spawn_stat_gain_at(
+	unit_id: String,
+	atk_gain: int,
+	hp_gain: int,
+	base_size := 72.0
+) -> void:
+	var text := stat_gain_text(atk_gain, hp_gain)
+	if text == "" or not is_inside_tree():
+		return
+	var view = _unit_views.get(unit_id, null)
+	if is_instance_valid(view) and view.has_method("play_buff"):
+		view.play_buff(atk_gain + hp_gain)
+	var global_pos: Vector2 = unit_global_center(unit_id)
+	var label := Label.new()
+	label.name = "StatGainNumber"
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", _ensure_stat_gain_font())
+	label.add_theme_font_size_override("font_size", maxi(14, int(round(base_size * 0.26))))
+	label.add_theme_color_override("font_color", Color("#8fe08a"))
+	label.add_theme_color_override("font_outline_color", Color(0.05, 0.12, 0.05, 0.95))
+	label.add_theme_constant_override("outline_size", 4)
+	label.size = Vector2(maxf(80.0, base_size), maxf(28.0, base_size * 0.35))
+	var local_center: Vector2 = get_global_transform().affine_inverse() * global_pos
+	label.position = local_center - label.size * 0.5 + Vector2(0.0, base_size * 0.05)
+	label.pivot_offset = label.size * 0.5
+	label.scale = Vector2(0.7, 0.7)
+	label.modulate.a = 0.0
+	add_fx(label)
+
+	var tween := label.create_tween()
+	tween.tween_property(label, "modulate:a", 1.0, 0.05)
+	tween.parallel().tween_property(label, "scale", Vector2(1.14, 1.14), 0.12) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(
+		label, "position:y", label.position.y - base_size * 0.5, 0.6
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "scale", Vector2.ONE, 0.10)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.32).set_delay(0.22)
+	tween.tween_callback(label.queue_free)
+
+
+func _ensure_stat_gain_font() -> SystemFont:
+	if _stat_gain_font == null:
+		_stat_gain_font = SystemFont.new()
+		_stat_gain_font.font_names = PackedStringArray([
+			"KaiTi", "STKaiti", "楷体", "Microsoft YaHei UI", "Microsoft YaHei",
+			"Segoe UI", "Arial",
+		])
+		_stat_gain_font.font_weight = 700
+	return _stat_gain_font
+
+
+func _piece_config(def_id: String) -> Dictionary:
 	var config_db = get_node_or_null("/root/ConfigDB")
-	if config_db != null:
-		def_data = config_db.get_piece(str(unit.def_id))
+	if config_db == null:
+		return {}
+	return config_db.get_piece(def_id)
+
+
+func _spawn_unit_view(unit, star_scaling: Dictionary = {}):
+	var unit_id := str(unit.battle_unit_id)
+	var def_data: Dictionary = _piece_config(str(unit.def_id))
+	var config_db = get_node_or_null("/root/ConfigDB")
 	var faction_color := Color("#3f493f")
 	var faction_id := str(def_data.get("faction", unit.faction))
 	if config_db != null and config_db.factions.has(faction_id):
@@ -896,6 +1010,10 @@ func _spawn_unit_view(unit):
 	view.name = "Unit_" + unit_id
 	view.setup(def_data, faction_color, unit_id, PIECE_VIEW_SCRIPT.Mode.TOKEN)
 	view.set_star(int(unit.star))
+	var base_stats := STAR_RULES_SCRIPT.base_stats_for(
+		def_data, int(unit.star), star_scaling
+	)
+	view.set_stat_baseline(int(base_stats["hp"]), int(base_stats["atk"]))
 	view.set_hp(int(unit.hp), int(unit.max_hp))
 	view.set_atk(int(unit.atk))
 	view.set_sick(bool(unit.entered_board_this_turn))

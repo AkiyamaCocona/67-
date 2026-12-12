@@ -1,6 +1,6 @@
 extends RefCounted
 
-## 棋子徽记矢量：blade / orb / brush / jade_sword / dragon。
+## 棋子徽记矢量：blade / orb / brush / jade_sword / dragon / monkey / root。
 ## 只被 piece_art.gd 调用来画中央图案；颜色由 piece_art 的 palette 提供。
 
 const GOLD := Color("#c8a45e")
@@ -37,6 +37,8 @@ static func draw(
 			_draw_dragon(canvas, center, r, pal)
 		"monkey":
 			_draw_monkey(canvas, center, r, pal)
+		"root":
+			_draw_root(canvas, center, r, pal)
 		_:
 			_draw_blade(canvas, center, r, pal)
 
@@ -294,3 +296,106 @@ static func _draw_monkey(canvas: CanvasItem, center: Vector2, r: float, pal: Dic
 	var gem := center + Vector2(0.0, -r * 0.62)
 	canvas.draw_circle(gem, r * 0.10, red)
 	canvas.draw_arc(gem, r * 0.10, 0.0, TAU, 18, Color(gold_light, 0.90), maxf(1.0, r * 0.025), true)
+
+
+## 硕根：土黄的粗壮根茎 + 墨色须根（用户 2026-12-12：土黄 + 墨，以后导入正式图片替换）。
+static func _draw_root(canvas: CanvasItem, center: Vector2, r: float, pal: Dictionary) -> void:
+	var ink := Color(pal["ink"], 0.88)
+	var body := Color("#b0833f")
+	var body_light := Color("#d9b56b")
+	var body_dark := Color("#7a5526")
+
+	# 地表淡墨线。
+	canvas.draw_line(
+		center + Vector2(-r * 0.95, r * 0.44),
+		center + Vector2(r * 0.95, r * 0.44),
+		Color(pal["ink"], 0.28), maxf(1.0, r * 0.035), true
+	)
+	for i in range(4):
+		canvas.draw_circle(
+			center + Vector2(-r * 0.72 + float(i) * r * 0.48, r * 0.5),
+			maxf(0.8, r * 0.022), Color(pal["ink"], 0.35)
+		)
+
+	# 须根：从根块四周向外散开的渐细曲线。
+	var starts := [
+		Vector2(-r * 0.30, r * 0.16),
+		Vector2(-r * 0.10, r * 0.28),
+		Vector2(r * 0.08, r * 0.29),
+		Vector2(r * 0.28, r * 0.18),
+		Vector2(r * 0.44, r * 0.00),
+	]
+	var ends := [
+		Vector2(-r * 0.90, r * 0.78),
+		Vector2(-r * 0.40, r * 0.92),
+		Vector2(r * 0.12, r * 0.94),
+		Vector2(r * 0.60, r * 0.86),
+		Vector2(r * 0.92, r * 0.50),
+	]
+	for i in range(starts.size()):
+		var start: Vector2 = center + starts[i]
+		var end: Vector2 = center + ends[i]
+		var bend := 1.0 if i < 3 else -1.0
+		var ctrl: Vector2 = (start + end) * 0.5 + Vector2(
+			(end - start).y * 0.35 * bend,
+			r * 0.10
+		)
+		var prev := start
+		for step in range(1, 9):
+			var t := float(step) / 8.0
+			var point: Vector2 = start * (1.0 - t) * (1.0 - t) \
+				+ ctrl * 2.0 * t * (1.0 - t) \
+				+ end * t * t
+			canvas.draw_line(
+				prev, point, ink,
+				maxf(1.0, r * 0.06 * (1.0 - t * 0.7)), true
+			)
+			if step == 5:
+				canvas.draw_line(
+					point,
+					point + Vector2(bend * r * 0.14, r * 0.10),
+					Color(ink, 0.70), maxf(1.0, r * 0.03), true
+				)
+			prev = point
+
+	# 主根块：上窄下宽的胖根茎。
+	var bulb := PackedVector2Array([
+		center + Vector2(-r * 0.12, -r * 0.74),
+		center + Vector2(-r * 0.46, -r * 0.30),
+		center + Vector2(-r * 0.54, r * 0.02),
+		center + Vector2(-r * 0.36, r * 0.28),
+		center + Vector2(0.0, r * 0.36),
+		center + Vector2(r * 0.36, r * 0.28),
+		center + Vector2(r * 0.54, r * 0.02),
+		center + Vector2(r * 0.46, -r * 0.30),
+		center + Vector2(r * 0.12, -r * 0.74),
+	])
+	canvas.draw_colored_polygon(bulb, body)
+	var outline := PackedVector2Array(bulb)
+	outline.append(bulb[0])
+	canvas.draw_polyline(outline, ink, maxf(1.0, r * 0.035), true)
+
+	# 受光面与内侧纹理。
+	canvas.draw_circle(center + Vector2(-r * 0.16, -r * 0.28), r * 0.20, Color(body_light, 0.55))
+	for i in range(3):
+		canvas.draw_arc(
+			center + Vector2(r * 0.06, -r * 0.08 + float(i) * r * 0.16),
+			r * (0.30 - float(i) * 0.06),
+			PI * 1.15, PI * 1.65, 10,
+			Color(ink, 0.45 - float(i) * 0.10), maxf(1.0, r * 0.025), true
+		)
+	canvas.draw_circle(center + Vector2(r * 0.20, r * 0.10), maxf(0.8, r * 0.035), Color(ink, 0.5))
+	canvas.draw_circle(center + Vector2(-r * 0.05, r * 0.20), maxf(0.8, r * 0.028), Color(ink, 0.4))
+
+	# 顶部短茎。
+	canvas.draw_line(
+		center + Vector2(0.0, -r * 0.72),
+		center + Vector2(r * 0.05, -r * 0.98),
+		body_dark, maxf(1.0, r * 0.06), true
+	)
+
+	# 金色高光弧。
+	canvas.draw_arc(
+		center, r * 0.95, PI * 1.05, PI * 1.55, 18,
+		Color(pal["gold"], 0.40), maxf(1.0, r * 0.035), true
+	)

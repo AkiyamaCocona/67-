@@ -228,6 +228,33 @@ func _validate_stats(data: Dictionary, label: String) -> void:
 	for key in ["hp", "atk", "mov", "rng"]:
 		if not stats.has(key):
 			_error("%s: missing stats.%s" % [label, key])
+	_validate_stats_by_star(data, label)
+
+
+## 可选字段：按星级覆盖默认 hp/atk（键 "1"/"2"/"3"）。
+func _validate_stats_by_star(data: Dictionary, label: String) -> void:
+	if not data.has("stats_by_star"):
+		return
+	var raw_table = data.get("stats_by_star")
+	if typeof(raw_table) != TYPE_DICTIONARY:
+		_error("%s: stats_by_star must be an object" % label)
+		return
+	var table: Dictionary = raw_table
+	for key in table:
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: stats_by_star key '%s' must be 1/2/3" % [label, star_text])
+			continue
+		var entry = table[key]
+		if typeof(entry) != TYPE_DICTIONARY:
+			_error("%s: stats_by_star.%s must be an object" % [label, star_text])
+			continue
+		for stat_key in ["hp", "atk"]:
+			if not entry.has(stat_key):
+				_error(
+					"%s: missing stats_by_star.%s.%s"
+					% [label, star_text, stat_key]
+				)
 
 
 func _validate_shop_pool(id: String, data: Dictionary) -> void:

@@ -18,18 +18,44 @@ static func default_scaling() -> Dictionary:
 
 
 ## 某枚棋子在该星级下的基础属性（未计永久增益）。
+## 棋子数据可用 `stats_by_star` 显式覆盖默认值（键 "1"/"2"/"3"），
+## 用于默认值不再是简单「数据属性 × 星级倍率」的棋子；缺失时回退倍率。
+## 该值同时是规则层星级基础属性与徽记“高于默认值变绿”的判断基准。
 static func base_stats_for(piece: Dictionary, star: int, star_scaling: Dictionary = {}) -> Dictionary:
+	var index := clampi(star, 1, MAX_STAR)
+	var override := _stats_by_star_entry(piece, index)
+	if not override.is_empty():
+		return {
+			"hp": maxi(1, int(override.get("hp", 1))),
+			"atk": maxi(0, int(override.get("atk", 0))),
+		}
+
 	var stats: Dictionary = piece.get("stats", {})
 	var base_hp := maxi(1, int(stats.get("hp", 1)))
 	var base_atk := maxi(0, int(stats.get("atk", 0)))
 	var scaling := star_scaling if not star_scaling.is_empty() else default_scaling()
-	var index := clampi(star, 1, MAX_STAR) - 1
-	var hp_mult := _multiplier(scaling.get("hp", []), index, 1.0)
-	var atk_mult := _multiplier(scaling.get("atk", []), index, 1.0)
+	var scaling_index := index - 1
+	var hp_mult := _multiplier(scaling.get("hp", []), scaling_index, 1.0)
+	var atk_mult := _multiplier(scaling.get("atk", []), scaling_index, 1.0)
 	return {
 		"hp": maxi(1, int(floor(float(base_hp) * hp_mult))),
 		"atk": maxi(0, int(floor(float(base_atk) * atk_mult))),
 	}
+
+
+## 读取棋子可选的 `stats_by_star[star]`；JSON 键是字符串，也兼容 int 键。
+static func _stats_by_star_entry(piece: Dictionary, star: int) -> Dictionary:
+	var raw_table = piece.get("stats_by_star", {})
+	if typeof(raw_table) != TYPE_DICTIONARY:
+		return {}
+	var table: Dictionary = raw_table
+	for key in [star, str(star)]:
+		if not table.has(key):
+			continue
+		var entry = table[key]
+		if typeof(entry) == TYPE_DICTIONARY:
+			return entry
+	return {}
 
 
 ## 计入永久增益后的最终属性。负增益不会把属性压到星级基础值以下。

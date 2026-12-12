@@ -1,0 +1,9 @@
+{
+  "id": "juan_wang",
+  "schema_version": 1,
+  "name_key": "faction.juan_wang.name",
+  "description_key": "faction.juan_wang.desc",
+  "color": "#b08a3e",
+  "keywords": ["内卷", "根基"],
+  "shop_pool": "standard_pool"
+}

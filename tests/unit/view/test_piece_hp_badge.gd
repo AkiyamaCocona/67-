@@ -23,3 +23,29 @@ func test_piece_hp_uses_same_colors_and_format_as_hero() -> void:
 	assert_eq(HpBadge.hp_text_color(58, 70), HpBadge.HP_HURT_COLOR)
 	assert_eq(HpBadge.format_hp(70), "70")
 	assert_eq(HpBadge.format_hp(1500), "1.5K")
+
+
+func test_hp_turns_green_only_when_max_exceeds_default() -> void:
+	assert_eq(
+		HpBadge.hp_text_color(90, 90, 70), HpBadge.BADGE_BUFF_COLOR,
+		"buffed max hp shows green at full health"
+	)
+	assert_eq(
+		HpBadge.hp_text_color(70, 70, 70), HpBadge.HP_FULL_COLOR,
+		"max hp equal to the default stays white"
+	)
+	assert_eq(
+		HpBadge.hp_text_color(70, 70, -1), HpBadge.HP_FULL_COLOR,
+		"unknown default never shows green"
+	)
+
+
+func test_hp_hurt_red_takes_priority_over_buff_green() -> void:
+	assert_eq(
+		HpBadge.hp_text_color(80, 90, 70), HpBadge.HP_HURT_COLOR,
+		"damaged buffed piece still shows red"
+	)
+	assert_eq(
+		HpBadge.hp_text_color(0, 0, 0), HpBadge.HP_HURT_COLOR,
+		"no valid max hp is treated as hurt"
+	)

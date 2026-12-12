@@ -27,12 +27,41 @@ func test_required_data_exists() -> void:
 	assert_true(db.pieces.has("jade_warden"), "jade_warden missing")
 	assert_true(db.pieces.has("ink_dragon"), "ink_dragon missing")
 	assert_true(db.pieces.has("monkey_king"), "monkey_king missing")
+	assert_true(db.pieces.has("huge_root"), "huge_root missing")
+	assert_true(db.factions.has("juan_wang"), "juan_wang faction missing")
+	assert_true(db.abilities.has("involution"), "involution ability missing")
 	assert_true(db.heroes.has("hero_ink_general"), "hero_ink_general missing")
 	assert_true(db.heroes.has("hero_jade_sovereign"), "hero_jade_sovereign missing")
 	assert_true(db.economies.has("test_economy"), "test_economy missing")
 	assert_true(db.economies.has("standard_economy"), "standard_economy missing")
 	assert_true(db.boards.has("standard_8x8"), "standard_8x8 missing")
 	assert_true(db.matches.has("standard_match"), "standard_match missing")
+	db.free()
+
+
+func test_huge_root_data() -> void:
+	var db = _new_db()
+	db.load_all()
+	var root: Dictionary = db.pieces.get("huge_root", {})
+	assert_eq(str(root.get("faction", "")), "juan_wang", "huge_root faction")
+	assert_eq(str(root.get("class", "")), "all-around", "huge_root class")
+	assert_eq(int(root.get("rarity", 0)), 1, "huge_root rarity")
+	var stats: Dictionary = root.get("stats", {})
+	assert_eq(int(stats.get("hp", 0)), 2, "huge_root hp")
+	assert_eq(int(stats.get("atk", 0)), 2, "huge_root atk")
+	assert_eq(int(stats.get("mov", 0)), 1, "huge_root mov")
+	assert_eq(int(stats.get("rng", 0)), 1, "huge_root rng")
+	assert_eq(str(root.get("move_pattern", "")), "orthogonal", "4-way movement")
+	assert_eq(str(root.get("attack_pattern", "")), "any", "8-way attack")
+	var abilities: Array = root.get("abilities", [])
+	assert_true(abilities.has("basic_attack"), "huge_root basic attack")
+	assert_true(abilities.has("involution"), "huge_root involution")
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	var in_pool := false
+	for entry in pool.get("entries", []):
+		if str(entry.get("piece_id", "")) == "huge_root":
+			in_pool = true
+	assert_true(in_pool, "huge_root should be in standard_pool")
 	db.free()
 
 
@@ -151,7 +180,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 6, "six shop pieces after monkey_king")
+	assert_eq(ids.size(), 7, "seven shop pieces after huge_root")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)

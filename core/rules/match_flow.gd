@@ -13,6 +13,7 @@ extends RefCounted
 ## - T1 状态 tick / T2 亡语顺序未确认，这里只留接口。
 
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
+const PassiveRulesScript := preload("res://core/rules/passive_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -62,12 +63,16 @@ static func can_end_turn(state, side: String) -> bool:
 
 
 ## 结束当前方回合，返回简单结果字典。
+## abilities/rng 供回合结束被动（如硕根「内卷」）使用；abilities 为技能定义表，
+## rng 由房主注入（BattleRNG），保证联机确定性。
 ## events 先只放流程事件；状态/亡语触发等 T1/T2 确认后再补。
 static func end_turn(
 	state,
 	side: String,
 	economy: Dictionary = {},
-	shop_pool: Dictionary = {}
+	shop_pool: Dictionary = {},
+	abilities: Dictionary = {},
+	rng = null
 ) -> Dictionary:
 	if state.winner != "" or state.phase == PHASE_MATCH_END:
 		return _fail("ERR_MATCH_OVER")
@@ -81,8 +86,15 @@ static func end_turn(
 	# 回合结束：该方当前商店星级的升级价 -1（最低 0），升星后重新按原价。
 	ShopRulesScript.apply_turn_end(state.get_player(side), shop_pool)
 
+	# 回合结束被动（硕根「内卷」等）：在英雄胜负检查之前结算。
+	var passive_events: Array = PassiveRulesScript.resolve_turn_end(
+		state, side, abilities, rng
+	)
+
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
+	for event in passive_events:
+		events.append(event)
 
 	# T1 未确认：状态 tick 留空接口。
 	check_match_end(state)

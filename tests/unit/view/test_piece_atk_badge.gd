@@ -61,6 +61,34 @@ func test_atk_uses_same_number_format_as_hp() -> void:
 	assert_eq(AtkBadge.format_atk(1500000), "1.5M")
 
 
+func test_atk_turns_green_only_above_default() -> void:
+	assert_eq(
+		AtkBadge.atk_text_color(14, 12), AtkBadge.NUMBER_BADGE.BADGE_BUFF_COLOR,
+		"atk above the default shows green"
+	)
+	assert_eq(
+		AtkBadge.atk_text_color(12, 12), AtkBadge.TEXT_COLOR,
+		"atk equal to the default stays white"
+	)
+	assert_eq(
+		AtkBadge.atk_text_color(12, -1), AtkBadge.TEXT_COLOR,
+		"unknown default never shows green"
+	)
+
+
+func test_piece_view_keeps_baseline_and_current_stats_apart() -> void:
+	var view = PieceView.new()
+	view.setup({"stats": {"hp": 70, "atk": 12}}, Color("#3f493f"))
+	view.set_stat_baseline(70, 12)
+	view.set_hp(90, 90)
+	view.set_atk(16)
+	assert_eq(view.base_hp, 70, "view keeps the default hp")
+	assert_eq(view.base_atk, 12, "view keeps the default atk")
+	assert_eq(view.max_hp, 90, "view keeps the buffed hp")
+	assert_eq(view.atk, 16, "view keeps the buffed atk")
+	view.free()
+
+
 func test_atk_number_uses_hp_font_size() -> void:
 	for view_size in [Vector2(64, 64), Vector2(86, 86), Vector2(120, 120)]:
 		var expected := maxi(8, int(round(minf(view_size.x, view_size.y) * 0.20)))

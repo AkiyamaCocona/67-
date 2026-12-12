@@ -293,6 +293,10 @@ func set_slots(entries: Array) -> void:
 		_pieces[i] = piece_id
 		view.setup(piece, entry.get("color", Color("#3f493f")), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
 		view.set_star(int(entry.get("star", 1)))
+		if entry.has("base_hp") or entry.has("base_atk"):
+			view.set_stat_baseline(
+				int(entry.get("base_hp", -1)), int(entry.get("base_atk", -1))
+			)
 		if entry.has("hp"):
 			view.set_hp(int(entry.get("hp", 0)), int(entry.get("max_hp", entry.get("hp", 0))))
 		if entry.has("atk"):

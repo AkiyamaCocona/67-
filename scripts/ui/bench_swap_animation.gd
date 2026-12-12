@@ -104,6 +104,10 @@ func _make_ghost(visual: Dictionary, token_size: float) -> Control:
 		PIECE_VIEW_SCRIPT.Mode.TOKEN
 	)
 	ghost.set_star(int(visual.get("star", 1)))
+	if visual.has("base_hp") or visual.has("base_atk"):
+		ghost.set_stat_baseline(
+			int(visual.get("base_hp", -1)), int(visual.get("base_atk", -1))
+		)
 	var hp := int(visual.get("hp", -1))
 	if hp >= 0:
 		ghost.set_hp(hp, hp)

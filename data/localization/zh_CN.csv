@@ -49,3 +49,9 @@ faction.ink_court.name,墨庭,Ink Court
 faction.jade_court.name,玉京,Jade Court
 faction.zoo.name,动物园,Zoo
 faction.zoo.desc,来自动物园的兽群。,
+piece.huge_root.name,硕根,Huge Root
+piece.huge_root.desc,卷王阵营的扎根基石。,
+ability.involution.name,内卷,Involution
+ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2，3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
+faction.juan_wang.name,卷王,Juan Wang
+faction.juan_wang.desc,以不断内卷壮大的阵营。,

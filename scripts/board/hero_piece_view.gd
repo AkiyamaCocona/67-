@@ -35,6 +35,7 @@ const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
 const RANK_BADGE := preload("res://scripts/art/hero_rank_badge.gd")
 const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
+const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
 
 var side := "player"
 var crest_theme := "ink"
@@ -67,6 +68,10 @@ var _hit_time := -1.0
 var _hit_applied := Vector2.ZERO
 ## 本次受击强度（按伤害占最大生命比例）；只影响表现。
 var _hit_intensity := 1.0
+## 增益动画累计时间；< 0 表示当前没有增益动画。
+var _buff_time := -1.0
+## 本次增益强度（按总加成点）；只影响表现。
+var _buff_intensity := 1.0
 ## 阵亡时的红闪衰减（与受击共用 hit_flash 数值）。
 var _death_flash_tween: Tween
 ## 阵亡动画期间保持视图存在，由 Board 延迟移除。
@@ -79,13 +84,15 @@ func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
 
 
-## 可行动时逐帧推进边框动效；受击动画播放期间也继续走表。
+## 可行动时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
 func _process(delta: float) -> void:
 	if active:
 		_anim_time += delta
 		queue_redraw()
 	if _hit_time >= 0.0:
 		_advance_hit(delta)
+	if _buff_time >= 0.0:
+		_advance_buff(delta)
 
 
 func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
@@ -143,6 +150,27 @@ func play_hit(intensity := 1.0) -> void:
 	queue_redraw()
 
 
+## 增益表现：底部金色光晕 + 墨环扩散；gain 为本次总加成点（+ATK + +HP）。
+## 只改显示，不参与规则。
+func play_buff(gain: int) -> void:
+	if dying:
+		return
+	_buff_intensity = BUFF_FEEDBACK.intensity_for(gain)
+	_buff_time = 0.0
+	set_process(true)
+	queue_redraw()
+
+
+## 逐帧推进增益动画，播完自动停表。
+func _advance_buff(delta: float) -> void:
+	_buff_time += delta
+	queue_redraw()
+	if _buff_time >= BUFF_FEEDBACK.duration(_buff_intensity):
+		_buff_time = -1.0
+		if not active and _hit_time < 0.0 and not dying:
+			set_process(false)
+
+
 ## 逐帧衰减红闪与抖动；抖动以增量方式写进 position，布局若中途改位也能正确收尾。
 func _advance_hit(delta: float) -> void:
 	_hit_time += delta
@@ -153,7 +181,7 @@ func _advance_hit(delta: float) -> void:
 	queue_redraw()
 	if _hit_time >= HIT_FEEDBACK.flash_time(_hit_intensity):
 		_finish_hit()
-		if not active and not dying:
+		if not active and not dying and _buff_time < 0.0:
 			set_process(false)
 
 
@@ -234,7 +262,7 @@ func set_active(value: bool) -> void:
 		return
 	active = value
 	_set_interactive(active or hoverable)
-	set_process(active or _hit_time >= 0.0)
+	set_process(active or _hit_time >= 0.0 or _buff_time >= 0.0)
 	if not active and not hoverable and (_hovering or _pressing):
 		if _hovering:
 			hover_ended.emit()
@@ -352,6 +380,8 @@ func _draw() -> void:
 	# 星级徽记最后画，压在圆牌/金环边缘之上，像别在棋子左上角。
 	RANK_BADGE.draw(self, size, stars)
 	HIT_FEEDBACK.draw(self, size, hit_flash, _hit_intensity)
+	if _buff_time >= 0.0:
+		BUFF_FEEDBACK.draw(self, size, _buff_time, _buff_intensity)
 
 
 func _draw_frame(s: float) -> void:

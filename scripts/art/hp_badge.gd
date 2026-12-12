@@ -6,6 +6,9 @@ extends RefCounted
 const HP_FULL_COLOR := Color("#f7f7f1")
 const HP_HURT_COLOR := Color("#ff5544")
 const HP_OUTLINE_COLOR := Color(0.09, 0.02, 0.02, 0.95)
+## 属性高于默认值（永久/临时加成）时的水墨风翠绿；HP/ATK 共用。
+const BADGE_BUFF_COLOR := Color("#62e08a")
+const BADGE_BUFF_OUTLINE_COLOR := Color(0.03, 0.12, 0.06, 0.96)
 const HP_DROP_FILL := Color("#93241a")
 const HP_DROP_LIGHT := Color("#b83f30")
 const HP_DROP_DEEP := Color("#4f0c08")
@@ -21,11 +24,14 @@ static func make_font() -> SystemFont:
 	return font
 
 
-## 满血白字，未满血红字；无有效上限时按掉血处理。
-static func hp_text_color(value: int, max_value: int) -> Color:
-	if max_value > 0 and value >= max_value:
-		return HP_FULL_COLOR
-	return HP_HURT_COLOR
+## 颜色优先级：掉血红 > 满血且上限高于默认值（绿） > 满血白。
+## base_value < 0 表示未知默认值，不显示绿色。
+static func hp_text_color(value: int, max_value: int, base_value := -1) -> Color:
+	if max_value <= 0 or value < max_value:
+		return HP_HURT_COLOR
+	if base_value >= 0 and max_value > base_value:
+		return BADGE_BUFF_COLOR
+	return HP_FULL_COLOR
 
 
 ## 生命徽记的圆肚中心（也是数字中心）：贴在棋子最右下角。
@@ -67,12 +73,14 @@ static func format_hp(value: int) -> String:
 
 
 ## 绘制右下角生命徽记。font 由调用方缓存，避免每帧新建字体。
+## base_value 是当前星级下的默认最大生命；传入后高于默认值显示绿色。
 static func draw(
 	canvas: CanvasItem,
 	view_size: Vector2,
 	hp: int,
 	max_hp: int,
-	font: Font
+	font: Font,
+	base_value := -1
 ) -> void:
 	if max_hp <= 0:
 		return
@@ -98,6 +106,10 @@ static func draw(
 		-text_width * 0.5,
 		(font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 	)
+	var text_color := hp_text_color(hp, max_hp, base_value)
+	var outline_color := (
+		BADGE_BUFF_OUTLINE_COLOR if text_color == BADGE_BUFF_COLOR else HP_OUTLINE_COLOR
+	)
 	canvas.draw_string_outline(
 		font,
 		baseline,
@@ -106,7 +118,7 @@ static func draw(
 		-1,
 		font_size,
 		maxi(2, int(round(s * 0.032))),
-		HP_OUTLINE_COLOR
+		outline_color
 	)
 	canvas.draw_string(
 		font,
@@ -115,7 +127,7 @@ static func draw(
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
 		font_size,
-		hp_text_color(hp, max_hp)
+		text_color
 	)
 
 

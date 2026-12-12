@@ -1,0 +1,22 @@
+{
+  "id": "involution",
+  "schema_version": 3,
+  "name_key": "ability.involution.name",
+  "description_key": "ability.involution.desc",
+  "type": "passive",
+  "trigger": "on_turn_end",
+  "condition": "did_not_act_this_turn",
+  "star_effects": {
+    "1": [
+      { "weight": 90, "hp": 1, "atk": 1 },
+      { "weight": 10, "hp": 10, "atk": 10 }
+    ],
+    "2": [
+      { "weight": 100, "hp": 2, "atk": 2 }
+    ],
+    "3": [
+      { "weight": 100, "hp": 4, "atk": 4 }
+    ]
+  },
+  "visual": { "skill": "involution" }
+}

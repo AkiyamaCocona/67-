@@ -15,6 +15,7 @@ const ART := preload("res://scripts/art/piece_art.gd")
 const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
 const ATK_BADGE := preload("res://scripts/art/atk_badge.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
+const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
 
 const HOVER_SCALE := 1.07
 const PRESS_SCALE := 0.98
@@ -51,12 +52,20 @@ var _hit_time := -1.0
 var _hit_applied := Vector2.ZERO
 ## 本次受击强度（按伤害占最大生命比例）；只影响表现。
 var _hit_intensity := 1.0
+## 增益动画累计时间；< 0 表示当前没有增益动画。
+var _buff_time := -1.0
+## 本次增益强度（按总加成点）；只影响表现。
+var _buff_intensity := 1.0
 ## 普通棋子当前/最大生命；右下角与英雄共用同一套生命徽记。
 var hp := 0
 var max_hp := 0
 ## 普通棋子当前攻击力；左下角金盾箭矢徽记。atk_known=false 时不显示。
 var atk := 0
 var atk_known := false
+## 当前星级下的默认生命/攻击；当前值高于默认值（有加成）时数字显示绿色。
+## < 0 表示默认值未知，不显示绿色。
+var base_hp := -1
+var base_atk := -1
 var _badge_font_resource: SystemFont
 
 
@@ -67,13 +76,15 @@ func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
 
 
-## 可行动时逐帧推进边框动效；受击动画播放期间也继续走表。
+## 可行动时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
 func _process(delta: float) -> void:
 	if active:
 		_anim_time += delta
 		queue_redraw()
 	if _hit_time >= 0.0:
 		_advance_hit(delta)
+	if _buff_time >= 0.0:
+		_advance_buff(delta)
 
 
 func setup(p_piece: Dictionary, p_color: Color, p_unit_id := "", p_mode := Mode.TOKEN) -> void:
@@ -98,7 +109,7 @@ func set_active(value: bool) -> void:
 		return
 	active = value
 	interactive = value
-	set_process(value or _hit_time >= 0.0)
+	set_process(value or _hit_time >= 0.0 or _buff_time >= 0.0)
 	_update_mouse_mode()
 	if not active and not hoverable and (_hovering or _pressing):
 		if _hovering:
@@ -186,6 +197,25 @@ func play_hit(intensity := 1.0) -> void:
 	queue_redraw()
 
 
+## 增益表现：底部金色光晕 + 墨环扩散；gain 为本次总加成点（+ATK + +HP）。
+## 只改显示，不参与规则。
+func play_buff(gain: int) -> void:
+	_buff_intensity = BUFF_FEEDBACK.intensity_for(gain)
+	_buff_time = 0.0
+	set_process(true)
+	queue_redraw()
+
+
+## 逐帧推进增益动画，播完自动停表。
+func _advance_buff(delta: float) -> void:
+	_buff_time += delta
+	queue_redraw()
+	if _buff_time >= BUFF_FEEDBACK.duration(_buff_intensity):
+		_buff_time = -1.0
+		if not active and _hit_time < 0.0:
+			set_process(false)
+
+
 ## 逐帧衰减红闪与抖动；抖动以增量方式写进 position，布局若中途改位也能正确收尾。
 func _advance_hit(delta: float) -> void:
 	_hit_time += delta
@@ -199,7 +229,7 @@ func _advance_hit(delta: float) -> void:
 		_hit_applied = Vector2.ZERO
 		_hit_time = -1.0
 		hit_flash = 0.0
-		if not active:
+		if not active and _buff_time < 0.0:
 			set_process(false)
 
 
@@ -224,16 +254,31 @@ func set_atk(value: int) -> void:
 	queue_redraw()
 
 
+## 设置当前星级下的默认生命/攻击（不含永久/临时加成）。
+## 同步方在属性变化时一并传入；当前值高于默认值即显示绿色。
+func set_stat_baseline(hp_value: int, atk_value: int) -> void:
+	var next_hp := hp_value
+	var next_atk := atk_value
+	if next_hp == base_hp and next_atk == base_atk:
+		return
+	base_hp = next_hp
+	base_atk = next_atk
+	queue_redraw()
+
+
 ## 从棋子数据里取基础生命与攻击力；没有 stats 的棋子不显示徽记。
 ## 备战席与拖拽影子都走这里，按棋子数据以满血显示生命。
 func _read_badges_from_piece() -> void:
 	var raw_stats: Variant = piece.get("stats", {})
 	var stats: Dictionary = raw_stats if typeof(raw_stats) == TYPE_DICTIONARY else {}
-	var base_hp := maxi(0, int(stats.get("hp", 0)))
-	hp = base_hp
-	max_hp = base_hp
+	var base_hp_value := maxi(0, int(stats.get("hp", 0)))
+	hp = base_hp_value
+	max_hp = base_hp_value
 	atk = maxi(0, int(stats.get("atk", 0)))
 	atk_known = stats.has("atk")
+	# 缺省把数据原值当作默认值（不显绿）；带星级的调用方再用 set_stat_baseline 覆盖。
+	base_hp = base_hp_value
+	base_atk = atk
 
 
 func _badge_font() -> SystemFont:
@@ -274,10 +319,12 @@ func _draw() -> void:
 			"anim_time": _anim_time,
 		})
 		HIT_FEEDBACK.draw(self, size, hit_flash, _hit_intensity)
+		if _buff_time >= 0.0:
+			BUFF_FEEDBACK.draw(self, size, _buff_time, _buff_intensity)
 	if mode == Mode.TOKEN and badges_visible:
-		HP_BADGE.draw(self, size, hp, max_hp, _badge_font())
+		HP_BADGE.draw(self, size, hp, max_hp, _badge_font(), base_hp)
 		if atk_known:
-			ATK_BADGE.draw(self, size, atk, _badge_font())
+			ATK_BADGE.draw(self, size, atk, _badge_font(), base_atk)
 
 
 func _on_mouse_entered() -> void:

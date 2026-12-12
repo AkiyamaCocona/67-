@@ -4,7 +4,7 @@ extends RefCounted
 ## 只负责画，不读配置、不碰规则、不处理输入。所有尺寸按传入 rect 等比缩放。
 ##
 ## 每枚棋子由 data/pieces/*.json 的 visual.motif 选择徽记：
-## blade / orb / brush / jade_sword / dragon。
+## blade / orb / brush / jade_sword / dragon / monkey / root。
 ## 稀有度 1–5 会额外画出星点，4 星以上加角饰，5 星加描金外环。
 
 const INK := Color("#242b24")
@@ -39,6 +39,11 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 		face = base.darkened(0.68)
 		rim = Color("#8f2f22")
 		accent = Color("#d9a441")
+	if theme == "earth":
+		# 土黄 + 墨：土色底、墨绿阴影。
+		face = base.darkened(0.42)
+		rim = base.lightened(0.16)
+		accent = Color("#d9b56b")
 	if rarity >= 5:
 		face = face.darkened(0.10)
 		rim = rim.lightened(0.06)

@@ -1550,6 +1550,8 @@ func _on_result_rematch_pressed() -> void:
 			_result_view.set_rematch_status({"error": "无法提交重赛请求"})
 		return
 	if is_instance_valid(_local_turn_flow) and _local_turn_flow.restart():
+		if is_instance_valid(_board):
+			_board.clear_stat_gain_cache()
 		_sync_all()
 	else:
 		_result_view.set_rematch_status({"error": "重赛失败"})
@@ -1570,6 +1572,8 @@ func _on_rematch_started() -> void:
 	_last_attack_duration = 0.0
 	if is_instance_valid(_result_view):
 		_result_view.hide_result()
+	if is_instance_valid(_board):
+		_board.clear_stat_gain_cache()
 	_sync_all()
 
 
@@ -2710,6 +2714,9 @@ func _sync_bench_from_state() -> void:
 		var stats := StarRulesScript.stats_for(
 			piece, star, state.star_scaling, bonuses
 		)
+		var base_stats := StarRulesScript.base_stats_for(
+			piece, star, state.star_scaling
+		)
 		entries.append({
 			"empty": false,
 			"piece_id": piece_id,
@@ -2719,6 +2726,8 @@ func _sync_bench_from_state() -> void:
 			"hp": int(stats.get("hp", 0)),
 			"max_hp": int(stats.get("hp", 0)),
 			"atk": int(stats.get("atk", 0)),
+			"base_hp": int(base_stats.get("hp", 0)),
+			"base_atk": int(base_stats.get("atk", 0)),
 		})
 	_bench.set_slots(entries)
 	_bench.set_slot_locks(player.locked_bench_slots())
@@ -2846,7 +2855,7 @@ func _sync_board_units() -> void:
 	if state == null:
 		return
 	_board.set_view_side(_board_view_side())
-	_board.sync_units(state.get_units())
+	_board.sync_units(state.get_units(), state.star_scaling)
 	var director = null
 	if is_instance_valid(_local_turn_flow) and _local_turn_flow.director != null:
 		director = _local_turn_flow.director
@@ -3559,8 +3568,18 @@ func _begin_piece_drag(
 	_drag_star = clampi(star, 1, 3)
 	_drag_piece = piece
 	if is_instance_valid(_drag_layer):
+		var base_hp := -1
+		var base_atk := -1
+		var state = _current_match_state()
+		if state != null:
+			var base_stats := StarRulesScript.base_stats_for(
+				piece, star, state.star_scaling
+			)
+			base_hp = int(base_stats.get("hp", -1))
+			base_atk = int(base_stats.get("atk", -1))
 		_drag_layer.begin(
-			piece, _faction_color(piece), _piece_token_size(), star, hp, atk
+			piece, _faction_color(piece), _piece_token_size(), star, hp, atk,
+			base_hp, base_atk
 		)
 		_drag_layer.set_valid(false, "")
 	if source == "bench" and is_instance_valid(_bench):
@@ -4158,6 +4177,7 @@ func _bench_occupant_visual(player, index: int) -> Dictionary:
 	var star: int = player.bench_star(index)
 	var bonuses: Dictionary = player.bench_bonuses(index)
 	var stats := StarRulesScript.stats_for(piece, star, state.star_scaling, bonuses)
+	var base_stats := StarRulesScript.base_stats_for(piece, star, state.star_scaling)
 	return {
 		"kind": "piece",
 		"piece": piece,
@@ -4165,6 +4185,8 @@ func _bench_occupant_visual(player, index: int) -> Dictionary:
 		"star": star,
 		"hp": int(stats.get("hp", 0)),
 		"atk": int(stats.get("atk", 0)),
+		"base_hp": int(base_stats.get("hp", 0)),
+		"base_atk": int(base_stats.get("atk", 0)),
 	}
 
 

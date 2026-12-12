@@ -40,6 +40,13 @@ static func format_atk(value: int) -> String:
 	return NUMBER_BADGE.format_hp(value)
 
 
+## 攻击力高于当前星级默认值时显示水墨翠绿；否则保持宣纸白。
+static func atk_text_color(value: int, base_value := -1) -> Color:
+	if base_value >= 0 and value > base_value:
+		return NUMBER_BADGE.BADGE_BUFF_COLOR
+	return TEXT_COLOR
+
+
 ## 攻击力数字字号与 hp_badge 保持一致（0.20 倍棋子边长），
 ## 保证左右两个数字看起来一样大。
 static func atk_font_size(view_size: Vector2) -> int:
@@ -48,11 +55,13 @@ static func atk_font_size(view_size: Vector2) -> int:
 
 ## 绘制左下角攻击力徽记。font 由调用方缓存，避免每帧新建字体。
 ## 先画剑、再画盾：剑身中段被盾牌盖住，只露出左上剑柄和右下剑尖。
+## base_value 是当前星级下的默认攻击力；传入后高于默认值显示绿色。
 static func draw(
 	canvas: CanvasItem,
 	view_size: Vector2,
 	atk: int,
-	font: Font
+	font: Font,
+	base_value := -1
 ) -> void:
 	var s := minf(view_size.x, view_size.y)
 	if s < 24.0:
@@ -61,7 +70,7 @@ static func draw(
 	var radius := atk_badge_radius(view_size)
 	_draw_sword(canvas, center, radius)
 	_draw_shield(canvas, center, radius)
-	_draw_value(canvas, center, view_size, atk, font)
+	_draw_value(canvas, center, view_size, atk, font, base_value)
 
 
 static func _draw_shield(canvas: CanvasItem, center: Vector2, radius: float) -> void:
@@ -312,7 +321,8 @@ static func _draw_value(
 	center: Vector2,
 	view_size: Vector2,
 	atk: int,
-	font: Font
+	font: Font,
+	base_value := -1
 ) -> void:
 	var s := minf(view_size.x, view_size.y)
 	var text := format_atk(atk)
@@ -332,6 +342,12 @@ static func _draw_value(
 		-text_width * 0.5,
 		(font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 	)
+	var text_color := atk_text_color(atk, base_value)
+	var outline_color := (
+		NUMBER_BADGE.BADGE_BUFF_OUTLINE_COLOR
+		if text_color == NUMBER_BADGE.BADGE_BUFF_COLOR
+		else TEXT_OUTLINE
+	)
 	canvas.draw_string_outline(
 		font,
 		baseline,
@@ -340,7 +356,7 @@ static func _draw_value(
 		-1,
 		font_size,
 		maxi(2, int(round(s * 0.032))),
-		TEXT_OUTLINE
+		outline_color
 	)
 	canvas.draw_string(
 		font,
@@ -349,5 +365,5 @@ static func _draw_value(
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,
 		font_size,
-		TEXT_COLOR
+		text_color
 	)

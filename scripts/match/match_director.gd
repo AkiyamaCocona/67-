@@ -137,7 +137,13 @@ func end_turn() -> Dictionary:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
-	var result: Dictionary = MatchFlowScript.end_turn(state, state.active_side, economy, shop_pool)
+	var abilities: Dictionary = {}
+	var config = get_node_or_null("/root/ConfigDB")
+	if config != null:
+		abilities = config.abilities
+	var result: Dictionary = MatchFlowScript.end_turn(
+		state, state.active_side, economy, shop_pool, abilities, effect_rng
+	)
 	if not result.ok:
 		return result
 

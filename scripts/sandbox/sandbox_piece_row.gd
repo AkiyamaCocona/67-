@@ -103,9 +103,11 @@ func _refresh() -> void:
 	if not is_instance_valid(_art):
 		return
 	var stats := StarRulesScript.stats_for(_piece, _star, _scaling)
+	var base_stats := StarRulesScript.base_stats_for(_piece, _star, _scaling)
 	var rarity := int(_piece.get("rarity", 1))
 	_art.setup(_piece, _color, "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
 	_art.set_star(_star)
+	_art.set_stat_baseline(int(base_stats["hp"]), int(base_stats["atk"]))
 	_art.set_hp(int(stats.get("hp", 0)), int(stats.get("hp", 0)))
 	_art.set_atk(int(stats.get("atk", 0)))
 	var name_key := str(_piece.get("name_key", ""))
