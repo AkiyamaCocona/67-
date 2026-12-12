@@ -182,7 +182,6 @@ func layout_for(rect: Rect2) -> void:
 func set_gold(current: int, cap: int) -> void:
 	_current = maxi(0, current)
 	_cap = maxi(0, cap)
-	tooltip_text = "本回合金币 %d / %d" % [_current, _cap]
 	_refresh_text()
 	if _built:
 		layout_for(Rect2(position, size))

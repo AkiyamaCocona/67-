@@ -36,7 +36,6 @@ var _hovering := false
 ## 货位上是否有真实棋子；有棋子时关掉原生 tooltip，改由介绍框显示详情。
 var _has_piece := false
 
-const DEFAULT_DRAG_TOOLTIP := "按住左键拖到友方区域（最下两行）或备战席"
 const CHEST_LOCK_TOOLTIP := "请先选择宝箱中的奖励"
 
 
@@ -110,7 +109,6 @@ func _build() -> void:
 	_hit.name = "Hit"
 	_hit.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_hit.tooltip_text = DEFAULT_DRAG_TOOLTIP
 	_hit.gui_input.connect(_on_hit_input)
 	_hit.mouse_entered.connect(_on_hit_mouse_entered)
 	_hit.mouse_exited.connect(_on_hit_mouse_exited)
@@ -229,11 +227,10 @@ func _update_hit_state() -> void:
 	_hit.mouse_default_cursor_shape = (
 		Control.CURSOR_POINTING_HAND if enabled else Control.CURSOR_ARROW
 	)
-	# 有真实棋子时由介绍框负责详情，关掉原生 tooltip 避免两层提示叠在一起。
-	var tooltip := DEFAULT_DRAG_TOOLTIP
-	if _has_piece:
-		tooltip = ""
-	elif not _interactive and _hover_only:
+	# 有真实棋子时由介绍框负责详情，关掉原生 tooltip 避免两层提示叠在一起；
+	# 空货位没有可拖的棋子，也不显示拖拽提示（否则棋子买走后货位会留下误导性提示）。
+	var tooltip := ""
+	if not _has_piece and not _interactive and _hover_only:
 		tooltip = CHEST_LOCK_TOOLTIP
 	_hit.tooltip_text = tooltip
 	if not enabled:
