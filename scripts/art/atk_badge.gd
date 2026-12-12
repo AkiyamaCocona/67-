@@ -22,17 +22,38 @@ const GRIP := Color("#6b4a2c")
 const SEAL := Color("#a64230")
 ## 剑身轴线：从左上方插入、右下方穿出（屏幕上从左到右斜下）。
 const SWORD_DIR := Vector2(0.7071, 0.7071)
+## 最外墨线圆环相对盾半径的倍数；盾牌底边以它为基准钉住。
+const SHIELD_OUTER_SCALE := 1.09
+## 盾心的光学偏移（单位：名义半径）。数字看起来偏左上，盾心跟着往左上挪，
+## 数字本身不动；底边由 atk_shield_radius() 反推保持原位。
+const SHIELD_OFFSET := Vector2(-0.08, -0.08)
 
 
-## 攻击力徽记的圆心（数字中心）：与右下角 HP 数字沿竖直中轴对称。
+## 数字锚点：与右下角 HP 数字沿竖直中轴对称。
 ## 直接用 HP 圆心做镜像，保证左右两个数字始终同高、同距边。
 static func atk_badge_center(view_size: Vector2) -> Vector2:
 	var hp_center := NUMBER_BADGE.badge_center(view_size)
 	return Vector2(view_size.x - hp_center.x, hp_center.y)
 
 
+## 盾牌名义半径；数字字号等仍按棋子边长计算。
 static func atk_badge_radius(view_size: Vector2) -> float:
 	return minf(view_size.x, view_size.y) * 0.0968
+
+
+## 盾心：数字锚点 + 光学偏移；只影响盾牌与剑，不影响数字。
+static func atk_shield_center(view_size: Vector2) -> Vector2:
+	return atk_badge_center(view_size) + SHIELD_OFFSET * atk_badge_radius(view_size)
+
+
+## 盾牌半径：由「最外墨线圆环底边保持原位」反推。
+## 盾心上移多少，半径就增加多少，保证底边 y 与旧版完全一致。
+static func atk_shield_radius(view_size: Vector2) -> float:
+	var bottom_y := (
+		atk_badge_center(view_size).y
+		+ SHIELD_OUTER_SCALE * atk_badge_radius(view_size)
+	)
+	return (bottom_y - atk_shield_center(view_size).y) / SHIELD_OUTER_SCALE
 
 
 ## 攻击力数字沿用 HP 徽记的缩写规则，保持两个徽记的字体口径一致。
@@ -66,11 +87,12 @@ static func draw(
 	var s := minf(view_size.x, view_size.y)
 	if s < 24.0:
 		return
-	var center := atk_badge_center(view_size)
-	var radius := atk_badge_radius(view_size)
-	_draw_sword(canvas, center, radius)
-	_draw_shield(canvas, center, radius)
-	_draw_value(canvas, center, view_size, atk, font, base_value)
+	var number_center := atk_badge_center(view_size)
+	var shield_center := atk_shield_center(view_size)
+	var shield_radius := atk_shield_radius(view_size)
+	_draw_sword(canvas, shield_center, shield_radius)
+	_draw_shield(canvas, shield_center, shield_radius)
+	_draw_value(canvas, number_center, view_size, atk, font, base_value)
 
 
 static func _draw_shield(canvas: CanvasItem, center: Vector2, radius: float) -> void:
@@ -82,7 +104,7 @@ static func _draw_shield(canvas: CanvasItem, center: Vector2, radius: float) -> 
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 墨线外圈 + 描金盾缘。
-	canvas.draw_circle(center, radius * 1.09, INK)
+	canvas.draw_circle(center, radius * SHIELD_OUTER_SCALE, INK)
 	canvas.draw_circle(center, radius * 1.00, GOLD)
 	canvas.draw_circle(center + Vector2(0.0, radius * 0.03), radius * 0.95, GOLD_DEEP)
 	canvas.draw_circle(center, radius * 0.92, GOLD_LIGHT)
@@ -187,8 +209,9 @@ static func _draw_sword(canvas: CanvasItem, center: Vector2, radius: float) -> v
 	)
 
 	# 握柄：深墨木柄 + 两道朱砂缠绳。
+	# 盾心左上偏移后剑柄更贴近棋子左上角，握柄与剑首各收短一点，保持旧的越界余量。
 	var grip_start := guard_center - dir * (radius * 0.10)
-	var grip_end := center - dir * (radius * 1.75)
+	var grip_end := center - dir * (radius * 1.71)
 	canvas.draw_line(grip_start, grip_end, INK, maxf(2.0, radius * 0.24), true)
 	canvas.draw_line(grip_start, grip_end, GRIP, maxf(1.5, radius * 0.13), true)
 	for i in range(2):
@@ -202,7 +225,7 @@ static func _draw_sword(canvas: CanvasItem, center: Vector2, radius: float) -> v
 		)
 
 	# 剑首：墨色圆钮 + 一点朱砂剑穗。
-	var pommel := center - dir * (radius * 1.85)
+	var pommel := center - dir * (radius * 1.80)
 	canvas.draw_circle(pommel, radius * 0.13, INK)
 	canvas.draw_circle(pommel, radius * 0.10, Color("#3a3f34"))
 	canvas.draw_circle(

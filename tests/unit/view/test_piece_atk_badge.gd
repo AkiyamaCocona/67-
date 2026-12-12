@@ -10,17 +10,42 @@ const HpBadge := preload("res://scripts/art/hp_badge.gd")
 
 func test_atk_badge_sits_in_the_bottom_left_and_stays_inside() -> void:
 	for view_size in [Vector2(64, 64), Vector2(86, 86), Vector2(120, 120)]:
-		var center: Vector2 = AtkBadge.atk_badge_center(view_size)
-		var radius: float = AtkBadge.atk_badge_radius(view_size)
+		var center: Vector2 = AtkBadge.atk_shield_center(view_size)
+		var radius: float = AtkBadge.atk_shield_radius(view_size)
 		assert_lt(center.x, view_size.x * 0.5, "badge is on the left half")
 		assert_gt(center.y, view_size.y * 0.5, "badge is on the bottom half")
-		assert_ge(center.x - radius * 1.09, 0.0, "shield stays inside the left edge")
-		assert_le(center.y + radius * 1.09, view_size.y, "shield stays inside the bottom edge")
+		assert_ge(
+			center.x - radius * AtkBadge.SHIELD_OUTER_SCALE,
+			-view_size.x * 0.02,
+			"shield only overhangs the left edge by a hair"
+		)
+		assert_le(
+			center.y + radius * AtkBadge.SHIELD_OUTER_SCALE,
+			view_size.y,
+			"shield stays inside the bottom edge"
+		)
 		assert_lt(
-			center.x + radius * 1.09,
+			center.x + radius * AtkBadge.SHIELD_OUTER_SCALE,
 			view_size.x * 0.5,
 			"shield does not reach the center emblem"
 		)
+
+
+func test_atk_shield_keeps_its_bottom_edge() -> void:
+	for view_size in [Vector2(64, 64), Vector2(86, 86), Vector2(120, 120)]:
+		var number_center: Vector2 = AtkBadge.atk_badge_center(view_size)
+		var nominal: float = AtkBadge.atk_badge_radius(view_size)
+		var shield_center: Vector2 = AtkBadge.atk_shield_center(view_size)
+		var shield_radius: float = AtkBadge.atk_shield_radius(view_size)
+		assert_almost_eq(
+			shield_center.y + shield_radius * AtkBadge.SHIELD_OUTER_SCALE,
+			number_center.y + nominal * AtkBadge.SHIELD_OUTER_SCALE,
+			0.01,
+			"outer shield bottom edge stays exactly where it was"
+		)
+		assert_lt(shield_center.y, number_center.y, "shield center moves up")
+		assert_lt(shield_center.x, number_center.x, "shield center moves left")
+		assert_gt(shield_radius, nominal, "radius grows to keep the bottom pinned")
 
 
 func test_atk_number_mirrors_hp_number_across_the_vertical_axis() -> void:
@@ -39,10 +64,10 @@ func test_atk_number_mirrors_hp_number_across_the_vertical_axis() -> void:
 
 func test_atk_badge_sword_overhang_stays_small() -> void:
 	for view_size in [Vector2(64, 64), Vector2(86, 86), Vector2(120, 120)]:
-		var center: Vector2 = AtkBadge.atk_badge_center(view_size)
-		var radius: float = AtkBadge.atk_badge_radius(view_size)
+		var center: Vector2 = AtkBadge.atk_shield_center(view_size)
+		var radius: float = AtkBadge.atk_shield_radius(view_size)
 		var dir: Vector2 = AtkBadge.SWORD_DIR.normalized()
-		var pommel: Vector2 = center - dir * (radius * 2.21)
+		var pommel: Vector2 = center - dir * (radius * 2.16)
 		var tip: Vector2 = center + dir * (radius * 1.72)
 		assert_ge(tip.x, 0.0, "sword tip stays inside the left edge")
 		assert_le(tip.x, view_size.x, "sword tip stays inside the right edge")
