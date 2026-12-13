@@ -1,0 +1,215 @@
+extends RefCounted
+
+## 快照应用：把已校验的快照写进客机本地镜像状态。
+## 由 match_snapshot.gd 的 apply() 调用；不碰节点/RPC/文件。
+
+const BattleUnitScript = preload("res://core/model/battle_unit.gd")
+const FORMAT := preload("res://core/net/match_snapshot_format.gd")
+const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
+
+
+## 把快照写进本地镜像状态；失败返回 false，状态保持不变。
+static func apply(snapshot: Dictionary, state) -> bool:
+	if state == null or not VALIDATE.is_valid(snapshot):
+		return false
+
+	state.round = maxi(1, int(snapshot.get("round", 1)))
+	state.max_rounds = maxi(1, int(snapshot.get("max_rounds", 30)))
+	state.active_side = str(snapshot.get("active_side", "player"))
+	state.first_side = str(snapshot.get("first_side", "player"))
+	state.phase = str(snapshot.get("phase", "TURN_ACTIONS"))
+	state.winner = str(snapshot.get("winner", ""))
+
+	var heroes: Dictionary = snapshot.get("heroes", {})
+	for side in FORMAT.SIDES:
+		var hero = state.get_hero(side)
+		if hero == null or not heroes.has(side):
+			continue
+		var info: Dictionary = heroes[side]
+		hero.max_hp = maxi(1, int(info.get("max_hp", hero.max_hp)))
+		hero.hp = clampi(int(info.get("hp", hero.hp)), 0, hero.max_hp)
+		hero.alive = bool(info.get("alive", hero.hp > 0)) and hero.hp > 0
+		state.hero_dead[side] = not hero.alive
+
+	var players: Dictionary = snapshot.get("players", {})
+	for side in FORMAT.SIDES:
+		var player = state.get_player(side)
+		if player == null or not players.has(side):
+			continue
+		var player_info: Dictionary = players[side]
+		player.gold = maxi(0, int(player_info.get("gold", player.gold)))
+		player.own_turn_index = maxi(
+			0, int(player_info.get("own_turn_index", player.own_turn_index))
+		)
+		player.shop_level = maxi(1, int(player_info.get("shop_level", player.shop_level)))
+		player.shop_upgrade_discount = maxi(
+			0, int(player_info.get("shop_upgrade_discount", player.shop_upgrade_discount))
+		)
+		player.bench_unlocked_count = clampi(
+			int(player_info.get("bench_unlocked", player.bench_unlocked_count)),
+			0,
+			player.bench_unlock_order.size()
+		)
+		if player_info.has("bench"):
+			_apply_bench(player, player_info.get("bench"))
+		else:
+			player.ensure_bench()
+		# 商店 5 格是私有信息：快照没带的阵营一律清空，避免客机残留旧货。
+		if player_info.has("shop_slots"):
+			_apply_shop_slots(player, player_info.get("shop_slots"))
+		else:
+			player.shop_slots.clear()
+		player.shop_locked = bool(player_info.get("shop_locked", false))
+
+	state.shop_pool_public_sold_out = snapshot.get("shop_sold_out", {}).duplicate(true)
+	if snapshot.has("shop_pool_remaining") and state.shop_pool != null:
+		state.shop_pool.remaining = snapshot.get("shop_pool_remaining").duplicate(true)
+	var pending_merge: Dictionary = snapshot.get("pending_merge", {})
+	state.pending_merge = pending_merge.duplicate(true) if not pending_merge.is_empty() else {}
+	var pending_chest: Dictionary = snapshot.get("pending_chest", {})
+	state.pending_chest = pending_chest.duplicate(true) if not pending_chest.is_empty() else {}
+	state.merge_seq = maxi(0, int(snapshot.get("merge_seq", 0)))
+	var merge_events = snapshot.get("merge_events", [])
+	state.merge_events = merge_events.duplicate(true) if typeof(merge_events) == TYPE_ARRAY else []
+	state.ability_seq = maxi(0, int(snapshot.get("ability_seq", 0)))
+	var ability_events = snapshot.get("ability_events", [])
+	state.ability_events = ability_events.duplicate(true) if typeof(ability_events) == TYPE_ARRAY else []
+	state.cloud_seq = maxi(0, int(snapshot.get("cloud_seq", 0)))
+	var cloud_events = snapshot.get("cloud_events", [])
+	state.cloud_events = cloud_events.duplicate(true) if typeof(cloud_events) == TYPE_ARRAY else []
+
+	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
+	var seen: Dictionary = {}
+	for info in snapshot.get("units", []):
+		var side := str(info.get("side", ""))
+		var player = state.get_player(side)
+		if player == null:
+			continue
+		var unit_id := str(info.get("id", ""))
+		var unit = player.get_unit(unit_id)
+		if unit == null:
+			unit = BattleUnitScript.new()
+			unit.battle_unit_id = unit_id
+			player.add_unit(unit)
+		_apply_unit(info, unit)
+		seen[unit_id] = true
+
+	for side in FORMAT.SIDES:
+		var player = state.get_player(side)
+		if player == null:
+			continue
+		for unit_id in player.units.keys():
+			if not seen.has(unit_id):
+				player.remove_unit(unit_id)
+
+	_rebuild_board(state)
+
+	for side in FORMAT.SIDES:
+		var hero = state.get_hero(side)
+		state.hero_dead[side] = hero == null or not hero.is_alive()
+
+	return true
+
+
+static func _apply_bench(player, bench: Variant) -> void:
+	player.ensure_bench()
+	var values: Array = bench if typeof(bench) == TYPE_ARRAY else []
+	for i in player.bench.size():
+		var entry: Dictionary = values[i] if i < values.size() and typeof(values[i]) == TYPE_DICTIONARY else {}
+		if entry.is_empty():
+			player.set_bench_piece(i, "")
+			continue
+		if str(entry.get("kind", "")) == "chest":
+			player.set_bench_chest(
+				i, int(entry.get("rarity", 1)), FORMAT.string_array(entry.get("choices", []))
+			)
+			continue
+		if str(entry.get("piece_id", "")) == "":
+			player.set_bench_piece(i, "")
+			continue
+		player.set_bench_piece(
+			i,
+			str(entry.get("piece_id", "")),
+			maxi(1, int(entry.get("star", 1))),
+			entry.get("bonuses", {}),
+			entry.get("enhancements", [])
+		)
+
+
+static func _apply_shop_slots(player, slots: Variant) -> void:
+	player.shop_slots.clear()
+	for slot in slots:
+		if typeof(slot) == TYPE_DICTIONARY and not slot.is_empty():
+			player.shop_slots.append({
+				"piece_id": str(slot.get("piece_id", "")),
+				"star": maxi(1, int(slot.get("star", 1))),
+			})
+		else:
+			player.shop_slots.append({})
+
+
+static func _apply_unit(info: Dictionary, unit) -> void:
+	unit.def_id = str(info.get("def_id", unit.def_id))
+	unit.side = str(info.get("side", unit.side))
+	unit.faction = str(info.get("faction", unit.faction))
+	unit.is_hero = bool(info.get("is_hero", unit.is_hero))
+
+	var pos: Dictionary = info.get("pos", {})
+	unit.pos = Vector2i(int(pos.get("col", unit.pos.x)), int(pos.get("row", unit.pos.y)))
+
+	unit.max_hp = maxi(1, int(info.get("max_hp", unit.max_hp)))
+	unit.hp = clampi(int(info.get("hp", unit.hp)), 0, unit.max_hp)
+	unit.atk = int(info.get("atk", unit.atk))
+	unit.mov = maxi(0, int(info.get("mov", unit.mov)))
+	unit.rng = maxi(1, int(info.get("rng", unit.rng)))
+	unit.rarity = int(info.get("rarity", unit.rarity))
+	unit.star = clampi(int(info.get("star", unit.star)), 1, 3)
+	var bonuses = info.get("bonuses", {})
+	unit.bonuses = bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {}
+	unit.ability_bonuses = {}
+	var ability_bonuses = info.get("ability_bonuses", {})
+	if typeof(ability_bonuses) == TYPE_DICTIONARY:
+		for key in ability_bonuses:
+			unit.ability_bonuses[str(key)] = maxi(0, int(ability_bonuses[key]))
+	unit.attack_pattern = str(info.get("attack_pattern", unit.attack_pattern))
+	unit.move_pattern = str(info.get("move_pattern", unit.move_pattern))
+	unit.damage_bonus = float(info.get("damage_bonus", unit.damage_bonus))
+	unit.damage_reduction = float(info.get("damage_reduction", unit.damage_reduction))
+	unit.damage_taken_multiplier = float(
+		info.get("damage_taken_multiplier", unit.damage_taken_multiplier)
+	)
+	unit.crit_chance = float(info.get("crit_chance", unit.crit_chance))
+	unit.crit_multiplier = float(info.get("crit_multiplier", unit.crit_multiplier))
+
+	unit.tags.clear()
+	for tag in info.get("tags", []):
+		unit.tags.append(str(tag))
+	unit.traits.clear()
+	for trait_id in info.get("traits", []):
+		unit.traits.append(str(trait_id))
+	unit.abilities.clear()
+	for ability in info.get("abilities", []):
+		unit.abilities.append(str(ability))
+	unit.set_enhancements(info.get("enhancements", []))
+
+	unit.alive = bool(info.get("alive", unit.hp > 0)) and unit.hp > 0
+	unit.has_acted_this_turn = bool(info.get("acted", unit.has_acted_this_turn))
+	unit.entered_board_this_turn = bool(info.get("entered", unit.entered_board_this_turn))
+	unit.summoned_this_turn = bool(info.get("summoned", unit.summoned_this_turn))
+	unit.cloud_used_this_turn = bool(
+		info.get("cloud_used", unit.cloud_used_this_turn)
+	)
+
+
+## 按快照里的坐标重建占用表；死掉的英雄仍保留在棋盘上。
+static func _rebuild_board(state) -> void:
+	state.board.clear()
+	for side in FORMAT.SIDES:
+		var player = state.get_player(side)
+		if player == null:
+			continue
+		for unit in player.board_units():
+			if unit == null:
+				continue
+			if state.board.is_inside(unit.pos):
+				state.board.place(unit.battle_unit_id, unit.pos)

@@ -14,6 +14,7 @@ const CHEST_VIEW_SCRIPT := preload("res://scripts/art/chest_view.gd")
 const GOLD := Color("#c8a45e")
 const SEAL := Color("#a64230")
 const INK := Color("#242b24")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 var dragging := false
 var _piece: Dictionary = {}
@@ -29,7 +30,7 @@ var _pos := Vector2.ZERO
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 3500
+	z_index = UiLayers.DRAG_SHADOW
 
 
 func _notification(what: int) -> void:

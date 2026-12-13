@@ -1,0 +1,193 @@
+extends RefCounted
+
+## 导演的战斗域：移动、攻击、主动技能、筋斗云。
+## 由 match_director.gd 持有并转发；校验与结算在 core/rules，信号由导演发出。
+
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const MovementRulesScript := preload("res://core/rules/movement_rules.gd")
+const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
+const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
+const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
+
+var _d = null
+
+
+## director 是 match_director.gd 实例；规则状态读它的 state，表现信号由它发出。
+func setup(director) -> void:
+	_d = director
+
+
+## 移动一枚当前方可行动的单位；成功后该单位本回合行动结束。
+## 只校验、执行并标记，不碰视图/输入。
+func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return _fail("ERR_NO_MATCH")
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return _fail("ERR_PHASE")
+	if state.is_pending_merge():
+		return _fail(MergeRulesScript.ERR_PENDING_MERGE)
+	if state.is_pending_chest():
+		return _fail(ChestRulesScript.ERR_PENDING_CHEST)
+
+	var unit = state.find_unit(unit_id)
+	if unit == null:
+		return _fail("ERR_NO_UNIT")
+	if unit.side != state.active_side:
+		return _fail("ERR_NOT_YOUR_TURN")
+	if not ActionWindowScript.is_actionable(unit, state.active_side):
+		return _fail("ERR_CANNOT_ACT")
+
+	var from_cell: Vector2i = unit.pos
+	if not MovementRulesScript.move_unit(state.board, unit, target):
+		return _fail("ERR_INVALID_MOVE")
+
+	unit.mark_acted()
+	_d.unit_moved.emit(unit_id, from_cell, target)
+	return {
+		"ok": true,
+		"error_code": "",
+		"unit_id": unit_id,
+		"from": from_cell,
+		"to": target,
+	}
+
+
+func _fail(error_code: String) -> Dictionary:
+	return {"ok": false, "error_code": error_code}
+
+
+## 任意单位攻击任意合法目标：只校验/执行/发信号，不碰视图或网络。
+## 英雄死亡会在这里立即触发 match_ended，不等结束回合。
+func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return {"ok": false, "error_code": AttackRulesScript.ERR_NO_MATCH, "events": []}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
+	var result: Dictionary = AttackRulesScript.apply_attack(state, attacker_id, target_id)
+	if not bool(result.get("ok", false)):
+		return result
+
+	_d.unit_attacked.emit(
+		attacker_id,
+		target_id,
+		int(result.get("damage", 0)),
+		int(result.get("target_hp", 0)),
+		bool(result.get("ranged", false))
+	)
+	for event in result.get("events", []):
+		if str(event.get("type", "")) == "match_end":
+			_d.match_ended.emit(str(event.get("winner", "")))
+	return result
+
+
+## 英雄主动技能：校验技能确实属于该英雄，再由核心执行。
+func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_MATCH, "events": []}
+	if state.is_pending_merge():
+		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
+	if state.is_pending_chest():
+		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
+
+	var caster = state.find_unit(caster_id)
+	if caster == null:
+		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_CASTER, "events": []}
+	var config = _d.get_node_or_null("/root/ConfigDB")
+	if config == null:
+		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
+	var hero_data: Dictionary = config.get_hero(str(caster.def_id))
+	if not _hero_has_skill(hero_data, ability_id):
+		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
+	var ability: Dictionary = config.get_ability(ability_id)
+	if ability.is_empty() or str(ability.get("type", "")) != "active":
+		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
+
+	var result: Dictionary = AbilityRulesScript.apply_ability(
+		state, caster_id, target_id, ability
+	)
+	if not bool(result.get("ok", false)):
+		return result
+
+	_d.unit_skill_used.emit(
+		caster_id,
+		ability_id,
+		target_id,
+		int(result.get("damage", 0)),
+		int(result.get("target_hp", 0)),
+		result.get("target_cell", Vector2i.ZERO),
+		bool(result.get("honorable", false)),
+		int(result.get("damage_bonus_after", 0)),
+		int(result.get("damage_bonus_delta", 0))
+	)
+	for event in result.get("events", []):
+		if str(event.get("type", "")) == "match_end":
+			_d.match_ended.emit(str(event.get("winner", "")))
+	return result
+
+
+## 猴哥筋斗云：校验单位确实拥有 cloud_move 技能，再由 CloudRules 执行。
+## 不消耗行动；随机强化使用独立 effect_rng（房主权威）。
+func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return CloudRulesScript.fail(CloudRulesScript.ERR_NO_MATCH)
+	if state.is_pending_merge():
+		return CloudRulesScript.fail(CloudRulesScript.ERR_PENDING_MERGE)
+	if state.is_pending_chest():
+		return CloudRulesScript.fail(CloudRulesScript.ERR_PENDING_CHEST)
+
+	var caster = state.find_unit(caster_id)
+	if caster == null:
+		return CloudRulesScript.fail(CloudRulesScript.ERR_NO_CASTER)
+	var ability := _cloud_ability_for(caster)
+	if ability.is_empty():
+		return CloudRulesScript.fail(CloudRulesScript.ERR_NO_ABILITY)
+
+	var result: Dictionary = CloudRulesScript.apply(
+		state, caster_id, cell, ability, _d.effect_rng
+	)
+	if not bool(result.get("ok", false)):
+		return result
+
+	_d.cloud_used.emit(
+		caster_id,
+		result.get("from", Vector2i.ZERO),
+		result.get("to", Vector2i.ZERO),
+		str(result.get("enhancement_id", ""))
+	)
+	return result
+
+
+## 单位自带技能里第一个 cloud_move 技能；没有返回空字典。
+func _cloud_ability_for(unit) -> Dictionary:
+	var config = _d.get_node_or_null("/root/ConfigDB")
+	if config == null or unit == null:
+		return {}
+	for ability_id in unit.abilities:
+		var ability: Dictionary = config.get_ability(str(ability_id))
+		if CloudRulesScript.is_cloud_ability(ability):
+			return ability
+	return {}
+
+
+static func _hero_has_skill(hero_data: Dictionary, ability_id: String) -> bool:
+	var raw = hero_data.get("skills", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return false
+	for item in raw:
+		var id := ""
+		if typeof(item) == TYPE_DICTIONARY:
+			id = str(item.get("id", ""))
+		else:
+			id = str(item)
+		if id == ability_id:
+			return true
+	return false

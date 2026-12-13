@@ -405,6 +405,7 @@ func test_cloud_state_and_enhancements_are_copied() -> void:
 		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
 		"rarity": 1,
 		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
 	}, "player", Vector2i(2, 0), 1)
 	unit.cloud_used_this_turn = true
 	unit.set_enhancements(["monkey_enhance_anshen"])
@@ -435,6 +436,7 @@ func test_cloud_state_and_enhancements_are_copied() -> void:
 		(unit_info.get("enhancements", []) as Array).size(), 1,
 		"unit enhancements captured"
 	)
+	assert_eq(unit_info.get("traits", []), ["first_strike"], "unit traits captured")
 	assert_eq(int(snapshot.get("cloud_seq", 0)), 4, "cloud seq captured")
 	var players: Dictionary = snapshot.get("players", {})
 	var player_info: Dictionary = players.get("player", {})
@@ -451,6 +453,7 @@ func test_cloud_state_and_enhancements_are_copied() -> void:
 	if copied != null:
 		assert_true(copied.cloud_used_this_turn, "cloud used copied")
 		assert_true(copied.has_enhancement("monkey_enhance_anshen"), "unit enhanced copied")
+		assert_true(copied.has_trait("first_strike"), "unit traits copied")
 	assert_eq(
 		mirror.get_player("player").bench_enhancements(3),
 		["monkey_enhance_huoyan"],

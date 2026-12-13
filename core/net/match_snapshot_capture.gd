@@ -1,0 +1,157 @@
+extends RefCounted
+
+## 快照捕获：对局状态 → 纯数据字典。
+## 由 match_snapshot.gd 的 capture() 调用；不碰节点/RPC/文件。
+
+const FORMAT := preload("res://core/net/match_snapshot_format.gd")
+
+
+## viewer_side 非空时，只带该方自己的商店格/锁定状态（私有信息）。
+## 不传 viewer_side 时带上双方商店格与池余量，供单机测试/调试使用。
+static func capture(state, viewer_side := "") -> Dictionary:
+	var units: Array = []
+	for unit in state.get_units():
+		if unit == null:
+			continue
+		units.append(_capture_unit(unit))
+
+	var heroes: Dictionary = {}
+	for side in FORMAT.SIDES:
+		var hero = state.get_hero(side)
+		if hero == null:
+			continue
+		heroes[side] = {
+			"hp": hero.hp,
+			"max_hp": hero.max_hp,
+			"alive": hero.is_alive(),
+		}
+
+	# 金币、商店星级/折扣是公开信息；商店 5 格是私有信息，按 viewer 裁剪。
+	var players: Dictionary = {}
+	for side in FORMAT.SIDES:
+		var player = state.get_player(side)
+		if player == null:
+			continue
+		var info := {
+			"gold": player.gold,
+			"own_turn_index": player.own_turn_index,
+			"shop_level": player.shop_level,
+			"shop_upgrade_discount": player.shop_upgrade_discount,
+			# 备战席解锁进度与棋盘普通棋子上限是公开信息。
+			"bench_unlocked": player.bench_unlocked_count,
+			# 备战席是公开信息（docs/11）：双方都能看到对方买了什么。
+			# 宝箱本体公开，候选只给宝箱主人（2026-12-10）。
+			"bench": _capture_bench(
+				player.bench, viewer_side == "" or viewer_side == side
+			),
+		}
+		if viewer_side == "" or viewer_side == side:
+			info["shop_locked"] = bool(player.shop_locked)
+			info["shop_slots"] = _capture_shop_slots(player.shop_slots)
+		players[side] = info
+
+	var sold_out: Dictionary = {}
+	if state.shop_pool != null:
+		sold_out = state.shop_pool.sold_out_flags()
+
+	var snapshot := {
+		"format": FORMAT.FORMAT_VERSION,
+		"round": state.round,
+		"max_rounds": state.max_rounds,
+		"active_side": state.active_side,
+		"first_side": state.first_side,
+		"phase": state.phase,
+		"winner": state.winner,
+		"heroes": heroes,
+		"players": players,
+		"units": units,
+		"shop_sold_out": sold_out,
+		"pending_merge": state.pending_merge.duplicate(true),
+		"pending_chest": state.pending_chest.duplicate(true),
+		"merge_seq": state.merge_seq,
+		"merge_events": state.merge_events.duplicate(true),
+		"ability_seq": state.ability_seq,
+		"ability_events": state.ability_events.duplicate(true),
+		"cloud_seq": state.cloud_seq,
+		"cloud_events": state.cloud_events.duplicate(true),
+	}
+	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
+	if viewer_side == "" and state.shop_pool != null:
+		snapshot["shop_pool_remaining"] = state.shop_pool.duplicate_remaining()
+	return snapshot
+
+
+static func _capture_bench(bench: Array, include_choices: bool) -> Array:
+	var out: Array = []
+	for entry in bench:
+		if typeof(entry) != TYPE_DICTIONARY:
+			out.append({})
+			continue
+		if str(entry.get("kind", "")) == "chest":
+			var chest := {
+				"kind": "chest",
+				"rarity": int(entry.get("rarity", 0)),
+			}
+			if include_choices:
+				chest["choices"] = FORMAT.string_array(entry.get("choices", []))
+			out.append(chest)
+		elif str(entry.get("piece_id", "")) != "":
+			out.append({
+				"kind": "piece",
+				"piece_id": str(entry.get("piece_id", "")),
+				"star": int(entry.get("star", 1)),
+				"bonuses": entry.get("bonuses", {}).duplicate(true),
+				"enhancements": FORMAT.string_array(entry.get("enhancements", [])),
+			})
+		else:
+			out.append({})
+	return out
+
+
+static func _capture_shop_slots(slots: Array) -> Array:
+	var out: Array = []
+	for slot in slots:
+		if typeof(slot) == TYPE_DICTIONARY and not slot.is_empty():
+			out.append({
+				"piece_id": str(slot.get("piece_id", "")),
+				"star": int(slot.get("star", 1)),
+			})
+		else:
+			out.append({})
+	return out
+
+
+static func _capture_unit(unit) -> Dictionary:
+	return {
+		"id": unit.battle_unit_id,
+		"def_id": unit.def_id,
+		"side": unit.side,
+		"pos": {"col": unit.pos.x, "row": unit.pos.y},
+		"faction": unit.faction,
+		"is_hero": unit.is_hero,
+		"hp": unit.hp,
+		"max_hp": unit.max_hp,
+		"atk": unit.atk,
+		"mov": unit.mov,
+		"rng": unit.rng,
+		"rarity": unit.rarity,
+		"star": unit.star,
+		"bonuses": unit.bonuses.duplicate(true),
+		"ability_bonuses": unit.ability_bonuses.duplicate(true),
+		"enhancements": unit.enhancements.duplicate(),
+		"attack_pattern": unit.attack_pattern,
+		"move_pattern": unit.move_pattern,
+		"damage_bonus": unit.damage_bonus,
+		"damage_reduction": unit.damage_reduction,
+		"damage_taken_multiplier": unit.damage_taken_multiplier,
+		"crit_chance": unit.crit_chance,
+		"crit_multiplier": unit.crit_multiplier,
+		"tags": unit.tags.duplicate(),
+		"traits": unit.traits.duplicate(),
+		"abilities": unit.abilities.duplicate(),
+		"alive": unit.is_alive(),
+		"acted": unit.has_acted_this_turn,
+		"entered": unit.entered_board_this_turn,
+		"summoned": unit.summoned_this_turn,
+		"cloud_used": unit.cloud_used_this_turn,
+	}

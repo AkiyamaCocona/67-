@@ -8,7 +8,7 @@ extends RefCounted
 ## - 合成后先去备战席：优先下排最左，再上排最左。
 ## - 备战席满时，让玩家在己方两行选空格；选完才继续。
 ## - 若己方两行也没有空格：整组棋子回收，按被吃掉的份数返还共享池。
-## - 合成后必定召唤失调；2★ 放到棋盘/备战席的那一刻再检查 3★。
+## - 合成后召唤失调（先攻词条除外）；2★ 放到棋盘/备战席的那一刻再检查 3★。
 ## - 三枚的永久增益相加，带到新棋子（未来 buff）。
 ##
 ## 不碰场景树、输入、网络、文件 IO。
@@ -17,6 +17,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 const MERGE_COUNT := 3
 const MAX_STAR := 3
@@ -273,8 +274,7 @@ static func _make_unit(
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
 	unit.set_enhancements(enhancements)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
-	unit.entered_board_this_turn = true
-	unit.summoned_this_turn = true
+	KeywordRulesScript.mark_summoned(unit)
 	return unit
 
 

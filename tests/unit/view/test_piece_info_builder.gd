@@ -26,10 +26,22 @@ class FakeConfig:
 			"stats": {"hp": 230, "atk": 44, "mov": 3, "rng": 1},
 			"abilities": ["basic_attack", "hero_ink_general_skill"],
 		},
+		"monkey_king": {
+			"id": "monkey_king",
+			"rarity": 1,
+			"cost": 3,
+			"faction": "ink_court",
+			"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+			"traits": ["first_strike"],
+			"abilities": ["basic_attack"],
+		},
 	}
 	var abilities := {
 		"basic_attack": {"id": "basic_attack", "type": "basic"},
 		"hero_ink_general_skill": {"id": "hero_ink_general_skill", "type": "active"},
+	}
+	var keywords := {
+		"first_strike": {"id": "first_strike", "name_key": "", "description_key": ""},
 	}
 
 	func get_piece(id: String) -> Dictionary:
@@ -37,6 +49,9 @@ class FakeConfig:
 
 	func get_ability(id: String) -> Dictionary:
 		return abilities.get(id, {})
+
+	func get_keyword(id: String) -> Dictionary:
+		return keywords.get(id, {})
 
 
 func test_bench_piece_reports_star_stats_and_rarity() -> void:
@@ -116,3 +131,16 @@ func test_hero_has_no_identity_row() -> void:
 		assert_true(str(row["label"]) != "身份", "hero has no identity row")
 		assert_true(str(row["label"]) != "星级", "hero has no star row")
 	assert_true(str(info["meta"]).contains("英雄"), "meta marks hero")
+
+
+func test_traits_become_keyword_rows() -> void:
+	var bench: Dictionary = BUILDER.for_bench(FakeConfig.new(), "monkey_king", 1, {}, {})
+	var rows: Array = bench["trait_rows"]
+	assert_eq(rows.size(), 1, "one keyword row")
+	assert_eq(str(rows[0]["name"]), "first_strike", "keyword id fallback")
+	# 棋盘单位以运行时 traits 为准（与棋子数据去重）。
+	var board: Dictionary = BUILDER.build(
+		FakeConfig.new(), FakeConfig.new().get_piece("monkey_king"), "monkey_king",
+		{"star": 1, "traits": ["first_strike"]}
+	)
+	assert_eq((board["trait_rows"] as Array).size(), 1, "runtime traits used")

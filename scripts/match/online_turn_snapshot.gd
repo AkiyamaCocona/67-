@@ -1,0 +1,107 @@
+extends RefCounted
+
+## 客机：应用房主快照，并按事件序号变化请求播放三合/技能/筋斗云/攻击表现。
+## 由 online_turn_flow.gd 持有，直接接 NetSession.match_snapshot_received。
+
+const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
+const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
+
+var _f = null
+
+
+## flow 是 online_turn_flow.gd 实例。
+func setup(flow) -> void:
+	_f = flow
+
+
+func on_snapshot_received(snapshot: Dictionary) -> void:
+	if _f._host or _f.director == null or _f.director.state == null:
+		return
+	var state = _f.director.state
+
+	# 快照前保存全部单位引用与 acted 标记；死亡单位会在 apply 时被移除，
+	# 但仍可用这些引用反推它被谁攻击、伤害是多少。
+	var units_before: Dictionary = {}
+	var acted_before: Dictionary = {}
+	for unit in state.get_units():
+		if unit == null:
+			continue
+		units_before[unit.battle_unit_id] = {
+			"side": str(unit.side),
+			"is_hero": bool(unit.is_hero),
+			"pos": unit.pos,
+			"hp": int(unit.hp),
+		}
+		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
+
+	var merge_seq_before := int(state.merge_seq)
+	var ability_seq_before := int(state.ability_seq)
+	var cloud_seq_before := int(state.cloud_seq)
+	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
+		return
+	_f._pending = false
+	_f._clear_selection()
+
+	var suppress_visual: bool = _f._suppress_rematch_visual
+	_f._suppress_rematch_visual = false
+	if not suppress_visual \
+		and int(state.merge_seq) > merge_seq_before \
+		and not state.merge_events.is_empty():
+		_f.merge_visual_requested.emit(state.merge_events.duplicate(true))
+
+	# 技能事件优先：技能也消耗行动并扣 HP，不能让攻击反推把它误判成普攻。
+	var ability_played := false
+	if not suppress_visual \
+		and int(state.ability_seq) > ability_seq_before \
+		and not state.ability_events.is_empty():
+		ability_played = true
+		_f.skill_visual_requested.emit(state.ability_events.duplicate(true))
+
+	if not suppress_visual \
+		and int(state.cloud_seq) > cloud_seq_before \
+		and not state.cloud_events.is_empty():
+		_f.cloud_visual_requested.emit(state.cloud_events.duplicate(true))
+
+	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
+	# 弹道/伤害数字就找不到命中位置。
+	if not suppress_visual and not ability_played:
+		var inferred := _infer_attack_visual(state, units_before, acted_before)
+		if not inferred.is_empty():
+			_f.attack_visual_requested.emit(
+				str(inferred.get("attacker", "")),
+				str(inferred.get("target", "")),
+				int(inferred.get("damage", 0)),
+				bool(inferred.get("ranged", false))
+			)
+	_f._refresh()
+
+
+func _infer_attack_visual(state, units_before: Dictionary, acted_before: Dictionary) -> Dictionary:
+	for attacker in state.get_units():
+		if attacker == null or not attacker.has_acted_this_turn:
+			continue
+		var attacker_id := str(attacker.battle_unit_id)
+		if bool(acted_before.get(attacker_id, false)):
+			continue
+		for target_id in units_before:
+			var target_info: Dictionary = units_before[target_id]
+			if str(target_info.get("side", "")) == attacker.side:
+				continue
+			var after = state.find_unit(str(target_id))
+			var before_hp := int(target_info.get("hp", 0))
+			var after_hp := int(after.hp) if after != null else 0
+			if after != null and after_hp >= before_hp:
+				continue
+			var target_pos: Vector2i = target_info.get("pos", Vector2i.ZERO)
+			if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos):
+				continue
+			var damage := maxi(0, before_hp - maxi(0, after_hp))
+			if damage <= 0:
+				continue
+			return {
+				"attacker": attacker_id,
+				"target": str(target_id),
+				"damage": damage,
+				"ranged": attacker.rng > 1,
+			}
+	return {}

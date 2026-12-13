@@ -36,6 +36,11 @@ func test_required_data_exists() -> void:
 	assert_true(db.economies.has("standard_economy"), "standard_economy missing")
 	assert_true(db.boards.has("standard_8x8"), "standard_8x8 missing")
 	assert_true(db.matches.has("standard_match"), "standard_match missing")
+	assert_true(db.keywords.has("first_strike"), "first_strike keyword missing")
+	assert_true(
+		(db.pieces.get("monkey_king", {}).get("traits", []) as Array).has("first_strike"),
+		"monkey_king should have first_strike"
+	)
 	db.free()
 
 

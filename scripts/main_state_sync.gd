@@ -1,0 +1,295 @@
+extends RefCounted
+
+## 状态同步：把权威 MatchState 刷到金币、商店、备战席、棋盘、提示与各浮层。
+## 由 main.gd 持有；只读状态、写视图，不改规则。
+
+const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
+const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
+const StarRulesScript := preload("res://core/rules/star_rules.gd")
+const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+
+var _m = null
+
+
+## main 是 main.gd 实例。
+func setup(main) -> void:
+	_m = main
+
+
+func sync_all() -> void:
+	if is_instance_valid(_m._warehouse):
+		_m._warehouse.set_interactive(_m._can_place_now())
+	sync_gold()
+	sync_shop_from_state()
+	sync_bench_from_state()
+	sync_board_units()
+	sync_hero_stars()
+	sync_pending_merge()
+	_m._sync_chest_overlay()
+	_m._sync_skill_menu()
+	_m._sync_skill_targeting()
+	_m._sync_cloud_targeting()
+	_m._sync_sell_shovel()
+	_m._sync_result_view()
+	_m._refresh_piece_info()
+	if is_instance_valid(_m._local_turn_flow):
+		_m._local_turn_flow.refresh_action_state()
+	elif is_instance_valid(_m._online_turn_flow):
+		_m._online_turn_flow.refresh_action_state()
+
+
+## 单机/热座看当前行动方；联机始终看 local_side。
+func display_side() -> String:
+	if _m._online and _m._net != null:
+		return str(_m._net.local_side)
+	var state = current_match_state()
+	if state == null:
+		return "player"
+	return str(state.active_side)
+
+
+func sync_gold() -> void:
+	if not is_instance_valid(_m._gold_purse):
+		return
+	var state = null
+	if is_instance_valid(_m._local_turn_flow) and _m._local_turn_flow.director != null:
+		state = _m._local_turn_flow.director.state
+	elif is_instance_valid(_m._online_turn_flow) and _m._online_turn_flow.director != null:
+		state = _m._online_turn_flow.director.state
+	if state == null:
+		return
+
+	var side := display_side()
+	var player = state.get_player(side)
+	if player == null:
+		return
+
+	var cap = EconomyRulesScript.grant_for_turn(_m._economy, player.own_turn_index)
+	_m._gold_purse.set_gold(int(player.gold), cap)
+
+
+func current_match_state():
+	if is_instance_valid(_m._local_turn_flow) and _m._local_turn_flow.director != null:
+		return _m._local_turn_flow.director.state
+	if is_instance_valid(_m._online_turn_flow) and _m._online_turn_flow.director != null:
+		return _m._online_turn_flow.director.state
+	return null
+
+
+## 商店星级/当前升级价/可交互状态都从状态同步；视图不自己算规则。
+func sync_shop_from_state() -> void:
+	if not is_instance_valid(_m._shop):
+		return
+	var state = current_match_state()
+	if state == null:
+		return
+	var side := display_side()
+	var player = state.get_player(side)
+	if player == null:
+		return
+
+	var maxed: bool = ShopRulesScript.is_max_level(player, _m._shop_pool)
+	var cost = 0 if maxed else ShopRulesScript.current_upgrade_cost(player, _m._shop_pool)
+	_m._shop.set_level(int(player.shop_level))
+	_m._shop.set_upgrade_cost(cost, maxed)
+	_m._shop.set_locked(bool(player.shop_locked))
+	_m._shop.set_slots(shop_slot_entries(player))
+
+	var can_act: bool = _m.ActionGateRulesScript.check(
+		state, side, _m.ActionGateRulesScript.CMD_INTERACT
+	) == ""
+	var chest_mine: bool = state.is_pending_chest() and state.pending_chest_side() == side
+	if chest_mine:
+		_m._shop.set_interactive(false)
+		_m._shop.set_slots_hover_only(true)
+	else:
+		_m._shop.set_slots_hover_only(false)
+		_m._shop.set_interactive(can_act)
+
+
+## 把状态里的 5 格商店转成视图显示数据；视图不读 ConfigDB。
+func shop_slot_entries(player) -> Array:
+	var entries: Array = []
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	for slot in player.shop_slots:
+		if typeof(slot) != TYPE_DICTIONARY or slot.is_empty():
+			entries.append({"empty": true})
+			continue
+		var piece_id := str(slot.get("piece_id", ""))
+		var piece: Dictionary = {}
+		if config != null:
+			piece = config.get_piece(piece_id)
+		var rarity := int(piece.get("rarity", 0))
+		var star := int(slot.get("star", 1))
+		var cost_value := int(piece.get("cost", 0))
+		entries.append({
+			"empty": false,
+			"piece_id": piece_id,
+			"piece": piece,
+			"color": faction_color(piece),
+			"name": _m._piece_display_name(piece, piece_id),
+			"subtitle": "稀有度 %s · %d 星" % [_m.ShopLayoutScript.level_char_for(rarity), star],
+			"cost": _m.ShopStyleScript.cost_text(cost_value),
+			"disc": _m.ShopLayoutScript.level_char_for(rarity),
+		})
+	return entries
+
+
+func faction_color(piece: Dictionary) -> Color:
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var faction_id := str(piece.get("faction", ""))
+	if config != null and config.factions.has(faction_id):
+		var color_text := str(config.factions[faction_id].get("color", ""))
+		if Color.html_is_valid(color_text):
+			return Color(color_text)
+	return Color("#3f493f")
+
+
+## 备战席：固定 8 格；空格也下发，方便视图保持位置。
+func sync_bench_from_state() -> void:
+	if not is_instance_valid(_m._bench):
+		return
+	var state = current_match_state()
+	if state == null:
+		return
+	var player = state.get_player(display_side())
+	if player == null:
+		return
+	player.ensure_bench()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var entries: Array = []
+	var pending_chest_here: bool = state.is_pending_chest() \
+		and state.pending_chest_side() == display_side()
+	for i in player.bench.size():
+		if player.bench_is_chest(i):
+			entries.append({
+				"kind": "chest",
+				"rarity": player.bench_chest_rarity(i),
+				"opened": pending_chest_here and state.pending_chest_index() == i,
+			})
+			continue
+		var piece_id: String = player.bench_piece(i)
+		if player.is_bench_empty(i):
+			entries.append({"empty": true})
+			continue
+		var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+		var star: int = player.bench_star(i)
+		var bonuses: Dictionary = player.bench_bonuses(i)
+		var stats := StarRulesScript.stats_for(
+			piece, star, state.star_scaling, bonuses
+		)
+		var base_stats := StarRulesScript.base_stats_for(
+			piece, star, state.star_scaling
+		)
+		entries.append({
+			"empty": false,
+			"piece_id": piece_id,
+			"piece": piece,
+			"color": faction_color(piece),
+			"star": star,
+			"hp": int(stats.get("hp", 0)),
+			"max_hp": int(stats.get("hp", 0)),
+			"atk": int(stats.get("atk", 0)),
+			"base_hp": int(base_stats.get("hp", 0)),
+			"base_atk": int(base_stats.get("atk", 0)),
+		})
+	_m._bench.set_slots(entries)
+	_m._bench.set_slot_locks(player.locked_bench_slots())
+
+
+func sync_board_units() -> void:
+	if not is_instance_valid(_m._board):
+		return
+	var state = current_match_state()
+	if state == null:
+		return
+	_m._board.set_view_side(_m._board_view_side())
+	_m._board.sync_units(state.get_units(), state.star_scaling)
+	var director = null
+	if is_instance_valid(_m._local_turn_flow) and _m._local_turn_flow.director != null:
+		director = _m._local_turn_flow.director
+	elif is_instance_valid(_m._online_turn_flow) and _m._online_turn_flow.director != null:
+		director = _m._online_turn_flow.director
+	if director != null:
+		var chest_hover: bool = state.is_pending_chest() \
+			and state.pending_chest_side() == display_side()
+		if chest_hover:
+			_m._board.set_actionable_units([])
+			_m._board.set_hoverable_units(director.hoverable_unit_ids())
+		else:
+			_m._board.set_hoverable_units([])
+			_m._board.set_actionable_units(
+				director.actionable_unit_ids(), director.highlightable_unit_ids()
+			)
+
+
+## 英雄左上角展示星级：暂定等于英雄所属方自己的商店等级。
+## 商店等级是公开信息，联机快照已包含双方 shop_level，不新增命令或隐藏信息。
+func sync_hero_stars() -> void:
+	if not is_instance_valid(_m._board):
+		return
+	var state = current_match_state()
+	if state == null:
+		return
+	var stars: Dictionary = {}
+	for side in ["player", "enemy"]:
+		var player = state.get_player(side)
+		if player != null:
+			stars[side] = int(player.shop_level)
+	_m._board.set_hero_stars(stars)
+
+
+## 三合一待放置：只有当前行动方（联机为 local_side）看到提示和可选格。
+func sync_pending_merge() -> void:
+	if not is_instance_valid(_m._merge_prompt):
+		return
+	var state = current_match_state()
+	if state == null or not state.is_pending_merge():
+		_m._merge_prompt.set_visible_prompt(false)
+		if is_instance_valid(_m._board):
+			_m._board.clear_place_targets()
+		return
+
+	var pending: Dictionary = state.pending_merge
+	var side := str(pending.get("side", ""))
+	var local_can_place = not _m._online
+	if _m._online and _m._net != null:
+		local_can_place = side == str(_m._net.local_side)
+	if not local_can_place:
+		_m._merge_prompt.set_visible_prompt(false)
+		return
+
+	var cells: Array = MergeRulesScript.pending_cells(state, side)
+	if cells.is_empty():
+		_m._merge_prompt.set_visible_prompt(false)
+		return
+
+	var piece_id := str(pending.get("piece_id", ""))
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
+	var name = _m._piece_display_name(piece, piece_id)
+	var star := int(pending.get("star", 1))
+	if is_instance_valid(_m._board):
+		_m._board.set_place_targets(cells)
+	_m._merge_prompt.show_prompt(name, star, cells, Callable(self, "board_cell_at_global"))
+
+
+func board_cell_at_global(global_pos: Vector2) -> Vector2i:
+	if not is_instance_valid(_m._board):
+		return Vector2i(-1, -1)
+	return _m._board.cell_at_global(global_pos)
+
+
+func on_merge_cell_chosen(cell: Vector2i) -> void:
+	if cell == Vector2i(-1, -1):
+		return
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow):
+			if _m._online_turn_flow.request_place_merged_piece(cell):
+				sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.place_merged_piece(cell)
+		if not bool(result.get("ok", false)):
+			_m._show_toast(_m._error_text(str(result.get("error_code", ""))))
+	sync_all()

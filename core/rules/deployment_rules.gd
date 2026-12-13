@@ -15,6 +15,7 @@ const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 const TARGET_BOARD := "board"
 const TARGET_BENCH := "bench"
@@ -240,9 +241,8 @@ static func _make_unit(
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
 	unit.set_enhancements(enhancements)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
-	# 新上阵：召唤失调，当回合不能行动。
-	unit.entered_board_this_turn = true
-	unit.summoned_this_turn = true
+	# 新上阵：召唤失调（先攻词条除外）。
+	KeywordRulesScript.mark_summoned(unit)
 	return unit
 
 

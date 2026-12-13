@@ -7,6 +7,7 @@ const MatchStateScript = preload("res://core/model/match_state.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const CloudRulesScript = preload("res://core/rules/cloud_rules.gd")
+const AbilityRulesScript = preload("res://core/rules/ability_rules.gd")
 const BattleRNGScript = preload("res://core/rng/battle_rng.gd")
 
 const CLOUD_ID := "monkey_somersault_cloud"
@@ -37,6 +38,7 @@ func _ability() -> Dictionary:
 	return {
 		"id": CLOUD_ID,
 		"type": "active",
+		"action_cost": "none",
 		"gold_cost": 0,
 		"effects": [{"type": "cloud_move", "grant_enhancement": true}],
 		"enhancement_pools": {
@@ -191,6 +193,28 @@ func test_enhancements_do_not_repeat() -> void:
 	assert_true(bool(second.get("ok", false)), "movement still works")
 	assert_eq(str(second.get("enhancement_id", "")), "", "all 1-star enhancements owned")
 	assert_eq(monkey.enhancements.size(), 3, "no duplicate added")
+
+
+## 通用「免费行动」层：不按技能 id 判断，只看 action_cost == "none"。
+func test_free_action_query_is_generic() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 0))
+	var cloud := _ability()
+	assert_true(AbilityRulesScript.is_free_action(cloud), "cloud is free")
+	assert_false(AbilityRulesScript.is_free_action({"id": "x", "effects": []}),
+		"missing action_cost costs the turn action")
+	assert_true(AbilityRulesScript.can_use_free(state, monkey, cloud), "cloud available")
+	monkey.mark_acted()
+	assert_true(AbilityRulesScript.can_use_free(state, monkey, cloud),
+		"free skill survives the normal action")
+	monkey.cloud_used_this_turn = true
+	assert_false(AbilityRulesScript.can_use_free(state, monkey, cloud), "once per turn")
+	monkey.cloud_used_this_turn = false
+	state.board.remove_at(Vector2i(3, 0))
+	monkey.pos = Vector2i(3, 5)
+	state.board.place(monkey.battle_unit_id, monkey.pos)
+	assert_false(AbilityRulesScript.can_use_free(state, monkey, cloud),
+		"not activated in own area")
 
 
 func test_uses_star_pool_and_enemy_mirror() -> void:

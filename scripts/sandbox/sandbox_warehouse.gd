@@ -12,6 +12,7 @@ const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const PIECE_LIST_SCRIPT := preload("res://scripts/sandbox/sandbox_piece_list.gd")
 const CHOICE_STYLE := preload("res://scripts/sandbox/sandbox_choice_style.gd")
 const WAREHOUSE_LAYOUT := preload("res://scripts/sandbox/sandbox_warehouse_layout.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const STAR_LABELS := ["一 星", "二 星", "三 星"]
 
@@ -52,7 +53,7 @@ func _build() -> void:
 		return
 	_built = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 1600
+	z_index = UiLayers.RIGHT_COLUMN
 
 	_panel = Panel.new()
 	_panel.name = "WarehousePanel"

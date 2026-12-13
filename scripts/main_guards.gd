@@ -1,0 +1,125 @@
+extends RefCounted
+
+## 操作守卫与界面杂项：能否放置/出售、HUD 与宝箱浮层查询、铲子显隐、
+## 令牌尺寸、清选择、错误码文案与 toast。由 main.gd 持有，只读状态。
+
+const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
+const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+
+var _m = null
+
+
+## main 是 main.gd 实例。
+func setup(main) -> void:
+	_m = main
+
+
+func can_place_now() -> bool:
+	var state = _m._current_match_state()
+	if state == null:
+		return false
+	if _m._settings.is_open():
+		return false
+	if is_instance_valid(_m._bench_swap_animation) and _m._bench_swap_animation.is_playing():
+		return false
+	var side = _m._display_side()
+	if _m.ActionGateRulesScript.check(
+		state, side, _m.ActionGateRulesScript.CMD_INTERACT
+	) != "":
+		return false
+	if _m._chest_flight_active:
+		return false
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) and _m._online_turn_flow.is_pending():
+			return false
+	return true
+
+
+func can_sell_now() -> bool:
+	if _m._settings.is_open():
+		return false
+	if sell_shovel_blocked():
+		return false
+	return can_place_now()
+
+
+func chest_overlay_is_showing() -> bool:
+	return is_instance_valid(_m._chest_reward) and _m._chest_reward.is_showing()
+
+
+func current_hud():
+	if is_instance_valid(_m._local_turn_flow):
+		return _m._local_turn_flow.hud
+	if is_instance_valid(_m._online_turn_flow):
+		return _m._online_turn_flow.hud
+	return null
+
+
+func sell_shovel_blocked() -> bool:
+	if chest_overlay_is_showing():
+		return true
+	var state = _m._current_match_state()
+	return state != null and state.is_pending_chest()
+
+
+func sync_sell_shovel() -> void:
+	if not is_instance_valid(_m._sell_shovel):
+		return
+	var blocked := sell_shovel_blocked()
+	_m._sell_shovel.set_overlay_hidden(blocked)
+	_m._sell_shovel.set_enabled(not blocked and can_sell_now())
+
+
+func piece_token_size() -> float:
+	if not is_instance_valid(_m._board):
+		return 72.0
+	var metrics: Dictionary = _m.BOARD_SCRIPT.tile_metrics(_m._style_index, _m._board.size.x)
+	return maxf(28.0, float(metrics.get("tile_size", 72.0)))
+
+
+func clear_board_selection() -> void:
+	if is_instance_valid(_m._local_turn_flow):
+		_m._local_turn_flow.clear_selection()
+	elif is_instance_valid(_m._online_turn_flow):
+		_m._online_turn_flow.clear_selection()
+
+
+func error_text(code: String) -> String:
+	match code:
+		DeploymentRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		DeploymentRulesScript.ERR_BENCH_FULL, DeploymentRulesScript.ERR_OCCUPIED:
+			return "该 位 置 已 被 占 用"
+		DeploymentRulesScript.ERR_BOARD_CAP:
+			return "棋 盘 上 限 已 满"
+		DeploymentRulesScript.ERR_BENCH_LOCKED:
+			return "该 备 战 格 尚 未 解 锁"
+		DeploymentRulesScript.ERR_PHASE, DeploymentRulesScript.ERR_NOT_YOUR_TURN:
+			return "现 在 不 是 你 的 回 合"
+		MergeRulesScript.ERR_PENDING_MERGE:
+			return "请 先 放 置 合 成 棋 子"
+		"ERR_PENDING_CHEST":
+			return "请 先 选 择 宝 箱 奖 励"
+		MergeRulesScript.ERR_INVALID_CELL, MergeRulesScript.ERR_OCCUPIED:
+			return "请 选 择 己 方 空 格"
+		_:
+			return "此 处 不 能 放 置"
+
+
+func show_toast(text: String, color := Color(0.96, 0.91, 0.78, 0.98)) -> void:
+	if not is_instance_valid(_m._toast) or text == "":
+		return
+	_m._toast.text = text
+	_m._toast.add_theme_color_override("font_color", color)
+	_m._toast.size = Vector2(420.0, 30.0)
+	if is_instance_valid(_m._board):
+		_m._toast.position = _m._board.position + Vector2(
+			_m._board.size.x * 0.5 - _m._toast.size.x * 0.5,
+			_m._board.size.y - 62.0
+		)
+	if is_instance_valid(_m._toast_tween) and _m._toast_tween.is_valid():
+		_m._toast_tween.kill()
+	_m._toast.modulate.a = 1.0
+	_m._toast_tween = _m.create_tween()
+	_m._toast_tween.tween_interval(0.85)
+	_m._toast_tween.tween_property(_m._toast, "modulate:a", 0.0, 0.45)

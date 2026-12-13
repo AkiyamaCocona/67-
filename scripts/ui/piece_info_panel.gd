@@ -10,6 +10,7 @@ const LAYOUT := preload("res://scripts/ui/piece_info_layout.gd")
 const ART := preload("res://scripts/ui/piece_info_art.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const HERO_VIEW_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const HIDE_DELAY := 0.08
 
@@ -31,9 +32,8 @@ func setup(font: Font) -> void:
 	_font = font
 	name = "PieceInfoPanel"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 被动悬停提示层必须高于出售铲子/拖拽层（铲子 3600），
-	# 低于宝箱动画 3650 / 宝箱浮层 3700 / toast 3800 / 设置 4000。
-	z_index = 3620
+	# 被动悬停提示层：层级从 UiLayers 取（高于出售铲子/拖拽层，低于宝箱与设置）。
+	z_index = UiLayers.HOVER_HINT
 	_build_previews()
 	visible = false
 	set_process(false)

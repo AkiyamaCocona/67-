@@ -10,6 +10,7 @@ var manifest: Dictionary = {}
 var pieces: Dictionary = {}
 var heroes: Dictionary = {}
 var abilities: Dictionary = {}
+var keywords: Dictionary = {}
 var statuses: Dictionary = {}
 var factions: Dictionary = {}
 var shop_pools: Dictionary = {}
@@ -36,6 +37,7 @@ func load_all() -> bool:
 	_load_dir("pieces", pieces)
 	_load_dir("heroes", heroes)
 	_load_dir("abilities", abilities)
+	_load_dir("keywords", keywords)
 	_load_dir("statuses", statuses)
 	_load_dir("factions", factions)
 	_load_dir("shop_pools", shop_pools)
@@ -63,6 +65,10 @@ func get_hero(id: String) -> Dictionary:
 
 func get_ability(id: String) -> Dictionary:
 	return abilities.get(id, {})
+
+
+func get_keyword(id: String) -> Dictionary:
+	return keywords.get(id, {})
 
 
 func get_status(id: String) -> Dictionary:
@@ -94,6 +100,7 @@ func _reset() -> void:
 	pieces.clear()
 	heroes.clear()
 	abilities.clear()
+	keywords.clear()
 	statuses.clear()
 	factions.clear()
 	shop_pools.clear()
@@ -189,6 +196,9 @@ func _validate() -> void:
 		if _contains_revive(abilities[id]):
 			_error("ability '%s': revive is disabled in v0.5" % id)
 
+	for id in keywords:
+		_validate_keyword(id, keywords[id])
+
 	for id in statuses:
 		if _contains_revive(statuses[id]):
 			_error("status '%s': revive is disabled in v0.5" % id)
@@ -209,6 +219,20 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 	for ability_id in ability_list:
 		if not abilities.has(str(ability_id)):
 			_error("%s: unknown ability '%s'" % [label, str(ability_id)])
+
+	# 词条（traits）是可复用的规则关键词；每个 id 必须在 data/keywords/ 有定义。
+	var trait_list = data.get("traits", [])
+	if typeof(trait_list) != TYPE_ARRAY:
+		_error("%s: traits must be an array" % label)
+		return
+	for trait_id in trait_list:
+		if not keywords.has(str(trait_id)):
+			_error("%s: unknown trait '%s'" % [label, str(trait_id)])
+
+
+func _validate_keyword(id: String, data: Dictionary) -> void:
+	var label := "keyword '%s'" % id
+	_require(data, ["name_key", "description_key"], label)
 
 
 func _validate_hero(id: String, data: Dictionary) -> void:

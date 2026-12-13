@@ -128,10 +128,32 @@ static func compute(
 		desc_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
 	)
 	var desc_h := maxf(float(body) + 2.0 * s, desc_measured.y)
+	var cursor_y := desc_top + desc_h
+
+	var trait_rows: Array = info.get("trait_rows", [])
+	var has_traits := not trait_rows.is_empty()
+	var trait_divider := 0.0
+	var trait_title_y := 0.0
+	var trait_top := 0.0
+	var trait_text := ""
+	var trait_h := 0.0
+	if has_traits:
+		trait_divider = cursor_y + SECTION_GAP * s
+		trait_title_y = trait_divider + TITLE_H * s
+		trait_top = trait_title_y + TITLE_TO_TEXT * s
+		for row in trait_rows:
+			if trait_text != "":
+				trait_text += "\n"
+			trait_text += "%s：%s" % [str(row.get("name", "")), str(row.get("desc", ""))]
+		var trait_measured := font.get_multiline_string_size(
+			trait_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+		)
+		trait_h = maxf(float(body) + 2.0 * s, trait_measured.y)
+		cursor_y = trait_top + trait_h
 
 	var bonus_lines: Array = info.get("bonus_lines", [])
 	var has_bonus := not bonus_lines.is_empty()
-	var bonus_divider := desc_top + desc_h + SECTION_GAP * s
+	var bonus_divider := cursor_y + SECTION_GAP * s
 	var bonus_title_y := 0.0
 	var bonus_top := 0.0
 	var bonus_text := ""
@@ -148,7 +170,7 @@ static func compute(
 		)
 		bonus_h = maxf(float(body) + 2.0 * s, bonus_measured.y)
 
-	var height := (bonus_top + bonus_h + pad) if has_bonus else (desc_top + desc_h + pad)
+	var height := (bonus_top + bonus_h + pad) if has_bonus else (cursor_y + pad)
 	var box := Vector2(width, height)
 	var placement := rect_for(anchor, box, screen, s)
 	return {
@@ -171,6 +193,12 @@ static func compute(
 		"skill_title_pos": Vector2(pad, skill_title_y),
 		"desc_pos": Vector2(pad, desc_top),
 		"desc_size": Vector2(inner_w, desc_h),
+		"trait_divider": trait_divider,
+		"trait_title_pos": Vector2(pad, trait_title_y),
+		"trait_pos": Vector2(pad, trait_top),
+		"trait_size": Vector2(inner_w, trait_h),
+		"trait_text": trait_text,
+		"has_traits": has_traits,
 		"bonus_divider": bonus_divider,
 		"bonus_title_pos": Vector2(pad, bonus_title_y),
 		"bonus_pos": Vector2(pad, bonus_top),

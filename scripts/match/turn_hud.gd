@@ -6,6 +6,7 @@ extends Control
 signal end_turn_pressed()
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const BUTTON_WIDTH := 150.0
 const BUTTON_HEIGHT := 40.0
@@ -23,7 +24,7 @@ var _local_side := ""
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	z_index = 2000
+	z_index = UiLayers.TURN_HUD
 	_font = LobbyTheme.make_font()
 	_build()
 

@@ -1,0 +1,299 @@
+extends RefCounted
+
+## 技能栏：右键英雄 / 带技能的普通棋子打开，外部点击按左/右键规则关闭。
+## 由 main.gd 持有；菜单节点与回合流程仍挂在 main 上。
+
+var _m = null
+
+
+## main 是 main.gd 实例。
+func setup(main) -> void:
+	_m = main
+
+
+## 技能栏是临时上下文面板：只有「面板内部」的点击属于它。
+## 左键外部：关闭后让原操作继续；右键外部：关闭并吃掉这次右键。
+## 右键技能主人格：没开时打开；开着时同一主人关闭，另一主人切换。
+func handle_input(event: InputEvent) -> void:
+	if _m._skill_targeting_active() or _m._cloud_targeting_active():
+		return
+	if not (event is InputEventMouseButton):
+		return
+	var button := event as InputEventMouseButton
+	if not button.pressed:
+		return
+	var is_left := button.button_index == MOUSE_BUTTON_LEFT
+	var is_right := button.button_index == MOUSE_BUTTON_RIGHT
+	if not is_left and not is_right:
+		return
+
+	var showing: bool = is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing()
+	var actor := skill_owner_at_global(button.position)
+
+	if showing:
+		if _m._skill_menu.contains_global_point(button.position):
+			return
+		var same_actor := is_same_skill_actor(actor)
+		close_menu()
+		if is_right:
+			# 右键是「关闭」手势：只关闭，不把这次右键再传给宝箱/棋盘等。
+			if not actor.is_empty() and not same_actor:
+				open_menu(actor)
+			_m.get_viewport().set_input_as_handled()
+		# 左键不标记 handled：技能栏先收起，原本的移动/购买/拖拽等继续执行。
+		return
+
+	if not is_right:
+		return
+	# 攻击瞄准/拖拽/出售拖拽优先用右键取消，不抢它们的输入。
+	if is_instance_valid(_m._attack_gesture) and _m._attack_gesture.is_aiming():
+		return
+	if is_instance_valid(_m._drag_layer) and _m._drag_layer.dragging:
+		return
+	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
+		return
+
+	if not actor.is_empty() and open_menu(actor):
+		_m.get_viewport().set_input_as_handled()
+
+
+## 右键位置的主人：英雄优先，其次是带技能的当前方普通棋子。
+func skill_owner_at_global(global_pos: Vector2) -> Dictionary:
+	if not is_instance_valid(_m._board):
+		return {}
+	var cell: Vector2i = _m._board.cell_at_global(global_pos)
+	if cell == Vector2i(-1, -1):
+		return {}
+	for side in ["player", "enemy"]:
+		if _m._board.hero_cell(side) == cell \
+			and is_instance_valid(_m._board.unit_view("%s_hero" % side)):
+			return {"kind": "hero", "side": side, "unit_id": "%s_hero" % side}
+
+	var state = _m._current_match_state()
+	if state == null or state.board == null:
+		return {}
+	var unit_id := str(state.board.unit_at(cell))
+	if unit_id == "":
+		return {}
+	var unit = state.find_unit(unit_id)
+	if unit == null or unit.is_hero or not unit.is_alive():
+		return {}
+	if str(unit.side) != str(state.active_side) or str(unit.side) != _m._display_side():
+		return {}
+	if _m._skill_entries.piece_skill_entries(unit).is_empty():
+		return {}
+	return {"kind": "piece", "side": str(unit.side), "unit_id": unit_id}
+
+
+func is_same_skill_actor(actor: Dictionary) -> bool:
+	if actor.is_empty():
+		return false
+	return str(actor.get("kind", "")) == _m._skill_actor_kind \
+		and str(actor.get("unit_id", "")) == _m._skill_unit_id
+
+
+## 打开菜单只做 UI 校验，不扣金币、不消耗行动、不改任何状态。
+func open_menu(actor: Dictionary) -> bool:
+	if _m._settings.is_open():
+		return false
+	var state = _m._current_match_state()
+	if state == null or state.is_match_over():
+		return false
+	if state.phase != _m.MatchFlowScript.PHASE_TURN_ACTIONS:
+		return false
+	var side := str(actor.get("side", ""))
+	if str(state.active_side) != side or _m._display_side() != side:
+		return false
+	if state.is_pending_merge() or state.is_pending_chest():
+		return false
+	if _m.ActionGateRulesScript.check(
+		state, side, _m.ActionGateRulesScript.CMD_INTERACT
+	) != "":
+		return false
+	var player = state.get_player(side)
+	if player == null:
+		return false
+
+	var context := menu_context(state, side, actor)
+	if context.is_empty():
+		return false
+
+	_m._clear_board_selection()
+	_m._cancel_attack_gesture()
+	_m._cancel_cloud_targeting()
+	_m._hide_piece_info()
+	if is_instance_valid(_m._drag_layer) and _m._drag_layer.dragging:
+		_m._drag_layer.cancel()
+	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
+		_m._sell_shovel.cancel()
+
+	_m._skill_side = side
+	_m._skill_actor_kind = str(context["kind"])
+	_m._skill_unit_id = str(context["unit_id"])
+	_m._skill_menu.show_for(
+		context["anchor"],
+		str(context["title"]),
+		context["skills"],
+		int(player.gold),
+		bool(context["can_act"]),
+		_m.size,
+		_m._skill_ui()
+	)
+	return true
+
+
+## 技能主的技能行/标题/锚点/可行动状态；空字典表示这个主人没有可开的技能栏。
+func menu_context(state, side: String, actor: Dictionary) -> Dictionary:
+	var kind := str(actor.get("kind", ""))
+	var unit_id := str(actor.get("unit_id", ""))
+	var unit = state.find_unit(unit_id)
+	if unit == null or not unit.is_alive() or not is_instance_valid(_m._board):
+		return {}
+	var skills: Array = []
+	var title := ""
+	var can_act := true
+	var anchor := Rect2()
+	if kind == "hero":
+		skills = _m._skill_entries.hero_skill_entries(side)
+		if skills.is_empty():
+			_m._show_toast("该 英 雄 尚 无 技 能")
+			return {}
+		title = _m._skill_entries.hero_display_name(unit)
+		can_act = _m._skill_entries.hero_actionable_now(side)
+		anchor = _m._board.cell_global_rect(_m._board.hero_cell(side))
+	else:
+		skills = _m._skill_entries.piece_skill_entries(unit)
+		if skills.is_empty():
+			return {}
+		title = _m._piece_display_name(
+			_m._skill_entries.piece_data(str(unit.def_id)), str(unit.def_id)
+		)
+		anchor = _m._board.cell_global_rect(unit.pos)
+	return {
+		"kind": kind,
+		"unit_id": unit_id,
+		"skills": skills,
+		"title": title,
+		"can_act": can_act,
+		"anchor": anchor,
+	}
+
+
+func close_menu(animate := true) -> void:
+	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
+		_m._skill_menu.hide_menu(animate)
+	_m._skill_side = ""
+	_m._skill_actor_kind = ""
+	_m._skill_unit_id = ""
+
+
+## 键盘/外部浮层用：技能栏开着则关闭并返回 true。
+func dismiss_menu(animate := true) -> bool:
+	if not is_instance_valid(_m._skill_menu) or not _m._skill_menu.is_showing():
+		return false
+	close_menu(animate)
+	return true
+
+
+## 每次状态同步后校正菜单：换手、宝箱/三合、结算、主人移动/死亡都跟随。
+func sync_menu() -> void:
+	if not is_instance_valid(_m._skill_menu) or not _m._skill_menu.is_showing():
+		return
+	var state = _m._current_match_state()
+	if state == null or state.is_match_over() or _m._settings.is_open() \
+		or state.is_pending_merge() or state.is_pending_chest() \
+		or state.phase != _m.MatchFlowScript.PHASE_TURN_ACTIONS \
+		or str(state.active_side) != _m._skill_side or _m._display_side() != _m._skill_side:
+		close_menu(false)
+		return
+	var unit = state.find_unit(_m._skill_unit_id)
+	var player = state.get_player(_m._skill_side)
+	if unit == null or not unit.is_alive() or player == null:
+		close_menu(false)
+		return
+	if _m._skill_actor_kind == "piece" \
+		and _m._skill_entries.piece_skill_entries(unit).is_empty():
+		close_menu(false)
+		return
+	var can_act: bool = _m._skill_entries.hero_actionable_now(_m._skill_side) \
+		if _m._skill_actor_kind == "hero" else true
+	_m._skill_menu.reposition(_m._skill_entries.actor_global_rect(unit), _m.size, _m._skill_ui())
+	_m._skill_menu.update_context(int(player.gold), can_act)
+
+
+## 瞄准中若回合/待处理状态/设置变化，立即退出，避免对着过期目标释放。
+func sync_targeting() -> void:
+	if not _m._skill_targeting_active():
+		return
+	var state = _m._current_match_state()
+	if state == null or _m._settings.is_open() or state.is_match_over() \
+		or state.is_pending_merge() or state.is_pending_chest() \
+		or state.phase != _m.MatchFlowScript.PHASE_TURN_ACTIONS:
+		_m._cancel_skill_targeting()
+
+
+## 点击技能按钮：重新做一次权威校验。
+func on_chosen(skill_id: String) -> void:
+	activate(skill_id, false)
+
+
+## 按住技能按钮超过阈值：同一套校验，但沿用手上这次左键按压直接拉箭。
+func on_held(skill_id: String) -> void:
+	activate(skill_id, true)
+
+
+func activate(skill_id: String, carry_press: bool) -> void:
+	var side = _m._skill_side
+	var actor_kind = _m._skill_actor_kind
+	var unit_id = _m._skill_unit_id
+	if not is_instance_valid(_m._skill_menu) or not _m._skill_menu.is_showing():
+		return
+	var entry = _m._skill_entries.entry_by_id(skill_id)
+	close_menu()
+	if entry.is_empty():
+		return
+
+	var state = _m._current_match_state()
+	if state == null or state.is_match_over() or side == "":
+		return
+	var unit = state.find_unit(unit_id)
+	if unit == null or not unit.is_alive():
+		return
+	var player = state.get_player(side)
+	if player == null:
+		return
+
+	if actor_kind == "piece":
+		activate_piece_skill(unit, entry, carry_press)
+		return
+
+	if not _m._skill_entries.hero_actionable_now(side):
+		_m._show_toast("该 英 雄 本 回 合 已 行 动")
+		return
+	var cost := int(entry.get("cost", 0))
+	if int(player.gold) < cost:
+		_m._show_toast("金 币 不 足")
+		return
+
+	# 扣金/行动/伤害都由核心在释放时处理；这里只进入选目标。
+	_m._begin_skill_targeting(side, skill_id, carry_press)
+
+
+## 普通棋子技能：筋斗云进入选格；强化按钮只提示效果未接入。
+func activate_piece_skill(unit, entry: Dictionary, _carry_press: bool) -> void:
+	match str(entry.get("kind", "")):
+		"cloud":
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var ability: Dictionary = config.get_ability(str(entry.get("id", ""))) \
+				if config != null else {}
+			var code: String = _m.CloudRulesScript.check(
+				_m._current_match_state(), unit, ability
+			)
+			if code != "":
+				_m._show_toast(_m._cloud_error_text(code))
+				return
+			_m._begin_cloud_targeting(str(unit.battle_unit_id), str(entry.get("id", "")))
+		"enhancement":
+			_m._show_toast("该 强 化 效 果 还 未 接 入")
+		_:
+			pass

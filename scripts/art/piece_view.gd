@@ -11,14 +11,9 @@ signal unit_pressed(unit_id: String)
 signal hover_started
 signal hover_ended
 
-const ART := preload("res://scripts/art/piece_art.gd")
-const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
-const ATK_BADGE := preload("res://scripts/art/atk_badge.gd")
-const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
-const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
-
-const HOVER_SCALE := 1.07
-const PRESS_SCALE := 0.98
+const PIECE_VIEW_ART := preload("res://scripts/art/piece_view_art.gd")
+const FEEDBACK := preload("res://scripts/art/piece_feedback.gd")
+const INPUT := preload("res://scripts/art/piece_input.gd")
 
 enum Mode { TOKEN, BANNER }
 
@@ -27,7 +22,11 @@ var mode := Mode.TOKEN
 var piece: Dictionary = {}
 var faction_color := Color("#3f493f")
 var active := false
+## 免费技能仍可用：保持绿框与呼吸光，但不接收左键（active 才管点击）。
+var highlighted := false
 var sick := false
+## 先攻棋子在上场当回合仍可行动：边框改为荧光绿并显示小旗标（仅表现）。
+var first_strike_ready := false
 var ghost := false
 ## 三合一级别 1–3；2★/3★ 在顶部中央显示金星。
 var star := 1
@@ -39,23 +38,33 @@ var hoverable := false
 ## 是否绘制左下 ATK / 右下 HP；三合幽灵用干净令牌，不画数值。
 var badges_visible := true
 
-var _hovering := false
-var _pressing := false
-var _tween: Tween
+## 悬停/按下交互组件；缩放与鼠标状态由它持有。
+var _input := INPUT.new()
 ## 可行动边框持续动画的累计时间（秒）；只在 active 时推进。
 var _anim_time := 0.0
+## 受击/增益状态机；下面保留同名只读属性，绘制与测试的读取接口不变。
+var _feedback := FEEDBACK.new()
+
 ## 受击闪红强度（0–1）；只做表现，不参与规则。
-var hit_flash := 0.0
+var hit_flash: float:
+	get:
+		return _feedback.hit_flash
 ## 受击抖动累计时间；< 0 表示当前没有受击动画。
-var _hit_time := -1.0
-## 已经施加到 position 上的抖动偏移，用于逐帧增量移动与收尾归位。
-var _hit_applied := Vector2.ZERO
+var _hit_time: float:
+	get:
+		return _feedback.hit_time
 ## 本次受击强度（按伤害占最大生命比例）；只影响表现。
-var _hit_intensity := 1.0
+var _hit_intensity: float:
+	get:
+		return _feedback.hit_intensity
 ## 增益动画累计时间；< 0 表示当前没有增益动画。
-var _buff_time := -1.0
+var _buff_time: float:
+	get:
+		return _feedback.buff_time
 ## 本次增益强度（按总加成点）；只影响表现。
-var _buff_intensity := 1.0
+var _buff_intensity: float:
+	get:
+		return _feedback.buff_intensity
 ## 普通棋子当前/最大生命；右下角与英雄共用同一套生命徽记。
 var hp := 0
 var max_hp := 0
@@ -66,19 +75,22 @@ var atk_known := false
 ## < 0 表示默认值未知，不显示绿色。
 var base_hp := -1
 var base_atk := -1
-var _badge_font_resource: SystemFont
+
+
+func _init() -> void:
+	_input.setup(self)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_process(false)
-	mouse_entered.connect(_on_mouse_entered)
-	mouse_exited.connect(_on_mouse_exited)
+	mouse_entered.connect(_input.on_mouse_entered)
+	mouse_exited.connect(_input.on_mouse_exited)
 
 
-## 可行动时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
+## 可行动/绿框点亮时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
 func _process(delta: float) -> void:
-	if active:
+	if active or highlighted:
 		_anim_time += delta
 		queue_redraw()
 	if _hit_time >= 0.0:
@@ -105,34 +117,17 @@ func set_piece(p_piece: Dictionary, p_color: Color) -> void:
 
 
 func set_active(value: bool) -> void:
-	if active == value:
-		return
-	active = value
-	interactive = value
-	set_process(value or _hit_time >= 0.0 or _buff_time >= 0.0)
-	_update_mouse_mode()
-	if not active and not hoverable and (_hovering or _pressing):
-		if _hovering:
-			hover_ended.emit()
-		_hovering = false
-		_pressing = false
-		_tween_scale(1.0)
-	queue_redraw()
+	_input.set_active(value)
+
+
+## 免费技能仍可用：只点亮绿框/呼吸光，不接收左键（左键仍只对 active 生效）。
+func set_highlighted(value: bool) -> void:
+	_input.set_highlighted(value)
 
 
 ## 宝箱强制选择期间：保留 hover 放大，但不接收点击。
 func set_hoverable(value: bool) -> void:
-	if hoverable == value:
-		return
-	hoverable = value
-	_update_mouse_mode()
-	if not value and not active and (_hovering or _pressing):
-		if _hovering:
-			hover_ended.emit()
-		_hovering = false
-		_pressing = false
-		_tween_scale(1.0)
-	queue_redraw()
+	_input.set_hoverable(value)
 
 
 func _update_mouse_mode() -> void:
@@ -147,6 +142,14 @@ func set_sick(value: bool) -> void:
 	if sick == value:
 		return
 	sick = value
+	queue_redraw()
+
+
+## 先攻棋子当回合可行动：荧光绿边框 + 小旗标，与普通可行动绿色区分。
+func set_first_strike_ready(value: bool) -> void:
+	if first_strike_ready == value:
+		return
+	first_strike_ready = value
 	queue_redraw()
 
 
@@ -178,9 +181,7 @@ func set_badges_visible(value: bool) -> void:
 
 
 func set_interactive(value: bool) -> void:
-	interactive = value
-	_update_mouse_mode()
-	queue_redraw()
+	_input.set_interactive(value)
 
 
 func is_actionable() -> bool:
@@ -190,9 +191,7 @@ func is_actionable() -> bool:
 ## 受击表现：令牌周围红闪 + 短促横向抖动；intensity 由伤害占最大生命比例决定。
 ## 只改显示，不参与规则。
 func play_hit(intensity := 1.0) -> void:
-	_hit_intensity = clampf(intensity, HIT_FEEDBACK.INTENSITY_MIN, HIT_FEEDBACK.INTENSITY_MAX)
-	hit_flash = 1.0
-	_hit_time = 0.0
+	_feedback.play_hit(intensity)
 	set_process(true)
 	queue_redraw()
 
@@ -200,37 +199,25 @@ func play_hit(intensity := 1.0) -> void:
 ## 增益表现：底部金色光晕 + 墨环扩散；gain 为本次总加成点（+ATK + +HP）。
 ## 只改显示，不参与规则。
 func play_buff(gain: int) -> void:
-	_buff_intensity = BUFF_FEEDBACK.intensity_for(gain)
-	_buff_time = 0.0
+	_feedback.play_buff(gain)
 	set_process(true)
 	queue_redraw()
 
 
 ## 逐帧推进增益动画，播完自动停表。
 func _advance_buff(delta: float) -> void:
-	_buff_time += delta
+	_feedback.advance_buff(delta)
 	queue_redraw()
-	if _buff_time >= BUFF_FEEDBACK.duration(_buff_intensity):
-		_buff_time = -1.0
-		if not active and _hit_time < 0.0:
-			set_process(false)
+	if _feedback.buff_time < 0.0 and not active and not highlighted and _feedback.hit_time < 0.0:
+		set_process(false)
 
 
 ## 逐帧衰减红闪与抖动；抖动以增量方式写进 position，布局若中途改位也能正确收尾。
 func _advance_hit(delta: float) -> void:
-	_hit_time += delta
-	hit_flash = HIT_FEEDBACK.flash_at(_hit_time, _hit_intensity)
-	var offset := HIT_FEEDBACK.shake_at(_hit_time, minf(size.x, size.y), _hit_intensity)
-	position += offset - _hit_applied
-	_hit_applied = offset
+	_feedback.advance_hit(self, delta)
 	queue_redraw()
-	if _hit_time >= HIT_FEEDBACK.flash_time(_hit_intensity):
-		position -= _hit_applied
-		_hit_applied = Vector2.ZERO
-		_hit_time = -1.0
-		hit_flash = 0.0
-		if not active and _buff_time < 0.0:
-			set_process(false)
+	if _feedback.hit_time < 0.0 and not active and not highlighted and _feedback.buff_time < 0.0:
+		set_process(false)
 
 
 ## 更新普通棋子生命；只改显示，不改规则。
@@ -281,12 +268,6 @@ func _read_badges_from_piece() -> void:
 	base_atk = atk
 
 
-func _badge_font() -> SystemFont:
-	if _badge_font_resource == null:
-		_badge_font_resource = HP_BADGE.make_font()
-	return _badge_font_resource
-
-
 ## 朝向 direction 的令牌边缘点（视图本地坐标）；令牌接近圆角方形。
 func edge_point(direction: Vector2) -> Vector2:
 	var center := size * 0.5
@@ -304,74 +285,13 @@ func edge_point(direction: Vector2) -> Vector2:
 
 
 func _draw() -> void:
-	if piece.is_empty() or size.x < 2.0 or size.y < 2.0:
-		return
-	var rect := Rect2(Vector2.ZERO, size)
-	if mode == Mode.BANNER:
-		ART.draw_shop_banner(self, rect, piece, faction_color, 1.0)
-	else:
-		ART.draw_board_token(self, rect, piece, faction_color, {
-			"active": active,
-			"sick": sick,
-			"ghost": ghost,
-			"enemy": enemy,
-			"star": star,
-			"anim_time": _anim_time,
-		})
-		HIT_FEEDBACK.draw(self, size, hit_flash, _hit_intensity)
-		if _buff_time >= 0.0:
-			BUFF_FEEDBACK.draw(self, size, _buff_time, _buff_intensity)
-	if mode == Mode.TOKEN and badges_visible:
-		HP_BADGE.draw(self, size, hp, max_hp, _badge_font(), base_hp)
-		if atk_known:
-			ATK_BADGE.draw(self, size, atk, _badge_font(), base_atk)
-
-
-func _on_mouse_entered() -> void:
-	if not ((active and interactive) or hoverable):
-		return
-	_hovering = true
-	hover_started.emit()
-	_refresh_scale(0.12)
-
-
-func _on_mouse_exited() -> void:
-	if not _hovering:
-		return
-	_hovering = false
-	_pressing = false
-	hover_ended.emit()
-	_refresh_scale(0.12)
+	PIECE_VIEW_ART.draw(self, mode == Mode.BANNER)
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not active or not interactive or unit_id == "":
-		return
-	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if event.pressed:
-		_pressing = true
-		_refresh_scale(0.06)
-		press_started.emit(unit_id)
-	elif _pressing:
-		_pressing = false
-		_refresh_scale(0.12)
-		unit_pressed.emit(unit_id)
-	else:
-		return
-	accept_event()
+	_input.on_gui_input(event)
 
 
-func _refresh_scale(duration: float) -> void:
-	var target := HOVER_SCALE if _hovering else 1.0
-	if _pressing:
-		target = PRESS_SCALE
-	_tween_scale(target, duration)
-
-
-func _tween_scale(value: float, duration := 0.12) -> void:
-	if is_instance_valid(_tween) and _tween.is_valid():
-		_tween.kill()
-	_tween = create_tween()
-	_tween.tween_property(self, "scale", Vector2.ONE * value, duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+## 测试/外部读取：徽记字体由 piece_view_art 统一缓存。
+func _badge_font() -> SystemFont:
+	return PIECE_VIEW_ART.badge_font()

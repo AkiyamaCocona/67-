@@ -7,7 +7,7 @@ extends RefCounted
 ## - 只在 match_mode = "sandbox" 时接受；联机模式一律拒绝。
 ## - 不受阵营、商店池、金币、部署区、棋盘上限限制；可放任意一方、任意空格。
 ## - 可自选星级（三合星级 1–3），属性按 StarRules 成长。
-## - 「立即行动」关闭时新棋子带召唤失调；开启时当回合可行动。
+## - 「立即行动」关闭时新棋子带召唤失调（先攻词条除外）；开启时当回合可行动。
 ## - 不触发三合/宝箱：沙盒要的是精确星级。
 ##
 ## 不碰场景树、输入、网络、文件 IO。
@@ -17,6 +17,7 @@ const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_NOT_SANDBOX := "ERR_NOT_SANDBOX"
@@ -63,8 +64,7 @@ static func spawn_piece(
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, clamped_star)
 	StarRulesScript.apply_to_unit(unit, piece, state.star_scaling)
 	if not immediate_action:
-		unit.entered_board_this_turn = true
-		unit.summoned_this_turn = true
+		KeywordRulesScript.mark_summoned(unit)
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)

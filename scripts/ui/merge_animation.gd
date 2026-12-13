@@ -9,6 +9,7 @@ const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const GOLD := Color("#d8b465")
 const GOLD_LIGHT := Color("#f2dda0")
 const INK := Color("#242b24")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 var _bursts: Array = []
 var _flash: ColorRect
@@ -18,7 +19,7 @@ var _font: SystemFont
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 3300
+	z_index = UiLayers.MERGE_ANIMATION
 	_flash = ColorRect.new()
 	_flash.name = "MergeFlash"
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE

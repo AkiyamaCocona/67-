@@ -17,7 +17,7 @@ func _hero_def() -> Dictionary:
 	}
 
 
-func _piece_def(piece_id: String, rarity := 1, cost := 3) -> Dictionary:
+func _piece_def(piece_id: String, rarity := 1, cost := 3, traits: Array = []) -> Dictionary:
 	return {
 		"id": piece_id,
 		"rarity": rarity,
@@ -25,6 +25,7 @@ func _piece_def(piece_id: String, rarity := 1, cost := 3) -> Dictionary:
 		"is_hero": false,
 		"flags": {"shop_eligible": true},
 		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
+		"traits": traits,
 	}
 
 
@@ -33,6 +34,7 @@ func _pieces() -> Dictionary:
 		"ink_blade": _piece_def("ink_blade"),
 		"jade_spirit": _piece_def("jade_spirit", 2),
 		"ink_dragon": _piece_def("ink_dragon", 5),
+		"monkey_king": _piece_def("monkey_king", 1, 3, ["first_strike"]),
 	}
 
 
@@ -122,6 +124,21 @@ func test_deploy_from_bench_creates_sick_unit() -> void:
 	assert_eq(state.board.unit_at(Vector2i(2, 6)), "player_jade_spirit_1")
 	var unit = state.find_unit("player_jade_spirit_1")
 	assert_true(unit.entered_board_this_turn, "deployed unit is summoning sick")
+
+
+func test_first_strike_deploy_can_act_immediately() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	player.set_bench_piece(0, "monkey_king", 1)
+	var result: Dictionary = DeploymentRulesScript.deploy_from_bench(
+		state, "player", 0, Vector2i(2, 6), _pieces()
+	)
+	assert_true(bool(result.ok), "deploy first strike: %s" % str(result.get("error_code", "")))
+	var unit = state.find_unit(str(result.get("unit_id", "")))
+	assert_true(unit != null, "unit exists")
+	assert_true(unit.summoned_this_turn, "still summoned this turn")
+	assert_false(unit.entered_board_this_turn, "first strike ignores summoning sickness")
+	assert_true(ActionRulesScript.can_act(unit), "first strike unit can act on deploy turn")
 
 
 func test_rejects_invalid_placement() -> void:

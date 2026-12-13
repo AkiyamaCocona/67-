@@ -9,10 +9,10 @@ extends Control
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const GoldPurseLayout := preload("res://scripts/shop/gold_purse_layout.gd")
+const GoldPurseArt := preload("res://scripts/shop/gold_purse_art.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const ENTRANCE_DELAY := 0.46
-## 方孔钱中央的方孔透出纸色，与整块宣纸底保持一致。
-const PAPER_TINT := Color("#efe5cc")
 const SEAL_CREAM := Color("#f0e4c8")
 
 var _font: SystemFont
@@ -40,9 +40,9 @@ var _entrance_tween: Tween
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	# 商店面板 z=1500；金币牌放在商店下沿之外，需要盖过商店的大范围投影，
-	# 但仍在回合 HUD（2000）、拖拽层（3500）之下，所以取 1550。
-	z_index = 1550
+	# 商店面板之上；金币牌放在商店下沿之外，需要盖过商店的大范围投影，
+	# 但仍在回合 HUD、拖拽层之下。
+	z_index = UiLayers.GOLD_PURSE
 	_font = LobbyTheme.make_font()
 	_build()
 	play_entrance()
@@ -263,53 +263,9 @@ func _draw() -> void:
 
 
 func _draw_pips() -> void:
-	var n := mini(_cap, GoldPurseLayout.MAX_PIPS)
-	var radius := _pip_diameter * 0.5
-	var center_y := size.y * 0.5
-	var x := _pip_box.position.x
-	for i in n:
-		var center := Vector2(x + radius, center_y)
-		_draw_coin(center, radius, i < mini(_current, n))
-		x += _pip_diameter + _pip_gap
+	GoldPurseArt.draw_pips(self, size, _current, _cap, _pip_box, _pip_diameter, _pip_gap)
 
 
-## 方孔钱：外圆 + 内方孔。未获得的金币只描淡金色圆环。
-func _draw_coin(center: Vector2, radius: float, filled: bool) -> void:
-	var hole := maxf(1.0, radius * 0.42)
-	var hole_rect := Rect2(center - Vector2(hole, hole) * 0.5, Vector2(hole, hole))
-	if filled:
-		draw_circle(center, radius, Color("#c7a25c"))
-		draw_circle(center - Vector2(radius * 0.20, radius * 0.22), radius * 0.48, Color(0.96, 0.88, 0.66, 0.42))
-		draw_rect(hole_rect, PAPER_TINT)
-		draw_rect(hole_rect, Color(0.38, 0.30, 0.14, 0.55), false, maxf(1.0, radius * 0.14))
-		draw_arc(center, radius, 0.0, TAU, 20, Color(0.41, 0.32, 0.14, 0.58), 1.0, true)
-	else:
-		draw_arc(center, radius, 0.0, TAU, 20, ShopStyle.gold(0.34), 1.0, true)
-		draw_rect(hole_rect, ShopStyle.gold(0.24), false, 1.0)
-
-
-## 上限过大时（例如测试模式 100 金）用一条进度金线代替几十枚钱币。
 func _draw_bar() -> void:
-	var track := _pip_box
-	var center_y := track.position.y + track.size.y * 0.5
-	draw_line(
-		Vector2(track.position.x, center_y),
-		Vector2(track.end.x, center_y),
-		ShopStyle.ink(0.14),
-		track.size.y,
-		true
-	)
-	if _cap <= 0:
-		return
-	var ratio := clampf(float(_current) / float(_cap), 0.0, 1.0)
-	if ratio <= 0.0:
-		return
-	var fill_end := track.position.x + maxf(1.0, track.size.x * ratio)
-	draw_line(
-		Vector2(track.position.x, center_y),
-		Vector2(fill_end, center_y),
-		ShopStyle.gold(0.88),
-		track.size.y,
-		true
-	)
+	GoldPurseArt.draw_bar(self, _current, _cap, _pip_box)
 

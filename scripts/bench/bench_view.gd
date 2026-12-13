@@ -19,9 +19,14 @@ signal slot_unhovered(index: int)
 const TILE_SCRIPT := preload("res://scripts/jade_tile.gd")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const BENCH_LAYOUT := preload("res://scripts/bench/bench_layout.gd")
+const BENCH_FRAME := preload("res://scripts/bench/bench_frame.gd")
+const BENCH_ART := preload("res://scripts/bench/bench_art.gd")
+const BENCH_BUILD := preload("res://scripts/bench/bench_build.gd")
+const BENCH_INPUT := preload("res://scripts/bench/bench_input.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const CHEST_VIEW_SCRIPT := preload("res://scripts/art/chest_view.gd")
 const LOCK_VIEW_SCRIPT := preload("res://scripts/art/bench_lock_view.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const ENTRANCE_DELAY := 0.40
 
@@ -42,101 +47,24 @@ var _metrics: Dictionary = {}
 var _style := 0
 var _has_frame := false
 var _entrance_tween: Tween
+var _frame_layout = null
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 1200
+	z_index = UiLayers.BENCH
 	_build()
+	_frame_layout = BENCH_FRAME.new()
+	_frame_layout.setup(self)
 	play_entrance()
 
 
 func _build() -> void:
-	if _frame != null:
-		return
-
-	_frame = ColorRect.new()
-	_frame.name = "BenchFrame"
-	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.visible = false
-	var material := ShaderMaterial.new()
-	_frame.material = material
-	add_child(_frame)
-
-	for row in BENCH_LAYOUT.ROWS:
-		for col in BENCH_LAYOUT.COLS:
-			var tile = TILE_SCRIPT.new()
-			var index := row * BENCH_LAYOUT.COLS + col
-			tile.name = "BenchTile_%d_%d" % [row, col]
-			tile.index = index
-			tile.grid_position = Vector2i(col, row)
-			tile.dark_tile = (row + col) % 2 == 1
-			tile.clicked.connect(func(pressed_index: int) -> void: slot_pressed.emit(pressed_index))
-			add_child(tile)
-			_tiles.append(tile)
-			_pieces.append("")
-
-			var view = PIECE_VIEW_SCRIPT.new()
-			view.name = "BenchPiece_%d" % index
-			view.setup({}, Color("#3f493f"), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
-			view.set_interactive(false)
-			view.visible = false
-			add_child(view)
-			_piece_views.append(view)
-			_chest_flags.append(false)
-
-			var chest = CHEST_VIEW_SCRIPT.new()
-			chest.name = "BenchChest_%d" % index
-			chest.visible = false
-			add_child(chest)
-			_chest_views.append(chest)
-
-			var lock = LOCK_VIEW_SCRIPT.new()
-			lock.name = "BenchLock_%d" % index
-			lock.visible = false
-			add_child(lock)
-			_lock_views.append(lock)
-			_locked_flags.append(false)
-			_lock_costs.append(0)
-			_hidden_flags.append(false)
-
-			var hit := Control.new()
-			hit.name = "BenchHit_%d" % index
-			hit.mouse_filter = Control.MOUSE_FILTER_STOP
-			hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			hit.gui_input.connect(_on_slot_input.bind(index))
-			hit.mouse_entered.connect(func() -> void: slot_hovered.emit(index))
-			hit.mouse_exited.connect(func() -> void: slot_unhovered.emit(index))
-			add_child(hit)
-			_hits.append(hit)
+	BENCH_BUILD.build(self)
 
 
 func _on_slot_input(event: InputEvent, index: int) -> void:
-	if not (event is InputEventMouseButton):
-		return
-	if event.button_index == MOUSE_BUTTON_RIGHT:
-		if event.pressed and bench_is_chest(index):
-			chest_pressed.emit(index)
-			accept_event()
-		return
-	if event.button_index != MOUSE_BUTTON_LEFT or not event.pressed:
-		return
-	if _locked_flags[index]:
-		locked_slot_pressed.emit(index)
-		accept_event()
-		return
-	if bench_is_chest(index):
-		# 左键提示走右键；同时开始拖拽（可拖到其他空格）。仍然消费输入，避免穿透到棋盘。
-		chest_left_pressed.emit(index)
-		chest_drag_started.emit(index)
-		accept_event()
-		return
-	var piece_id := bench_piece(index)
-	if piece_id == "":
-		slot_pressed.emit(index)
-		return
-	drag_started.emit(index, piece_id)
-	accept_event()
+	BENCH_INPUT.on_slot_input(self, event, index)
 
 
 ## 备战席几何（未缩放）：外框尺寸与内边带宽度。main 用它计算对齐/兜底缩放。
@@ -156,99 +84,7 @@ static func size_for(board_size: float, style_value: int) -> Vector2:
 
 ## 以左上角为锚点重排：格子仍保持与棋盘相同的格距与瓷砖尺寸。
 func layout_for(origin: Vector2, board_size: float, style_value: int) -> void:
-	if _tiles.is_empty():
-		return
-
-	_style = style_value
-	_metrics = metrics_for(board_size, style_value)
-	_has_frame = bool(_metrics["has_frame"])
-
-	position = origin
-	var bench_size: Vector2 = _metrics["size"]
-	size = bench_size
-	pivot_offset = Vector2.ZERO
-
-	_frame.visible = _has_frame
-	if _has_frame:
-		var bench_pad: float = _metrics["pad"]
-		_frame.position = Vector2.ZERO
-		_frame.size = bench_size
-		_apply_frame_style(bench_pad)
-
-	_layout_tiles()
-	queue_redraw()
-
-
-func _apply_frame_style(bench_pad: float) -> void:
-	var material := _frame.material as ShaderMaterial
-	if material == null:
-		return
-	var shader: Shader = BOARD_SCRIPT.frame_shader_for_style(_style)
-	if material.shader != shader:
-		material.shader = shader
-	var height := maxf(1.0, size.y)
-	# 边框 shader 以高度为统一比例做像素等比修正；inner_pad 计入外侧 0.014 的
-	# 透明边，使漆框内沿正好落在第一行/最后一行的格子边缘（与大棋盘一致）。
-	material.set_shader_parameter("frame_aspect", maxf(0.05, size.x / height))
-	material.set_shader_parameter("inner_pad", clampf(bench_pad / height, 0.0, 0.45))
-	if shader == BOARD_SCRIPT.SPLASH_FRAME_SHADER:
-		material.set_shader_parameter(
-			"clean_amount",
-			1.0 if _style == BOARD_SCRIPT.Style.SPLASH_CLEAN else 0.0
-		)
-
-
-func _layout_tiles() -> void:
-	var cell: float = _metrics["cell"]
-	var gap: float = _metrics["gap"]
-	var tile_size: float = _metrics["tile"]
-	var pad: float = _metrics["pad"]
-	var width: float = size.x
-	var tile_theme: int = BOARD_SCRIPT.tile_theme_for_style(_style)
-
-	for tile in _tiles:
-		var col: int = tile.grid_position.x
-		var row: int = tile.grid_position.y
-		tile.position = Vector2(
-			pad + col * cell + gap * 0.5,
-			pad + row * cell + gap * 0.5
-		)
-		tile.size = Vector2(tile_size, tile_size)
-		tile.set_tile_theme(tile_theme)
-		if tile_theme == BOARD_SCRIPT.TILE_THEME_INK:
-			# 素面盘面的墨洗按整块棋盘连续铺开；备战席用自己的格距做同样处理。
-			tile.set_wash_rect(
-				Vector2(pad + col * cell, pad + row * cell) / width,
-				cell / width
-			)
-
-	for i in _piece_views.size():
-		var tile = _tiles[i]
-		var piece_size: Vector2 = tile.size * 0.96
-		var view = _piece_views[i]
-		view.position = tile.position + (tile.size - piece_size) * 0.5
-		view.size = piece_size
-		view.pivot_offset = piece_size * 0.5
-
-		var chest = _chest_views[i]
-		var chest_size: Vector2 = tile.size * 0.94
-		chest.position = tile.position + (tile.size - chest_size) * 0.5
-		chest.size = chest_size
-		chest.pivot_offset = chest_size * 0.5
-		chest.queue_redraw()
-
-		var lock = _lock_views[i]
-		var lock_size: Vector2 = tile.size * 0.98
-		lock.position = tile.position + (tile.size - lock_size) * 0.5
-		lock.size = lock_size
-		lock.pivot_offset = lock_size * 0.5
-		lock.queue_redraw()
-
-	for i in _hits.size():
-		var tile = _tiles[i]
-		var hit = _hits[i]
-		hit.position = tile.position
-		hit.size = tile.size
+	_frame_layout.layout_for(origin, board_size, style_value)
 
 
 # ---------------------------------------------------------------------------
@@ -451,34 +287,4 @@ func finish_entrance() -> void:
 
 
 func _draw() -> void:
-	if size.x < 8.0:
-		return
-	# 与棋盘同样的「浮起漆板」外阴影：近边深、向外快速衰减。
-	# 以备战席长边为基准，保证在默认分辨率下与左侧棋盘的阴影范围观感一致。
-	# 阴影会向商店方向延伸，但商店 z_index 更高，会盖在阴影之上。
-	var s := maxf(size.x, size.y)
-	var base := Rect2(Vector2.ZERO, size)
-	var radius := maxi(2, int(s * 0.032))
-	var layers := 9
-	for i in range(layers - 1, -1, -1):
-		var grow := float(i) * s * 0.0055 + s * 0.0035
-		var falloff := 1.0 - float(i) / float(layers)
-		var alpha := 0.075 * falloff * falloff
-		var rect := base.grow(grow)
-		rect.position.y += s * 0.004 + grow * 0.15
-		draw_style_box(
-			_make_box(Color(0.012, 0.018, 0.013, alpha), radius + i * 2),
-			rect
-		)
-
-
-func _make_box(color: Color, radius: int) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.corner_radius_top_left = radius
-	box.corner_radius_top_right = radius
-	box.corner_radius_bottom_left = radius
-	box.corner_radius_bottom_right = radius
-	box.anti_aliasing = true
-	box.anti_aliasing_size = 1.0
-	return box
+	BENCH_ART.draw(self)

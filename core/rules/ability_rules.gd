@@ -15,6 +15,7 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
+const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -26,6 +27,29 @@ const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
 const ERR_NO_ABILITY := "ERR_NO_ABILITY"
 const ERR_NO_EFFECT := "ERR_NO_EFFECT"
 const ERR_NOT_ENOUGH_GOLD := "ERR_NOT_ENOUGH_GOLD"
+
+
+## 数据声明为「不消耗行动」的技能（action_cost == "none"）。
+## 免费技能不占每回合的一种行动，行动用完后仍可能可释放。
+static func is_free_action(ability: Dictionary) -> bool:
+	return str(ability.get("action_cost", "")) == "none"
+
+
+## 免费技能此刻是否可释放：按效果类型分发到对应规则。
+## 新增免费技能效果时在这里接分支，不按技能 id 判断。
+static func can_use_free(state, caster, ability: Dictionary) -> bool:
+	if caster == null or not is_free_action(ability):
+		return false
+	var effects = ability.get("effects", [])
+	if typeof(effects) != TYPE_ARRAY:
+		return false
+	for effect in effects:
+		if typeof(effect) != TYPE_DICTIONARY:
+			continue
+		match str(effect.get("type", "")):
+			"cloud_move":
+				return CloudRulesScript.check(state, caster, ability) == ""
+	return false
 
 
 ## 技能射程内的所有格子（不含施法者自身）。

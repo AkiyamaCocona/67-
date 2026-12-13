@@ -9,6 +9,7 @@ signal cell_chosen(cell: Vector2i)
 const INK := Color("#242b24")
 const PAPER := Color("#f3ecd7")
 const GOLD := Color("#c8a45e")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 var _banner: Panel
 var _label: Label
@@ -19,7 +20,7 @@ var _cell_at: Callable
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 3000
+	z_index = UiLayers.MERGE_PROMPT
 	visible = false
 	resized.connect(_layout)
 	_build()

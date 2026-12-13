@@ -1,0 +1,276 @@
+extends RefCounted
+
+## 快照校验：字段类型、范围、重复 id/坐标；不信任客机收到的任何字段。
+## 由 match_snapshot.gd 的 is_valid() 与应用入口调用；不碰节点/RPC/文件。
+
+const FORMAT := preload("res://core/net/match_snapshot_format.gd")
+
+
+static func is_valid(snapshot: Dictionary) -> bool:
+	if snapshot.is_empty():
+		return false
+	if not _is_number(snapshot.get("format", null)) or int(snapshot.get("format", 0)) != FORMAT.FORMAT_VERSION:
+		return false
+	if not _is_number(snapshot.get("round", null)) or int(snapshot.get("round", 0)) < 1:
+		return false
+	if not _is_number(snapshot.get("max_rounds", null)) or int(snapshot.get("max_rounds", 0)) < 1:
+		return false
+	if not FORMAT.SIDES.has(str(snapshot.get("active_side", ""))):
+		return false
+	if not FORMAT.SIDES.has(str(snapshot.get("first_side", ""))):
+		return false
+	if not FORMAT.PHASES.has(str(snapshot.get("phase", ""))):
+		return false
+	if not FORMAT.WINNERS.has(str(snapshot.get("winner", ""))):
+		return false
+
+	var heroes = snapshot.get("heroes", {})
+	if typeof(heroes) != TYPE_DICTIONARY:
+		return false
+	for side in FORMAT.SIDES:
+		if not heroes.has(side):
+			continue
+		var info = heroes[side]
+		if typeof(info) != TYPE_DICTIONARY:
+			return false
+		for key in ["hp", "max_hp"]:
+			if not _is_number(info.get(key, null)):
+				return false
+
+	var players = snapshot.get("players", {})
+	if typeof(players) != TYPE_DICTIONARY:
+		return false
+	for side in FORMAT.SIDES:
+		if not players.has(side):
+			continue
+		var player_info = players[side]
+		if typeof(player_info) != TYPE_DICTIONARY:
+			return false
+		for key in ["gold", "own_turn_index", "shop_level", "shop_upgrade_discount"]:
+			if not _is_number(player_info.get(key, null)):
+				return false
+		if player_info.has("bench_unlocked"):
+			var unlocked = player_info.get("bench_unlocked")
+			if not _is_number(unlocked) or int(unlocked) < 0 or int(unlocked) > 8:
+				return false
+		if player_info.has("shop_locked") and typeof(player_info.get("shop_locked")) != TYPE_BOOL:
+			return false
+		if player_info.has("shop_slots") and not _is_valid_shop_slots(player_info.get("shop_slots")):
+			return false
+		if player_info.has("bench") and not _is_valid_bench(player_info.get("bench")):
+			return false
+
+	var pending_merge = snapshot.get("pending_merge", {})
+	if typeof(pending_merge) != TYPE_DICTIONARY:
+		return false
+	if not pending_merge.is_empty():
+		if not FORMAT.SIDES.has(str(pending_merge.get("side", ""))):
+			return false
+		if str(pending_merge.get("piece_id", "")) == "":
+			return false
+		if not _is_number(pending_merge.get("star", null)):
+			return false
+		if not _is_bonuses(pending_merge.get("bonuses", {})):
+			return false
+		if pending_merge.has("enhancements") \
+			and not _is_enhancements(pending_merge.get("enhancements")):
+			return false
+	var pending_chest = snapshot.get("pending_chest", {})
+	if typeof(pending_chest) != TYPE_DICTIONARY:
+		return false
+	if not pending_chest.is_empty():
+		if not FORMAT.SIDES.has(str(pending_chest.get("side", ""))):
+			return false
+		if not _is_number(pending_chest.get("index", null)):
+			return false
+	if not _is_number(snapshot.get("merge_seq", 0)):
+		return false
+	if typeof(snapshot.get("merge_events", [])) != TYPE_ARRAY:
+		return false
+	if not _is_number(snapshot.get("ability_seq", 0)):
+		return false
+	if typeof(snapshot.get("ability_events", [])) != TYPE_ARRAY:
+		return false
+	if not _is_number(snapshot.get("cloud_seq", 0)):
+		return false
+	if typeof(snapshot.get("cloud_events", [])) != TYPE_ARRAY:
+		return false
+
+	var sold_out = snapshot.get("shop_sold_out", {})
+	if typeof(sold_out) != TYPE_DICTIONARY:
+		return false
+	for piece_id in sold_out:
+		if typeof(sold_out[piece_id]) != TYPE_BOOL:
+			return false
+
+	if snapshot.has("shop_pool_remaining"):
+		var remaining = snapshot.get("shop_pool_remaining")
+		if typeof(remaining) != TYPE_DICTIONARY:
+			return false
+		for piece_id in remaining:
+			if not _is_number(remaining[piece_id]) or int(remaining[piece_id]) < 0:
+				return false
+
+	var units = snapshot.get("units", null)
+	if typeof(units) != TYPE_ARRAY:
+		return false
+	var seen_ids: Dictionary = {}
+	var seen_cells: Dictionary = {}
+	for entry in units:
+		if not _is_valid_unit(entry):
+			return false
+		var unit_id := str(entry.get("id", ""))
+		if seen_ids.has(unit_id):
+			return false
+		seen_ids[unit_id] = true
+		var pos: Dictionary = entry.get("pos", {})
+		var cell_key := "%d,%d" % [int(pos.get("col", 0)), int(pos.get("row", 0))]
+		if seen_cells.has(cell_key):
+			return false
+		seen_cells[cell_key] = true
+
+	return true
+
+
+static func _is_valid_bench(bench: Variant) -> bool:
+	if typeof(bench) != TYPE_ARRAY:
+		return false
+	if (bench as Array).size() > 8:
+		return false
+	for value in bench:
+		if typeof(value) != TYPE_DICTIONARY:
+			return false
+		if value.is_empty():
+			continue
+		if str(value.get("kind", "")) == "chest":
+			if not _is_number(value.get("rarity", null)):
+				return false
+			var rarity := int(value.get("rarity", 0))
+			if rarity < 1 or rarity > 5:
+				return false
+			if value.has("choices") and not _is_string_array(value.get("choices")):
+				return false
+			continue
+		if str(value.get("piece_id", "")) == "":
+			return false
+		if not _is_number(value.get("star", null)):
+			return false
+		if not _is_bonuses(value.get("bonuses", {})):
+			return false
+		if value.has("enhancements") and not _is_enhancements(value.get("enhancements")):
+			return false
+	return true
+
+
+static func _is_string_array(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	var list: Array = value
+	if list.size() > 8:
+		return false
+	for item in list:
+		if typeof(item) != TYPE_STRING or str(item) == "":
+			return false
+	return true
+
+
+static func _is_valid_shop_slots(slots: Variant) -> bool:
+	if typeof(slots) != TYPE_ARRAY:
+		return false
+	for slot in slots:
+		if typeof(slot) != TYPE_DICTIONARY:
+			return false
+		if slot.is_empty():
+			continue
+		if str(slot.get("piece_id", "")) == "":
+			return false
+		if not _is_number(slot.get("star", null)):
+			return false
+	return true
+
+
+static func _is_valid_unit(entry: Variant) -> bool:
+	if typeof(entry) != TYPE_DICTIONARY:
+		return false
+	if str(entry.get("id", "")) == "":
+		return false
+	if not FORMAT.SIDES.has(str(entry.get("side", ""))):
+		return false
+	if typeof(entry.get("is_hero", null)) != TYPE_BOOL:
+		return false
+	if typeof(entry.get("alive", null)) != TYPE_BOOL:
+		return false
+	var pos = entry.get("pos", null)
+	if typeof(pos) != TYPE_DICTIONARY:
+		return false
+	var col = pos.get("col", null)
+	var row = pos.get("row", null)
+	if not _is_number(col) or not _is_number(row):
+		return false
+	if int(col) < 0 or int(row) < 0 or int(col) > 255 or int(row) > 255:
+		return false
+	for key in FORMAT.UNIT_NUMERIC_FIELDS:
+		if not _is_number(entry.get(key, null)):
+			return false
+	for key in FORMAT.UNIT_FLOAT_FIELDS:
+		if not _is_number(entry.get(key, null)):
+			return false
+	for key in ["tags", "abilities"]:
+		if typeof(entry.get(key, null)) != TYPE_ARRAY:
+			return false
+	if entry.has("traits") and typeof(entry.get("traits")) != TYPE_ARRAY:
+		return false
+	if not _is_bonuses(entry.get("bonuses", {})):
+		return false
+	if not _is_ability_bonuses(entry.get("ability_bonuses", {})):
+		return false
+	if entry.has("enhancements") and not _is_enhancements(entry.get("enhancements")):
+		return false
+	if entry.has("cloud_used") and typeof(entry.get("cloud_used")) != TYPE_BOOL:
+		return false
+	var star_value := int(entry.get("star", 1))
+	if star_value < 1 or star_value > 3:
+		return false
+	return true
+
+
+static func _is_bonuses(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	for key in value:
+		var amount = value[key]
+		if typeof(amount) != TYPE_INT and typeof(amount) != TYPE_FLOAT:
+			return false
+	return true
+
+
+## 筋斗云强化：非空、不重复的字符串数组。
+static func _is_enhancements(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	var seen: Dictionary = {}
+	for item in value:
+		if typeof(item) != TYPE_STRING or str(item) == "":
+			return false
+		if seen.has(str(item)):
+			return false
+		seen[str(item)] = true
+		if seen.size() > 32:
+			return false
+	return true
+
+
+## 主动技能永久加值：字符串键 → 非负数字。
+static func _is_ability_bonuses(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	for key in value:
+		if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
+			return false
+		if not _is_number(value[key]) or int(value[key]) < 0:
+			return false
+	return true
+
+
+static func _is_number(value: Variant) -> bool:
+	return typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT

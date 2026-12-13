@@ -12,6 +12,7 @@ signal dropped(position: Vector2)
 signal cancelled
 
 const SELL_SHOVEL_ART := preload("res://scripts/art/sell_shovel_art.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 const GOLD := Color("#b8975d")
 const PAPER := Color("#efe5cc")
 
@@ -34,7 +35,7 @@ var _idle_box_hover: StyleBoxFlat
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 3600
+	z_index = UiLayers.SELL_SHOVEL
 	_build_font()
 	_build_hint()
 	_build_boxes()

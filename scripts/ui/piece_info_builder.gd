@@ -4,28 +4,13 @@ extends RefCounted
 ## 只读数据，不建节点、不改状态；棋盘/备战席/商店三种来源都从这里出。
 
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
-
-const STAT_LABELS := {
-	"hp": "生命",
-	"atk": "攻击",
-	"mov": "移动",
-	"rng": "射程",
-}
-
-
-static func localized_name(entry: Dictionary, fallback_id: String) -> String:
-	var key := str(entry.get("name_key", ""))
-	if key != "":
-		var translated := str(TranslationServer.translate(key))
-		if translated != "" and translated != key:
-			return translated
-	return fallback_id
+const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
 static func faction_name(config, piece: Dictionary) -> String:
 	var faction_id := str(piece.get("faction", ""))
 	if config != null and config.factions.has(faction_id):
-		return localized_name(config.factions[faction_id], faction_id)
+		return TEXT.localized_name(config.factions[faction_id], faction_id)
 	return faction_id
 
 
@@ -106,6 +91,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"rng": int(unit.rng),
 		"bonuses": unit.bonuses,
 		"ability_bonuses": unit.ability_bonuses,
+		"traits": unit.traits,
 	})
 
 
@@ -162,13 +148,13 @@ static func build(
 		if typeof(raw_ability_bonuses) == TYPE_DICTIONARY else {}
 
 	var rows: Array = [
-		{"label": STAT_LABELS["hp"], "value": _hp_text(hp, max_hp)},
-		{"label": STAT_LABELS["atk"], "value": str(atk)},
-		{"label": STAT_LABELS["mov"], "value": str(mov)},
-		{"label": STAT_LABELS["rng"], "value": str(rng)},
+		{"label": TEXT.STAT_LABELS["hp"], "value": TEXT.hp_text(hp, max_hp)},
+		{"label": TEXT.STAT_LABELS["atk"], "value": str(atk)},
+		{"label": TEXT.STAT_LABELS["mov"], "value": str(mov)},
+		{"label": TEXT.STAT_LABELS["rng"], "value": str(rng)},
 	]
 	if not is_hero:
-		rows.append({"label": "星级", "value": _star_text(star), "gold": true})
+		rows.append({"label": "星级", "value": TEXT.star_text(star), "gold": true})
 
 	var faction := faction_name(config, piece)
 	var meta := faction
@@ -178,9 +164,9 @@ static func build(
 		var cost := maxi(0, int(piece.get("cost", 0)))
 		meta = "%s · %d 金" % [faction, cost] if faction != "" else "%d 金" % cost
 
-	var skill := _skill_summary(config, piece)
+	var skill := TEXT.skill_summary(config, piece)
 	return {
-		"name": localized_name(piece, fallback_id),
+		"name": TEXT.localized_name(piece, fallback_id),
 		"meta": meta,
 		"rarity": rarity,
 		"star": star,
@@ -196,94 +182,9 @@ static func build(
 		"stat_rows": rows,
 		"skill_title": str(skill.get("title", "技能")),
 		"skill_desc": str(skill.get("desc", "暂无")),
-		"bonus_lines": _bonus_lines(config, bonuses, ability_bonuses),
+		"trait_rows": TEXT.trait_rows(config, piece, opts),
+		"bonus_lines": TEXT.bonus_lines(config, bonuses, ability_bonuses),
 	}
 
 
-static func _hp_text(hp: int, max_hp: int) -> String:
-	if max_hp > hp:
-		return "%d/%d" % [hp, max_hp]
-	return str(hp)
 
-
-static func _star_text(star: int) -> String:
-	var safe := clampi(star, 1, 3)
-	return "★".repeat(safe) + "☆".repeat(3 - safe)
-
-
-## 技能摘要：有主动技能时取第一个主动技能名与描述；只有普攻时描述为「暂无」。
-static func _skill_summary(config, piece: Dictionary) -> Dictionary:
-	var ids: Array = []
-	for raw in piece.get("abilities", []):
-		var id := str(raw)
-		if id != "" and not ids.has(id):
-			ids.append(id)
-	for raw in piece.get("skills", []):
-		var id := str(raw)
-		if id != "" and not ids.has(id):
-			ids.append(id)
-
-	var basic_name := ""
-	var active_name := ""
-	var active_descs: Array = []
-	for id in ids:
-		var ability: Dictionary = config.get_ability(id) if config != null else {}
-		var display := localized_name(ability, id)
-		var desc := ""
-		var desc_key := str(ability.get("description_key", ""))
-		if desc_key != "" and not bool(ability.get("placeholder", false)):
-			desc = str(TranslationServer.translate(desc_key))
-		var is_basic: bool = id == "basic_attack" \
-			or str(ability.get("type", "")) == "basic"
-		if is_basic:
-			if basic_name == "":
-				basic_name = display
-			continue
-		if active_name == "":
-			active_name = display
-		if desc.strip_edges() != "":
-			active_descs.append(desc)
-
-	if active_name != "":
-		var joined := ""
-		for desc in active_descs:
-			if joined != "":
-				joined += "\n"
-			joined += str(desc)
-		return {
-			"title": active_name,
-			"desc": joined if joined != "" else "暂无",
-		}
-	return {"title": basic_name if basic_name != "" else "技能", "desc": "暂无"}
-
-
-static func _bonus_lines(
-	config,
-	bonuses: Dictionary,
-	ability_bonuses: Dictionary
-) -> Array:
-	var lines: Array = []
-	var order := ["hp", "atk", "mov", "rng"]
-	for key in order:
-		var value := int(bonuses.get(key, 0))
-		if value != 0:
-			lines.append("%s %s" % [str(STAT_LABELS.get(key, key)), _signed(value)])
-	for key in bonuses:
-		var text_key := str(key)
-		if order.has(text_key):
-			continue
-		var value := int(bonuses[key])
-		if value != 0:
-			lines.append("%s %s" % [text_key, _signed(value)])
-	for ability_id in ability_bonuses:
-		var amount := int(ability_bonuses[ability_id])
-		if amount == 0:
-			continue
-		var ability: Dictionary = config.get_ability(str(ability_id)) if config != null else {}
-		var name := localized_name(ability, str(ability_id))
-		lines.append("%s 伤害 +%d" % [name, amount])
-	return lines
-
-
-static func _signed(value: int) -> String:
-	return "+%d" % value if value > 0 else str(value)

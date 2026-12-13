@@ -32,6 +32,8 @@ var crit_chance := 0.0
 var crit_multiplier := 1.5
 
 var tags: Array[String] = []
+## 通用词条 id（如先攻 "first_strike"）；规则效果由 KeywordRules 解释。
+var traits: Array[String] = []
 var abilities: Array[String] = []
 ## 筋斗云获得的强化（技能 id，已去重；效果尚未接入，只用于按钮/持久化）。
 var enhancements: Array[String] = []
@@ -80,6 +82,7 @@ func setup_from_data(
 	rng = maxi(1, int(stats.get("rng", 1)))
 
 	tags = _to_string_array(data.get("tags", []))
+	traits = _to_string_array(data.get("traits", []))
 	abilities = _to_string_array(data.get("abilities", []))
 
 	alive = true
@@ -118,6 +121,11 @@ func begin_turn() -> void:
 
 func mark_acted() -> void:
 	has_acted_this_turn = true
+
+
+## 是否拥有某个通用词条。
+func has_trait(trait_id: String) -> bool:
+	return trait_id != "" and traits.has(trait_id)
 
 
 ## 是否已经拥有某个强化。

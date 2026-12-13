@@ -20,7 +20,7 @@ func _hero_def() -> Dictionary:
 	}
 
 
-func _piece_def(piece_id: String, rarity := 1, cost := 3) -> Dictionary:
+func _piece_def(piece_id: String, rarity := 1, cost := 3, traits: Array = []) -> Dictionary:
 	return {
 		"id": piece_id,
 		"rarity": rarity,
@@ -28,6 +28,7 @@ func _piece_def(piece_id: String, rarity := 1, cost := 3) -> Dictionary:
 		"is_hero": false,
 		"flags": {"shop_eligible": true},
 		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
+		"traits": traits,
 	}
 
 
@@ -35,6 +36,7 @@ func _pieces() -> Dictionary:
 	return {
 		"ink_blade": _piece_def("ink_blade"),
 		"jade_spirit": _piece_def("jade_spirit", 2),
+		"monkey_king": _piece_def("monkey_king", 1, 3, ["first_strike"]),
 	}
 
 
@@ -186,6 +188,24 @@ func test_three_two_star_merge_to_three_star() -> void:
 		assert_eq(int(unit.star), 3, "3★ star")
 		assert_eq(int(unit.max_hp), 280, "3★ hp is 4x")
 		assert_eq(int(unit.atk), 48, "3★ atk is 4x")
+
+
+func test_first_strike_merged_piece_is_ready_when_placed() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	for cell in [Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)]:
+		_make_unit(state, "monkey_king", 1, cell)
+	for i in player.bench.size():
+		player.set_bench_piece(i, "jade_spirit", 1)
+	var merged := MergeRulesScript.try_merge(state, "player", "monkey_king", 1, _pieces())
+	assert_true(bool(merged.ok), "merge ok")
+	assert_true(state.is_pending_merge(), "bench full => pending placement")
+	var placed := MergeRulesScript.place_pending(state, "player", Vector2i(4, 7), _pieces())
+	assert_true(bool(placed.ok), "place pending")
+	var unit = state.find_unit(str(placed.get("unit_id", "")))
+	assert_true(unit != null, "placed unit exists")
+	assert_true(unit.summoned_this_turn, "merged piece is summoned")
+	assert_false(unit.entered_board_this_turn, "first strike merged piece is not sick")
 
 
 func test_full_bench_waits_for_board_placement() -> void:

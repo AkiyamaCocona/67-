@@ -15,6 +15,7 @@ const FLIGHT_TIME := 0.26
 const TOTAL_TIME := 0.32
 const RING_LIFE := 0.20
 const TILT := 0.08
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 var _blocker: Control
 var _rings: Array = []
@@ -24,7 +25,7 @@ var _playing := false
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 3450
+	z_index = UiLayers.BENCH_SWAP
 	_blocker = Control.new()
 	_blocker.name = "SwapBlock"
 	_blocker.mouse_filter = Control.MOUSE_FILTER_STOP

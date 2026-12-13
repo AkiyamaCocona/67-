@@ -1,0 +1,6 @@
+{
+  "id": "first_strike",
+  "schema_version": 1,
+  "name_key": "keyword.first_strike.name",
+  "description_key": "keyword.first_strike.desc"
+}

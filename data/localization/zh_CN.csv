@@ -20,6 +20,8 @@ ability.hero_ink_general_skill.name,墨锋,Ink Edge
 ability.hero_ink_general_skill.desc,挥出一道水墨残影，对 1 格内 1 个敌方非英雄棋子造成其最大生命 50%（向上取整）的伤害。,
 ability.hero_jade_sovereign_skill.name,玉鸣,Jade Chime
 ability.hero_jade_sovereign_skill.desc,对 3 格内 1 个敌方非英雄棋子造成 3 点伤害；若恰好击杀，该技能伤害永久 +1。,Deal 3 damage to an enemy non-hero within 3 tiles. If this exactly kills it permanently gain +1 damage.
+keyword.first_strike.name,先攻,First Strike
+keyword.first_strike.desc,部署到棋盘的当回合即可行动，不受召唤失调影响。,
 ability.monkey_somersault_cloud.name,筋斗云,Somersault Cloud
 ability.monkey_somersault_cloud.desc,位于敌方区域时可用：腾云移动到己方两行的一个空格，不消耗行动，每回合 1 次，并获得 1 个尚未拥有的随机强化。,
 ability.monkey_enhance_anshen.name,安身术,Steady Body

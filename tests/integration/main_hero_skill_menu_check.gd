@@ -29,6 +29,10 @@ func _run() -> void:
 	if not is_instance_valid(main._skill_menu):
 		_fail("main did not build hero skill menu")
 		return
+	if not is_instance_valid(main._sell_shovel) \
+		or main._skill_menu.z_index <= main._sell_shovel.z_index:
+		_fail("skill menu must render above the sell shovel")
+		return
 
 	var flow = main._local_turn_flow
 	var board = main._board

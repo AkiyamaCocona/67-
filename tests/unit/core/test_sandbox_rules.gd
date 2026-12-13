@@ -16,12 +16,13 @@ func _hero_def() -> Dictionary:
 	}
 
 
-func _piece_def(piece_id: String, rarity := 1) -> Dictionary:
+func _piece_def(piece_id: String, rarity := 1, traits: Array = []) -> Dictionary:
 	return {
 		"id": piece_id,
 		"rarity": rarity,
 		"is_hero": false,
 		"stats": {"hp": 70, "atk": 12, "mov": 3, "rng": 1},
+		"traits": traits,
 	}
 
 
@@ -29,6 +30,7 @@ func _pieces() -> Dictionary:
 	return {
 		"ink_blade": _piece_def("ink_blade", 1),
 		"ink_dragon": _piece_def("ink_dragon", 5),
+		"monkey_king": _piece_def("monkey_king", 1, ["first_strike"]),
 	}
 
 
@@ -101,6 +103,17 @@ func test_immediate_action_skips_summoning_sickness() -> void:
 	var ready_unit = state.find_unit(str(ready["unit_id"]))
 	assert_false(bool(ready_unit.entered_board_this_turn), "immediate spawn is ready")
 	assert_false(bool(ready_unit.summoned_this_turn), "immediate spawn not summoned")
+
+
+func test_first_strike_spawn_is_ready_even_without_immediate_toggle() -> void:
+	var state = _state()
+	var spawned: Dictionary = SandboxRulesScript.spawn_piece(
+		state, "player", Vector2i(4, 6), "monkey_king", 1, _pieces(), false
+	)
+	assert_true(bool(spawned.get("ok", false)), "spawn first strike piece")
+	var unit = state.find_unit(str(spawned["unit_id"]))
+	assert_true(bool(unit.summoned_this_turn), "still summoned")
+	assert_false(bool(unit.entered_board_this_turn), "first strike ignores summoning sickness")
 
 
 func test_rejects_non_sandbox_occupied_bounds_and_heroes() -> void:
