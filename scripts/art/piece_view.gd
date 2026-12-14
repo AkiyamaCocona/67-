@@ -33,6 +33,8 @@ var star := 1
 ## 隐身法：隐身中缠一层缓慢飘动的水墨烟雾；剩余回合数保留给棋子介绍框。
 var stealth := false
 var stealth_turns := 0
+## 关键词印章：id → 层数/数值（反伤）；只做显示，不参与规则。
+var keywords: Dictionary = {}
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
@@ -173,6 +175,15 @@ func set_stealth(value: bool, turns := 0) -> void:
 	stealth = value
 	stealth_turns = next_turns
 	modulate.a = 1.0
+	queue_redraw()
+
+
+## 关键词印章：id → 层数/数值（反伤）。只改显示，不参与规则。
+func set_keywords(values: Dictionary) -> void:
+	var next: Dictionary = values.duplicate(true) if typeof(values) == TYPE_DICTIONARY else {}
+	if next == keywords:
+		return
+	keywords = next
 	queue_redraw()
 
 

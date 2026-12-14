@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 main.gd 持有；拖拽状态与各视图节点仍挂在 main 上。
 
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 var _m = null
 
@@ -40,7 +41,8 @@ func on_shop_drag_started(index: int) -> void:
 	var stats := StarRulesScript.stats_for(piece, star, state.star_scaling)
 	begin_piece_drag(
 		"shop", index, piece_id, piece, star,
-		int(stats.get("hp", 0)), int(stats.get("atk", 0))
+		int(stats.get("hp", 0)), int(stats.get("atk", 0)),
+		KeywordRulesScript.innate_keywords(piece)
 	)
 
 
@@ -115,9 +117,13 @@ func on_bench_drag_started(index: int, piece_id: String) -> void:
 	var stats := StarRulesScript.stats_for(
 		piece, star, state.star_scaling, bonuses
 	)
+	var keywords: Dictionary = KeywordRulesScript.innate_keywords(piece)
+	var stored_keywords: Dictionary = player.bench_keywords(index)
+	for key in stored_keywords:
+		keywords[str(key)] = int(stored_keywords[key])
 	begin_piece_drag(
 		"bench", index, piece_id, piece, star,
-		int(stats.get("hp", 0)), int(stats.get("atk", 0))
+		int(stats.get("hp", 0)), int(stats.get("atk", 0)), keywords
 	)
 
 
@@ -153,7 +159,8 @@ func begin_piece_drag(
 	piece: Dictionary,
 	star := 1,
 	hp := -1,
-	atk := -1
+	atk := -1,
+	keywords: Dictionary = {}
 ) -> void:
 	restore_bench_dim(_m._drag_source, _m._drag_slot)
 	_m._drag_source = source
@@ -173,7 +180,7 @@ func begin_piece_drag(
 			base_atk = int(base_stats.get("atk", -1))
 		_m._drag_layer.begin(
 			piece, _m._faction_color(piece), _m._piece_token_size(), star, hp, atk,
-			base_hp, base_atk
+			base_hp, base_atk, keywords
 		)
 		_m._drag_layer.set_valid(false, "")
 	if source == "bench" and is_instance_valid(_m._bench):

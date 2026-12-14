@@ -7,6 +7,7 @@ const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 var _m = null
 
@@ -181,6 +182,11 @@ func sync_bench_from_state() -> void:
 		var base_stats := StarRulesScript.base_stats_for(
 			piece, star, state.star_scaling
 		)
+		# 固有词条 + 备战席保存的完整关键词状态；用于令牌印章。
+		var keywords: Dictionary = KeywordRulesScript.innate_keywords(piece)
+		var stored_keywords: Dictionary = player.bench_keywords(i)
+		for key in stored_keywords:
+			keywords[str(key)] = int(stored_keywords[key])
 		entries.append({
 			"empty": false,
 			"piece_id": piece_id,
@@ -192,6 +198,7 @@ func sync_bench_from_state() -> void:
 			"atk": int(stats.get("atk", 0)),
 			"base_hp": int(base_stats.get("hp", 0)),
 			"base_atk": int(base_stats.get("atk", 0)),
+			"keywords": keywords,
 		})
 	_m._bench.set_slots(entries)
 	_m._bench.set_slot_locks(player.locked_bench_slots())

@@ -326,6 +326,8 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 			view.set_atk(int(unit.atk))
 		if view.has_method("set_stealth"):
 			view.set_stealth(unit.is_stealthed(), unit.stealth_remaining_turns())
+		if view.has_method("set_keywords"):
+			view.set_keywords(unit.keyword_stacks)
 		if view.has_method("set_enemy"):
 			view.set_enemy(str(unit.side) != view_side)
 		var cell: Vector2i = unit.pos
@@ -415,6 +417,7 @@ func spawn_unit_view(unit, star_scaling: Dictionary = {}):
 			and not bool(unit.has_acted_this_turn)
 	)
 	view.set_enemy(str(unit.side) != view_side)
+	view.set_keywords(unit.keyword_stacks)
 	view.z_index = 880
 	view.press_started.connect(_b._on_piece_press_started)
 	view.unit_pressed.connect(_b._on_unit_view_pressed)

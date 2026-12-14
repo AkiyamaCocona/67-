@@ -155,6 +155,7 @@ func _update_preview() -> void:
 		_preview_piece.set_star(int(_info.get("star", 1)))
 		_preview_piece.set_sick(false)
 		_preview_piece.set_enemy(false)
+		_preview_piece.set_keywords(_info.get("keyword_stacks", {}))
 		_preview_piece.set_badges_visible(false)
 		_preview_piece.position = rect.position
 		_preview_piece.size = rect.size

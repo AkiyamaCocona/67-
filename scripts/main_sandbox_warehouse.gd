@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 main.gd 持有；仓库节点与对局状态都借用它，沙盒命令仍由核心规则校验。
 
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 var _m = null
 
@@ -108,7 +109,8 @@ func on_drag_requested(piece_id: String, star: int) -> void:
 	var stats := StarRulesScript.stats_for(piece, star, state.star_scaling)
 	_m._begin_piece_drag(
 		"sandbox", -1, piece_id, piece, star,
-		int(stats.get("hp", 0)), int(stats.get("atk", 0))
+		int(stats.get("hp", 0)), int(stats.get("atk", 0)),
+		KeywordRulesScript.innate_keywords(piece)
 	)
 
 

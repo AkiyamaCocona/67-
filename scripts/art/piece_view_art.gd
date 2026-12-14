@@ -28,6 +28,7 @@ static func draw(view: Control, banner: bool) -> void:
 			"enemy": view.enemy,
 			"star": view.star,
 			"stealth": view.stealth,
+			"keywords": view.keywords,
 			"font": badge_font(),
 			"anim_time": view._anim_time,
 		})

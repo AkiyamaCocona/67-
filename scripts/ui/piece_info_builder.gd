@@ -4,6 +4,7 @@ extends RefCounted
 ## 只读数据，不建节点、不改状态；棋盘/备战席/商店三种来源都从这里出。
 
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -116,6 +117,10 @@ static func for_bench(
 		var keyword_id := str(key)
 		if keyword_id != "" and not trait_ids.has(keyword_id):
 			trait_ids.append(keyword_id)
+	# 令牌印章需要层数：固有词条打底，备战席保存的完整状态覆盖。
+	var stacks: Dictionary = KeywordRulesScript.innate_keywords(piece)
+	for key in keywords:
+		stacks[str(key)] = int(keywords[key])
 	return build(config, piece, piece_id, {
 		"star": star,
 		"rarity": int(piece.get("rarity", 1)),
@@ -126,7 +131,7 @@ static func for_bench(
 		"rng": int(base.get("rng", 0)),
 		"bonuses": bonuses,
 		"traits": trait_ids,
-		"keyword_stacks": keywords,
+		"keyword_stacks": stacks,
 	})
 
 
@@ -159,6 +164,9 @@ static func build(
 	var raw_ability_bonuses = opts.get("ability_bonuses", {})
 	var ability_bonuses: Dictionary = raw_ability_bonuses \
 		if typeof(raw_ability_bonuses) == TYPE_DICTIONARY else {}
+	var raw_stacks = opts.get("keyword_stacks", {})
+	var keyword_stacks: Dictionary = raw_stacks \
+		if typeof(raw_stacks) == TYPE_DICTIONARY else {}
 
 	var rows: Array = [
 		{"label": TEXT.STAT_LABELS["hp"], "value": TEXT.hp_text(hp, max_hp)},
@@ -196,6 +204,7 @@ static func build(
 		"skill_title": str(skill.get("title", "技能")),
 		"skill_desc": str(skill.get("desc", "暂无")),
 		"trait_rows": TEXT.trait_rows(config, piece, opts),
+		"keyword_stacks": keyword_stacks,
 		"bonus_lines": TEXT.bonus_lines(config, bonuses, ability_bonuses),
 	}
 

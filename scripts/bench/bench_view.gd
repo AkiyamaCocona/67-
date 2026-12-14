@@ -138,6 +138,7 @@ func set_slots(entries: Array) -> void:
 		if entry.has("atk"):
 			view.set_atk(int(entry.get("atk", 0)))
 		view.set_sick(bool(entry.get("sick", false)))
+		view.set_keywords(entry.get("keywords", {}))
 		view.visible = not _hidden_flags[i]
 		_apply_piece_dim(i, view)
 

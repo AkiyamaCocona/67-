@@ -493,9 +493,10 @@ func _begin_piece_drag(
 	piece: Dictionary,
 	star := 1,
 	hp := -1,
-	atk := -1
+	atk := -1,
+	keywords: Dictionary = {}
 ) -> void:
-	_drag_wiring.begin_piece_drag(source, index, piece_id, piece, star, hp, atk)
+	_drag_wiring.begin_piece_drag(source, index, piece_id, piece, star, hp, atk, keywords)
 
 
 func _piece_token_size() -> float:

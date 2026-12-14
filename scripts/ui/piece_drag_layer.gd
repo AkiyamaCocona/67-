@@ -79,7 +79,8 @@ func begin(
 	hp := -1,
 	atk := -1,
 	base_hp := -1,
-	base_atk := -1
+	base_atk := -1,
+	keywords: Dictionary = {}
 ) -> void:
 	_build_nodes()
 	_piece = piece
@@ -87,6 +88,7 @@ func begin(
 	_token_size = maxf(28.0, token_size)
 	_ghost.setup(piece, faction_color, "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
 	_ghost.set_star(star)
+	_ghost.set_keywords(keywords)
 	if base_hp >= 0 or base_atk >= 0:
 		_ghost.set_stat_baseline(base_hp, base_atk)
 	if hp >= 0:

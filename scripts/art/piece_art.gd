@@ -87,6 +87,7 @@ const EMBLEMS := preload("res://scripts/art/piece_emblems.gd")
 const MARKS := preload("res://scripts/art/piece_art_marks.gd")
 const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
 const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
+const KEYWORD_STAMPS := preload("res://scripts/art/keyword_stamps.gd")
 
 
 static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
@@ -131,7 +132,7 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 
 ## 棋盘令牌：近整格方形漆牌 + 状态描边 + 徽记 + 星级点。
 ## opts: active(bool), sick(bool), first_strike(bool), ghost(bool), enemy(bool),
-##       stealth(bool), font(Font)
+##       stealth(bool), keywords(Dictionary id→层数), font(Font)
 ## 描边颜色优先级：敌方暗红 > 可行动（先攻荧光绿 / 普通绿色）> 常态金色。
 static func draw_board_token(
 	canvas: CanvasItem,
@@ -243,6 +244,9 @@ static func draw_board_token(
 			pal,
 			BORDER_FIRST_STRIKE
 		)
+
+	# 关键词印章：画在烟雾与状态标记之上，任何盘面都保持可读。
+	KEYWORD_STAMPS.draw(canvas, rect, s, opts.get("keywords", {}), pal)
 
 
 ## 隐身烟雾：磨砂奶雾 + 云斑 + 细烟带 + 留白高光。只做表现，不读规则。
