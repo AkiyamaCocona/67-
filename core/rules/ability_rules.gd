@@ -15,7 +15,10 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
+const UnitDamageScript := preload("res://core/rules/unit_damage.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -40,6 +43,9 @@ static func is_free_action(ability: Dictionary) -> bool:
 static func can_use_free(state, caster, ability: Dictionary) -> bool:
 	if caster == null or not is_free_action(ability):
 		return false
+	# 不占行动：召唤失调也允许；只保留回合/存活/阵营等通用条件。
+	if not _can_use_free_now(state, caster):
+		return false
 	var effects = ability.get("effects", [])
 	if typeof(effects) != TYPE_ARRAY:
 		return false
@@ -49,6 +55,8 @@ static func can_use_free(state, caster, ability: Dictionary) -> bool:
 		match str(effect.get("type", "")):
 			"cloud_move":
 				return CloudRulesScript.check(state, caster, ability) == ""
+			"mark":
+				return HuoyanRulesScript.can_use(state, caster, ability)
 	return false
 
 
@@ -97,6 +105,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 		return false
 	if not target.is_alive() or caster.side == target.side:
 		return false
+	# 隐身法：不能被敌方技能直接指向；己方技能、火眼金睛 truesight 例外。
+	if StealthRulesScript.blocks_targeting(caster.side, target, caster):
+		return false
 	var selector := str(_target_data(ability).get("selector", ""))
 	if selector == "enemy_non_hero" and bool(target.is_hero):
 		return false
@@ -120,7 +131,10 @@ static func apply_ability(
 
 	var target_cell: Vector2i = target.pos
 	var hp_before: int = target.hp
-	var applied: int = target.take_damage(damage)
+	# 圣盾同样挡技能伤害：全额挡下一次并破碎。
+	var hit: Dictionary = UnitDamageScript.apply(target, damage)
+	var blocked := bool(hit.get("blocked", false))
+	var applied: int = 0 if blocked else damage
 	# 荣誉击杀：伤害结算后 HP 恰好为 0（过量伤害不算；护盾吸收后 HP 恰好为 0 也算）。
 	var honorable := _is_honorable_kill(hp_before, target.hp)
 	player.gold = maxi(0, int(player.gold) - int(cast["gold_cost"]))
@@ -297,6 +311,17 @@ static func _honorable_kill_bonus(ability: Dictionary) -> int:
 			continue
 		total += maxi(0, int(effect.get("amount", 0)))
 	return total
+
+
+## 免费技能（action_cost none）：召唤失调不拦，但仍要求自己的回合、存活、在棋盘。
+static func _can_use_free_now(state, unit) -> bool:
+	if state == null or unit == null:
+		return false
+	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
+		return false
+	if not unit.is_alive() or unit.side != state.active_side:
+		return false
+	return true
 
 
 static func _can_act_now(state, unit) -> bool:

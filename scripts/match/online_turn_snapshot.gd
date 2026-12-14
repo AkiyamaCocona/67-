@@ -31,12 +31,15 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"is_hero": bool(unit.is_hero),
 			"pos": unit.pos,
 			"hp": int(unit.hp),
+			"mark_target": str(unit.mark_target),
+			"mark_turns": int(unit.mark_half_turns),
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
 	var merge_seq_before := int(state.merge_seq)
 	var ability_seq_before := int(state.ability_seq)
 	var cloud_seq_before := int(state.cloud_seq)
+	var huoyan_seq_before := int(state.huoyan_seq)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
@@ -62,6 +65,11 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		and not state.cloud_events.is_empty():
 		_f.cloud_visual_requested.emit(state.cloud_events.duplicate(true))
 
+	if not suppress_visual \
+		and int(state.huoyan_seq) > huoyan_seq_before \
+		and not state.huoyan_events.is_empty():
+		_f.huoyan_visual_requested.emit(state.huoyan_events.duplicate(true))
+
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。
 	if not suppress_visual and not ability_played:
@@ -71,7 +79,8 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 				str(inferred.get("attacker", "")),
 				str(inferred.get("target", "")),
 				int(inferred.get("damage", 0)),
-				bool(inferred.get("ranged", false))
+				bool(inferred.get("ranged", false)),
+				int(inferred.get("huoyan_bonus", 0))
 			)
 	_f._refresh()
 
@@ -98,10 +107,17 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 			var damage := maxi(0, before_hp - maxi(0, after_hp))
 			if damage <= 0:
 				continue
+			var attacker_info: Dictionary = units_before.get(attacker_id, {})
+			var bonus := 0
+			if not bool(attacker.is_hero) and not bool(target_info.get("is_hero", false)) \
+				and int(attacker_info.get("mark_turns", 0)) > 0 \
+				and str(attacker_info.get("mark_target", "")) == str(target_id):
+				bonus = 2
 			return {
 				"attacker": attacker_id,
 				"target": str(target_id),
 				"damage": damage,
 				"ranged": attacker.rng > 1,
+				"huoyan_bonus": bonus,
 			}
 	return {}

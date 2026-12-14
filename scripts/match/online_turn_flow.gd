@@ -8,7 +8,8 @@ signal attack_visual_requested(
 	attacker_id: String,
 	target_id: String,
 	damage: int,
-	ranged: bool
+	ranged: bool,
+	huoyan_bonus: int
 )
 ## 客机收到新快照时，如果房主发生了三合，请求本地播放一次合成动画。
 signal merge_visual_requested(events: Array)
@@ -16,6 +17,8 @@ signal merge_visual_requested(events: Array)
 signal skill_visual_requested(events: Array)
 ## 客机收到新快照时，如果房主释放了筋斗云，请求本地播放腾云移动。
 signal cloud_visual_requested(events: Array)
+## 客机收到新快照时，如果房主释放了火眼金睛，请求本地播放金光/显形。
+signal huoyan_visual_requested(events: Array)
 ## 重赛意愿变化，main 用它刷新结算层按钮/状态。
 signal rematch_status_changed(status: Dictionary)
 ## 新局已经开始（房主重建完成 / 客机收到 start），main 隐藏结算层并同步。
@@ -51,6 +54,7 @@ const COMMAND_SELL_BENCH := "sell_bench"
 const COMMAND_ATTACK_UNIT := "attack_unit"
 const COMMAND_USE_ABILITY := "use_ability"
 const COMMAND_USE_CLOUD := "use_cloud"
+const COMMAND_USE_ENHANCEMENT := "use_enhancement"
 const COMMAND_PLACE_MERGED_PIECE := "place_merged_piece"
 const COMMAND_OPEN_CHEST := "open_chest"
 const COMMAND_CHOOSE_CHEST_REWARD := "choose_chest_reward"
@@ -220,6 +224,12 @@ func request_use_cloud(caster_id: String, cell: Vector2i) -> bool:
 	return _requests.request_use_cloud(caster_id, cell)
 
 
+func request_use_enhancement(
+	unit_id: String, enhancement_id: String, target_id := ""
+) -> bool:
+	return _requests.request_use_enhancement(unit_id, enhancement_id, target_id)
+
+
 # ---------------------------------------------------------------------------
 # Generic movement
 # ---------------------------------------------------------------------------
@@ -250,6 +260,11 @@ func _can_request(command: String, arg := -1) -> bool:
 ## 供 main 在宝箱飞行动画结束后恢复 HUD。
 func refresh_hud() -> void:
 	_sync.refresh_hud()
+
+
+## 兼容旧测试/外部调用：结束回合按钮的同一入口。
+func _on_end_turn_pressed() -> void:
+	_sync.on_end_turn_pressed()
 
 
 # ---------------------------------------------------------------------------

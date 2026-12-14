@@ -18,7 +18,8 @@ signal unit_attacked(
 	target_id: String,
 	damage: int,
 	target_hp: int,
-	ranged: bool
+	ranged: bool,
+	huoyan_bonus: int
 )
 ## 主动技能命中：供视图播放技能表现，不参与规则。
 signal unit_skill_used(
@@ -38,6 +39,13 @@ signal cloud_used(
 	from_cell: Vector2i,
 	to_cell: Vector2i,
 	enhancement_id: String
+)
+## 火眼金睛：供视图播放金光/显形表现；不参与规则。
+signal huoyan_used(
+	caster_id: String,
+	target_id: String,
+	revealed: bool,
+	mark_half_turns: int
 )
 
 const MatchStateScript := preload("res://core/model/match_state.gd")
@@ -60,6 +68,7 @@ var economy: Dictionary = {}
 var shop_pool: Dictionary = {}
 var chest_reward: Dictionary = {}
 var pieces: Dictionary = {}
+var abilities: Dictionary = {}
 var shop_rng = null
 ## 非商店随机（筋斗云强化等）：与商店抽卡分离，但仍由同一局种子确定。
 var effect_rng = null
@@ -100,6 +109,7 @@ func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
 	shop_pool = config.get_shop_pool(str(match_data.get("shop_pool_id", "standard_pool")))
 	chest_reward = config.get_reward(str(match_data.get("chest_reward_id", "chest_reward")))
 	pieces = config.pieces
+	abilities = config.abilities
 
 	state = MatchStateScript.new()
 	if not state.setup(match_data, config.heroes, board_data):
@@ -246,6 +256,12 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 	return _combat.use_cloud(caster_id, cell)
 
 
+func use_enhancement(
+	unit_id: String, enhancement_id: String, target_id := ""
+) -> Dictionary:
+	return _combat.use_enhancement(unit_id, enhancement_id, target_id)
+
+
 # ---------------------------------------------------------------------------
 # 查询域（实现见 match_director_queries.gd）
 # ---------------------------------------------------------------------------
@@ -295,7 +311,7 @@ func sandbox_spawn(
 	immediate_action := false
 ) -> Dictionary:
 	return SandboxRulesScript.spawn_piece(
-		state, side, cell, piece_id, star, pieces, immediate_action
+		state, side, cell, piece_id, star, pieces, immediate_action, abilities
 	)
 
 

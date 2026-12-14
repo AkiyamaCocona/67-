@@ -6,6 +6,7 @@ extends RefCounted
 const UNIT_ATTACK_FX_SCRIPT := preload("res://scripts/board/unit_attack_fx.gd")
 const INK_SLASH_FX_SCRIPT := preload("res://scripts/board/ink_slash_fx.gd")
 const JADE_SKILL_FX_SCRIPT := preload("res://scripts/board/jade_skill_fx.gd")
+const HUOYAN_FX_SCRIPT := preload("res://scripts/board/huoyan_fx.gd")
 const HERO_DEATH_FX_SCRIPT := preload("res://scripts/board/hero_death_fx.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 
@@ -29,10 +30,11 @@ func play_attack(
 	target_id: String,
 	damage: int,
 	ranged: bool,
-	target_hp := -1
+	target_hp := -1,
+	bonus_damage := 0
 ) -> float:
 	return UNIT_ATTACK_FX_SCRIPT.play(
-		_b, attacker_id, target_id, damage, ranged, target_hp
+		_b, attacker_id, target_id, damage, ranged, target_hp, bonus_damage
 	)
 
 
@@ -87,6 +89,20 @@ func play_skill(
 	return float(fx.duration())
 
 
+## 火眼金睛：施法者双眼金光 + 金色视线 + 目标金环；显形时烟散。返回时长。
+func play_huoyan(caster_id: String, target_id: String, revealed: bool) -> float:
+	var caster_global: Vector2 = _b.unit_global_center(caster_id)
+	var target_global: Vector2 = _b.unit_global_center(target_id)
+	if caster_global == Vector2.ZERO or target_global == Vector2.ZERO:
+		return 0.0
+	var cell_rect: Rect2 = _b.cell_global_rect(_b.unit_cell(target_id))
+	var cell_size := cell_rect.size.x if cell_rect.size.x > 0.0 else 64.0
+	var fx = HUOYAN_FX_SCRIPT.new()
+	_b.add_fx(fx)
+	fx.play(_b, caster_global, target_global, cell_size, revealed)
+	return float(fx.duration())
+
+
 ## 受击强度：伤害占目标最大生命的比例；lethal 时至少进入最高档。
 func hit_intensity(unit_id: String, damage: int, lethal := false) -> float:
 	var target_view = _b.unit_view(unit_id)
@@ -121,7 +137,7 @@ func release_held_unit(unit_id: String) -> void:
 		return
 	_b._dying_units.erase(unit_id)
 	_b._animated_units.erase(unit_id)
-	_b._remove_unit_view(unit_id)
+	_b.remove_unit_view(unit_id)
 
 
 ## 目标若是英雄且即将死亡，先锁住视图；真正的死亡动画在命中时播放。
@@ -176,4 +192,4 @@ func _finish_hero_death(unit_id: String, view) -> void:
 	_b._dying_units.erase(unit_id)
 	if _b.unit_view(unit_id) != view:
 		return
-	_b._remove_unit_view(unit_id)
+	_b.remove_unit_view(unit_id)

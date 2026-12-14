@@ -324,6 +324,8 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 			view.set_hp(int(unit.hp), int(unit.max_hp))
 		if view.has_method("set_atk"):
 			view.set_atk(int(unit.atk))
+		if view.has_method("set_stealth"):
+			view.set_stealth(unit.is_stealthed(), unit.stealth_remaining_turns())
 		if view.has_method("set_enemy"):
 			view.set_enemy(str(unit.side) != view_side)
 		var cell: Vector2i = unit.pos

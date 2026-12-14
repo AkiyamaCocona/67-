@@ -1,0 +1,13 @@
+{
+  "id": "monkey_enhance_yinshen",
+  "schema_version": 3,
+  "name_key": "ability.monkey_enhance_yinshen.name",
+  "description_key": "ability.monkey_enhance_yinshen.desc",
+  "type": "enhancement",
+  "gold_cost": 1,
+  "action_cost": "action",
+  "effects": [
+    { "type": "stealth", "own_turns": 3, "enemy_turns": 3 }
+  ],
+  "visual": { "skill": "somersault_cloud" }
+}

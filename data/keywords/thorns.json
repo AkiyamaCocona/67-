@@ -1,0 +1,6 @@
+{
+  "id": "thorns",
+  "schema_version": 1,
+  "name_key": "keyword.thorns.name",
+  "description_key": "keyword.thorns.desc"
+}

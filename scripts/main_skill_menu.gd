@@ -3,6 +3,9 @@ extends RefCounted
 ## 技能栏：右键英雄 / 带技能的普通棋子打开，外部点击按左/右键规则关闭。
 ## 由 main.gd 持有；菜单节点与回合流程仍挂在 main 上。
 
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+
 var _m = null
 
 
@@ -276,11 +279,11 @@ func activate(skill_id: String, carry_press: bool) -> void:
 		return
 
 	# 扣金/行动/伤害都由核心在释放时处理；这里只进入选目标。
-	_m._begin_skill_targeting(side, skill_id, carry_press)
+	_m._begin_skill_targeting(unit_id, skill_id, carry_press)
 
 
-## 普通棋子技能：筋斗云进入选格；强化按钮只提示效果未接入。
-func activate_piece_skill(unit, entry: Dictionary, _carry_press: bool) -> void:
+## 普通棋子技能：筋斗云选格；火眼金睛选敌方目标；隐身法直接施放。
+func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 	match str(entry.get("kind", "")):
 		"cloud":
 			var config = _m.get_node_or_null("/root/ConfigDB")
@@ -293,7 +296,63 @@ func activate_piece_skill(unit, entry: Dictionary, _carry_press: bool) -> void:
 				_m._show_toast(_m._cloud_error_text(code))
 				return
 			_m._begin_cloud_targeting(str(unit.battle_unit_id), str(entry.get("id", "")))
+		"huoyan":
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var ability: Dictionary = config.get_ability(str(entry.get("id", ""))) \
+				if config != null else {}
+			var state = _m._current_match_state()
+			var code: String = HuoyanRulesScript.check_caster(state, unit, ability)
+			if code == "" and not HuoyanRulesScript.can_use(state, unit, ability):
+				code = HuoyanRulesScript.ERR_NO_TARGET
+			if code != "":
+				_m._show_toast(_m._huoyan_error_text(code))
+				return
+			_m._begin_skill_targeting(
+				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
+			)
 		"enhancement":
-			_m._show_toast("该 强 化 效 果 还 未 接 入")
+			_cast_enhancement(unit, entry)
 		_:
 			pass
+
+
+## 猴哥强化（隐身法）：校验后直接施放；不进入选目标。
+func _cast_enhancement(unit, entry: Dictionary) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var enhancement_id := str(entry.get("id", ""))
+	var ability: Dictionary = config.get_ability(enhancement_id) if config != null else {}
+	if not StealthRulesScript.has_stealth_effect(ability):
+		_m._show_toast("该 强 化 效 果 还 未 接 入")
+		return
+	var code: String = StealthRulesScript.check(state, unit, ability)
+	if code != "":
+		_m._show_toast(_enhancement_error_text(code))
+		return
+	var unit_id: String = str(unit.battle_unit_id)
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) \
+			and not _m._online_turn_flow.request_use_enhancement(unit_id, enhancement_id):
+			_m._show_toast("无 法 使 用 隐 身 法")
+		else:
+			_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_enhancement(unit_id, enhancement_id)
+		if not bool(result.get("ok", false)):
+			_m._show_toast(_enhancement_error_text(str(result.get("error_code", ""))))
+		_m._sync_all()
+
+
+func _enhancement_error_text(code: String) -> String:
+	match code:
+		StealthRulesScript.ERR_ALREADY_STEALTHED:
+			return "隐 身 中 · 不 能 续 放"
+		StealthRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		StealthRulesScript.ERR_CANNOT_ACT:
+			return "本 回 合 已 行 动"
+		StealthRulesScript.ERR_NOT_YOUR_TURN, StealthRulesScript.ERR_PHASE:
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "无 法 使 用 隐 身 法"

@@ -1,0 +1,6 @@
+{
+  "id": "lifesteal",
+  "schema_version": 1,
+  "name_key": "keyword.lifesteal.name",
+  "description_key": "keyword.lifesteal.desc"
+}

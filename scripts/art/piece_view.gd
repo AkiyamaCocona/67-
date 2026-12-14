@@ -30,6 +30,9 @@ var first_strike_ready := false
 var ghost := false
 ## 三合一级别 1–3；2★/3★ 在顶部中央显示金星。
 var star := 1
+## 隐身法：隐身中缠一层缓慢飘动的水墨烟雾；剩余回合数保留给棋子介绍框。
+var stealth := false
+var stealth_turns := 0
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
@@ -158,6 +161,18 @@ func set_star(value: int) -> void:
 	if star == next:
 		return
 	star = next
+	queue_redraw()
+
+
+## 隐身法：静态水墨烟雾缠绕；剩余回合数只记录，显示留给介绍框。
+## 只改显示，不参与规则。
+func set_stealth(value: bool, turns := 0) -> void:
+	var next_turns := maxi(0, turns) if value else 0
+	if stealth == value and stealth_turns == next_turns:
+		return
+	stealth = value
+	stealth_turns = next_turns
+	modulate.a = 1.0
 	queue_redraw()
 
 

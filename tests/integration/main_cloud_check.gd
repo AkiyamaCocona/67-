@@ -111,6 +111,12 @@ func _run() -> void:
 	if not board.has_move_targets():
 		_fail("friendly empty cells should be highlighted")
 		return
+	if not main._targeting_focus.is_active():
+		_fail("cloud landing selection should dim the scene")
+		return
+	if not main._targeting_focus.is_prompt_visible():
+		_fail("cloud landing selection should prompt for a target")
+		return
 
 	# 选 (5,6)：移动成功、不消耗行动、0 金、获得 1 个强化。
 	var landing := Vector2i(5, 6)
@@ -118,6 +124,9 @@ func _run() -> void:
 		_fail("selecting a friendly empty cell should cast the cloud")
 		return
 	await process_frame
+	if main._targeting_focus.is_active():
+		_fail("the focus layer should restore the scene after the cloud lands")
+		return
 	if main._cloud_targeting_active():
 		_fail("cloud selection should end after casting")
 		return
@@ -158,18 +167,38 @@ func _run() -> void:
 			% main._skill_menu.skill_button_count())
 		return
 	var enhancement_name: String = main._skill_menu.skill_name_at(1)
-	if not ["安身术", "火眼金睛", "定身术"].has(enhancement_name):
+	if not ["隐身法", "火眼金睛", "七十二变"].has(enhancement_name):
 		_fail("unexpected 1-star enhancement: %s" % enhancement_name)
 		return
-	if str(main._skill_menu._rows[1].detail) != "未接入":
-		_fail("enhancement row should be marked 未接入")
-		return
+	var enhancement_detail := str(main._skill_menu._rows[1].detail)
 	main._skill_menu.press_skill(1)
 	await create_timer(0.32).timeout
-	if main._toast.text.find("还 未 接 入") < 0:
-		_fail("clicking an enhancement should say it is not implemented, got %s"
-			% main._toast.text)
-		return
+	if enhancement_name == "隐身法":
+		# 已接入：1 金 + 行动，施放后进入隐身。
+		if enhancement_detail != "":
+			_fail("隐身法 row should have no warning detail, got %s" % enhancement_detail)
+			return
+		if not monkey.is_stealthed():
+			_fail("隐身法 should stealth the monkey")
+			return
+	elif enhancement_name == "火眼金睛":
+		# 已接入：点击后进入选目标，不直接施放。
+		if enhancement_detail != "":
+			_fail("火眼金睛 row should have no warning detail, got %s" % enhancement_detail)
+			return
+		if not main._skill_targeting_active():
+			_fail("火眼金睛 should enter target selection")
+			return
+		main._cancel_skill_targeting()
+	else:
+		# 其余强化仍是占位：只提示未接入。
+		if enhancement_detail != "未接入":
+			_fail("enhancement row should be marked 未接入, got %s" % enhancement_detail)
+			return
+		if main._toast.text.find("还 未 接 入") < 0:
+			_fail("clicking an enhancement should say it is not implemented, got %s"
+				% main._toast.text)
+			return
 
 	print("main cloud check: OK")
 	quit(0)

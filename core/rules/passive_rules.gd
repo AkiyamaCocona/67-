@@ -15,6 +15,8 @@ extends RefCounted
 ##
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
+const KeywordDrawRulesScript := preload("res://core/rules/keyword_draw_rules.gd")
+
 const TRIGGER_TURN_END := "on_turn_end"
 const COND_DID_NOT_ACT := "did_not_act_this_turn"
 
@@ -59,6 +61,10 @@ static func resolve_turn_end(state, side: String, abilities: Dictionary, rng = n
 				"hp": int(applied.get("hp", 0)),
 				"atk": int(applied.get("atk", 0)),
 				"roll": int(applied.get("roll", 0)),
+				"keyword": str(applied.get("keyword", "")),
+				"keyword_stacks": int(applied.get("keyword_stacks", 0)),
+				"keyword_roll": int(applied.get("keyword_roll", 0)),
+				"keyword_chance_roll": int(applied.get("keyword_chance_roll", 0)),
 			})
 	return events
 
@@ -85,7 +91,16 @@ static func _apply_star_effect(unit, ability: Dictionary, rng) -> Dictionary:
 	var option: Dictionary = pick_option(options, rng)
 	if option.is_empty():
 		return {}
-	return apply_option(unit, option)
+	var applied := apply_option(unit, option)
+	# 2★ 起的关键词随机加成（硕根目前只在 2★ 行配置）。只有这次被动实际
+	# 触发（condition_met 已通过）才掷；没有可抽词条时不消耗随机数。
+	var keyword := KeywordDrawRulesScript.draw_from_option(unit, option, rng)
+	if not keyword.is_empty():
+		applied["keyword"] = str(keyword.get("keyword", ""))
+		applied["keyword_stacks"] = int(keyword.get("stacks", 0))
+		applied["keyword_roll"] = int(keyword.get("roll", 0))
+		applied["keyword_chance_roll"] = int(keyword.get("chance_roll", 0))
+	return applied
 
 
 ## 加权抽取；只有 1 项或无 RNG 时不消耗随机数（2★/3★ 本期完全不掷）。

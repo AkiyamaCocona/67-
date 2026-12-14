@@ -71,6 +71,9 @@ func _run() -> void:
 	if not main._skill_target_gesture._pressed:
 		_fail("holding should carry the current left press into aiming")
 		return
+	if main._targeting_focus.is_prompt_visible():
+		_fail("holding straight into aiming should skip the target prompt")
+		return
 	if not board.has_skill_targets():
 		_fail("valid targets should be highlighted while holding")
 		return
@@ -93,6 +96,9 @@ func _run() -> void:
 		return
 	if main._skill_target_gesture.is_active():
 		_fail("target selection should end after casting")
+		return
+	if main._targeting_focus.is_active():
+		_fail("the focus layer should restore the scene after casting")
 		return
 
 	print("main skill hold check: OK")

@@ -7,6 +7,8 @@ extends RefCounted
 
 const RED := Color("#e04a34")
 const RED_GLOW := Color(0.88, 0.20, 0.12, 0.24)
+const HUOYAN_GOLD := Color("#f2dda0")
+const HUOYAN_OUTLINE := Color(0.26, 0.16, 0.04, 0.95)
 
 const LUNGE_TIME := 0.09
 const RETURN_TIME := 0.18
@@ -22,7 +24,8 @@ static func play(
 	target_id: String,
 	damage: int,
 	ranged: bool,
-	target_hp := -1
+	target_hp := -1,
+	bonus_damage := 0
 ) -> float:
 	if board == null:
 		return 0.0
@@ -58,7 +61,8 @@ static func play(
 			target_size,
 			target_hp,
 			death,
-			death_duration
+			death_duration,
+			bonus_damage
 		)
 	return _play_melee(
 		board,
@@ -72,7 +76,8 @@ static func play(
 		direction,
 		target_hp,
 		death,
-		death_duration
+		death_duration,
+		bonus_damage
 	)
 
 
@@ -88,7 +93,8 @@ static func _play_melee(
 	direction: Vector2,
 	target_hp: int,
 	death: bool,
-	death_duration: float
+	death_duration: float,
+	bonus_damage: int
 ) -> float:
 	board.begin_unit_animation(attacker_id)
 	var base_position: Vector2 = attacker.position
@@ -114,7 +120,10 @@ static func _play_melee(
 	var impact: Tween = board.create_tween()
 	impact.tween_interval(MELEE_IMPACT_TIME)
 	impact.tween_callback(func() -> void:
-		_impact(board, target_id, target_global, damage, target_size, target_hp, death)
+		_impact(
+			board, target_id, target_global, damage, target_size,
+			target_hp, death, bonus_damage
+		)
 	)
 	var total := LUNGE_TIME + RETURN_TIME
 	if death:
@@ -132,7 +141,8 @@ static func _play_projectile(
 	target_size: float,
 	target_hp: int,
 	death: bool,
-	death_duration: float
+	death_duration: float,
+	bonus_damage: int
 ) -> float:
 	var attacker_center: Vector2 = board.unit_global_center(attacker_id)
 	var direction_global := (target_global - attacker_center).normalized()
@@ -167,7 +177,10 @@ static func _play_projectile(
 	tween.tween_property(projectile, "position", target_local, travel) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_callback(func() -> void:
-		_impact(board, target_id, target_global, damage, target_size, target_hp, death)
+		_impact(
+			board, target_id, target_global, damage, target_size,
+			target_hp, death, bonus_damage
+		)
 	)
 	tween.tween_callback(projectile.queue_free)
 	return travel + (death_duration if death else 0.0)
@@ -180,7 +193,8 @@ static func _impact(
 	damage: int,
 	target_size: float,
 	target_hp: int,
-	death: bool
+	death: bool,
+	bonus_damage: int
 ) -> void:
 	var intensity := 1.0
 	if target_id != "":
@@ -190,4 +204,10 @@ static func _impact(
 			board.play_hero_death(target_id, target_global, target_hp, target_size)
 		elif is_instance_valid(target) and target.has_method("play_hit"):
 			target.play_hit(intensity)
-	board.spawn_damage_number_at(target_global, damage, target_size, intensity)
+	if bonus_damage > 0:
+		board.spawn_damage_number_at(
+			target_global, damage, target_size, intensity,
+			HUOYAN_GOLD, HUOYAN_OUTLINE
+		)
+	else:
+		board.spawn_damage_number_at(target_global, damage, target_size, intensity)

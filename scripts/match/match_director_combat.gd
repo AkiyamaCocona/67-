@@ -9,6 +9,9 @@ const MovementRulesScript := preload("res://core/rules/movement_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 
@@ -45,7 +48,7 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 	if not MovementRulesScript.move_unit(state.board, unit, target):
 		return _fail("ERR_INVALID_MOVE")
 
-	unit.mark_acted()
+	unit.mark_moved()
 	_d.unit_moved.emit(unit_id, from_cell, target)
 	return {
 		"ok": true,
@@ -79,7 +82,8 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 		target_id,
 		int(result.get("damage", 0)),
 		int(result.get("target_hp", 0)),
-		bool(result.get("ranged", false))
+		bool(result.get("ranged", false)),
+		int(result.get("huoyan_bonus", 0))
 	)
 	for event in result.get("events", []):
 		if str(event.get("type", "")) == "match_end":
@@ -157,6 +161,13 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 	if not bool(result.get("ok", false)):
 		return result
 
+	# 强化数据里的通用词条（如火眼金睛 truesight）挂到单位上。
+	var config = _d.get_node_or_null("/root/ConfigDB")
+	if caster != null and config != null:
+		EnhancementRulesScript.apply_traits(
+			caster, caster.enhancements, config.abilities
+		)
+
 	_d.cloud_used.emit(
 		caster_id,
 		result.get("from", Vector2i.ZERO),
@@ -164,6 +175,50 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 		str(result.get("enhancement_id", ""))
 	)
 	return result
+
+
+## 猴哥强化：隐身法直接施放；火眼金睛需要目标。
+## 校验单位确实拥有该强化，再按数据里的效果类型分发。
+func use_enhancement(
+	unit_id: String, enhancement_id: String, target_id := ""
+) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_MATCH)
+	if state.is_pending_merge():
+		return StealthRulesScript.fail(MergeRulesScript.ERR_PENDING_MERGE)
+	if state.is_pending_chest():
+		return StealthRulesScript.fail(ChestRulesScript.ERR_PENDING_CHEST)
+
+	var unit = state.find_unit(unit_id)
+	if unit == null:
+		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_CASTER)
+	if not unit.has_enhancement(enhancement_id):
+		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
+	var config = _d.get_node_or_null("/root/ConfigDB")
+	if config == null:
+		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
+	var ability: Dictionary = config.get_ability(enhancement_id)
+	if ability.is_empty():
+		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
+
+	if HuoyanRulesScript.is_mark_ability(ability):
+		var result: Dictionary = HuoyanRulesScript.apply(
+			state, unit_id, target_id, ability
+		)
+		if bool(result.get("ok", false)):
+			_d.huoyan_used.emit(
+				unit_id,
+				target_id,
+				bool(result.get("revealed", false)),
+				int(result.get("mark_half_turns", 0))
+			)
+		return result
+
+	if StealthRulesScript.has_stealth_effect(ability):
+		return StealthRulesScript.apply(state, unit_id, ability)
+
+	return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
 
 
 ## 单位自带技能里第一个 cloud_move 技能；没有返回空字典。

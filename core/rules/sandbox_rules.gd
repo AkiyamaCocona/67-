@@ -18,6 +18,7 @@ const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_NOT_SANDBOX := "ERR_NOT_SANDBOX"
@@ -39,7 +40,8 @@ static func spawn_piece(
 	piece_id: String,
 	star: int,
 	pieces: Dictionary,
-	immediate_action := false
+	immediate_action := false,
+	abilities: Dictionary = {}
 ) -> Dictionary:
 	var gate := _check(state)
 	if not gate.ok:
@@ -63,6 +65,7 @@ static func spawn_piece(
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, clamped_star)
 	StarRulesScript.apply_to_unit(unit, piece, state.star_scaling)
+	StealthRulesScript.apply_on_deploy(unit, abilities)
 	if not immediate_action:
 		KeywordRulesScript.mark_summoned(unit)
 	if not state.board.place(unit_id, cell):
@@ -94,6 +97,7 @@ static func clear_units(state) -> Dictionary:
 				continue
 			state.board.remove_at(unit.pos)
 			player.remove_unit(str(unit.battle_unit_id))
+			state.clear_marks_targeting(str(unit.battle_unit_id))
 			removed += 1
 		player.clear_bench()
 	return {"ok": true, "error_code": "", "removed": removed}

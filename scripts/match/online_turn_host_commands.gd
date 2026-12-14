@@ -273,6 +273,24 @@ func on_command_received(side: String, command: String, payload: Dictionary) -> 
 		_f._refresh()
 		return
 
+	if command == _f.COMMAND_USE_ENHANCEMENT:
+		var enhancement_payload: Dictionary = PARSERS.parse_enhancement(payload)
+		if enhancement_payload.is_empty():
+			resync_client()
+			return
+		var enhancement_result: Dictionary = _f.director.use_enhancement(
+			str(enhancement_payload["caster"]),
+			str(enhancement_payload["enhancement"]),
+			str(enhancement_payload.get("target", ""))
+		)
+		if not bool(enhancement_result.get("ok", false)):
+			resync_client()
+			return
+		_f._clear_selection()
+		_f._broadcast_snapshot()
+		_f._refresh()
+		return
+
 	if command == _f.COMMAND_ATTACK_UNIT:
 		var attack_payload: Dictionary = PARSERS.parse_attack(payload)
 		if attack_payload.is_empty():

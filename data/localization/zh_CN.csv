@@ -1,6 +1,6 @@
 key,zh_CN,en
 piece.ink_blade.name,墨刀客,Ink Blade
-piece.ink_blade.desc,墨庭的基础近战单位。,
+piece.ink_blade.desc,墨庭的基础近战单位；上阵时隐去身形 1 回合。,
 piece.jade_spirit.name,玉灵,Jade Spirit
 piece.jade_spirit.desc,玉京的远程法术单位。,
 piece.ink_scribe.name,墨笔客,Ink Scribe
@@ -24,10 +24,12 @@ keyword.first_strike.name,先攻,First Strike
 keyword.first_strike.desc,部署到棋盘的当回合即可行动，不受召唤失调影响。,
 ability.monkey_somersault_cloud.name,筋斗云,Somersault Cloud
 ability.monkey_somersault_cloud.desc,位于敌方区域时可用：腾云移动到己方两行的一个空格，不消耗行动，每回合 1 次，并获得 1 个尚未拥有的随机强化。,
-ability.monkey_enhance_anshen.name,安身术,Steady Body
-ability.monkey_enhance_anshen.desc,效果尚未接入。,
+ability.monkey_enhance_yinshen.name,隐身法,Invisibility
+ability.monkey_enhance_yinshen.desc,消耗 1 金与本次行动：隐身 3 回合（己方、敌方各 3，当回合算己方第 1 回合）。隐身期间不能被敌方攻击或技能直接指向；攻击或使用筋斗云后立即解除。,1 gold + your action: stealth for 3 rounds (3 of yours + 3 enemy, current turn counts). Enemies cannot directly target you; attacking or using the cloud breaks it.
+ability.ink_veil.name,隐锋,Ink Veil
+ability.ink_veil.desc,部署上阵时自动隐身 1 回合（己方、敌方各 1），不消耗行动。隐身期间不能被敌方攻击或技能直接指向；攻击后立即解除。,On deploy, gain stealth for 1 round (1 of yours + 1 enemy) without spending your action. Enemies cannot directly target you; attacking breaks it.
 ability.monkey_enhance_huoyan.name,火眼金睛,Fiery Eyes
-ability.monkey_enhance_huoyan.desc,效果尚未接入。,
+ability.monkey_enhance_huoyan.desc,被动：无视敌方隐身，可直接攻击或用技能指定隐身目标。主动：1 金，不占行动，每回合 1 次；标记一个敌方棋子，若其隐身则立刻显形。猴哥对其下一次普攻最终伤害 +2（英雄不生效）；标记持续 3 回合（3 己方 + 3 敌方），或直到下一次普攻命中。,Passive: ignore enemy stealth and directly attack or target stealthed enemies. Active: 1 gold; no action; once per turn. Mark an enemy. If it is stealthed reveal it. The monkey's next basic attack against it deals +2 final damage (not against heroes). The mark lasts 3 rounds (3 yours + 3 enemy) or until the next basic attack hits.
 ability.monkey_enhance_dingshen.name,定身术,Immobilize
 ability.monkey_enhance_dingshen.desc,效果尚未接入。,
 ability.monkey_enhance_ruyi.name,如意金箍棒,Ruyi Jingu Bang
@@ -54,6 +56,17 @@ faction.zoo.desc,来自动物园的兽群。,
 piece.huge_root.name,硕根,Huge Root
 piece.huge_root.desc,卷王阵营的扎根基石。,
 ability.involution.name,内卷,Involution
-ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2，3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
+ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2 并有 20% 概率从五个关键词中随机获得一个（等概率；反伤可叠加，其余不可重复），3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
 faction.juan_wang.name,卷王,Juan Wang
 faction.juan_wang.desc,以不断内卷壮大的阵营。,
+keyword.divine_shield.name,圣盾,Divine Shield
+keyword.divine_shield.desc,全额抵挡下一次伤害，然后圣盾破碎。,
+keyword.taunt.name,嘲讽,Taunt
+keyword.taunt.desc,射程内的敌方普攻必须先选择此单位；隐身时失效。,
+keyword.windfury.name,风怒,Windfury
+keyword.windfury.desc,每回合可以普攻两次。,
+keyword.lifesteal.name,吸血,Lifesteal
+keyword.lifesteal.desc,普攻造成伤害后回复生命；攻击英雄时改为回复己方英雄。,
+keyword.thorns.name,反伤,Thorns
+keyword.thorns.desc,受到普攻伤害后，对攻击者造成等于反伤值的伤害。,
+

@@ -324,6 +324,11 @@ func unit_view(unit_id: String):
 	return _units.unit_view(unit_id)
 
 
+## 移除单位视图（死亡动画结束后由 board_combat_fx 调用）。
+func remove_unit_view(unit_id: String) -> void:
+	_units.remove_unit_view(unit_id)
+
+
 ## 攻击/受击动画期间锁住单位坐标，避免快照同步把前冲位置立刻拉回格子。
 func begin_unit_animation(unit_id: String) -> void:
 	_units.begin_unit_animation(unit_id)
@@ -348,9 +353,17 @@ func play_attack(
 	target_id: String,
 	damage: int,
 	ranged: bool,
-	target_hp := -1
+	target_hp := -1,
+	bonus_damage := 0
 ) -> float:
-	return _combat_fx.play_attack(attacker_id, target_id, damage, ranged, target_hp)
+	return _combat_fx.play_attack(
+		attacker_id, target_id, damage, ranged, target_hp, bonus_damage
+	)
+
+
+## 火眼金睛表现：眼睛金光 + 金色视线 + 目标金环；返回时长。
+func play_huoyan(caster_id: String, target_id: String, revealed: bool) -> float:
+	return _combat_fx.play_huoyan(caster_id, target_id, revealed)
 
 
 ## 播放一次技能表现（ink_slash / jade_chime）；返回表现时长。

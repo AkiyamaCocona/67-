@@ -12,6 +12,8 @@ signal cloud_cancelled
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 
 var _board = null
+## 选目标聚焦层（压暗/目标高亮/呼吸提示）；可为 null。
+var _focus = null
 var _get_state: Callable
 var _can_interact: Callable
 
@@ -23,12 +25,13 @@ var _cells: Dictionary = {}
 var _pending_cell := Vector2i(-1, -1)
 
 
-func setup(board, get_state: Callable, can_interact: Callable) -> void:
+func setup(board, get_state: Callable, can_interact: Callable, focus = null) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_board = board
 	_get_state = get_state
 	_can_interact = can_interact
+	_focus = focus
 	set_process_input(false)
 
 
@@ -59,6 +62,8 @@ func begin(caster_id_value: String, ability: Dictionary, cells: Array) -> bool:
 		highlights.append(pos)
 	_board.set_move_targets(highlights)
 	_active = true
+	if is_instance_valid(_focus):
+		_focus.begin("请选择一个目标", _board, highlights, "move")
 	set_process_input(true)
 	return true
 
@@ -72,6 +77,8 @@ func cancel() -> void:
 	_pending_cell = Vector2i(-1, -1)
 	if is_instance_valid(_board):
 		_board.clear_move_targets()
+	if is_instance_valid(_focus):
+		_focus.end()
 	set_process_input(false)
 	cloud_cancelled.emit()
 
@@ -100,6 +107,13 @@ func _input(event: InputEvent) -> void:
 		cancel()
 		return
 
+	if event is InputEventMouseMotion:
+		# 悬停到合法落点即视为正式开始选择：收起中央提示。
+		if is_instance_valid(_focus) \
+			and _valid_cell(_board.cell_at_global(get_global_mouse_position())):
+			_focus.begin_selection()
+		return
+
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index == MOUSE_BUTTON_LEFT:
@@ -107,6 +121,8 @@ func _input(event: InputEvent) -> void:
 				var cell: Vector2i = _board.cell_at_global(get_global_mouse_position())
 				if _valid_cell(cell):
 					_pending_cell = cell
+					if is_instance_valid(_focus):
+						_focus.begin_selection()
 				else:
 					cancel()
 				get_viewport().set_input_as_handled()
@@ -149,6 +165,8 @@ func _finish_with(cell: Vector2i) -> void:
 	_pending_cell = Vector2i(-1, -1)
 	if is_instance_valid(_board):
 		_board.clear_move_targets()
+	if is_instance_valid(_focus):
+		_focus.end()
 	set_process_input(false)
 	cloud_targeted.emit(caster_id_value, ability_id, cell)
 

@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 match_snapshot.gd 的 is_valid() 与应用入口调用；不碰节点/RPC/文件。
 
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 
 
 static func is_valid(snapshot: Dictionary) -> bool:
@@ -75,6 +76,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if pending_merge.has("enhancements") \
 			and not _is_enhancements(pending_merge.get("enhancements")):
 			return false
+		if pending_merge.has("stealth") and not _is_stealth(pending_merge.get("stealth")):
+			return false
+		if pending_merge.has("keywords") and not _is_keyword_stacks(pending_merge.get("keywords")):
+			return false
 	var pending_chest = snapshot.get("pending_chest", {})
 	if typeof(pending_chest) != TYPE_DICTIONARY:
 		return false
@@ -94,6 +99,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if not _is_number(snapshot.get("cloud_seq", 0)):
 		return false
 	if typeof(snapshot.get("cloud_events", [])) != TYPE_ARRAY:
+		return false
+	if not _is_number(snapshot.get("huoyan_seq", 0)):
+		return false
+	if typeof(snapshot.get("huoyan_events", [])) != TYPE_ARRAY:
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -159,6 +168,10 @@ static func _is_valid_bench(bench: Variant) -> bool:
 			return false
 		if value.has("enhancements") and not _is_enhancements(value.get("enhancements")):
 			return false
+		if value.has("stealth") and not _is_stealth(value.get("stealth")):
+			return false
+		if value.has("keywords") and not _is_keyword_stacks(value.get("keywords")):
+			return false
 	return true
 
 
@@ -220,6 +233,10 @@ static func _is_valid_unit(entry: Variant) -> bool:
 			return false
 	if entry.has("traits") and typeof(entry.get("traits")) != TYPE_ARRAY:
 		return false
+	if entry.has("keyword_stacks") and not _is_keyword_stacks(entry.get("keyword_stacks")):
+		return false
+	if entry.has("moved") and typeof(entry.get("moved")) != TYPE_BOOL:
+		return false
 	if not _is_bonuses(entry.get("bonuses", {})):
 		return false
 	if not _is_ability_bonuses(entry.get("ability_bonuses", {})):
@@ -227,6 +244,14 @@ static func _is_valid_unit(entry: Variant) -> bool:
 	if entry.has("enhancements") and not _is_enhancements(entry.get("enhancements")):
 		return false
 	if entry.has("cloud_used") and typeof(entry.get("cloud_used")) != TYPE_BOOL:
+		return false
+	if not _is_stealth(entry.get("stealth", 0)):
+		return false
+	if typeof(entry.get("mark_target", "")) != TYPE_STRING:
+		return false
+	if int(entry.get("mark_turns", 0)) < 0 or int(entry.get("mark_turns", 0)) > 12:
+		return false
+	if entry.has("huoyan_used") and typeof(entry.get("huoyan_used")) != TYPE_BOOL:
 		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
@@ -256,6 +281,31 @@ static func _is_enhancements(value: Variant) -> bool:
 			return false
 		seen[str(item)] = true
 		if seen.size() > 32:
+			return false
+	return true
+
+
+## 隐身剩余半回合数：0–MAX_HALF_TURNS 的数字。
+static func _is_stealth(value: Variant) -> bool:
+	if not _is_number(value):
+		return false
+	return int(value) >= 0 and int(value) <= StealthRulesScript.MAX_HALF_TURNS
+
+
+## 关键词层数：字符串键 → 1–99 的整数。
+static func _is_keyword_stacks(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var entries: Dictionary = value
+	if entries.size() > 16:
+		return false
+	for key in entries:
+		if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
+			return false
+		if not _is_number(entries[key]):
+			return false
+		var amount := int(entries[key])
+		if amount < 1 or amount > 99:
 			return false
 	return true
 

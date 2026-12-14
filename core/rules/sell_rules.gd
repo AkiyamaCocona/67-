@@ -68,6 +68,7 @@ static func sell_unit(
 	if state.board.unit_at(cell) == unit.battle_unit_id:
 		state.board.remove_at(cell)
 	player.remove_unit(unit.battle_unit_id)
+	state.clear_marks_targeting(unit.battle_unit_id)
 
 	var gold := maxi(0, int(sell_gold))
 	player.gold += gold

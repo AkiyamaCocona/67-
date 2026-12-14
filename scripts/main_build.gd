@@ -100,6 +100,15 @@ func build_attack_layer() -> void:
 	_m.add_child(_m._attack_arrow)
 
 
+## 技能选目标聚焦层：压暗全屏、重绘目标高亮、显示呼吸提示；
+## 纯本机表现，联机不新增命令或快照字段。
+func build_targeting_focus() -> void:
+	_m._targeting_focus = _m.TARGETING_FOCUS_SCRIPT.new()
+	_m._targeting_focus.name = "TargetingFocus"
+	_m.add_child(_m._targeting_focus)
+	_m._targeting_focus.setup(_m._kai_font)
+
+
 ## 拖拽层放在商店/备战席之上、设置层之下。
 func build_drag_layer() -> void:
 	_m._drag_layer = _m.DRAG_LAYER_SCRIPT.new()

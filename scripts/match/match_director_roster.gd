@@ -27,7 +27,8 @@ func buy_piece(slot_index: int, target: Dictionary) -> Dictionary:
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	var result: Dictionary = DeploymentRulesScript.buy_from_shop(
-		state, state.active_side, slot_index, target, _d.pieces, _d.chest_reward
+		state, state.active_side, slot_index, target, _d.pieces, _d.chest_reward,
+		_d.abilities
 	)
 	if bool(result.get("ok", false)):
 		_d.emit_merge_if_any()
@@ -44,7 +45,8 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	var result: Dictionary = DeploymentRulesScript.deploy_from_bench(
-		state, state.active_side, bench_index, cell, _d.pieces, _d.chest_reward
+		state, state.active_side, bench_index, cell, _d.pieces, _d.chest_reward,
+		_d.abilities
 	)
 	if bool(result.get("ok", false)):
 		_d.emit_merge_if_any()
@@ -116,7 +118,9 @@ func place_merged_piece(side: String, cell: Vector2i) -> Dictionary:
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST}
 	if side != state.active_side:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_NOT_YOUR_TURN}
-	var result: Dictionary = MergeRulesScript.place_pending(state, side, cell, _d.pieces)
+	var result: Dictionary = MergeRulesScript.place_pending(
+		state, side, cell, _d.pieces, _d.abilities
+	)
 	if bool(result.get("ok", false)):
 		# 待放置的 2★/3★ 落盘后同样给宝箱；三合结算后仍无空格则丢失。
 		var chest := ChestRulesScript.grant(

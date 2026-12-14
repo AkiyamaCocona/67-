@@ -16,6 +16,8 @@ const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 
 const TARGET_BOARD := "board"
 const TARGET_BENCH := "bench"
@@ -45,7 +47,8 @@ static func buy_from_shop(
 	slot_index: int,
 	target: Dictionary,
 	pieces: Dictionary,
-	reward_rule: Dictionary = {}
+	reward_rule: Dictionary = {},
+	abilities: Dictionary = {}
 ) -> Dictionary:
 	var gate := _check_turn(state, side)
 	if not gate.ok:
@@ -87,7 +90,8 @@ static func buy_from_shop(
 		var cell: Vector2i = placement["cell"]
 		var unit_id := _next_unit_id(player, piece_id)
 		var unit = _make_unit(
-			unit_id, piece_id, piece, side, cell, star, {}, state.star_scaling
+			unit_id, piece_id, piece, side, cell, star, {}, state.star_scaling,
+			[], 0, abilities
 		)
 		if not state.board.place(unit_id, cell):
 			# 理论上已校验过占用；回滚，避免半途状态。
@@ -120,7 +124,8 @@ static func deploy_from_bench(
 	bench_index: int,
 	cell: Vector2i,
 	pieces: Dictionary,
-	reward_rule: Dictionary = {}
+	reward_rule: Dictionary = {},
+	abilities: Dictionary = {}
 ) -> Dictionary:
 	var gate := _check_turn(state, side)
 	if not gate.ok:
@@ -138,6 +143,8 @@ static func deploy_from_bench(
 	var star: int = player.bench_star(bench_index)
 	var bonuses: Dictionary = player.bench_bonuses(bench_index)
 	var enhancements: Array[String] = player.bench_enhancements(bench_index)
+	var stealth: int = player.bench_stealth(bench_index)
+	var keywords: Dictionary = player.bench_keywords(bench_index)
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -153,7 +160,7 @@ static func deploy_from_bench(
 	var unit_id := _next_unit_id(player, piece_id)
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
-		enhancements
+		enhancements, stealth, abilities, keywords
 	)
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
@@ -235,11 +242,20 @@ static func _make_unit(
 	star: int,
 	bonuses: Dictionary,
 	star_scaling: Dictionary,
-	enhancements: Array = []
+	enhancements: Array = [],
+	stealth := 0,
+	abilities: Dictionary = {},
+	keywords: Dictionary = {}
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	# 完整关键词状态覆盖；空表示沿用棋子固有词条。
+	if not keywords.is_empty():
+		KeywordRulesScript.restore_keyword_state(unit, keywords)
 	unit.set_enhancements(enhancements)
+	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
+	unit.begin_stealth(int(stealth))
+	StealthRulesScript.apply_on_deploy(unit, abilities)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	# 新上阵：召唤失调（先攻词条除外）。
 	KeywordRulesScript.mark_summoned(unit)

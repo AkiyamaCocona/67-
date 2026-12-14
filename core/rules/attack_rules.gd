@@ -15,6 +15,10 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -25,6 +29,7 @@ const ERR_WRONG_SIDE := "ERR_WRONG_SIDE"
 const ERR_OUT_OF_RANGE := "ERR_OUT_OF_RANGE"
 const ERR_NO_TARGET := "ERR_NO_TARGET"
 const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
+const ERR_TAUNT := "ERR_TAUNT"
 
 
 ## 该单位现在能否开始一次攻击（不要求范围内一定存在目标）。
@@ -54,19 +59,40 @@ static func attack_targets(state, attacker) -> Dictionary:
 		var target = state.find_unit(target_id)
 		if not _is_enemy_alive(attacker, target):
 			continue
+		# 隐身法：不能被敌方直接指向；火眼金睛 truesight 例外。
+		if StealthRulesScript.blocks_targeting(attacker.side, target, attacker):
+			continue
 		if not TargetingRulesScript.can_attack_unit(attacker, target):
 			continue
 		result[cell] = target_id
-	return result
+	return _apply_taunt(state, attacker, result)
 
 
 ## 攻击是否合法。UI 的准星和房主的命令校验共用这一套。
 static func can_attack(state, attacker, target) -> bool:
-	if not _can_act_now(state, attacker):
+	if target == null:
 		return false
-	if not _is_enemy_alive(attacker, target):
-		return false
-	return TargetingRulesScript.can_attack_unit(attacker, target)
+	var allowed := attack_targets(state, attacker)
+	return allowed.values().has(str(target.battle_unit_id))
+
+
+## 嘲讽：射程内存在可攻击的嘲讽者时，普攻只能选嘲讽者。
+## taunt_immune 的攻击者不受限制；隐身中的嘲讽者不算生效。
+static func _apply_taunt(state, attacker, targets: Dictionary) -> Dictionary:
+	if targets.is_empty() or KeywordRulesScript.is_taunt_immune(attacker):
+		return targets
+	var taunt_cells: Dictionary = {}
+	for cell in targets:
+		var target = state.find_unit(str(targets[cell]))
+		if KeywordRulesScript.taunt_active(target):
+			taunt_cells[cell] = true
+	if taunt_cells.is_empty():
+		return targets
+	var filtered: Dictionary = {}
+	for cell in targets:
+		if taunt_cells.has(cell):
+			filtered[cell] = targets[cell]
+	return filtered
 
 
 ## 本次攻击造成的伤害（不含死亡结算）。
@@ -77,7 +103,8 @@ static func damage_for(state, attacker, target) -> int:
 		return hero_damage_for(state, attacker)
 	if target.is_hero:
 		return maxi(0, int(attacker.rarity))
-	return DamagePipelineScript.compute_damage(attacker, target, 1.0)
+	return DamagePipelineScript.compute_damage(attacker, target, 1.0) \
+		+ HuoyanRulesScript.bonus_for(attacker, target)
 
 
 ## 英雄攻击的点数伤害：左上角展示星级 = 当前商店等级。
@@ -102,7 +129,7 @@ static func apply_attack(state, attacker_id: String, target_id: String) -> Dicti
 		return _fail(ERR_NO_UNIT)
 	if attacker.side != state.active_side:
 		return _fail(ERR_NOT_YOUR_TURN)
-	if not ActionWindowScript.is_actionable(attacker, state.active_side):
+	if not _can_act_now(state, attacker):
 		return _fail(ERR_CANNOT_ACT)
 
 	var target = state.find_unit(target_id)
@@ -114,39 +141,61 @@ static func apply_attack(state, attacker_id: String, target_id: String) -> Dicti
 		return _fail(ERR_WRONG_SIDE)
 	if not TargetingRulesScript.can_attack_unit(attacker, target):
 		return _fail(ERR_OUT_OF_RANGE)
+	# 嘲讽：射程内有可攻击的嘲讽者时不能打别人。
+	var allowed := attack_targets(state, attacker)
+	if not allowed.values().has(target.battle_unit_id):
+		return _fail(ERR_TAUNT)
 
+	var huoyan_bonus := HuoyanRulesScript.bonus_for(attacker, target)
 	var damage := damage_for(state, attacker, target)
-	var applied := 0
-	if attacker.is_hero or target.is_hero:
-		# 英雄点数伤害：英雄打英雄/普通、普通打英雄都直接扣 HP。
-		applied = int(target.take_damage(damage))
-	else:
-		# 普通棋子打普通棋子：以 ATK 为基础走普通伤害管线。
-		applied = DamagePipelineScript.apply_damage(attacker, target, 1.0)
+	# 战斗批次：伤害 → 反伤 → 吸血；死亡检查在批次末尾统一做。
+	var resolution: Dictionary = CombatResolutionScript.resolve_basic_attack(
+		state, attacker, target, damage
+	)
+	var hp_lost := int(resolution.get("damage", 0))
+	var blocked := bool(resolution.get("blocked", false))
+	var reported := 0 if blocked else damage
 
 	var ranged: bool = attacker.rng > 1
 	var events: Array[Dictionary] = [{
 		"type": "unit_attack",
 		"attacker_id": attacker_id,
 		"target_id": target_id,
-		"damage": applied,
+		"damage": reported,
+		"hp_lost": hp_lost,
+		"blocked": blocked,
+		"reflected": int(resolution.get("reflected", 0)),
+		"healed": int(resolution.get("healed", 0)),
 		"target_hp": maxi(0, int(target.hp)),
 		"ranged": ranged,
+		"huoyan_bonus": huoyan_bonus,
 	}]
+	for effect_event in resolution.get("events", []):
+		events.append(effect_event)
 	var winner: String = MatchFlowScript.check_match_end(state)
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})
 
-	attacker.mark_acted()
+	# 火眼金睛：普攻命中标记目标后消耗标记（英雄目标也消耗，但不加伤害）。
+	HuoyanRulesScript.consume_mark(attacker, target)
+	# 隐身法：攻击后立即破隐（攻击本体照常结算）。
+	attacker.break_stealth()
+	# 记录本次普攻；风怒的第二次攻击靠 attacks_made 判定。
+	attacker.mark_attack()
 
 	return {
 		"ok": true,
 		"error_code": "",
 		"attacker_id": attacker_id,
 		"target_id": target_id,
-		"damage": applied,
+		"damage": reported,
+		"hp_lost": hp_lost,
+		"blocked": blocked,
+		"reflected": int(resolution.get("reflected", 0)),
+		"healed": int(resolution.get("healed", 0)),
 		"target_hp": maxi(0, int(target.hp)),
 		"ranged": ranged,
+		"huoyan_bonus": huoyan_bonus,
 		"winner": winner,
 		"events": events,
 	}
@@ -159,7 +208,10 @@ static func _can_act_now(state, unit) -> bool:
 		return false
 	if unit.side != state.active_side:
 		return false
-	return ActionWindowScript.is_actionable(unit, state.active_side)
+	if ActionWindowScript.is_actionable(unit, state.active_side):
+		return true
+	# 风怒第二击 / 「移动后仍可普攻」：本回合已行动，但还能追加普攻。
+	return KeywordRulesScript.can_attack_extra(unit)
 
 
 static func _is_enemy_alive(attacker, target) -> bool:

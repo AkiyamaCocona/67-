@@ -11,14 +11,17 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const PassiveRulesScript = preload("res://core/rules/passive_rules.gd")
 
 
-## 可指定掷骰结果并统计调用次数的假 RNG。
+## 可指定掷骰结果并统计调用次数的假 RNG；queue 非空时按顺序取。
 class FixedRNG:
 	var value := 1
+	var queue: Array = []
 	var calls := 0
 
-	func randi_range(_from: int, _to: int) -> int:
+	func randi_range(from: int, to: int) -> int:
 		calls += 1
-		return value
+		if not queue.is_empty():
+			return clampi(int(queue.pop_front()), from, to)
+		return clampi(value, from, to)
 
 
 func _hero_def() -> Dictionary:
@@ -59,10 +62,35 @@ func _involution() -> Dictionary:
 	}
 
 
+func _involution_with_pool() -> Dictionary:
+	var ability := _involution()
+	ability["star_effects"]["2"] = [{
+		"weight": 100,
+		"hp": 2,
+		"atk": 2,
+		"keyword_chance": 20,
+		"keyword_pool": [
+			{"keyword": "divine_shield", "shares": 1, "max_stacks": 1},
+			{"keyword": "taunt", "shares": 1, "max_stacks": 1},
+			{"keyword": "windfury", "shares": 1, "max_stacks": 1},
+			{"keyword": "lifesteal", "shares": 1, "max_stacks": 1},
+			{"keyword": "thorns", "shares": 1, "max_stacks": 99},
+		],
+	}]
+	return ability
+
+
 func _abilities() -> Dictionary:
 	return {
 		"basic_attack": {"id": "basic_attack", "type": "basic"},
 		"involution": _involution(),
+	}
+
+
+func _abilities_with_pool() -> Dictionary:
+	return {
+		"basic_attack": {"id": "basic_attack", "type": "basic"},
+		"involution": _involution_with_pool(),
 	}
 
 
@@ -214,6 +242,75 @@ func test_multiple_roots_independent() -> void:
 	assert_eq(events.size(), 2, "each root triggers")
 	assert_eq(int(a.hp), 3, "first root gains")
 	assert_eq(int(b.hp), 3, "second root gains")
+
+
+func test_two_star_keyword_pool_draws_on_trigger() -> void:
+	var state = _state()
+	var root = _add_root(state, Vector2i(3, 6), 2)
+	var rng := FixedRNG.new()
+	rng.queue = [20, 1]
+	var events: Array = PassiveRulesScript.resolve_turn_end(
+		state, "player", _abilities_with_pool(), rng
+	)
+	assert_eq(events.size(), 1, "passive triggers")
+	assert_true(root.has_trait("divine_shield"), "keyword granted")
+	assert_eq(str(events[0].get("keyword", "")), "divine_shield", "event records keyword")
+	assert_eq(rng.calls, 2, "chance roll + keyword roll")
+
+
+func test_two_star_keyword_chance_can_fail() -> void:
+	var state = _state()
+	var root = _add_root(state, Vector2i(3, 6), 2)
+	var rng := FixedRNG.new()
+	rng.queue = [21]
+	PassiveRulesScript.resolve_turn_end(state, "player", _abilities_with_pool(), rng)
+	assert_eq(root.traits.size(), 0, "no keyword")
+	assert_eq(rng.calls, 1, "only the chance roll")
+
+
+func test_acted_root_does_not_roll_keyword() -> void:
+	var state = _state()
+	var root = _add_root(state, Vector2i(3, 6), 2)
+	root.mark_acted()
+	var rng := FixedRNG.new()
+	rng.queue = [20, 1]
+	var events: Array = PassiveRulesScript.resolve_turn_end(
+		state, "player", _abilities_with_pool(), rng
+	)
+	assert_eq(events.size(), 0, "no passive trigger")
+	assert_eq(rng.calls, 0, "no roll when involution does not actually trigger")
+	assert_eq(root.traits.size(), 0, "no keyword")
+
+
+func test_three_star_does_not_use_two_star_pool() -> void:
+	var state = _state()
+	var root = _add_root(state, Vector2i(3, 6), 3)
+	var rng := FixedRNG.new()
+	rng.queue = [20, 1]
+	PassiveRulesScript.resolve_turn_end(state, "player", _abilities_with_pool(), rng)
+	assert_eq(rng.calls, 0, "3 star has no 2 star pool")
+	assert_eq(root.traits.size(), 0, "no keyword")
+
+
+func test_two_star_pool_skips_owned_keyword() -> void:
+	var state = _state()
+	var root = _add_root(state, Vector2i(3, 6), 2)
+	root.add_trait("taunt")
+	var rng := FixedRNG.new()
+	rng.queue = [20, 2]
+	PassiveRulesScript.resolve_turn_end(state, "player", _abilities_with_pool(), rng)
+	assert_eq(root.keyword_value("taunt"), 1, "taunt stays single")
+	assert_true(root.has_trait("windfury"), "second eligible keyword drawn")
+
+
+func test_thorns_stack_across_triggers() -> void:
+	var state = _state()
+	var root = _add_root(state, Vector2i(3, 6), 2)
+	for i in range(2):
+		var rng := FixedRNG.new()
+		rng.queue = [20, 5]
+		PassiveRulesScript.resolve_turn_end(state, "player", _abilities_with_pool(), rng)
+	assert_eq(root.keyword_value("thorns"), 2, "thorns stacks each trigger")
 
 
 func test_end_turn_applies_and_keeps_bonus() -> void:

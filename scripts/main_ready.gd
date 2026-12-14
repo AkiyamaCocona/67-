@@ -63,6 +63,7 @@ static func ready(view) -> void:
 	view._build_wiring.build_background()
 	view._build_wiring.build_board()
 	view._build_wiring.build_attack_layer()
+	view._build_wiring.build_targeting_focus()
 	view._board.set_style(view._style_index)
 	view._ornaments.build_left()
 	view._ornaments.build_right()

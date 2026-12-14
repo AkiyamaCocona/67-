@@ -130,6 +130,18 @@ static func parse_ability(payload: Dictionary) -> Dictionary:
 	return {"caster": caster_id, "ability": ability_id, "target": target_id}
 
 
+static func parse_enhancement(payload: Dictionary) -> Dictionary:
+	var caster_id := str(payload.get("caster", ""))
+	var enhancement_id := str(payload.get("enhancement", ""))
+	if caster_id == "" or enhancement_id == "":
+		return {}
+	return {
+		"caster": caster_id,
+		"enhancement": enhancement_id,
+		"target": str(payload.get("target", "")),
+	}
+
+
 static func parse_move(payload: Dictionary) -> Dictionary:
 	var unit_id := str(payload.get("unit_id", ""))
 	var to = payload.get("to", null)

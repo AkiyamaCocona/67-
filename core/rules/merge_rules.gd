@@ -18,6 +18,8 @@ const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 
 const MERGE_COUNT := 3
 const MAX_STAR := 3
@@ -50,12 +52,14 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 	var merges: Array = []
 	var recycled := false
 	while current_star < MAX_STAR:
-		var copies := _collect_copies(state, side, piece_id, current_star)
+		var copies := _collect_copies(state, side, piece_id, current_star, pieces)
 		if copies.size() < MERGE_COUNT:
 			break
 		var selected: Array = copies.slice(0, MERGE_COUNT)
 		var bonuses := StarRulesScript.merge_bonuses(selected)
 		var enhancements := _merge_enhancements(selected)
+		var stealth := _merge_stealth(selected)
+		var keywords := _merge_keywords(selected)
 		var sources: Array = []
 		for copy in selected:
 			sources.append({
@@ -68,13 +72,15 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			_remove_copy(state, player, copy)
 		var next_star := current_star + 1
 		var placement := _place_merged(
-			state, side, player, piece_id, next_star, bonuses, enhancements
+			state, side, player, piece_id, next_star, bonuses, enhancements, stealth, keywords
 		)
 		placement["side"] = side
 		placement["from_star"] = current_star
 		placement["to_star"] = next_star
 		placement["bonuses"] = bonuses
 		placement["enhancements"] = enhancements
+		placement["stealth"] = stealth
+		placement["keywords"] = keywords.duplicate(true)
 		placement["sources"] = sources
 		merges.append(placement.duplicate(true))
 		if str(placement.get("kind", "")) == "recycled":
@@ -99,7 +105,9 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 
 
 ## 玩家为待放置的合成棋子选一个己方两行空格。
-static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionary) -> Dictionary:
+static func place_pending(
+	state, side: String, cell: Vector2i, pieces: Dictionary, abilities: Dictionary = {}
+) -> Dictionary:
 	if state == null or state.board == null:
 		return _fail(ERR_NO_MATCH)
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
@@ -116,6 +124,9 @@ static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionar
 	var star: int = clampi(int(pending.get("star", 1)), 1, MAX_STAR)
 	var bonuses: Dictionary = pending.get("bonuses", {})
 	var enhancements: Array = pending.get("enhancements", [])
+	var stealth: int = maxi(0, int(pending.get("stealth", 0)))
+	var keywords: Dictionary = pending.get("keywords", {}) \
+		if typeof(pending.get("keywords", {})) == TYPE_DICTIONARY else {}
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -128,7 +139,7 @@ static func place_pending(state, side: String, cell: Vector2i, pieces: Dictionar
 	var unit_id := _next_unit_id(player, piece_id)
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
-		enhancements
+		enhancements, stealth, abilities, keywords
 	)
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
@@ -157,7 +168,9 @@ static func pending_cells(state, side: String) -> Array:
 	return cells
 
 
-static func _collect_copies(state, side: String, piece_id: String, star: int) -> Array:
+static func _collect_copies(
+	state, side: String, piece_id: String, star: int, pieces: Dictionary = {}
+) -> Array:
 	var player = state.get_player(side)
 	var copies: Array = []
 	if player == null:
@@ -180,17 +193,25 @@ static func _collect_copies(state, side: String, piece_id: String, star: int) ->
 			"cell": unit.pos,
 			"bonuses": unit.bonuses.duplicate(true),
 			"enhancements": unit.enhancements.duplicate(),
+			"stealth": int(unit.stealth_half_turns),
+			"keywords": unit.keyword_stacks.duplicate(true),
 		})
 
 	player.ensure_bench()
 	for i in player.bench.size():
 		if player.bench_piece(i) != piece_id or player.bench_star(i) != star:
 			continue
+		# 旧备战席条目没有 keywords 时按棋子固有词条补全，保证合并结果是完整状态。
+		var bench_keywords: Dictionary = player.bench_keywords(i)
+		if bench_keywords.is_empty():
+			bench_keywords = KeywordRulesScript.innate_keywords(pieces.get(piece_id, {}))
 		copies.append({
 			"kind": "bench",
 			"index": i,
 			"bonuses": player.bench_bonuses(i),
 			"enhancements": player.bench_enhancements(i),
+			"stealth": player.bench_stealth(i),
+			"keywords": bench_keywords,
 		})
 	return copies
 
@@ -203,6 +224,7 @@ static func _remove_copy(state, player, copy: Dictionary) -> void:
 		if state.board.unit_at(unit.pos) == unit.battle_unit_id:
 			state.board.remove_at(unit.pos)
 		player.remove_unit(unit.battle_unit_id)
+		state.clear_marks_targeting(unit.battle_unit_id)
 	else:
 		player.set_bench_piece(int(copy.get("index", -1)), "")
 
@@ -214,12 +236,16 @@ static func _place_merged(
 	piece_id: String,
 	star: int,
 	bonuses: Dictionary,
-	enhancements: Array = []
+	enhancements: Array = [],
+	stealth := 0,
+	keywords: Dictionary = {}
 ) -> Dictionary:
 	player.ensure_bench()
 	var bench_index: int = player.first_empty_bench_for_merge()
 	if bench_index >= 0:
-		if player.set_bench_piece(bench_index, piece_id, star, bonuses, enhancements):
+		if player.set_bench_piece(
+			bench_index, piece_id, star, bonuses, enhancements, stealth, keywords
+		):
 			return {
 				"ok": true,
 				"error_code": "",
@@ -228,6 +254,8 @@ static func _place_merged(
 				"star": star,
 				"index": bench_index,
 				"enhancements": enhancements.duplicate(),
+				"stealth": int(stealth),
+				"keywords": keywords.duplicate(true),
 			}
 
 	if pending_cells(state, side).is_empty():
@@ -248,7 +276,10 @@ static func _place_merged(
 		"star": star,
 		"bonuses": bonuses.duplicate(true),
 		"enhancements": enhancements.duplicate(),
+		"stealth": int(stealth),
 	}
+	if not keywords.is_empty():
+		state.pending_merge["keywords"] = keywords.duplicate(true)
 	return {
 		"ok": true,
 		"error_code": "",
@@ -256,6 +287,8 @@ static func _place_merged(
 		"piece_id": piece_id,
 		"star": star,
 		"enhancements": enhancements.duplicate(),
+		"stealth": int(stealth),
+		"keywords": keywords.duplicate(true),
 	}
 
 
@@ -268,11 +301,20 @@ static func _make_unit(
 	star: int,
 	bonuses: Dictionary,
 	star_scaling: Dictionary,
-	enhancements: Array = []
+	enhancements: Array = [],
+	stealth := 0,
+	abilities: Dictionary = {},
+	keywords: Dictionary = {}
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	# 完整关键词状态覆盖；空表示沿用棋子固有词条。
+	if not keywords.is_empty():
+		KeywordRulesScript.restore_keyword_state(unit, keywords)
 	unit.set_enhancements(enhancements)
+	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
+	unit.begin_stealth(int(stealth))
+	StealthRulesScript.apply_on_deploy(unit, abilities)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	KeywordRulesScript.mark_summoned(unit)
 	return unit
@@ -281,6 +323,14 @@ static func _make_unit(
 static func _next_unit_id(player, piece_id: String) -> String:
 	player.unit_serial = int(player.unit_serial) + 1
 	return "%s_%s_%d" % [player.side, piece_id, int(player.unit_serial)]
+
+
+## 三合保留隐身剩余半回合：取合并来源中的最大值。
+static func _merge_stealth(selected: Array) -> int:
+	var best := 0
+	for copy in selected:
+		best = maxi(best, int(copy.get("stealth", 0)))
+	return best
 
 
 ## 三枚棋子的筋斗云强化合并：保留顺序、去重；已获得的强化不会丢失。
@@ -294,6 +344,28 @@ static func _merge_enhancements(selected: Array) -> Array:
 			var enhancement_id := str(value)
 			if enhancement_id != "" and not merged.has(enhancement_id):
 				merged.append(enhancement_id)
+	return merged
+
+
+## 三合关键词：取并集；可叠加的（反伤）数值相加，其余只留 1 层。
+static func _merge_keywords(selected: Array) -> Dictionary:
+	var merged: Dictionary = {}
+	for copy in selected:
+		var values = copy.get("keywords", {})
+		if typeof(values) != TYPE_DICTIONARY:
+			continue
+		for key in values:
+			var keyword_id := str(key)
+			var amount := maxi(0, int(values[key]))
+			if keyword_id == "" or amount <= 0:
+				continue
+			if keyword_id == KeywordRulesScript.THORNS:
+				merged[keyword_id] = mini(
+					KeywordRulesScript.MAX_THORNS,
+					int(merged.get(keyword_id, 0)) + amount
+				)
+			elif not merged.has(keyword_id):
+				merged[keyword_id] = 1
 	return merged
 
 

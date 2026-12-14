@@ -14,7 +14,7 @@
     "rng": 1
   },
   "tags": ["melee", "human"],
-  "abilities": ["basic_attack"],
+  "abilities": ["basic_attack", "ink_veil"],
   "attack_pattern": "any",
   "move_pattern": "orthogonal",
   "ai_role": "frontline",

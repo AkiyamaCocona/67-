@@ -12,7 +12,19 @@
       { "weight": 10, "hp": 10, "atk": 10 }
     ],
     "2": [
-      { "weight": 100, "hp": 2, "atk": 2 }
+      {
+        "weight": 100,
+        "hp": 2,
+        "atk": 2,
+        "keyword_chance": 20,
+        "keyword_pool": [
+          { "keyword": "divine_shield", "shares": 1, "max_stacks": 1 },
+          { "keyword": "taunt", "shares": 1, "max_stacks": 1 },
+          { "keyword": "windfury", "shares": 1, "max_stacks": 1 },
+          { "keyword": "lifesteal", "shares": 1, "max_stacks": 1 },
+          { "keyword": "thorns", "shares": 1, "max_stacks": 99 }
+        ]
+      }
     ],
     "3": [
       { "weight": 100, "hp": 4, "atk": 4 }

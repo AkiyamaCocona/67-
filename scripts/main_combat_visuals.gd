@@ -120,12 +120,13 @@ func on_unit_attacked(
 	target_id: String,
 	damage: int,
 	_target_hp: int,
-	ranged: bool
+	ranged: bool,
+	huoyan_bonus := 0
 ) -> void:
 	_m._cancel_result_wait()
 	if is_instance_valid(_m._board):
 		_m._last_attack_duration = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, _target_hp
+			attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus
 		)
 	_m._sync_all()
 
@@ -135,7 +136,8 @@ func on_client_attack_visual(
 	attacker_id: String,
 	target_id: String,
 	damage: int,
-	ranged: bool
+	ranged: bool,
+	huoyan_bonus := 0
 ) -> void:
 	_m._cancel_result_wait()
 	var target_hp := -1
@@ -146,7 +148,7 @@ func on_client_attack_visual(
 			if typeof(before_hp) == TYPE_INT or typeof(before_hp) == TYPE_FLOAT:
 				target_hp = maxi(0, int(before_hp) - damage)
 		_m._last_attack_duration = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, target_hp
+			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus
 		)
 	_m._sync_all()
 
@@ -171,6 +173,29 @@ func on_unit_skill_used(
 			visual_id, honorable, damage_bonus_after, damage_bonus_delta, target_hp
 		)
 	_m._sync_all()
+
+
+## 火眼金睛：本地/房主释放后播放金光与显形表现，再同步状态。
+func on_huoyan_used(
+	caster_id: String, target_id: String, revealed: bool, _mark_half_turns: int
+) -> void:
+	_m._cancel_result_wait()
+	if is_instance_valid(_m._board):
+		_m._board.play_huoyan(caster_id, target_id, revealed)
+	_m._sync_all()
+
+
+## 客机：快照里的公开火眼金睛事件 → 本地播放同一套表现。
+func on_client_huoyan_visual(events: Array) -> void:
+	for event in events:
+		if typeof(event) != TYPE_DICTIONARY:
+			continue
+		on_huoyan_used(
+			str(event.get("caster_id", "")),
+			str(event.get("target_id", "")),
+			bool(event.get("revealed", false)),
+			int(event.get("mark_half_turns", 0))
+		)
 
 
 ## 技能 JSON 的 visual.skill → 表现 id；缺省沿用墨锋的水墨残影。

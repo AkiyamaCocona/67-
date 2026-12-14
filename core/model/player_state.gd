@@ -250,7 +250,9 @@ func set_bench_piece(
 	piece_id: String,
 	star := 1,
 	bonuses: Dictionary = {},
-	enhancements: Array = []
+	enhancements: Array = [],
+	stealth := 0,
+	keywords: Dictionary = {}
 ) -> bool:
 	if not is_valid_bench_index(index):
 		return false
@@ -262,13 +264,31 @@ func set_bench_piece(
 		var enhancement_id := str(value)
 		if enhancement_id != "" and not stored.has(enhancement_id):
 			stored.append(enhancement_id)
-	bench[index] = {
+	var entry := {
 		"piece_id": piece_id,
 		"star": clampi(int(star), 1, 3),
 		"bonuses": bonuses.duplicate(true) if typeof(bonuses) == TYPE_DICTIONARY else {},
 		"enhancements": stored,
 	}
+	# 三合保留的隐身剩余半回合数；0 时不写入，保持旧条目形状。
+	if int(stealth) > 0:
+		entry["stealth"] = int(stealth)
+	# 关键词层数（反伤数值等）；空时不写入，保持旧条目形状。
+	if typeof(keywords) == TYPE_DICTIONARY and not (keywords as Dictionary).is_empty():
+		entry["keywords"] = (keywords as Dictionary).duplicate(true)
+	bench[index] = entry
 	return true
+
+
+## 备战席棋子的关键词层数；非棋子/没有记录返回空。
+func bench_keywords(index: int) -> Dictionary:
+	var value = bench_entry(index).get("keywords", {})
+	return value.duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
+
+
+## 备战席棋子的隐身剩余半回合数；非棋子/无记录为 0。
+func bench_stealth(index: int) -> int:
+	return maxi(0, int(bench_entry(index).get("stealth", 0)))
 
 
 func clear_bench() -> void:

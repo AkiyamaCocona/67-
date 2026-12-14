@@ -23,6 +23,7 @@ const CHEST_ANIMATION_SCRIPT := preload("res://scripts/ui/chest_animation.gd")
 const RESULT_VIEW_SCRIPT := preload("res://scripts/ui/match_result_view.gd")
 const HERO_SKILL_MENU_SCRIPT := preload("res://scripts/ui/hero_skill_menu.gd")
 const PIECE_INFO_SCRIPT := preload("res://scripts/ui/piece_info_panel.gd")
+const TARGETING_FOCUS_SCRIPT := preload("res://scripts/ui/targeting_focus_overlay.gd")
 const PIECE_INFO_WIRING_SCRIPT := preload("res://scripts/main_piece_info.gd")
 const CLOUD_WIRING_SCRIPT := preload("res://scripts/main_cloud_targeting.gd")
 const SKILL_TARGETING_SCRIPT := preload("res://scripts/main_skill_targeting.gd")
@@ -114,6 +115,8 @@ var _skill_side := ""
 var _skill_actor_kind := ""
 var _skill_unit_id := ""
 var _piece_info: Control
+## 技能选目标时的压暗/目标高亮/呼吸提示层。
+var _targeting_focus: Control
 ## 当前悬停来源：{kind: "board"|"bench"|"shop", unit_id / index}；{} 表示没有。
 ## 棋子介绍框接线（悬停来源 → 组装 → 落点）。
 var _piece_info_wiring = null
@@ -320,9 +323,9 @@ func _cancel_skill_targeting() -> void:
 	_skill_targeting.cancel()
 
 
-## 进入技能瞄准：合法目标先亮红框；没有目标时不进入。
-func _begin_skill_targeting(side: String, skill_id: String, carry_press := false) -> bool:
-	return _skill_targeting.begin(side, skill_id, carry_press)
+## 进入技能瞄准：英雄技能 / 火眼金睛共用；没有目标时不进入。
+func _begin_skill_targeting(caster_id: String, skill_id: String, carry_press := false) -> bool:
+	return _skill_targeting.begin(caster_id, skill_id, carry_press)
 
 
 func _setup_cloud_target_gesture() -> void:
@@ -360,6 +363,11 @@ func _skill_ui() -> float:
 	return _skill_entries.skill_ui()
 
 
+## 技能栏跟随窗口/样式重排时，取当前技能主的全局矩形。
+func _skill_actor_global_rect(unit) -> Rect2:
+	return _skill_entries.actor_global_rect(unit)
+
+
 func _cloud_targeting_active() -> bool:
 	return _cloud_wiring.is_active()
 
@@ -378,6 +386,10 @@ func _sync_cloud_targeting() -> void:
 
 func _cloud_error_text(code: String) -> String:
 	return _cloud_wiring.error_text(code)
+
+
+func _huoyan_error_text(code: String) -> String:
+	return _skill_targeting.huoyan_error_text(code)
 
 
 ## 一次把金币、商店、备战席、棋盘单位同步到当前权威状态。

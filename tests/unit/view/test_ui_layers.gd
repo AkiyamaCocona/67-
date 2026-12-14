@@ -36,3 +36,12 @@ func test_active_overlays_stack_in_order() -> void:
 func test_known_equal_value_pair_is_documented() -> void:
 	assert_eq(UiLayers.MATCH_RESULT, UiLayers.DRAG_SHADOW,
 		"drag shadow and match result share z=3500; split them if they can ever coexist")
+
+
+func test_targeting_focus_stacks_above_context_ui() -> void:
+	assert_gt(UiLayers.TARGETING_FOCUS, UiLayers.CHEST_OVERLAY,
+		"targeting focus covers the match scene while selecting")
+	assert_gt(UiLayers.TARGETING_ARROW, UiLayers.TARGETING_FOCUS,
+		"the aim arrow stays above the dim layer")
+	assert_gt(UiLayers.TOAST, UiLayers.TARGETING_ARROW,
+		"toast stays readable above the focus layer")

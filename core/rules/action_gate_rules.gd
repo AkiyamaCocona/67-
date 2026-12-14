@@ -15,6 +15,7 @@ const CMD_MOVE := "move_unit"
 const CMD_ATTACK := "attack_unit"
 const CMD_USE_ABILITY := "use_ability"
 const CMD_USE_CLOUD := "use_cloud"
+const CMD_USE_ENHANCEMENT := "use_enhancement"
 const CMD_END_TURN := "end_turn"
 const CMD_UPGRADE := "upgrade_shop"
 const CMD_REFRESH := "refresh_shop"
@@ -45,6 +46,7 @@ const _COMMANDS := [
 	CMD_ATTACK,
 	CMD_USE_ABILITY,
 	CMD_USE_CLOUD,
+	CMD_USE_ENHANCEMENT,
 	CMD_END_TURN,
 	CMD_UPGRADE,
 	CMD_REFRESH,

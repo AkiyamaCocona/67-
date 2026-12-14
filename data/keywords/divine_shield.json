@@ -1,0 +1,6 @@
+{
+  "id": "divine_shield",
+  "schema_version": 1,
+  "name_key": "keyword.divine_shield.name",
+  "description_key": "keyword.divine_shield.desc"
+}

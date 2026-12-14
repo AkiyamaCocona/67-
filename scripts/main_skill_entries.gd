@@ -5,6 +5,8 @@ extends RefCounted
 
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 
 var _m = null
 
@@ -129,16 +131,94 @@ func piece_skill_entries(unit) -> Array:
 		if ability.is_empty():
 			continue
 		var desc_key := str(ability.get("description_key", ""))
+		var cost := 0
+		var detail := "未接入"
+		var subtext := ""
+		var available := true
+		var kind := "enhancement"
+		# 隐身法 / 火眼金睛等已接入的强化显示费用、状态与标记对象。
+		if StealthRulesScript.has_stealth_effect(ability):
+			cost = maxi(0, int(ability.get("gold_cost", 0)))
+			if unit.is_stealthed():
+				detail = "隐 %d 回合" % unit.stealth_remaining_turns()
+				available = false
+			else:
+				var code: String = StealthRulesScript.check(state, unit, ability)
+				detail = enhancement_detail(code)
+				available = code == ""
+		elif HuoyanRulesScript.is_mark_ability(ability):
+			cost = maxi(0, int(ability.get("gold_cost", 0)))
+			kind = "huoyan"
+			var mark_code := HuoyanRulesScript.check_caster(state, unit, ability)
+			if mark_code == "" and not HuoyanRulesScript.can_use(state, unit, ability):
+				mark_code = HuoyanRulesScript.ERR_NO_TARGET
+			detail = huoyan_detail(mark_code)
+			available = mark_code == ""
+			subtext = huoyan_mark_text(state, unit)
 		entries.append({
 			"id": str(enhancement_id),
 			"name": _m._piece_display_name(ability, str(enhancement_id)),
-			"cost": 0,
+			"cost": cost,
 			"desc": tr(desc_key) if desc_key != "" else "",
-			"detail": "未接入",
-			"kind": "enhancement",
-			"available": true,
+			"detail": detail,
+			"subtext": subtext,
+			"kind": kind,
+			"available": available,
 		})
 	return entries
+
+
+func enhancement_detail(code: String) -> String:
+	match code:
+		StealthRulesScript.ERR_ALREADY_STEALTHED:
+			return "隐身中"
+		StealthRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金币不足"
+		StealthRulesScript.ERR_CANNOT_ACT:
+			return "已行动"
+		StealthRulesScript.ERR_NOT_YOUR_TURN, StealthRulesScript.ERR_PHASE:
+			return "非我方回合"
+		"":
+			return ""
+		_:
+			return "不可用"
+
+
+func huoyan_detail(code: String) -> String:
+	match code:
+		HuoyanRulesScript.ERR_ALREADY_USED:
+			return "已用"
+		HuoyanRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金币不足"
+		HuoyanRulesScript.ERR_NO_TARGET:
+			return "无目标"
+		HuoyanRulesScript.ERR_PENDING_MERGE, HuoyanRulesScript.ERR_PENDING_CHEST:
+			return "请先处理当前选择"
+		HuoyanRulesScript.ERR_NOT_YOUR_TURN, HuoyanRulesScript.ERR_PHASE:
+			return "非我方回合"
+		"":
+			return ""
+		_:
+			return "不可用"
+
+
+## 技能栏第二行：当前标记对象与剩余回合；不在棋盘上显示。
+func huoyan_mark_text(state, unit) -> String:
+	if state == null or unit == null or not unit.has_mark():
+		return "标记：无"
+	var target = state.find_unit(str(unit.mark_target))
+	if target == null or not target.is_alive():
+		return "标记：无"
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var data: Dictionary = {}
+	if config != null:
+		data = config.get_hero(str(target.def_id)) if bool(target.is_hero) \
+			else config.get_piece(str(target.def_id))
+	var name: String = _m._piece_display_name(data, str(target.def_id))
+	var suffix: String = "（英雄）" if bool(target.is_hero) else ""
+	return "标记：%s%s · 剩 %d 回合" % [
+		name, suffix, unit.mark_remaining_turns()
+	]
 
 
 func cloud_detail(code: String) -> String:

@@ -27,6 +27,8 @@ static func draw(view: Control, banner: bool) -> void:
 			"ghost": view.ghost,
 			"enemy": view.enemy,
 			"star": view.star,
+			"stealth": view.stealth,
+			"font": badge_font(),
 			"anim_time": view._anim_time,
 		})
 		HIT_FEEDBACK.draw(view, view.size, view.hit_flash, view._hit_intensity)

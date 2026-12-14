@@ -1,0 +1,6 @@
+{
+  "id": "taunt",
+  "schema_version": 1,
+  "name_key": "keyword.taunt.name",
+  "description_key": "keyword.taunt.desc"
+}

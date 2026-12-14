@@ -45,8 +45,9 @@ func _run() -> void:
 		["skill menu", main._skill_menu, UiLayers.SKILL_MENU],
 		["chest animation", main._chest_animation, UiLayers.CHEST_ANIMATION],
 		["chest overlay", main._chest_reward, UiLayers.CHEST_OVERLAY],
+		["targeting focus", main._targeting_focus, UiLayers.TARGETING_FOCUS],
 		["toast", main._toast, UiLayers.TOAST],
-		["settings", main._settings_layer, UiLayers.SETTINGS],
+		["settings", main._settings, UiLayers.SETTINGS],
 	]
 	# 「仓」页签只在单机沙盒模式创建。
 	if is_instance_valid(main._warehouse_tab):

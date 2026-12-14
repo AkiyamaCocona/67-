@@ -1,0 +1,11 @@
+{
+  "id": "ink_veil",
+  "schema_version": 3,
+  "name_key": "ability.ink_veil.name",
+  "description_key": "ability.ink_veil.desc",
+  "type": "passive",
+  "trigger": "on_deploy",
+  "effects": [
+    { "type": "stealth", "own_turns": 1, "enemy_turns": 1 }
+  ]
+}

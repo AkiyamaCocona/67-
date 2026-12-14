@@ -1,0 +1,6 @@
+{
+  "id": "windfury",
+  "schema_version": 1,
+  "name_key": "keyword.windfury.name",
+  "description_key": "keyword.windfury.desc"
+}

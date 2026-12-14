@@ -143,8 +143,8 @@ static func compute(
 		trait_top = trait_title_y + TITLE_TO_TEXT * s
 		for row in trait_rows:
 			if trait_text != "":
-				trait_text += "\n"
-			trait_text += "%s：%s" % [str(row.get("name", "")), str(row.get("desc", ""))]
+				trait_text += "、"
+			trait_text += str(row.get("name", ""))
 		var trait_measured := font.get_multiline_string_size(
 			trait_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
 		)

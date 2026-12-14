@@ -284,6 +284,31 @@ func request_use_cloud(caster_id: String, cell: Vector2i) -> bool:
 	})
 
 
+## 猴哥强化：隐身法不带目标；火眼金睛带 target。
+## 房主直接执行并广播；客机只发 use_enhancement 命令。
+func request_use_enhancement(
+	unit_id: String, enhancement_id: String, target_id := ""
+) -> bool:
+	if unit_id == "" or enhancement_id == "":
+		return false
+	if not _f._can_request(ActionGateRulesScript.CMD_USE_ENHANCEMENT):
+		return false
+	if _f._host:
+		var result: Dictionary = _f.director.use_enhancement(
+			unit_id, enhancement_id, target_id
+		)
+		if not bool(result.get("ok", false)):
+			return false
+		return _after_host_action()
+	var payload := {
+		"caster": unit_id,
+		"enhancement": enhancement_id,
+	}
+	if target_id != "":
+		payload["target"] = target_id
+	return _send_with(_f.COMMAND_USE_ENHANCEMENT, payload)
+
+
 func _encode_place_target(target: Dictionary) -> Dictionary:
 	var kind := str(target.get("kind", ""))
 	if kind == "bench":

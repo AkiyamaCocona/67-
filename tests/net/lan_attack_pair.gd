@@ -204,7 +204,9 @@ func _start_flow() -> void:
 	print("LAN_ATTACK_READY role=%s local_side=%s" % [_role, str(NetSession.local_side)])
 
 
-func _on_attack_visual(attacker_id: String, target_id: String, damage: int, ranged: bool) -> void:
+func _on_attack_visual(
+	attacker_id: String, target_id: String, damage: int, ranged: bool, _bonus: int
+) -> void:
 	_client_attack_visuals += 1
 	print("LAN_ATTACK_CLIENT_VISUAL attacker=%s target=%s damage=%d ranged=%s" % [
 		attacker_id, target_id, damage, str(ranged)

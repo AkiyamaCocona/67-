@@ -305,6 +305,71 @@ func test_merge_carries_enhancements_without_duplicates() -> void:
 		assert_eq(deployed.enhancements, ["e1", "e2"], "enhancements survive deploy")
 
 
+func test_merge_unions_keywords_and_sums_thorns() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	var first = _make_unit(state, "ink_blade", 1, Vector2i(0, 3))
+	first.add_trait("divine_shield")
+	first.add_trait("thorns")
+	first.set_keyword("thorns", 1)
+	var second = _make_unit(state, "ink_blade", 1, Vector2i(1, 3))
+	second.add_trait("thorns")
+	second.set_keyword("thorns", 2)
+	second.add_trait("taunt")
+	player.set_bench_piece(
+		0, "ink_blade", 1, {}, [], 0, {"lifesteal": 1, "thorns": 1}
+	)
+
+	var result := MergeRulesScript.try_merge(state, "player", "ink_blade", 1, _pieces())
+	assert_true(bool(result.ok), "merge ok")
+	assert_eq(player.bench_star(4), 2, "merged on bench")
+	var merged: Dictionary = player.bench_keywords(4)
+	assert_eq(int(merged.get("thorns", 0)), 4, "thorns values summed")
+	assert_eq(int(merged.get("divine_shield", 0)), 1, "divine shield kept")
+	assert_eq(int(merged.get("taunt", 0)), 1, "taunt kept")
+	assert_eq(int(merged.get("lifesteal", 0)), 1, "lifesteal kept")
+
+	var deploy := DeploymentRulesScript.deploy_from_bench(
+		state, "player", 4, Vector2i(6, 7), _pieces()
+	)
+	assert_true(bool(deploy.ok), "deploy")
+	var unit = state.find_unit(str(deploy.get("unit_id", "")))
+	assert_true(unit != null, "deployed unit exists")
+	if unit != null:
+		assert_eq(unit.keyword_value("thorns"), 4, "deployed unit keeps thorns")
+		assert_true(unit.has_trait("divine_shield"), "deployed unit keeps shield")
+
+
+func test_pending_merge_carries_keywords() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	for i in player.bench.size():
+		player.set_bench_piece(i, "jade_spirit", 1)
+	for cell in [Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)]:
+		var unit = _make_unit(state, "ink_blade", 1, cell)
+		unit.add_trait("windfury")
+		unit.add_trait("thorns")
+		unit.set_keyword("thorns", 2)
+	var result := MergeRulesScript.try_merge(state, "player", "ink_blade", 1, _pieces())
+	assert_true(bool(result.ok), "merge ok")
+	assert_true(state.is_pending_merge(), "bench full => pending")
+	assert_eq(
+		int((state.pending_merge.get("keywords", {}) as Dictionary).get("thorns", 0)),
+		6,
+		"pending keeps summed thorns"
+	)
+
+	var placed := MergeRulesScript.place_pending(
+		state, "player", Vector2i(4, 7), _pieces()
+	)
+	assert_true(bool(placed.ok), "place pending")
+	var unit = state.find_unit(str(placed.get("unit_id", "")))
+	assert_true(unit != null, "placed unit exists")
+	if unit != null:
+		assert_eq(unit.keyword_value("thorns"), 6, "placed unit keeps thorns")
+		assert_true(unit.has_trait("windfury"), "placed unit keeps windfury")
+
+
 func test_heroes_and_shop_slots_do_not_count() -> void:
 	var state = _state()
 	var player = state.get_player("player")

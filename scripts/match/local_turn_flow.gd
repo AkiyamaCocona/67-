@@ -252,6 +252,12 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 	return _commands.use_cloud(caster_id, cell)
 
 
+func use_enhancement(
+	unit_id: String, enhancement_id: String, target_id := ""
+) -> Dictionary:
+	return _commands.use_enhancement(unit_id, enhancement_id, target_id)
+
+
 func _on_turn_started(side: String, round: int) -> void:
 	_clear_selection()
 	if not is_instance_valid(hud):

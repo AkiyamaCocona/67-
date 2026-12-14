@@ -14,6 +14,8 @@ extends RefCounted
 
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const PassiveRulesScript := preload("res://core/rules/passive_rules.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const MarkTickRulesScript := preload("res://core/rules/mark_tick_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -43,6 +45,9 @@ static func start_match(state, economy: Dictionary = {}) -> void:
 
 static func begin_turn(state, economy: Dictionary = {}) -> void:
 	state.phase = PHASE_TURN_ACTIONS
+	# 隐身法 / 火眼金睛：每进入一个半回合（任意一方）倒计 1。
+	StealthRulesScript.tick_all(state)
+	MarkTickRulesScript.tick_all(state)
 	var player = state.get_player(state.active_side)
 	if player == null:
 		return
@@ -142,12 +147,18 @@ static func resolve_deaths(state) -> Array[String]:
 				continue
 
 			if unit.is_hero:
+				unit.alive = false
+				unit.pending_death = false
 				state.set_hero_dead(side)
+				state.clear_marks_targeting(unit.battle_unit_id)
 				continue
 
 			if state.board.unit_at(unit.pos) == unit.battle_unit_id:
 				state.board.remove_at(unit.pos)
 			player.remove_unit(unit.battle_unit_id)
+			unit.alive = false
+			unit.pending_death = false
+			state.clear_marks_targeting(unit.battle_unit_id)
 			removed.append(unit.battle_unit_id)
 
 	return removed

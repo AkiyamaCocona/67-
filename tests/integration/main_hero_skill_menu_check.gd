@@ -107,14 +107,14 @@ func _run() -> void:
 	if main._skill_menu.is_showing():
 		_fail("ESC should close the skill menu")
 		return
-	if main._settings_open:
+	if main._settings.is_open():
 		_fail("first ESC should not open settings while the skill menu was open")
 		return
 	_press_key(main, KEY_ESCAPE)
-	if not main._settings_open:
+	if not main._settings.is_open():
 		_fail("second ESC should open settings")
 		return
-	main._close_settings()
+	main._settings.close()
 
 	# B 键：先收技能栏，再切换盘面。
 	var style_before: int = main._style_index
@@ -177,10 +177,19 @@ func _run() -> void:
 	if not board.has_skill_targets():
 		_fail("valid targets should be highlighted")
 		return
+	if not main._targeting_focus.is_active():
+		_fail("target selection should dim the scene through the focus layer")
+		return
+	if not main._targeting_focus.is_prompt_visible():
+		_fail("the focus layer should prompt for a target before aiming")
+		return
 
 	# 按住左键瞄准 → 松开在目标上：扣 2 金、造成 70 的 50% = 35、消耗行动。
 	var target_pos: Vector2 = board.cell_global_center(target_cell)
 	main._skill_target_gesture.press_at(target_pos)
+	if main._targeting_focus.is_prompt_visible():
+		_fail("the target prompt should hide once aiming starts")
+		return
 	if not main._skill_target_gesture.release_at(target_pos):
 		_fail("releasing on a valid target should cast the skill")
 		return
@@ -198,6 +207,9 @@ func _run() -> void:
 		return
 	if main._skill_target_gesture.is_active():
 		_fail("target selection should end after casting")
+		return
+	if main._targeting_focus.is_active():
+		_fail("the focus layer should restore the scene after casting")
 		return
 
 	print("main hero skill menu check: OK")

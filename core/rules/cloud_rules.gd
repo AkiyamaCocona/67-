@@ -10,13 +10,12 @@ extends RefCounted
 ## - 算一次「移动」，触发移动后类效果；不返还/不消耗本回合行动。
 ## - 获得 1 个当前星级、尚未拥有的随机强化；随机由 BattleRNG 注入（房主权威）。
 ##   强化效果尚未接入，只记录 id；三合保留（由 MergeRules 合并）。
-## - 召唤失调时不能用；冻结规则尚未实现，实现后普通棋子同样不能用。
+## - 不占行动：召唤失调也能用（2026-12-13 通用规则）；冻结实现后普通棋子不能用。
 ## - 筋斗云是移动，不是部署：不生成三合宝箱（S4 只在部署落盘时触发）。
 ##
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
-const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -86,10 +85,7 @@ static func check(state, caster, ability: Dictionary) -> String:
 		return ERR_NO_CASTER
 	if caster.side != state.active_side:
 		return ERR_NOT_YOUR_TURN
-	# 召唤失调：当回合不能行动，也不能放技能。
-	if ActionRulesScript.is_summoning_sick(caster):
-		return ERR_SUMMONING_SICK
-	# 冻结实现后：普通棋子冻结不能放技能（N16）。
+	# 不占行动：召唤失调不拦；冻结实现后普通棋子冻结不能放技能（N16）。
 	if bool(caster.cloud_used_this_turn):
 		return ERR_ALREADY_USED
 	if not is_enemy_area_cell(state, caster.side, caster.pos):
@@ -151,6 +147,8 @@ static func apply(
 		return fail(ERR_OCCUPIED)
 	caster.pos = cell
 	caster.cloud_used_this_turn = true
+	# 隐身法：使用筋斗云立即破隐（移动本体照常结算）。
+	caster.break_stealth()
 
 	var player = state.get_player(caster.side)
 	var gold_cost := maxi(0, int(ability.get("gold_cost", 0)))

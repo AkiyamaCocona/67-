@@ -30,6 +30,11 @@ func test_required_data_exists() -> void:
 	assert_true(db.pieces.has("huge_root"), "huge_root missing")
 	assert_true(db.factions.has("juan_wang"), "juan_wang faction missing")
 	assert_true(db.abilities.has("involution"), "involution ability missing")
+	assert_true(db.abilities.has("ink_veil"), "ink_veil ability missing")
+	assert_true(
+		(db.pieces.get("ink_blade", {}).get("abilities", []) as Array).has("ink_veil"),
+		"ink_blade should have ink_veil"
+	)
 	assert_true(db.heroes.has("hero_ink_general"), "hero_ink_general missing")
 	assert_true(db.heroes.has("hero_jade_sovereign"), "hero_jade_sovereign missing")
 	assert_true(db.economies.has("test_economy"), "test_economy missing")
@@ -37,6 +42,8 @@ func test_required_data_exists() -> void:
 	assert_true(db.boards.has("standard_8x8"), "standard_8x8 missing")
 	assert_true(db.matches.has("standard_match"), "standard_match missing")
 	assert_true(db.keywords.has("first_strike"), "first_strike keyword missing")
+	for keyword_id in ["divine_shield", "taunt", "windfury", "lifesteal", "thorns"]:
+		assert_true(db.keywords.has(keyword_id), "%s keyword missing" % keyword_id)
 	assert_true(
 		(db.pieces.get("monkey_king", {}).get("traits", []) as Array).has("first_strike"),
 		"monkey_king should have first_strike"
@@ -61,12 +68,38 @@ func test_huge_root_data() -> void:
 	var abilities: Array = root.get("abilities", [])
 	assert_true(abilities.has("basic_attack"), "huge_root basic attack")
 	assert_true(abilities.has("involution"), "huge_root involution")
+	var involution: Dictionary = db.get_ability("involution")
+	var two_star: Array = involution.get("star_effects", {}).get("2", [])
+	var two_star_option: Dictionary = two_star[0] if not two_star.is_empty() else {}
+	assert_eq(int(two_star_option.get("keyword_chance", 0)), 20, "2★ keyword chance")
+	var keyword_pool_entries: Array = two_star_option.get("keyword_pool", [])
+	assert_eq(keyword_pool_entries.size(), 5, "2★ pool has five keywords")
+	for entry in keyword_pool_entries:
+		assert_true(
+			db.keywords.has(str(entry.get("keyword", ""))),
+			"pool keyword should exist: %s" % str(entry.get("keyword", ""))
+		)
 	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
 	var in_pool := false
 	for entry in pool.get("entries", []):
 		if str(entry.get("piece_id", "")) == "huge_root":
 			in_pool = true
 	assert_true(in_pool, "huge_root should be in standard_pool")
+	db.free()
+
+
+func test_ink_blade_deploy_stealth_data() -> void:
+	var db = _new_db()
+	db.load_all()
+	var ability: Dictionary = db.abilities.get("ink_veil", {})
+	assert_eq(str(ability.get("type", "")), "passive", "ink_veil is passive")
+	assert_eq(str(ability.get("trigger", "")), "on_deploy", "ink_veil triggers on deploy")
+	var effects: Array = ability.get("effects", [])
+	assert_eq(effects.size(), 1, "ink_veil has one effect")
+	var effect: Dictionary = effects[0]
+	assert_eq(str(effect.get("type", "")), "stealth", "ink_veil effect is stealth")
+	assert_eq(int(effect.get("own_turns", 0)), 1, "1 own turn")
+	assert_eq(int(effect.get("enemy_turns", 0)), 1, "1 enemy turn")
 	db.free()
 
 

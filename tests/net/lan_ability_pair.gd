@@ -220,7 +220,9 @@ func _on_skill_visual(events: Array) -> void:
 	print("LAN_ABILITY_CLIENT_VISUAL count=%d" % _client_skill_visuals)
 
 
-func _on_attack_visual(_attacker_id: String, _target_id: String, _damage: int, _ranged: bool) -> void:
+func _on_attack_visual(
+	_attacker_id: String, _target_id: String, _damage: int, _ranged: bool, _bonus: int
+) -> void:
 	_client_attack_visuals += 1
 
 

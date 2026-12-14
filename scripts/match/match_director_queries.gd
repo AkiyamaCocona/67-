@@ -6,6 +6,7 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 var _d = null
 
@@ -54,6 +55,13 @@ func _has_free_ability_available(unit) -> bool:
 			continue
 		if AbilityRulesScript.can_use_free(_d.state, unit, ability):
 			return true
+	# 筋斗云强化（火眼金睛等）挂在 enhancements 上，不在 abilities 里。
+	for enhancement_id in unit.enhancements:
+		var ability: Dictionary = config.get_ability(str(enhancement_id))
+		if ability.is_empty():
+			continue
+		if AbilityRulesScript.can_use_free(_d.state, unit, ability):
+			return true
 	return false
 
 
@@ -67,10 +75,20 @@ func hoverable_unit_ids() -> Array:
 	return _unit_ids_for_active_side()
 
 
+## 可操作单位 = 正常可行动 ∪ 还能追加普攻的单位（风怒第二击 / 移动后攻击）。
+## 追加普攻只让视图保持可点击，移动/技能仍由 ActionWindow 拒绝。
 func _unit_ids_for_active_side() -> Array:
 	var state = _d.state
 	var actionable: Array = ActionWindowScript.get_actionable_units(state.get_units(), state.active_side)
 	var ids: Array = []
 	for unit in actionable:
 		ids.append(unit.battle_unit_id)
+	for unit in state.get_units():
+		if unit == null or not unit.is_alive() or unit.side != state.active_side:
+			continue
+		var unit_id := str(unit.battle_unit_id)
+		if ids.has(unit_id):
+			continue
+		if KeywordRulesScript.can_attack_extra(unit):
+			ids.append(unit_id)
 	return ids

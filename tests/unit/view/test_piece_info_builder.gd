@@ -144,3 +144,18 @@ func test_traits_become_keyword_rows() -> void:
 		{"star": 1, "traits": ["first_strike"]}
 	)
 	assert_eq((board["trait_rows"] as Array).size(), 1, "runtime traits used")
+
+
+func test_keyword_rows_include_thorns_value() -> void:
+	var info: Dictionary = BUILDER.build(
+		FakeConfig.new(), {}, "huge_root",
+		{
+			"star": 1,
+			"traits": ["taunt", "thorns", "divine_shield"],
+			"keyword_stacks": {"taunt": 1, "thorns": 2, "divine_shield": 1},
+		}
+	)
+	var names: Array = []
+	for row in info["trait_rows"]:
+		names.append(str(row["name"]))
+	assert_eq(names, ["taunt", "thorns 2", "divine_shield"], "one line of keyword names")

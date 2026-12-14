@@ -145,13 +145,12 @@ func test_once_per_turn_and_begin_turn_resets() -> void:
 	assert_eq(CloudRulesScript.check(state, monkey, _ability()), "", "new turn resets")
 
 
-func test_summoning_sickness_rejected_but_acted_is_allowed() -> void:
+func test_free_skill_ignores_summoning_sickness_but_acted_is_allowed() -> void:
 	var state = _state()
 	var monkey = _add_monkey(state, Vector2i(3, 0))
 	monkey.entered_board_this_turn = true
-	assert_eq(CloudRulesScript.check(state, monkey, _ability()),
-		CloudRulesScript.ERR_SUMMONING_SICK, "summoning sick")
-	monkey.entered_board_this_turn = false
+	assert_eq(CloudRulesScript.check(state, monkey, _ability()), "",
+		"free skill ignores summoning sickness")
 	monkey.has_acted_this_turn = true
 	assert_eq(CloudRulesScript.check(state, monkey, _ability()), "",
 		"already acted can still cloud")

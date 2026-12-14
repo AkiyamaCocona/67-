@@ -6,6 +6,7 @@ extends RefCounted
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
+const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 
 
 ## 把快照写进本地镜像状态；失败返回 false，状态保持不变。
@@ -77,6 +78,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	state.cloud_seq = maxi(0, int(snapshot.get("cloud_seq", 0)))
 	var cloud_events = snapshot.get("cloud_events", [])
 	state.cloud_events = cloud_events.duplicate(true) if typeof(cloud_events) == TYPE_ARRAY else []
+	state.huoyan_seq = maxi(0, int(snapshot.get("huoyan_seq", 0)))
+	var huoyan_events = snapshot.get("huoyan_events", [])
+	state.huoyan_events = huoyan_events.duplicate(true) if typeof(huoyan_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -127,12 +131,15 @@ static func _apply_bench(player, bench: Variant) -> void:
 		if str(entry.get("piece_id", "")) == "":
 			player.set_bench_piece(i, "")
 			continue
+		var bench_keywords = entry.get("keywords", {})
 		player.set_bench_piece(
 			i,
 			str(entry.get("piece_id", "")),
 			maxi(1, int(entry.get("star", 1))),
 			entry.get("bonuses", {}),
-			entry.get("enhancements", [])
+			entry.get("enhancements", []),
+			maxi(0, int(entry.get("stealth", 0))),
+			bench_keywords if typeof(bench_keywords) == TYPE_DICTIONARY else {}
 		)
 
 
@@ -187,6 +194,17 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.traits.clear()
 	for trait_id in info.get("traits", []):
 		unit.traits.append(str(trait_id))
+	unit.keyword_stacks.clear()
+	var keyword_stacks = info.get("keyword_stacks", {})
+	if typeof(keyword_stacks) == TYPE_DICTIONARY:
+		for key in keyword_stacks:
+			var keyword_id := str(key)
+			var value := clampi(int(keyword_stacks[key]), 0, 99)
+			if keyword_id != "" and value > 0:
+				unit.keyword_stacks[keyword_id] = value
+	unit.attacks_made_this_turn = clampi(int(info.get("attacks_made", 0)), 0, 2)
+	unit.moved_this_turn = bool(info.get("moved", false))
+	unit.pending_death = unit.hp <= 0
 	unit.abilities.clear()
 	for ability in info.get("abilities", []):
 		unit.abilities.append(str(ability))
@@ -198,6 +216,18 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.summoned_this_turn = bool(info.get("summoned", unit.summoned_this_turn))
 	unit.cloud_used_this_turn = bool(
 		info.get("cloud_used", unit.cloud_used_this_turn)
+	)
+	unit.stealth_half_turns = clampi(
+		int(info.get("stealth", unit.stealth_half_turns)),
+		0,
+		StealthRulesScript.MAX_HALF_TURNS
+	)
+	unit.mark_target = str(info.get("mark_target", unit.mark_target))
+	unit.mark_half_turns = clampi(
+		int(info.get("mark_turns", unit.mark_half_turns)), 0, 12
+	)
+	unit.huoyan_used_this_turn = bool(
+		info.get("huoyan_used", unit.huoyan_used_this_turn)
 	)
 
 

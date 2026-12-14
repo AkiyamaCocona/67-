@@ -15,11 +15,13 @@ var skill_id := ""
 var skill_name := ""
 var cost := 0
 var detail := ""
+var subtext := ""
 
 var _font: Font
 var _ui := 1.0
 var _name_label: Label
 var _detail_label: Label
+var _sub_label: Label
 var _cost_view: Control
 var _home := Vector2.ZERO
 var _nudge_dir := 1.0
@@ -33,6 +35,7 @@ func setup(font: Font, skill: Dictionary, ui: float, row_size: Vector2) -> void:
 	skill_name = str(skill.get("name", ""))
 	cost = maxi(0, int(skill.get("cost", 0)))
 	detail = str(skill.get("detail", ""))
+	subtext = str(skill.get("subtext", ""))
 	_font = font
 	_ui = maxf(0.5, ui)
 
@@ -71,6 +74,20 @@ func setup(font: Font, skill: Dictionary, ui: float, row_size: Vector2) -> void:
 		_detail_label.add_theme_font_size_override("font_size", maxi(10, int(round(13.0 * _ui))))
 		_detail_label.add_theme_color_override("font_color", GOLD)
 		add_child(_detail_label)
+
+	if subtext != "":
+		_sub_label = Label.new()
+		_sub_label.name = "SkillSubtext"
+		_sub_label.text = subtext
+		_sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sub_label.clip_text = true
+		_sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_sub_label.add_theme_font_override("font", _font)
+		_sub_label.add_theme_font_size_override(
+			"font_size", maxi(9, int(round(11.0 * _ui)))
+		)
+		_sub_label.add_theme_color_override("font_color", Color("#c8a45e"))
+		add_child(_sub_label)
 
 	_cost_view = COST_VIEW.new()
 	_cost_view.name = "SkillCost"
@@ -145,8 +162,15 @@ func _layout_children() -> void:
 	var cost_x := row_w - cost_w - 8.0 * _ui
 	var detail_w := 46.0 * _ui if detail != "" else 0.0
 	var detail_x := cost_x - detail_w - 4.0 * _ui
-	_name_label.position = Vector2(13.0 * _ui, 0.0)
-	_name_label.size = Vector2(maxf(1.0, detail_x - 17.0 * _ui), row_h)
+	var text_w := maxf(1.0, detail_x - 17.0 * _ui)
+	if is_instance_valid(_sub_label):
+		_name_label.position = Vector2(13.0 * _ui, 1.0 * _ui)
+		_name_label.size = Vector2(text_w, row_h * 0.56)
+		_sub_label.position = Vector2(13.0 * _ui, row_h * 0.54)
+		_sub_label.size = Vector2(text_w, row_h * 0.40)
+	else:
+		_name_label.position = Vector2(13.0 * _ui, 0.0)
+		_name_label.size = Vector2(text_w, row_h)
 	_name_label.add_theme_font_size_override("font_size", maxi(11, int(round(16.0 * _ui))))
 	if is_instance_valid(_detail_label):
 		_detail_label.position = Vector2(detail_x, 0.0)

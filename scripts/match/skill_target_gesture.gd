@@ -13,6 +13,8 @@ const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 
 var _board = null
 var _arrow = null
+## 选目标聚焦层（压暗/目标高亮/呼吸提示）；可为 null。
+var _focus = null
 var _get_state: Callable
 var _can_interact: Callable
 
@@ -21,15 +23,18 @@ var _pressed := false
 var _caster_id := ""
 var _ability: Dictionary = {}
 var _targets: Dictionary = {}
+## 可选的目标复核：由调用方按技能类型注入（英雄技能 / 火眼金睛）。
+var _validator: Callable = Callable()
 
 
-func setup(board, arrow, get_state: Callable, can_interact: Callable) -> void:
+func setup(board, arrow, get_state: Callable, can_interact: Callable, focus = null) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_board = board
 	_arrow = arrow
 	_get_state = get_state
 	_can_interact = can_interact
+	_focus = focus
 	set_process_input(false)
 
 
@@ -44,7 +49,8 @@ func begin(
 	ability: Dictionary,
 	targets: Dictionary,
 	carry_press := false,
-	global_pos := Vector2.ZERO
+	global_pos := Vector2.ZERO,
+	validator: Callable = Callable()
 ) -> bool:
 	if _active:
 		cancel()
@@ -55,9 +61,12 @@ func begin(
 	_caster_id = caster_id
 	_ability = ability.duplicate(true)
 	_targets = targets.duplicate(true)
+	_validator = validator
 	_active = true
 	_pressed = false
 	_board.set_skill_targets(_targets.keys())
+	if is_instance_valid(_focus):
+		_focus.begin("请选择一个目标", _board, _targets.keys(), "skill", _arrow)
 	set_process_input(true)
 	if carry_press:
 		press_at(global_pos)
@@ -69,10 +78,13 @@ func cancel() -> void:
 		return
 	_active = false
 	_pressed = false
+	_validator = Callable()
 	if is_instance_valid(_board):
 		_board.clear_skill_targets()
 	if is_instance_valid(_arrow):
 		_arrow.stop()
+	if is_instance_valid(_focus):
+		_focus.end()
 	set_process_input(false)
 	ability_cancelled.emit()
 
@@ -84,6 +96,8 @@ func press_at(global_pos: Vector2) -> void:
 	_pressed = true
 	_begin_arrow()
 	_update_aim(global_pos)
+	if is_instance_valid(_focus):
+		_focus.begin_selection()
 
 
 ## 测试/外部操作：模拟在 global_pos 松开左键；返回是否落在合法目标上。
@@ -168,6 +182,8 @@ func _valid_target_at(cell: Vector2i) -> String:
 		return ""
 	var caster = state.find_unit(_caster_id)
 	var target = state.find_unit(target_id)
+	if _validator.is_valid():
+		return target_id if bool(_validator.call(target)) else ""
 	if not AbilityRulesScript.can_target(state, caster, target, _ability):
 		return ""
 	return target_id
@@ -178,10 +194,13 @@ func _finish_with(target_id: String) -> void:
 	var ability_id := str(_ability.get("id", ""))
 	_active = false
 	_pressed = false
+	_validator = Callable()
 	if is_instance_valid(_board):
 		_board.clear_skill_targets()
 	if is_instance_valid(_arrow):
 		_arrow.stop()
+	if is_instance_valid(_focus):
+		_focus.end()
 	set_process_input(false)
 	if target_id == "":
 		ability_cancelled.emit()

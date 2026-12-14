@@ -20,6 +20,69 @@ const BORDER_ACTIVE := Color("#57b568")
 ## 先攻当回合可行动：荧光绿（略压暗，避免过亮），与普通可行动绿色区分。
 const BORDER_FIRST_STRIKE := Color("#2bbf0f")
 
+## 隐身烟雾：全部是相对令牌边长的比例，静态绘制，不使用随机数。
+## 整体浓度倍数：只调这里即可整体加浓/减淡（1.0 = 初始浓度）。
+const STEALTH_DENSITY := 1.8
+## 磨砂奶雾：整面只留很淡的一层底雾 + 沿边框由外向内递减的加浓带（烟集中在边缘）。
+const STEALTH_FROST_FILL := 0.020
+## 边框烟带在底雾色上再压暗的比例：越大越深，只影响贴边烟带，不影响内部云层。
+const STEALTH_FROST_BAND_DARKEN := 0.35
+const STEALTH_FROST_BANDS := [
+	{"width": 0.26, "alpha": 0.035},
+	{"width": 0.169, "alpha": 0.045},
+	{"width": 0.091, "alpha": 0.055},
+]
+## 云斑团簇：静态细云，用黄金角螺旋铺在外圈（只绕边缘，不铺满整面）。
+const STEALTH_CLOUD_COUNT := 8
+const STEALTH_GOLDEN_ANGLE := 2.399963
+## 四角云斑：每个圆角内侧 2 团；offset 相对中心，radius/alpha 与螺旋云斑同口径。
+const STEALTH_CORNER_CLOUDS := [
+	{"offset": Vector2(-0.30, -0.27), "radius": 0.125, "alpha": 0.080},
+	{"offset": Vector2(-0.25, -0.33), "radius": 0.100, "alpha": 0.070},
+	{"offset": Vector2(0.30, -0.27), "radius": 0.125, "alpha": 0.080},
+	{"offset": Vector2(0.25, -0.33), "radius": 0.100, "alpha": 0.070},
+	{"offset": Vector2(-0.30, 0.27), "radius": 0.125, "alpha": 0.080},
+	{"offset": Vector2(-0.25, 0.33), "radius": 0.100, "alpha": 0.070},
+	{"offset": Vector2(0.30, 0.27), "radius": 0.125, "alpha": 0.080},
+	{"offset": Vector2(0.25, 0.33), "radius": 0.100, "alpha": 0.070},
+]
+## 四边云斑：每条边中点两侧各 1 团，填角与角之间的淡区。
+const STEALTH_EDGE_CLOUDS := [
+	{"offset": Vector2(-0.14, -0.33), "radius": 0.105, "alpha": 0.075},
+	{"offset": Vector2(0.14, -0.33), "radius": 0.095, "alpha": 0.068},
+	{"offset": Vector2(-0.14, 0.33), "radius": 0.095, "alpha": 0.068},
+	{"offset": Vector2(0.14, 0.33), "radius": 0.105, "alpha": 0.075},
+	{"offset": Vector2(-0.33, -0.14), "radius": 0.095, "alpha": 0.068},
+	{"offset": Vector2(-0.33, 0.14), "radius": 0.105, "alpha": 0.075},
+	{"offset": Vector2(0.33, -0.14), "radius": 0.105, "alpha": 0.075},
+	{"offset": Vector2(0.33, 0.14), "radius": 0.095, "alpha": 0.068},
+]
+## 四边正中云斑：补 12 / 3 / 6 / 9 点钟方向的正中，避免边中点发空。
+const STEALTH_MIDPOINT_CLOUDS := [
+	{"offset": Vector2(0.0, -0.33), "radius": 0.105, "alpha": 0.072},
+	{"offset": Vector2(0.33, 0.0), "radius": 0.105, "alpha": 0.072},
+	{"offset": Vector2(0.0, 0.33), "radius": 0.105, "alpha": 0.072},
+	{"offset": Vector2(-0.33, 0.0), "radius": 0.105, "alpha": 0.072},
+]
+## 烟带：三次贝塞尔四点 p0→c1/c2→p3；width 头宽、alpha 头透明度、dark 浓墨芯。沿边卷曲。
+const STEALTH_WISPS := [
+	{
+		"p0": Vector2(-0.30, -0.18), "c1": Vector2(-0.10, -0.34),
+		"c2": Vector2(0.14, -0.35), "p3": Vector2(0.30, -0.20),
+		"width": 0.066, "alpha": 0.15, "dark": false,
+	},
+	{
+		"p0": Vector2(0.28, 0.18), "c1": Vector2(0.18, 0.30),
+		"c2": Vector2(-0.06, 0.34), "p3": Vector2(-0.28, 0.22),
+		"width": 0.050, "alpha": 0.11, "dark": false,
+	},
+	{
+		"p0": Vector2(-0.32, 0.10), "c1": Vector2(-0.30, 0.20),
+		"c2": Vector2(-0.20, 0.28), "p3": Vector2(-0.08, 0.32),
+		"width": 0.042, "alpha": 0.17, "dark": true,
+	},
+]
+
 const EMBLEMS := preload("res://scripts/art/piece_emblems.gd")
 const MARKS := preload("res://scripts/art/piece_art_marks.gd")
 const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
@@ -67,7 +130,8 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 
 
 ## 棋盘令牌：近整格方形漆牌 + 状态描边 + 徽记 + 星级点。
-## opts: active(bool), sick(bool), first_strike(bool), ghost(bool), enemy(bool)
+## opts: active(bool), sick(bool), first_strike(bool), ghost(bool), enemy(bool),
+##       stealth(bool), font(Font)
 ## 描边颜色优先级：敌方暗红 > 可行动（先攻荧光绿 / 普通绿色）> 常态金色。
 static func draw_board_token(
 	canvas: CanvasItem,
@@ -86,6 +150,7 @@ static func draw_board_token(
 	var ghost := bool(opts.get("ghost", false))
 	var enemy := bool(opts.get("enemy", false))
 	var star := clampi(int(opts.get("star", 1)), 1, 3)
+	var stealth := bool(opts.get("stealth", false))
 	var anim_time := float(opts.get("anim_time", 0.0))
 
 	var plaque := Rect2(rect.position + Vector2.ONE * s * 0.02, Vector2(s * 0.96, s * 0.96))
@@ -155,6 +220,14 @@ static func draw_board_token(
 			0.0, TAU, 20, Color(pal["gold_light"], 0.85), maxf(1.0, s * 0.010), true
 		)
 
+	# 隐身烟雾：星级/稀有度压在烟下；召唤失调/先攻等状态标记仍保持最上层可读。
+	if stealth:
+		_draw_stealth_smoke(canvas, rect, s, pal)
+		# 边框重描在烟之上：金/绿/红状态色不被烟雾糊掉。
+		canvas.draw_style_box(
+			_box(Color(0, 0, 0, 0), radius, border_color, int(round(border))), plaque
+		)
+
 	if sick:
 		MARKS.draw_hourglass(
 			canvas,
@@ -170,6 +243,227 @@ static func draw_board_token(
 			pal,
 			BORDER_FIRST_STRIKE
 		)
+
+
+## 隐身烟雾：磨砂奶雾 + 云斑 + 细烟带 + 留白高光。只做表现，不读规则。
+static func _draw_stealth_smoke(
+	canvas: CanvasItem,
+	rect: Rect2,
+	s: float,
+	pal: Dictionary
+) -> void:
+	var center := rect.position + rect.size * 0.5
+	# 烟色跟随面底色：深底用浅烟、浅底用深烟，保证任何盘面都有对比。
+	var smoke := stealth_smoke_color(pal["face"])
+	var smoke_light := smoke.lightened(0.20)
+	_draw_stealth_frost(canvas, rect, s, smoke)
+	_draw_stealth_clouds(canvas, center, s, smoke)
+	for spec in STEALTH_WISPS:
+		_draw_stealth_wisp(canvas, center, s, spec, smoke)
+	_draw_stealth_highlight(canvas, center, s, smoke_light)
+
+
+## 隐身烟色：面底色偏深时往宣纸色提，偏浅时往墨色压。
+static func stealth_smoke_color(face: Color) -> Color:
+	if face.get_luminance() < 0.30:
+		return face.lerp(PAPER, 0.78)
+	return face.lerp(INK, 0.70)
+
+
+## 磨砂奶雾：整面只铺一层很淡的底雾，再沿边框由外向内叠加浓带（越贴边框越浓）。
+static func _draw_stealth_frost(
+	canvas: CanvasItem,
+	rect: Rect2,
+	s: float,
+	smoke: Color
+) -> void:
+	var plaque := Rect2(rect.position + Vector2.ONE * s * 0.02, Vector2(s * 0.96, s * 0.96))
+	var inner := plaque.grow(-maxf(1.0, s * 0.045))
+	var corner := maxi(3, int(s * 0.125))
+	canvas.draw_style_box(
+		_box(Color(smoke, STEALTH_FROST_FILL * STEALTH_DENSITY), corner),
+		inner
+	)
+	var band_tone := smoke.darkened(STEALTH_FROST_BAND_DARKEN)
+	for spec in STEALTH_FROST_BANDS:
+		var width := float(spec["width"]) * s
+		var path := _rounded_rect_points(
+			inner.grow(-width * 0.5), maxf(1.0, float(corner) - width * 0.5)
+		)
+		canvas.draw_polyline(
+			path, Color(band_tone, float(spec["alpha"]) * STEALTH_DENSITY), width, true
+		)
+
+
+## 圆角矩形闭合路径；用于沿边框铺烟雾加浓带。
+static func _rounded_rect_points(
+	rect: Rect2,
+	radius: float,
+	segments := 6
+) -> PackedVector2Array:
+	var r := clampf(radius, 0.0, minf(rect.size.x, rect.size.y) * 0.5)
+	var corners := [
+		[Vector2(rect.end.x - r, rect.position.y + r), -PI * 0.5],
+		[Vector2(rect.end.x - r, rect.end.y - r), 0.0],
+		[Vector2(rect.position.x + r, rect.end.y - r), PI * 0.5],
+		[Vector2(rect.position.x + r, rect.position.y + r), PI],
+	]
+	var points := PackedVector2Array()
+	for corner in corners:
+		for i in range(segments + 1):
+			var angle: float = corner[1] + PI * 0.5 * float(i) / float(segments)
+			points.append(corner[0] + Vector2(cos(angle), sin(angle)) * r)
+	points.append(points[0])
+	return points
+
+
+## 云斑团簇：静态细云，每团 4 个错位圆；外圈黄金角螺旋 + 四角/四边补团。
+static func _draw_stealth_clouds(
+	canvas: CanvasItem,
+	center: Vector2,
+	s: float,
+	smoke: Color
+) -> void:
+	for i in range(STEALTH_CLOUD_COUNT):
+		_draw_cloud_cluster(canvas, center, s, stealth_cloud_at(i), smoke)
+	for spec in STEALTH_CORNER_CLOUDS:
+		_draw_cloud_cluster(canvas, center, s, spec, smoke)
+	for spec in STEALTH_EDGE_CLOUDS:
+		_draw_cloud_cluster(canvas, center, s, spec, smoke)
+	for spec in STEALTH_MIDPOINT_CLOUDS:
+		_draw_cloud_cluster(canvas, center, s, spec, smoke)
+
+
+## 单团云斑：一枚主圆 + 三个错位小圆；spec 口径同 stealth_cloud_at()。
+static func _draw_cloud_cluster(
+	canvas: CanvasItem,
+	center: Vector2,
+	s: float,
+	spec: Dictionary,
+	smoke: Color
+) -> void:
+	var blob := center + (spec["offset"] as Vector2) * s
+	var radius := float(spec["radius"]) * s
+	var alpha := float(spec["alpha"]) * STEALTH_DENSITY
+	canvas.draw_circle(blob, radius, Color(smoke, alpha))
+	canvas.draw_circle(
+		blob + Vector2(-0.55, 0.28) * radius, radius * 0.66, Color(smoke, alpha * 0.7)
+	)
+	canvas.draw_circle(
+		blob + Vector2(0.50, -0.20) * radius, radius * 0.60, Color(smoke, alpha * 0.6)
+	)
+	canvas.draw_circle(
+		blob + Vector2(0.10, 0.50) * radius, radius * 0.50, Color(smoke, alpha * 0.5)
+	)
+
+
+## 第 index 团云斑的静态参数（相对令牌中心，单位 s）；只铺外圈，公开给测试检查不越界。
+static func stealth_cloud_at(index: int) -> Dictionary:
+	var i := float(index)
+	var angle := i * STEALTH_GOLDEN_ANGLE + 0.7
+	var ring := sqrt((i + 0.5) / float(STEALTH_CLOUD_COUNT))
+	var radius := 0.10 + 0.05 * (0.5 + 0.5 * sin(i * 1.3 + 0.4))
+	var reach := lerpf(0.24, 0.40 - radius, ring)
+	return {
+		"offset": Vector2(cos(angle), sin(angle)) * reach,
+		"radius": radius,
+		"alpha": 0.075 + 0.020 * (0.5 + 0.5 * sin(i * 2.1 + 1.2)),
+	}
+
+
+## 沿采样点铺锥形烟带：头粗尾细、头浓尾淡，并在烟头补两枚柔化圆。
+static func _draw_tapered_stroke(
+	canvas: CanvasItem,
+	points: PackedVector2Array,
+	head_width: float,
+	head_alpha: float,
+	color: Color
+) -> void:
+	var steps := points.size() - 1
+	if steps < 1:
+		return
+	var prev := points[0]
+	for i in range(1, points.size()):
+		var t := float(i) / float(steps)
+		var prev_t := float(i - 1) / float(steps)
+		var point := points[i]
+		var delta := point - prev
+		if delta.length_squared() > 0.000001:
+			var dir := delta.normalized()
+			var normal := Vector2(-dir.y, dir.x)
+			var w_prev := stealth_wisp_width(head_width, prev_t)
+			var w_now := stealth_wisp_width(head_width, t)
+			var alpha := stealth_wisp_alpha(head_alpha, t)
+			canvas.draw_colored_polygon(PackedVector2Array([
+				prev - normal * w_prev,
+				point - normal * w_now,
+				point + normal * w_now,
+				prev + normal * w_prev,
+			]), Color(color, alpha))
+		prev = point
+	canvas.draw_circle(points[0], head_width * 0.9, Color(color, head_alpha * 0.30))
+	canvas.draw_circle(points[0], head_width * 0.55, Color(color, head_alpha * 0.35))
+
+
+## 单条烟带：沿贝塞尔曲线铺锥形烟带，头宽/头透明度向尾部衰减。
+static func _draw_stealth_wisp(
+	canvas: CanvasItem,
+	center: Vector2,
+	s: float,
+	spec: Dictionary,
+	smoke: Color
+) -> void:
+	var p0: Vector2 = spec["p0"]
+	var c1: Vector2 = spec["c1"]
+	var c2: Vector2 = spec["c2"]
+	var p3: Vector2 = spec["p3"]
+	var head_width := float(spec["width"]) * s
+	var head_alpha := float(spec["alpha"]) * STEALTH_DENSITY
+	var tone: Color = smoke.darkened(0.55) if bool(spec.get("dark", false)) else smoke
+	var steps := 12
+	var path := PackedVector2Array()
+	for i in range(steps + 1):
+		path.append(center + stealth_curve_point(p0, c1, c2, p3, float(i) / float(steps)))
+	_draw_tapered_stroke(canvas, path, head_width, head_alpha, tone)
+
+
+## 留白高光：上缘一道很淡的弧形笔触，贴边给烟雾一点体积。
+static func _draw_stealth_highlight(
+	canvas: CanvasItem,
+	center: Vector2,
+	s: float,
+	smoke: Color
+) -> void:
+	var origin := center + Vector2(s * 0.02, -s * 0.08)
+	canvas.draw_arc(
+		origin,
+		s * 0.34,
+		PI * 1.05,
+		PI * 1.45,
+		18,
+		Color(smoke.lightened(0.20), 0.14),
+		maxf(1.0, s * 0.012),
+		true
+	)
+
+
+## 烟带三次贝塞尔取点；公开给测试读取。
+static func stealth_curve_point(
+	p0: Vector2, c1: Vector2, c2: Vector2, p3: Vector2, t: float
+) -> Vector2:
+	var k := clampf(t, 0.0, 1.0)
+	var u := 1.0 - k
+	return u * u * u * p0 + 3.0 * u * u * k * c1 + 3.0 * u * k * k * c2 + k * k * k * p3
+
+
+## 烟带半宽：t=0 为头宽，t=1 收到 0。
+static func stealth_wisp_width(head_width: float, t: float) -> float:
+	return head_width * pow(maxf(0.0, 1.0 - clampf(t, 0.0, 1.0)), 0.25)
+
+
+## 烟带透明度：比宽度衰减更快，尾部自然淡出。
+static func stealth_wisp_alpha(head_alpha: float, t: float) -> float:
+	return head_alpha * pow(maxf(0.0, 1.0 - clampf(t, 0.0, 1.0)), 0.45)
 
 
 ## 商店宽卡：横向构图——左侧徽记圆牌、中间墨扫、右侧留白给名称与价格。

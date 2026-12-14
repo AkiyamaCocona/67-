@@ -74,6 +74,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"ability_events": state.ability_events.duplicate(true),
 		"cloud_seq": state.cloud_seq,
 		"cloud_events": state.cloud_events.duplicate(true),
+		"huoyan_seq": state.huoyan_seq,
+		"huoyan_events": state.huoyan_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -96,13 +98,22 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 				chest["choices"] = FORMAT.string_array(entry.get("choices", []))
 			out.append(chest)
 		elif str(entry.get("piece_id", "")) != "":
-			out.append({
+			var piece_entry := {
 				"kind": "piece",
 				"piece_id": str(entry.get("piece_id", "")),
 				"star": int(entry.get("star", 1)),
 				"bonuses": entry.get("bonuses", {}).duplicate(true),
 				"enhancements": FORMAT.string_array(entry.get("enhancements", [])),
-			})
+			}
+			# 三合保留的隐身剩余半回合数；0 时不带，保持旧条目形状。
+			var bench_stealth := int(entry.get("stealth", 0))
+			if bench_stealth > 0:
+				piece_entry["stealth"] = bench_stealth
+			# 关键词层数（反伤数值等）；空时不带。
+			var bench_keywords = entry.get("keywords", {})
+			if typeof(bench_keywords) == TYPE_DICTIONARY and not (bench_keywords as Dictionary).is_empty():
+				piece_entry["keywords"] = (bench_keywords as Dictionary).duplicate(true)
+			out.append(piece_entry)
 		else:
 			out.append({})
 	return out
@@ -148,10 +159,17 @@ static func _capture_unit(unit) -> Dictionary:
 		"crit_multiplier": unit.crit_multiplier,
 		"tags": unit.tags.duplicate(),
 		"traits": unit.traits.duplicate(),
+		"keyword_stacks": unit.keyword_stacks.duplicate(true),
+		"attacks_made": unit.attacks_made_this_turn,
+		"moved": unit.moved_this_turn,
 		"abilities": unit.abilities.duplicate(),
 		"alive": unit.is_alive(),
 		"acted": unit.has_acted_this_turn,
 		"entered": unit.entered_board_this_turn,
 		"summoned": unit.summoned_this_turn,
 		"cloud_used": unit.cloud_used_this_turn,
+		"stealth": unit.stealth_half_turns,
+		"mark_target": unit.mark_target,
+		"mark_turns": unit.mark_half_turns,
+		"huoyan_used": unit.huoyan_used_this_turn,
 	}

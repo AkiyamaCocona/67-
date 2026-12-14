@@ -40,6 +40,9 @@ var ability_seq := 0
 ## 最近一次筋斗云事件（公开信息；供联机播放腾云动画，snapshot 带 seq 防止重播）。
 var cloud_events: Array = []
 var cloud_seq := 0
+## 最近一次火眼金睛事件（公开信息；供联机播放识破/显形表现）。
+var huoyan_events: Array = []
+var huoyan_seq := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
 ## 来自 data/boards/*.json 的 deployment；缺省为底部两行 / 顶部两行。
 var deployment: Dictionary = {}
@@ -73,6 +76,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	ability_seq = 0
 	cloud_events = []
 	cloud_seq = 0
+	huoyan_events = []
+	huoyan_seq = 0
 	deployment = _deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
@@ -141,6 +146,19 @@ func find_unit(unit_id: String):
 		if unit != null:
 			return unit
 	return null
+
+
+## 某单位离场/死亡/被三合后，清除所有以它为目标的火眼金睛标记。
+func clear_marks_targeting(unit_id: String) -> void:
+	if unit_id == "":
+		return
+	for side in players:
+		var player = players[side]
+		if player == null:
+			continue
+		for unit in player.units.values():
+			if unit != null and str(unit.mark_target) == unit_id:
+				unit.clear_mark()
 
 
 func is_match_over() -> bool:

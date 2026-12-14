@@ -147,3 +147,13 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 	if err != "":
 		return {"ok": false, "error_code": err, "events": []}
 	return _director.use_cloud(caster_id, cell)
+
+
+## 猴哥强化：隐身法不带目标；火眼金睛带 target。本地/热座直接由导演执行。
+func use_enhancement(
+	unit_id: String, enhancement_id: String, target_id := ""
+) -> Dictionary:
+	var err := _gate_error(ActionGateRulesScript.CMD_USE_ENHANCEMENT)
+	if err != "":
+		return {"ok": false, "error_code": err, "events": []}
+	return _director.use_enhancement(unit_id, enhancement_id, target_id)

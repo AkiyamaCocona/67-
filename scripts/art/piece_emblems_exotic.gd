@@ -102,56 +102,58 @@ static func draw_dragon(canvas: CanvasItem, center: Vector2, r: float, pal: Dict
 
 
 ## 猴哥：黑金红配色的猴王面首 + 金箍 + 背后金箍棒。
+## 面部按 1.5 倍绘制、金箍棒加长（用户 2026-12-13）；外缘约 1.32r，令牌内框约 1.4r，不越框。
 static func draw_monkey(canvas: CanvasItem, center: Vector2, r: float, pal: Dictionary) -> void:
 	var fur := Color(pal["ink"], 0.96)
 	var gold: Color = pal["gold"]
 	var gold_light: Color = pal["gold_light"]
 	var red: Color = pal["seal"]
 	var face := Color("#e6c88f")
+	var fr := r * 1.5
 
-	# 背后斜插的金箍棒（两端朱红）。
-	var staff_a := center + Vector2(-r * 0.92, r * 0.82)
-	var staff_b := center + Vector2(r * 0.86, -r * 0.86)
+	# 背后斜插的金箍棒（两端朱红）；比初版更长，端点仍留在内框以内。
+	var staff_a := center + Vector2(-fr * 0.72, fr * 0.65)
+	var staff_b := center + Vector2(fr * 0.69, -fr * 0.69)
 	canvas.draw_line(staff_a, staff_b, Color(gold, 0.55), maxf(1.0, r * 0.09), true)
 	canvas.draw_line(staff_a, staff_a.lerp(staff_b, 0.12), red, maxf(1.0, r * 0.09), true)
 	canvas.draw_line(staff_b.lerp(staff_a, 0.12), staff_b, red, maxf(1.0, r * 0.09), true)
 
 	# 耳朵。
 	for side in [-1.0, 1.0]:
-		var ear := center + Vector2(float(side) * r * 0.62, r * 0.02)
-		canvas.draw_circle(ear, r * 0.26, fur)
-		canvas.draw_arc(ear, r * 0.26, 0.0, TAU, 20, Color(gold, 0.80), maxf(1.0, r * 0.035), true)
-		canvas.draw_circle(ear, r * 0.13, Color(red, 0.72))
+		var ear := center + Vector2(float(side) * fr * 0.62, fr * 0.02)
+		canvas.draw_circle(ear, fr * 0.26, fur)
+		canvas.draw_arc(ear, fr * 0.26, 0.0, TAU, 20, Color(gold, 0.80), maxf(1.0, fr * 0.035), true)
+		canvas.draw_circle(ear, fr * 0.13, Color(red, 0.72))
 
 	# 头与金色轮廓。
-	canvas.draw_circle(center, r * 0.64, fur)
-	canvas.draw_arc(center, r * 0.64, 0.0, TAU, 28, Color(gold, 0.85), maxf(1.0, r * 0.04), true)
+	canvas.draw_circle(center, fr * 0.64, fur)
+	canvas.draw_arc(center, fr * 0.64, 0.0, TAU, 28, Color(gold, 0.85), maxf(1.0, fr * 0.04), true)
 
 	# 桃心面罩。
-	canvas.draw_circle(center + Vector2(-r * 0.17, -r * 0.10), r * 0.32, face)
-	canvas.draw_circle(center + Vector2(r * 0.17, -r * 0.10), r * 0.32, face)
-	canvas.draw_circle(center + Vector2(0.0, r * 0.18), r * 0.29, face)
+	canvas.draw_circle(center + Vector2(-fr * 0.17, -fr * 0.10), fr * 0.32, face)
+	canvas.draw_circle(center + Vector2(fr * 0.17, -fr * 0.10), fr * 0.32, face)
+	canvas.draw_circle(center + Vector2(0.0, fr * 0.18), fr * 0.29, face)
 
 	# 火眼金睛。
 	for side in [-1.0, 1.0]:
-		var eye := center + Vector2(float(side) * r * 0.19, -r * 0.14)
-		canvas.draw_circle(eye, r * 0.105, Color(red, 0.95))
-		canvas.draw_circle(eye, r * 0.05, Color("#1a120c"))
-		canvas.draw_circle(eye + Vector2(-r * 0.03, -r * 0.03), r * 0.022, Color(1, 1, 1, 0.82))
+		var eye := center + Vector2(float(side) * fr * 0.19, -fr * 0.14)
+		canvas.draw_circle(eye, fr * 0.105, Color(red, 0.95))
+		canvas.draw_circle(eye, fr * 0.05, Color("#1a120c"))
+		canvas.draw_circle(eye + Vector2(-fr * 0.03, -fr * 0.03), fr * 0.022, Color(1, 1, 1, 0.82))
 
 	# 鼻与嘴。
-	canvas.draw_circle(center + Vector2(0.0, r * 0.08), r * 0.052, Color("#7a3b2a"))
+	canvas.draw_circle(center + Vector2(0.0, fr * 0.08), fr * 0.052, Color("#7a3b2a"))
 	canvas.draw_arc(
-		center + Vector2(0.0, r * 0.16), r * 0.15,
+		center + Vector2(0.0, fr * 0.16), fr * 0.15,
 		PI * 0.18, PI * 0.82, 12,
-		Color("#7a3b2a"), maxf(1.0, r * 0.03), true
+		Color("#7a3b2a"), maxf(1.0, fr * 0.03), true
 	)
 
 	# 紧箍咒与额前朱珠。
-	canvas.draw_arc(center, r * 0.64, PI * 1.10, PI * 1.90, 20, gold_light, maxf(1.5, r * 0.07), true)
-	var gem := center + Vector2(0.0, -r * 0.62)
-	canvas.draw_circle(gem, r * 0.10, red)
-	canvas.draw_arc(gem, r * 0.10, 0.0, TAU, 18, Color(gold_light, 0.90), maxf(1.0, r * 0.025), true)
+	canvas.draw_arc(center, fr * 0.64, PI * 1.10, PI * 1.90, 20, gold_light, maxf(1.5, fr * 0.07), true)
+	var gem := center + Vector2(0.0, -fr * 0.62)
+	canvas.draw_circle(gem, fr * 0.10, red)
+	canvas.draw_arc(gem, fr * 0.10, 0.0, TAU, 18, Color(gold_light, 0.90), maxf(1.0, fr * 0.025), true)
 
 
 ## 硕根：土黄的粗壮根茎 + 墨色须根（用户 2026-12-12：土黄 + 墨，以后导入正式图片替换）。

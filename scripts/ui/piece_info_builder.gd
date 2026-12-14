@@ -53,7 +53,8 @@ static func resolve(
 				player.bench_piece(index),
 				player.bench_star(index),
 				player.bench_bonuses(index),
-				state.star_scaling
+				state.star_scaling,
+				player.bench_keywords(index)
 			)
 		"shop":
 			var player = state.get_player(display_side)
@@ -92,6 +93,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"bonuses": unit.bonuses,
 		"ability_bonuses": unit.ability_bonuses,
 		"traits": unit.traits,
+		"keyword_stacks": unit.keyword_stacks,
 	})
 
 
@@ -100,11 +102,20 @@ static func for_bench(
 	piece_id: String,
 	star: int,
 	bonuses: Dictionary,
-	star_scaling: Dictionary
+	star_scaling: Dictionary,
+	keywords: Dictionary = {}
 ) -> Dictionary:
 	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
 	var stats := StarRulesScript.stats_for(piece, star, star_scaling, bonuses)
 	var base: Dictionary = piece.get("stats", {})
+	# 固有词条 + 三合/装备等额外关键词；trait_rows 只看 opts.traits。
+	var trait_ids: Array = []
+	for value in piece.get("traits", []):
+		trait_ids.append(str(value))
+	for key in keywords:
+		var keyword_id := str(key)
+		if keyword_id != "" and not trait_ids.has(keyword_id):
+			trait_ids.append(keyword_id)
 	return build(config, piece, piece_id, {
 		"star": star,
 		"rarity": int(piece.get("rarity", 1)),
@@ -114,6 +125,8 @@ static func for_bench(
 		"mov": int(base.get("mov", 0)),
 		"rng": int(base.get("rng", 0)),
 		"bonuses": bonuses,
+		"traits": trait_ids,
+		"keyword_stacks": keywords,
 	})
 
 
