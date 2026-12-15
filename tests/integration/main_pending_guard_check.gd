@@ -67,10 +67,10 @@ func _run() -> void:
 		_fail("pending merge must disable shop lock")
 		return
 
-	main._on_shop_upgrade_requested()
-	main._on_shop_refresh_requested()
-	main._on_shop_lock_toggled(true)
-	main._on_shop_drag_started(0)
+	main._shop_actions.on_upgrade_requested()
+	main._shop_actions.on_refresh_requested()
+	main._shop_actions.on_lock_toggled(true)
+	main._drag_wiring.on_shop_drag_started(0)
 	await process_frame
 	if main._drag_layer.dragging:
 		_fail("pending merge must not start a drag")

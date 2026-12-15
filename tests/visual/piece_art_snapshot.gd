@@ -46,9 +46,9 @@ func _run() -> void:
 		player.shop_slots.append({"piece_id": piece_id, "star": 1})
 	main._sync_all()
 	# 拖拽影子也截一张，检查宽卡/令牌两种形态。
-	main._on_shop_drag_started(4)
+	main._drag_wiring.on_shop_drag_started(4)
 	var drop_pos: Vector2 = main._board.cell_global_rect(Vector2i(2, 7)).get_center() + Vector2(30, -40)
-	main._on_drag_moved(drop_pos)
+	main._drop_wiring.on_drag_moved(drop_pos)
 	await create_timer(0.8).timeout
 
 	var image := root.get_texture().get_image()

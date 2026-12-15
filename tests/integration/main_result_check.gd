@@ -3,6 +3,8 @@ extends SceneTree
 ## Headless check: 对局结束结算层 + 单机重赛。
 ## 用法：godot --headless --path . -s tests/integration/main_result_check.gd
 
+const MATCH_RESULT_TEXT := preload("res://scripts/ui/match_result_text.gd")
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -60,7 +62,7 @@ func _run() -> void:
 		_fail("win should show 胜负已分 side text")
 		return
 
-	main._on_result_rematch_pressed()
+	main._result_flow.on_rematch_pressed()
 	await process_frame
 
 	var new_state = flow.director.state
@@ -115,13 +117,13 @@ func _run() -> void:
 		return
 
 	# 联机视角文案：客机 local_side=enemy。
-	if main._result_view._result_title("enemy", true, "enemy") != "你 胜 利":
+	if MATCH_RESULT_TEXT.title("enemy", true, "enemy") != "你 胜 利":
 		_fail("online client win should read 你胜利")
 		return
-	if main._result_view._result_title("player", true, "enemy") != "你 败 北":
+	if MATCH_RESULT_TEXT.title("player", true, "enemy") != "你 败 北":
 		_fail("online client loss should read 你败北")
 		return
-	if main._result_view._result_mark("draw", true, "enemy") != "和":
+	if MATCH_RESULT_TEXT.mark("draw", true, "enemy") != "和":
 		_fail("online draw should stamp 和")
 		return
 

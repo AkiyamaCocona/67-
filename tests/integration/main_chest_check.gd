@@ -44,7 +44,7 @@ func _run() -> void:
 	await process_frame
 
 	# 2★ 从备战席部署 → 刚空出的 0 号格变成宝箱。
-	main._on_bench_drag_started(0, "ink_blade")
+	main._drag_wiring.on_bench_drag_started(0, "ink_blade")
 	if main._bench._dimmed_index != 0:
 		_fail("dragging a bench piece should dim the source slot")
 		return
@@ -52,7 +52,7 @@ func _run() -> void:
 		_fail("dragged source piece should be ghosted")
 		return
 	# 取消拖拽要恢复源棋子。
-	main._on_drag_cancelled()
+	main._drop_wiring.on_drag_cancelled()
 	if main._bench._dimmed_index != -1:
 		_fail("cancelling drag should clear the dim")
 		return
@@ -60,8 +60,8 @@ func _run() -> void:
 		_fail("cancelled source piece should return to full opacity")
 		return
 
-	main._on_bench_drag_started(0, "ink_blade")
-	main._on_drag_dropped(main._board.cell_global_rect(Vector2i(0, 6)).get_center())
+	main._drag_wiring.on_bench_drag_started(0, "ink_blade")
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(Vector2i(0, 6)).get_center())
 	await process_frame
 	await process_frame
 	if main._bench._dimmed_index != -1:
@@ -82,7 +82,7 @@ func _run() -> void:
 		return
 
 	# 右键 → 打开按钮浮层。
-	main._on_chest_pressed(0)
+	main._chest_wiring.on_pressed(0)
 	await process_frame
 	if not main._chest_reward.visible or main._chest_reward.mode() != "prompt":
 		_fail("right-click should show the open prompt")
@@ -94,7 +94,7 @@ func _run() -> void:
 		_fail("chest overlay must render above the sell shovel")
 		return
 
-	main._on_chest_open_pressed()
+	main._chest_wiring.on_open_pressed()
 	await process_frame
 	await process_frame
 	if not state.is_pending_chest():
@@ -111,7 +111,7 @@ func _run() -> void:
 		return
 
 	# 关闭候选：保留常驻「打开」按钮 + 光环 + 透明挡板。
-	main._on_chest_close_pressed()
+	main._chest_wiring.on_close_pressed()
 	await process_frame
 	if not main._chest_reward.visible or main._chest_reward.mode() != "reopen":
 		_fail("close should keep the reopen button visible")
@@ -172,7 +172,7 @@ func _run() -> void:
 	tile._on_mouse_exited()
 
 	# 右键不再重开；只给红色提示。
-	main._on_chest_pressed(0)
+	main._chest_wiring.on_pressed(0)
 	await process_frame
 	if main._chest_reward.mode() != "reopen":
 		_fail("right-click must not reopen the choices")
@@ -217,7 +217,7 @@ func _run() -> void:
 		return
 
 	# 点常驻「打开」按钮才重新显示候选。
-	main._on_chest_reopen_pressed()
+	main._chest_wiring.on_reopen_pressed()
 	await process_frame
 	if not main._chest_reward.visible or main._chest_reward.mode() != "choices":
 		_fail("reopen button should show the choices again")
@@ -231,7 +231,7 @@ func _run() -> void:
 	if choices.size() != 1 or str(choices[0]) != "jade_spirit":
 		_fail("expected one jade_spirit candidate")
 		return
-	main._on_chest_choice_pressed(0)
+	main._chest_wiring.on_choice_pressed(0)
 	await process_frame
 	if state.is_pending_chest():
 		_fail("choosing should clear pending_chest")

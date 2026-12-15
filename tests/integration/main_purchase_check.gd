@@ -49,11 +49,11 @@ func _run() -> void:
 
 	# 1) 商店 → 友方区域最下面一行
 	var first_cell := Vector2i(1, 7)
-	main._on_shop_drag_started(0)
+	main._drag_wiring.on_shop_drag_started(0)
 	if not main._drag_layer.dragging:
 		_fail("shop drag did not start")
 		return
-	main._on_drag_dropped(main._board.cell_global_rect(first_cell).get_center())
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(first_cell).get_center())
 	await process_frame
 	if int(player.gold) != 97:
 		_fail("buying should spend 3 gold, gold=%d" % int(player.gold))
@@ -74,9 +74,9 @@ func _run() -> void:
 		return
 
 	# 2) 非法落点：棋盘中间不应扣钱
-	main._on_shop_drag_started(1)
+	main._drag_wiring.on_shop_drag_started(1)
 	var gold_before: int = player.gold
-	main._on_drag_dropped(main._board.cell_global_rect(Vector2i(4, 4)).get_center())
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(Vector2i(4, 4)).get_center())
 	if int(player.gold) != gold_before:
 		_fail("dropping outside the friendly zone must not spend gold")
 		return
@@ -85,12 +85,12 @@ func _run() -> void:
 		return
 
 	# 3) 商店 → 备战席
-	main._on_shop_drag_started(1)
+	main._drag_wiring.on_shop_drag_started(1)
 	var bench_tile = main._bench._tiles[4]
 	var bench_pos: Vector2 = main._bench.get_global_transform() * (
 		bench_tile.position + bench_tile.size * 0.5
 	)
-	main._on_drag_dropped(bench_pos)
+	main._drop_wiring.on_drag_dropped(bench_pos)
 	await process_frame
 	if player.bench_piece(4) != "jade_spirit":
 		_fail("shop drop on bench should store the piece id, got '%s'" % player.bench_piece(4))
@@ -101,8 +101,8 @@ func _run() -> void:
 
 	# 4) 备战席 → 友方区域
 	var bench_cell := Vector2i(2, 7)
-	main._on_bench_drag_started(4, "jade_spirit")
-	main._on_drag_dropped(main._board.cell_global_rect(bench_cell).get_center())
+	main._drag_wiring.on_bench_drag_started(4, "jade_spirit")
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(bench_cell).get_center())
 	await process_frame
 	var bench_unit_id: String = state.board.unit_at(bench_cell)
 	if bench_unit_id == "":
@@ -147,8 +147,8 @@ func _run() -> void:
 		return
 	main._local_turn_flow._clear_selection()
 
-	main._local_turn_flow._on_unit_pressed(first_id)
-	main._local_turn_flow._on_move_target_pressed(Vector2i(1, 6))
+	main._local_turn_flow._move.select(first_id)
+	main._local_turn_flow._move.commit(Vector2i(1, 6))
 	await process_frame
 	if first_unit.pos != Vector2i(1, 6):
 		_fail("unit should move to (1,6), got %s" % str(first_unit.pos))

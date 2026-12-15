@@ -27,8 +27,12 @@ func _run() -> void:
 		quit(1)
 		return
 
-	if board._hero_cells.get("player") != Vector2i(3, 7) or board._hero_cells.get("enemy") != Vector2i(4, 0):
-		printerr("hero start cells are not D1/E8: %s" % str(board._hero_cells))
+	var player_hero_cell: Vector2i = board.hero_cell("player")
+	var enemy_hero_cell: Vector2i = board.hero_cell("enemy")
+	if player_hero_cell != Vector2i(3, 7) or enemy_hero_cell != Vector2i(4, 0):
+		printerr("hero start cells are not D1/E8: player=%s enemy=%s" % [
+			str(player_hero_cell), str(enemy_hero_cell),
+		])
 		quit(1)
 		return
 

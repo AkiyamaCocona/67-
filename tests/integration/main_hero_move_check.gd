@@ -4,6 +4,8 @@ extends SceneTree
 ## 覆盖：选中→绿色可达格→点击移动→消耗行动；非可达格/棋子本身取消选择。
 ## 用法：godot --headless --path . -s tests/integration/main_hero_move_check.gd
 
+const HERO_PIECE_INPUT := preload("res://scripts/board/hero_piece_input.gd")
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -63,7 +65,7 @@ func _run() -> void:
 		main._attack_gesture.cancel()
 	flow._clear_selection()
 
-	flow._on_unit_pressed("player_hero")
+	flow._move.select("player_hero")
 	if not board.has_move_targets():
 		_fail("selecting the hero should show move targets")
 		return
@@ -77,7 +79,7 @@ func _run() -> void:
 		_fail("own cell and distant cells must not be reachable")
 		return
 
-	flow._on_move_target_pressed(Vector2i(3, 6))
+	flow._move.commit(Vector2i(3, 6))
 	if player_hero.pos != Vector2i(3, 6):
 		_fail("player hero should move to D2, got %s" % str(player_hero.pos))
 		return
@@ -95,7 +97,7 @@ func _run() -> void:
 		return
 
 	# 2. A hero that already acted cannot be selected again this turn.
-	flow._on_unit_pressed("player_hero")
+	flow._move.select("player_hero")
 	if board.has_move_targets():
 		_fail("acted hero must not show move targets")
 		return
@@ -105,11 +107,11 @@ func _run() -> void:
 	if state.active_side != "enemy":
 		_fail("expected enemy turn, got %s" % state.active_side)
 		return
-	flow._on_unit_pressed("enemy_hero")
+	flow._move.select("enemy_hero")
 	if board._move_targets.size() != 5:
 		_fail("expected 5 reachable cells for enemy hero at E8, got %d" % board._move_targets.size())
 		return
-	flow._on_move_target_pressed(Vector2i(4, 1))
+	flow._move.commit(Vector2i(4, 1))
 	if enemy_hero.pos != Vector2i(4, 1):
 		_fail("enemy hero should move to E7, got %s" % str(enemy_hero.pos))
 		return
@@ -125,14 +127,14 @@ func _run() -> void:
 	if not board._hero_views["player"].active:
 		_fail("player hero should be actionable again in round 2")
 		return
-	flow._on_unit_pressed("player_hero")
+	flow._move.select("player_hero")
 	if board._move_targets.size() != 8:
 		_fail("centre-ish hero should reach 8 cells, got %d" % board._move_targets.size())
 		return
 
 	# 5. Clicking a non-target tile cancels the selection without moving.
 	board._on_tile_clicked(0)
-	if board.has_move_targets() or flow._move_controller.selected_unit_id != "":
+	if board.has_move_targets() or flow._move._controller.selected_unit_id != "":
 		_fail("clicking a non-target tile should cancel selection")
 		return
 	if player_hero.pos != Vector2i(3, 6):
@@ -140,17 +142,17 @@ func _run() -> void:
 		return
 
 	# 6. Clicking the selected hero itself also cancels.
-	flow._on_unit_pressed("player_hero")
+	flow._move.select("player_hero")
 	if not board.has_move_targets():
 		_fail("hero should be selectable again after cancelling")
 		return
 	board._on_hero_pressed("player")
-	if board.has_move_targets() or flow._move_controller.selected_unit_id != "":
+	if board.has_move_targets() or flow._move._controller.selected_unit_id != "":
 		_fail("clicking the hero itself should cancel selection")
 		return
 
 	# 7. Clicking outside the board also cancels the selection.
-	flow._on_unit_pressed("player_hero")
+	flow._move.select("player_hero")
 	if not board.has_move_targets():
 		_fail("hero should be selectable before testing outside clicks")
 		return
@@ -161,7 +163,7 @@ func _run() -> void:
 	outside.global_position = outside.position
 	root.push_input(outside)
 	await process_frame
-	if board.has_move_targets() or flow._move_controller.selected_unit_id != "":
+	if board.has_move_targets() or flow._move._controller.selected_unit_id != "":
 		_fail("clicking outside the board should cancel selection")
 		return
 
@@ -171,11 +173,11 @@ func _run() -> void:
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
 	view._gui_input(press)
-	if not view._pressing:
+	if not view._input._pressing:
 		_fail("hero should enter pressing state on left button down")
 		return
 	await create_timer(0.12).timeout
-	if absf(view.scale.x - view.PRESS_SCALE) > 0.01:
+	if absf(view.scale.x - HERO_PIECE_INPUT.PRESS_SCALE) > 0.01:
 		_fail("hero should shrink while pressed, got scale %f" % view.scale.x)
 		return
 
@@ -183,7 +185,7 @@ func _run() -> void:
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.pressed = false
 	view._gui_input(release)
-	if view._pressing:
+	if view._input._pressing:
 		_fail("hero should leave pressing state on left button release")
 		return
 	await create_timer(0.20).timeout

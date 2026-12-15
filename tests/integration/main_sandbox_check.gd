@@ -76,11 +76,11 @@ func _run() -> void:
 	main._drag_layer.cancel()
 	await process_frame
 
-	main._toggle_warehouse()
+	main._sandbox_wiring.toggle()
 	if not warehouse.is_open() or main._warehouse_tab.text != "收":
 		_fail("tab should open the warehouse and switch to 收")
 		return
-	main._toggle_warehouse()
+	main._sandbox_wiring.toggle()
 	if warehouse.is_open() or main._warehouse_tab.text != "仓":
 		_fail("tab should close the warehouse and switch back to 仓")
 		return
@@ -107,11 +107,11 @@ func _run() -> void:
 	player.bench_unlocked_count = 0
 
 	var cell := Vector2i(4, 4)
-	main._on_warehouse_drag_requested("ink_dragon", 3)
+	main._sandbox_wiring.on_drag_requested("ink_dragon", 3)
 	if not main._drag_layer.dragging:
 		_fail("warehouse drag did not start")
 		return
-	main._on_drag_dropped(main._board.cell_global_rect(cell).get_center())
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(cell).get_center())
 	await process_frame
 
 	var unit_id: String = state.board.unit_at(cell)
@@ -133,8 +133,8 @@ func _run() -> void:
 		])
 		return
 	# 已占用格不能再生成。
-	main._on_warehouse_drag_requested("ink_blade", 1)
-	var target: Dictionary = main._drop_target_at(main._board.cell_global_rect(cell).get_center())
+	main._sandbox_wiring.on_drag_requested("ink_blade", 1)
+	var target: Dictionary = main._drop_wiring.drop_target_at(main._board.cell_global_rect(cell).get_center())
 	if bool(target.get("valid", false)):
 		_fail("occupied cell should reject a sandbox drop")
 		return
@@ -142,12 +142,12 @@ func _run() -> void:
 	await process_frame
 
 	# 清空：再放两枚，一次清掉。
-	main._on_warehouse_drag_requested("ink_blade", 1)
-	main._on_drag_dropped(main._board.cell_global_rect(Vector2i(2, 2)).get_center())
-	main._on_warehouse_drag_requested("ink_scribe", 2)
-	main._on_drag_dropped(main._board.cell_global_rect(Vector2i(5, 5)).get_center())
+	main._sandbox_wiring.on_drag_requested("ink_blade", 1)
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(Vector2i(2, 2)).get_center())
+	main._sandbox_wiring.on_drag_requested("ink_scribe", 2)
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(Vector2i(5, 5)).get_center())
 	await process_frame
-	main._on_warehouse_clear_requested()
+	main._sandbox_wiring.on_clear_requested()
 	await process_frame
 	if state.get_player("enemy").board_piece_count() != 0 \
 		or state.get_player("player").board_piece_count() != 0:

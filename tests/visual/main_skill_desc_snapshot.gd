@@ -17,7 +17,7 @@ func _run() -> void:
 	await process_frame
 	await create_timer(1.0).timeout
 
-	node._open_skill_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
+	node._skill_menu_wiring.open_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
 	await create_timer(0.4).timeout
 	node._skill_menu._desc_tooltip.auto_hide = false
 	node._skill_menu._rows[0].mouse_entered.emit()

@@ -226,6 +226,10 @@ func swap_bench(from_index: int, to_index: int) -> Dictionary:
 	return _roster.swap_bench(from_index, to_index)
 
 
+func unlock_bench_slot(index: int) -> Dictionary:
+	return _roster.unlock_bench_slot(index)
+
+
 func sell_unit(unit_id: String) -> Dictionary:
 	return _roster.sell_unit(unit_id)
 

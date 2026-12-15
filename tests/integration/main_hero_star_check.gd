@@ -42,7 +42,7 @@ func _run() -> void:
 		return
 
 	# 2. 玩家升级商店 → 玩家英雄 2 星，敌方仍 1 星。
-	main._on_shop_upgrade_requested()
+	main._shop_actions.on_upgrade_requested()
 	await process_frame
 	if int(state.get_player("player").shop_level) != 2:
 		_fail("player shop should be level 2, got %d" % int(
@@ -59,7 +59,7 @@ func _run() -> void:
 	# 3. 换到敌方回合升级 → 敌方英雄 2 星，玩家保持 2 星（直接走 director 跳过换手保护）。
 	main._local_turn_flow.director.end_turn()
 	await process_frame
-	main._on_shop_upgrade_requested()
+	main._shop_actions.on_upgrade_requested()
 	await process_frame
 	if enemy_view.stars != 2:
 		_fail("enemy hero star should follow enemy shop level 2, got %d" % enemy_view.stars)

@@ -207,6 +207,9 @@ godot --headless --path . -s tests/test_runner.gd -- --filter=net
 # 场景冒烟（拆分/接线类改动必跑；单元测试不加载完整主场景）
 pwsh -File tests/smoke/run_scene_smoke.ps1
 
+# 集成检查（tests/integration/*_check.gd；逐项子进程 + 超时 + 脚本错误扫描）
+pwsh -File tests/integration/run_integration_checks.ps1
+
 # 大厅 LAN 双进程（自动开局 / 真实 UI / 广播发现）
 pwsh -File tests/net/run_lan_lobby_pair.ps1
 pwsh -File tests/net/run_lan_ui_pair.ps1
@@ -245,7 +248,7 @@ pwsh -File tests/net/run_lan_huoyan_pair.ps1
 1. **列清单**：本阶段实际新增/改了什么（功能、数据、命令、UI、测试），哪些规则是这次才真正定下来的。每条必须标**实现层级**：`规则已确认` / `核心+单测` / `热座原型` / `主场景可玩` / `联机可玩`。只跑到核心/测试/演练场景的，不许写成「已完成」或「实机可玩」，要写明「未接入 `main.tscn`」。
 2. **等确认**：只把用户确认过的写成规则；没定的留在 `docs/待确认机制.md`，标「本阶段未涉及」，不实现、不臆测。
 3. **回写文档**：更新 `01/02/05/11` 对应章节、`待确认机制.md` 状态表，必要时新增 `decisions/`；同步 `AGENTS.md §3 当前阶段`。
-4. **跑测试**：`test_runner` 全绿；联机阶段另跑 `tests/net` 脚本。
+4. **跑测试**：`test_runner` 全绿；`tests/integration/run_integration_checks.ps1` 全绿（拆分/接线类另跑场景冒烟）；联机阶段另跑 `tests/net` 脚本。
 5. **提交**：代码 + 文档同一个 commit，消息写清阶段；阶段较大可打 tag；无关改动（插件更新、格式调整）单独提交。
 
 对话里只问「挡住当前这一步」的问题；其余先登记，等做到那一步再确认。

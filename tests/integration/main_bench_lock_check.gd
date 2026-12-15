@@ -56,17 +56,17 @@ func _run() -> void:
 
 	# 拖商店棋子时，锁格不亮金边。
 	main._drag_source = "shop"
-	main._refresh_drag_guides()
+	main._drag_wiring.refresh_drag_guides()
 	await process_frame
 	if main._bench._tiles[6]._place_highlight.visible:
 		_fail("locked bench slot must not highlight for drop")
 		return
-	main._clear_drag_guides()
-	main._reset_drag_state()
+	main._drop_wiring.clear_drag_guides()
+	main._drop_wiring.reset_drag_state()
 
 	# 金币不足：不解锁。
 	player.gold = 1
-	main._on_bench_locked_pressed(6)
+	main._drag_wiring.on_bench_locked_pressed(6)
 	await process_frame
 	if player.bench_unlocked_count != 0:
 		_fail("unlock without enough gold must fail")
@@ -74,7 +74,7 @@ func _run() -> void:
 
 	# 2 金解锁 6 号格，棋盘上限 +1。
 	player.gold = 100
-	main._on_bench_locked_pressed(6)
+	main._drag_wiring.on_bench_locked_pressed(6)
 	await process_frame
 	if player.bench_unlocked_count != 1:
 		_fail("clicking slot 6 should unlock it")
@@ -93,14 +93,14 @@ func _run() -> void:
 		return
 
 	# 不能跳序解锁 7 号格（当前应先解锁 2）。
-	main._on_bench_locked_pressed(7)
+	main._drag_wiring.on_bench_locked_pressed(7)
 	await process_frame
 	if player.bench_unlocked_count != 1:
 		_fail("out-of-order unlock must be rejected")
 		return
 
 	# 再花 4 金解锁 2 号格：可用备战席变成 3 列 × 2 行。
-	main._on_bench_locked_pressed(2)
+	main._drag_wiring.on_bench_locked_pressed(2)
 	await process_frame
 	if player.bench_unlocked_count != 2:
 		_fail("clicking slot 2 should unlock it")
@@ -143,14 +143,14 @@ func _run() -> void:
 	main._drag_source = "shop"
 	main._drag_slot = 0
 	var cell := Vector2i(7, 7)
-	var target: Dictionary = main._drop_target_at(main._board.cell_global_rect(cell).get_center())
+	var target: Dictionary = main._drop_wiring.drop_target_at(main._board.cell_global_rect(cell).get_center())
 	if bool(target.get("valid", true)):
 		_fail("board target should be invalid at cap")
 		return
 	if str(target.get("hint", "")) != "棋 盘 上 限 已 满":
 		_fail("board target should hint the cap, got '%s'" % str(target.get("hint", "")))
 		return
-	main._on_drag_dropped(main._board.cell_global_rect(cell).get_center())
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(cell).get_center())
 	await process_frame
 	if state.board.unit_at(cell) != "":
 		_fail("drop must not place a unit at cap")

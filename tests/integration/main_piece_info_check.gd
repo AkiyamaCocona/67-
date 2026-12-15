@@ -162,7 +162,7 @@ func _run() -> void:
 	if not main._piece_info.is_showing():
 		_fail("info should show before opening the skill menu")
 		return
-	main._open_skill_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
+	main._skill_menu_wiring.open_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
 	await create_timer(0.2).timeout
 	if main._piece_info.is_showing():
 		_fail("the skill menu should hide the piece info")

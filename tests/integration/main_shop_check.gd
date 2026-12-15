@@ -75,12 +75,25 @@ func _run() -> void:
 	if player.shop_slots.size() != 5:
 		_fail("expected 5 populated shop slots after turn start, got %d" % player.shop_slots.size())
 		return
+	var config = root.get_node_or_null("ConfigDB")
+	var rarity1_ids: Array = []
+	for piece_id in state.shop_pool.initial:
+		var piece: Dictionary = config.get_piece(str(piece_id)) if config != null else {}
+		if int(piece.get("rarity", 0)) == 1:
+			rarity1_ids.append(str(piece_id))
+	if rarity1_ids.is_empty():
+		_fail("shop pool should contain at least one rarity 1 piece")
+		return
 	for slot in player.shop_slots:
-		if typeof(slot) != TYPE_DICTIONARY or str(slot.get("piece_id", "")) != "ink_blade":
-			_fail("level 1 shop should only contain ink_blade: %s" % str(slot))
+		if typeof(slot) != TYPE_DICTIONARY \
+			or not rarity1_ids.has(str(slot.get("piece_id", ""))):
+			_fail("level 1 shop should only contain rarity 1 pieces: %s (allowed %s)" % [
+				str(slot), str(rarity1_ids)
+			])
 			return
-	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 15:
-		_fail("five ink_blade copies should be reserved: %d" % int(state.shop_pool.remaining.get("ink_blade", -1)))
+	var pool_error := _pool_error(state, rarity1_ids)
+	if pool_error != "":
+		_fail("initial shop pool mismatch: " + pool_error)
 		return
 	if shop._slots[0]._disc_label.text != "一":
 		_fail("shop slot should show rarity mark, got %s" % shop._slots[0]._disc_label.text)
@@ -90,12 +103,13 @@ func _run() -> void:
 		return
 
 	var gold_before_refresh: int = player.gold
-	main._on_shop_refresh_requested()
+	main._shop_actions.on_refresh_requested()
 	if player.gold != gold_before_refresh - 1:
 		_fail("manual refresh should cost 1 gold: %d -> %d" % [gold_before_refresh, player.gold])
 		return
-	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 15:
-		_fail("manual refresh should return then reserve five copies")
+	pool_error = _pool_error(state, rarity1_ids)
+	if pool_error != "":
+		_fail("manual refresh should return then reserve five copies: " + pool_error)
 		return
 
 	shop._on_lock_pressed()
@@ -103,7 +117,7 @@ func _run() -> void:
 		_fail("lock button should set player.shop_locked")
 		return
 	gold_before_refresh = player.gold
-	main._on_shop_refresh_requested()
+	main._shop_actions.on_refresh_requested()
 	if player.shop_locked:
 		_fail("manual refresh should clear lock")
 		return
@@ -138,6 +152,7 @@ func _run() -> void:
 	if not player.shop_locked:
 		_fail("third lock press should lock the shop")
 		return
+	var locked_slots: Array = player.shop_slots.duplicate(true)
 
 	var gold_before: int = player.gold
 	shop._on_upgrade_pressed()
@@ -183,13 +198,15 @@ func _run() -> void:
 	if player.shop_locked:
 		_fail("turn start should auto-unlock the shop")
 		return
-	if int(state.shop_pool.remaining.get("ink_blade", -1)) != 10:
-		_fail("locked shop should keep five copies reserved; remaining=%d" % int(state.shop_pool.remaining.get("ink_blade", -1)))
+	if player.shop_slots != locked_slots:
+		_fail("locked shop should keep its slots: %s vs %s" % [
+			str(player.shop_slots), str(locked_slots)
+		])
 		return
-	for slot in player.shop_slots:
-		if str(slot.get("piece_id", "")) != "ink_blade":
-			_fail("locked shop should keep its ink_blade slots: %s" % str(slot))
-			return
+	pool_error = _pool_error(state, rarity1_ids)
+	if pool_error != "":
+		_fail("locked shop should keep its copies reserved: " + pool_error)
+		return
 
 	player.shop_level = 5
 	player.shop_upgrade_discount = 0
@@ -203,6 +220,29 @@ func _run() -> void:
 
 	print("main shop check: OK")
 	quit(0)
+
+
+## 双方货位占用的份数 + 池剩余应等于初始份数（逐枚校验当前所有 1 星棋子）。
+func _pool_error(state, rarity1_ids: Array) -> String:
+	var reserved := {}
+	for side in ["player", "enemy"]:
+		var p = state.get_player(side)
+		if p == null:
+			continue
+		for slot in p.shop_slots:
+			if typeof(slot) != TYPE_DICTIONARY or slot.is_empty():
+				continue
+			var piece_id := str(slot.get("piece_id", ""))
+			reserved[piece_id] = int(reserved.get(piece_id, 0)) + 1
+	for piece_id in rarity1_ids:
+		var expected := int(state.shop_pool.initial.get(piece_id, 0)) \
+			- int(reserved.get(piece_id, 0))
+		var actual := int(state.shop_pool.remaining.get(piece_id, -1))
+		if actual != expected:
+			return "%s remaining=%d expected=%d (reserved %d)" % [
+				piece_id, actual, expected, int(reserved.get(piece_id, 0))
+			]
+	return ""
 
 
 func _fail(message: String) -> void:

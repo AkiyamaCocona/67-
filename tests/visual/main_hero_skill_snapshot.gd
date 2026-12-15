@@ -17,7 +17,7 @@ func _run() -> void:
 	await process_frame
 	await create_timer(1.0).timeout
 
-	node._open_skill_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
+	node._skill_menu_wiring.open_menu({"kind": "hero", "side": "player", "unit_id": "player_hero"})
 	await create_timer(0.65).timeout
 	var image := root.get_texture().get_image()
 	var path := ProjectSettings.globalize_path("user://main_hero_skill_snapshot.png")

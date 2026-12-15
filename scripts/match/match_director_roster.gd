@@ -5,6 +5,7 @@ extends RefCounted
 
 const DeploymentRulesScript := preload("res://core/rules/deployment_rules.gd")
 const BenchMoveRulesScript := preload("res://core/rules/bench_move_rules.gd")
+const BenchUnlockRulesScript := preload("res://core/rules/bench_unlock_rules.gd")
 const SellRulesScript := preload("res://core/rules/sell_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
@@ -51,6 +52,14 @@ func deploy_from_bench(bench_index: int, cell: Vector2i) -> Dictionary:
 	if bool(result.get("ok", false)):
 		_d.emit_merge_if_any()
 	return result
+
+
+## 当前行动方按顺序解锁下一格备战席；扣金与上限增长由 BenchUnlockRules 校验。
+func unlock_bench_slot(index: int) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return {"ok": false, "error_code": BenchUnlockRulesScript.ERR_NO_MATCH}
+	return BenchUnlockRulesScript.unlock(state, state.active_side, index)
 
 
 ## 当前行动方把备战席上的棋子/宝箱拖到另一个空格（不交换）。

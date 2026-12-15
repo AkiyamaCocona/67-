@@ -41,8 +41,8 @@ func _run() -> void:
 		player.shop_slots[0] = {"piece_id": "ink_blade", "star": 1}
 		main._sync_all()
 		await process_frame
-		main._on_shop_drag_started(0)
-		main._on_drag_dropped(main._board.cell_global_rect(cell).get_center())
+		main._drag_wiring.on_shop_drag_started(0)
+		main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(cell).get_center())
 		await process_frame
 
 	if player.bench_piece(4) != "ink_blade" or player.bench_star(4) != 2:
@@ -62,8 +62,8 @@ func _run() -> void:
 		return
 
 	# 部署 2★：棋盘视图与属性都应跟随星级。
-	main._on_bench_drag_started(4, "ink_blade")
-	main._on_drag_dropped(main._board.cell_global_rect(Vector2i(4, 7)).get_center())
+	main._drag_wiring.on_bench_drag_started(4, "ink_blade")
+	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(Vector2i(4, 7)).get_center())
 	await process_frame
 	var unit_id: String = state.board.unit_at(Vector2i(4, 7))
 	if unit_id == "":
@@ -93,7 +93,7 @@ func _run() -> void:
 	if state.board.is_occupied(target):
 		_fail("test target should be empty")
 		return
-	main._on_merge_cell_chosen(target)
+	main._state_sync.on_merge_cell_chosen(target)
 	await process_frame
 	if state.is_pending_merge():
 		_fail("placing the merged unit should clear pending")

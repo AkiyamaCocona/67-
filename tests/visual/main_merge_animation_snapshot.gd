@@ -33,8 +33,8 @@ func _run() -> void:
 		player.shop_slots[0] = {"piece_id": "ink_blade", "star": 1}
 		main._sync_all()
 		await process_frame
-		main._on_shop_drag_started(0)
-		main._on_drag_dropped(main._board.cell_global_rect(cell).get_center())
+		main._drag_wiring.on_shop_drag_started(0)
+		main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(cell).get_center())
 		await process_frame
 
 	await create_timer(0.20).timeout
