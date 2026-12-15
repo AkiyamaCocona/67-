@@ -39,6 +39,48 @@ static func draw(view: Control, banner: bool) -> void:
 		HP_BADGE.draw(view, view.size, view.hp, view.max_hp, badge_font(), view.base_hp)
 		if view.atk_known:
 			ATK_BADGE.draw(view, view.size, view.atk, badge_font(), view.base_atk)
+	if not banner and view.transform:
+		_draw_transform_seal(view, rect, view.transform_turns, badge_font())
+
+
+## 七十二变朱印：左上角朱砂小印「变 N」+ 淡金描边，压在最上层保持可读。
+static func _draw_transform_seal(
+	canvas: Control, rect: Rect2, turns: int, font: Font
+) -> void:
+	var s := minf(rect.size.x, rect.size.y)
+	if s < 6.0:
+		return
+	var pad := s * 0.075
+	var h := maxf(12.0, s * 0.235)
+	var w := maxf(20.0, s * 0.30)
+	var seal := Rect2(rect.position + Vector2(pad, pad), Vector2(w, h))
+	canvas.draw_style_box(_seal_box(s), seal)
+	var text := "变 %d" % maxi(1, turns)
+	var fs := maxi(8, int(round(s * 0.145)))
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var baseline := seal.position.y + seal.size.y * 0.5 \
+		+ (font.get_ascent(fs) - font.get_descent(fs)) * 0.5
+	canvas.draw_string(
+		font,
+		Vector2(seal.position.x + (seal.size.x - tw) * 0.5, baseline),
+		text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#f0e4c8")
+	)
+
+
+static func _seal_box(s: float) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#a64230")
+	box.border_color = Color("#d9a441")
+	box.border_width_left = maxi(1, int(round(s * 0.012)))
+	box.border_width_top = maxi(1, int(round(s * 0.012)))
+	box.border_width_right = maxi(1, int(round(s * 0.012)))
+	box.border_width_bottom = maxi(1, int(round(s * 0.012)))
+	var r := maxi(2, int(round(s * 0.035)))
+	box.corner_radius_top_left = r
+	box.corner_radius_top_right = r
+	box.corner_radius_bottom_left = r
+	box.corner_radius_bottom_right = r
+	return box
 
 
 ## 生命/攻击徽记共用的字体（懒加载缓存）。

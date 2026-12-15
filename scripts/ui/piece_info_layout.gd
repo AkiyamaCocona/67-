@@ -92,7 +92,18 @@ static func compute(
 	)
 
 	var divider := pad + preview.size.y + HEADER_EXTRA * s
-	var chip_top := divider + SECTION_GAP * s
+	var transform_line := str(info.get("transform_line", ""))
+	var has_transform := transform_line != ""
+	var transform_top := divider + SECTION_GAP * s
+	var transform_h := 0.0
+	var transform_extra := 0.0
+	if has_transform:
+		var transform_measured := font.get_multiline_string_size(
+			transform_line, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+		)
+		transform_h = maxf(float(body) + 2.0 * s, transform_measured.y)
+		transform_extra = transform_h + SECTION_GAP * s
+	var chip_top := divider + transform_extra + SECTION_GAP * s
 	var col_gap := CHIP_GAP * s
 	var col_w := maxf(1.0, (width - pad * 2.0 - col_gap) * 0.5)
 	var rows_data: Array = info.get("stat_rows", [])
@@ -188,6 +199,10 @@ static func compute(
 		"rarity_label_pos": rarity_label_pos,
 		"rarity_center": rarity_center,
 		"divider": divider,
+		"has_transform": has_transform,
+		"transform_pos": Vector2(pad, transform_top),
+		"transform_size": Vector2(inner_w, transform_h),
+		"transform_text": transform_line,
 		"chips": chips,
 		"skill_divider": skill_divider,
 		"skill_title_pos": Vector2(pad, skill_title_y),

@@ -109,9 +109,8 @@ func _input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion:
 		# 悬停到合法落点即视为正式开始选择：收起中央提示。
-		if is_instance_valid(_focus) \
-			and _valid_cell(_board.cell_at_global(get_global_mouse_position())):
-			_focus.begin_selection()
+		if is_instance_valid(_focus) and is_instance_valid(_board):
+			_focus.set_hover_cell(_board.cell_at_global(get_global_mouse_position()))
 		return
 
 	if event is InputEventMouseButton:
@@ -122,7 +121,7 @@ func _input(event: InputEvent) -> void:
 				if _valid_cell(cell):
 					_pending_cell = cell
 					if is_instance_valid(_focus):
-						_focus.begin_selection()
+						_focus.set_hover_cell(cell)
 				else:
 					cancel()
 				get_viewport().set_input_as_handled()

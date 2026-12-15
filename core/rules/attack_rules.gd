@@ -44,6 +44,11 @@ static func can_start_attack(state, unit_id: String) -> bool:
 ## 当前可攻击目标：cell -> unit_id。
 ## 英雄可打敌方英雄/普通棋子；普通棋子只能打敌方普通棋子。
 static func attack_targets(state, attacker) -> Dictionary:
+	return _apply_taunt(state, attacker, _legal_attack_targets(state, attacker))
+
+
+## 不考虑嘲讽时的合法攻击目标：cell -> unit_id。
+static func _legal_attack_targets(state, attacker) -> Dictionary:
 	var result: Dictionary = {}
 	if state == null or state.board == null or attacker == null:
 		return result
@@ -65,7 +70,39 @@ static func attack_targets(state, attacker) -> Dictionary:
 		if not TargetingRulesScript.can_attack_unit(attacker, target):
 			continue
 		result[cell] = target_id
-	return _apply_taunt(state, attacker, result)
+	return result
+
+
+## 射程内生效中的嘲讽者：cell -> unit_id。
+## UI 在玩家试图绕过嘲讽时用它闪烁提示；taunt_immune 的攻击者不受限制。
+static func taunt_targets(state, attacker) -> Dictionary:
+	if KeywordRulesScript.is_taunt_immune(attacker):
+		return {}
+	return _taunt_cells_of(state, _legal_attack_targets(state, attacker))
+
+
+## 目标本来合法，只因射程内存在生效嘲讽而不可选（UI 提示用）。
+static func blocked_by_taunt(state, attacker, target) -> bool:
+	if state == null or attacker == null or target == null:
+		return false
+	if KeywordRulesScript.is_taunt_immune(attacker):
+		return false
+	if KeywordRulesScript.taunt_active(target):
+		return false
+	var legal := _legal_attack_targets(state, attacker)
+	if not legal.values().has(str(target.battle_unit_id)):
+		return false
+	return not _taunt_cells_of(state, legal).is_empty()
+
+
+## 从合法目标里筛出生效中的嘲讽者。
+static func _taunt_cells_of(state, targets: Dictionary) -> Dictionary:
+	var taunt_cells: Dictionary = {}
+	for cell in targets:
+		var target = state.find_unit(str(targets[cell]))
+		if KeywordRulesScript.taunt_active(target):
+			taunt_cells[cell] = targets[cell]
+	return taunt_cells
 
 
 ## 攻击是否合法。UI 的准星和房主的命令校验共用这一套。
@@ -81,11 +118,7 @@ static func can_attack(state, attacker, target) -> bool:
 static func _apply_taunt(state, attacker, targets: Dictionary) -> Dictionary:
 	if targets.is_empty() or KeywordRulesScript.is_taunt_immune(attacker):
 		return targets
-	var taunt_cells: Dictionary = {}
-	for cell in targets:
-		var target = state.find_unit(str(targets[cell]))
-		if KeywordRulesScript.taunt_active(target):
-			taunt_cells[cell] = true
+	var taunt_cells := _taunt_cells_of(state, targets)
 	if taunt_cells.is_empty():
 		return targets
 	var filtered: Dictionary = {}

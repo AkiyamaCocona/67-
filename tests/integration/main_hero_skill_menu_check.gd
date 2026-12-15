@@ -6,6 +6,7 @@ extends SceneTree
 ## 用法：godot --headless --path . -s tests/integration/main_hero_skill_menu_check.gd
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 func _init() -> void:
 	call_deferred("_run")
@@ -183,15 +184,30 @@ func _run() -> void:
 	if not main._targeting_focus.is_prompt_visible():
 		_fail("the focus layer should prompt for a target before aiming")
 		return
+	var target_tile = board._tiles[board._cell_index(target_cell)]
+	if target_tile._skill_highlight.visible:
+		_fail("tile skill highlight should yield to the focus frame")
+		return
 
 	# 按住左键瞄准 → 松开在目标上：扣 2 金、造成 70 的 50% = 35、消耗行动。
 	var target_pos: Vector2 = board.cell_global_center(target_cell)
+	var target_view = board.unit_view("e_skill_target")
+	if target_view.z_index != 880 or not target_view.z_as_relative:
+		_fail("target piece should start at the board's relative layer")
+		return
 	main._skill_target_gesture.press_at(target_pos)
 	if main._targeting_focus.is_prompt_visible():
 		_fail("the target prompt should hide once aiming starts")
 		return
+	if target_view.z_as_relative \
+		or target_view.z_index != UiLayers.TARGETING_HOVER_PIECE:
+		_fail("the aimed target piece should be raised above the dim layer")
+		return
 	if not main._skill_target_gesture.release_at(target_pos):
 		_fail("releasing on a valid target should cast the skill")
+		return
+	if not target_view.z_as_relative or target_view.z_index != 880:
+		_fail("target piece should return to its layer after casting")
 		return
 	if int(state.get_player("player").gold) != gold_before - 2:
 		_fail("墨锋 should cost 2 gold, gold=%d" % int(state.get_player("player").gold))

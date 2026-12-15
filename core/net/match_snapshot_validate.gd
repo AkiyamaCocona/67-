@@ -104,6 +104,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		return false
 	if typeof(snapshot.get("huoyan_events", [])) != TYPE_ARRAY:
 		return false
+	if not _is_number(snapshot.get("transform_seq", 0)):
+		return false
+	if typeof(snapshot.get("transform_events", [])) != TYPE_ARRAY:
+		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -253,6 +257,10 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		return false
 	if entry.has("huoyan_used") and typeof(entry.get("huoyan_used")) != TYPE_BOOL:
 		return false
+	if entry.has("entry_seq") and not _is_number(entry.get("entry_seq")):
+		return false
+	if entry.has("transform") and not _is_transform_info(entry.get("transform")):
+		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
 		return false
@@ -285,11 +293,34 @@ static func _is_enhancements(value: Variant) -> bool:
 	return true
 
 
-## 隐身剩余半回合数：0–MAX_HALF_TURNS 的数字。
+## 隐身剩余完整回合数：0–MAX_TURNS 的数字。
 static func _is_stealth(value: Variant) -> bool:
 	if not _is_number(value):
 		return false
-	return int(value) >= 0 and int(value) <= StealthRulesScript.MAX_HALF_TURNS
+	return int(value) >= 0 and int(value) <= StealthRulesScript.MAX_TURNS
+
+
+## 七十二变公开信息：空字典或 {target_def_id, original_def_id, original_star, remaining_turns}。
+static func _is_transform_info(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var info: Dictionary = value
+	if info.is_empty():
+		return true
+	if typeof(info.get("target_def_id", null)) != TYPE_STRING \
+		or str(info.get("target_def_id", "")) == "":
+		return false
+	if typeof(info.get("original_def_id", null)) != TYPE_STRING \
+		or str(info.get("original_def_id", "")) == "":
+		return false
+	if not _is_number(info.get("original_star", null)):
+		return false
+	if int(info.get("original_star", 0)) < 1 or int(info.get("original_star", 0)) > 3:
+		return false
+	if not _is_number(info.get("remaining_turns", null)):
+		return false
+	var turns := int(info.get("remaining_turns", 0))
+	return turns >= 0 and turns <= 12
 
 
 ## 关键词层数：字符串键 → 1–99 的整数。

@@ -19,6 +19,8 @@ signal skill_visual_requested(events: Array)
 signal cloud_visual_requested(events: Array)
 ## 客机收到新快照时，如果房主释放了火眼金睛，请求本地播放金光/显形。
 signal huoyan_visual_requested(events: Array)
+## 客机收到新快照时，如果房主的七十二变到期，请求本地播放变回动画。
+signal transform_visual_requested(events: Array)
 ## 重赛意愿变化，main 用它刷新结算层按钮/状态。
 signal rematch_status_changed(status: Dictionary)
 ## 新局已经开始（房主重建完成 / 客机收到 start），main 隐藏结算层并同步。

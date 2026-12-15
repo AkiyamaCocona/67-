@@ -5,6 +5,7 @@ extends RefCounted
 
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 
 var _m = null
 
@@ -85,6 +86,10 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 		targets = HuoyanRulesScript.targets(state, caster, ability)
 		validator = func(target) -> bool:
 			return HuoyanRulesScript.can_target(state, caster, target, ability)
+	elif QishierRulesScript.is_transform_ability(ability):
+		targets = QishierRulesScript.targets(state, caster, ability)
+		validator = func(target) -> bool:
+			return QishierRulesScript.can_target(state, caster, target, ability)
 	else:
 		targets = AbilityRulesScript.targets(state, caster, ability)
 		validator = func(target) -> bool:
@@ -114,12 +119,14 @@ func on_ability_targeted(
 	var config = _m.get_node_or_null("/root/ConfigDB")
 	var ability: Dictionary = config.get_ability(ability_id) if config != null else {}
 	var is_mark := HuoyanRulesScript.is_mark_ability(ability)
+	var is_qishier := QishierRulesScript.is_transform_ability(ability)
+	var is_enhancement := is_mark or is_qishier
 	if _m._online:
 		if not is_instance_valid(_m._online_turn_flow):
 			return
 		var ok: bool = _m._online_turn_flow.request_use_enhancement(
 			caster_id, ability_id, target_id
-		) if is_mark else _m._online_turn_flow.request_use_ability(
+		) if is_enhancement else _m._online_turn_flow.request_use_ability(
 			caster_id, ability_id, target_id
 		)
 		if not ok:
@@ -128,12 +135,14 @@ func on_ability_targeted(
 	if is_instance_valid(_m._local_turn_flow):
 		var result: Dictionary = _m._local_turn_flow.use_enhancement(
 			caster_id, ability_id, target_id
-		) if is_mark else _m._local_turn_flow.use_ability(
+		) if is_enhancement else _m._local_turn_flow.use_ability(
 			caster_id, ability_id, target_id
 		)
 		if not bool(result.get("ok", false)):
 			var code := str(result.get("error_code", ""))
-			_m._show_toast(huoyan_error_text(code) if is_mark else error_text(code))
+			var message := huoyan_error_text(code) if is_mark \
+				else (qishier_error_text(code) if is_qishier else error_text(code))
+			_m._show_toast(message)
 			_m._sync_all()
 
 
@@ -151,6 +160,24 @@ func huoyan_error_text(code: String) -> String:
 			return "现 在 不 是 你 的 回 合"
 		_:
 			return "无 法 使 用 火 眼 金 睛"
+
+
+func qishier_error_text(code: String) -> String:
+	match code:
+		QishierRulesScript.ERR_ALREADY_TRANSFORMED:
+			return "变 身 中 · 不 能 再 次 释 放"
+		QishierRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		QishierRulesScript.ERR_CANNOT_ACT:
+			return "该 棋 子 本 回 合 已 行 动"
+		QishierRulesScript.ERR_NO_TARGET, QishierRulesScript.ERR_INVALID_TARGET:
+			return "目 标 不 合 法"
+		QishierRulesScript.ERR_NO_CASTER:
+			return "施 法 者 不 在 场"
+		QishierRulesScript.ERR_NOT_YOUR_TURN, QishierRulesScript.ERR_PHASE:
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "无 法 使 用 七 十 二 变"
 
 
 func error_text(code: String) -> String:

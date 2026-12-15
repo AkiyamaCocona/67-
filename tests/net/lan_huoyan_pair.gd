@@ -105,7 +105,7 @@ func _host_tick(state, delta: float) -> void:
 			_fail("mark should reveal the stealthed enemy")
 			return
 		var monkey = state.find_unit(MONKEY_ID)
-		if monkey == null or monkey.mark_target != ENEMY_ID:
+		if monkey == null or monkey.mark_target_id() != ENEMY_ID:
 			_fail("host monkey should mark the enemy")
 			return
 		if monkey.has_acted_this_turn:
@@ -118,7 +118,7 @@ func _host_tick(state, delta: float) -> void:
 			_fail("huoyan seq should be 1, got %d" % int(state.huoyan_seq))
 			return
 		print("LAN_HUOYAN_HOST_MARK target=%s gold=%d" % [
-			monkey.mark_target, state.get_player("player").gold,
+			monkey.mark_target_id(), state.get_player("player").gold,
 		])
 		return
 
@@ -132,7 +132,7 @@ func _host_tick(state, delta: float) -> void:
 		if enemy.hp != hp_before - 5:
 			_fail("marked attack should deal 3 + 2, hp %d -> %d" % [hp_before, enemy.hp])
 			return
-		if state.find_unit(MONKEY_ID).mark_target != "":
+		if state.find_unit(MONKEY_ID).mark_target_id() != "":
 			_fail("attack should consume the mark")
 			return
 		print("LAN_HUOYAN_HOST_ATTACK hp=%d" % enemy.hp)
@@ -160,7 +160,7 @@ func _client_tick(state, delta: float) -> void:
 
 	if _client_saw_setup and not _client_saw_mark and enemy != null \
 		and not enemy.is_stealthed() and monkey != null \
-		and monkey.mark_target == ENEMY_ID:
+		and monkey.mark_target_id() == ENEMY_ID:
 		_client_saw_mark = true
 		if int(state.huoyan_seq) != 1:
 			_fail("client should see one huoyan event")
@@ -168,7 +168,7 @@ func _client_tick(state, delta: float) -> void:
 		print("LAN_HUOYAN_CLIENT_SAW_MARK")
 
 	if _client_saw_mark and not _client_saw_attack and enemy != null \
-		and enemy.hp == 5 and monkey != null and monkey.mark_target == "":
+		and enemy.hp == 5 and monkey != null and monkey.mark_target_id() == "":
 		_client_saw_attack = true
 		print("LAN_HUOYAN_CLIENT_SAW_ATTACK hp=%d" % enemy.hp)
 
@@ -195,7 +195,7 @@ func _client_tick(state, delta: float) -> void:
 			if after_enemy == null or after_enemy.hp != _client_hp_at_forge:
 				_fail("forged huoyan must not damage the enemy")
 				return
-			if after_monkey == null or after_monkey.mark_target != "":
+			if after_monkey == null or after_monkey.mark_target_id() != "":
 				_fail("forged huoyan must not add a mark")
 				return
 			if int(state.get_player("player").gold) != _client_gold_at_forge:
@@ -254,7 +254,7 @@ func _add_units(state) -> void:
 	)
 	enemy.max_hp = 10
 	enemy.hp = 10
-	enemy.begin_stealth(6)
+	enemy.begin_stealth(3)
 	state.get_player("enemy").add_unit(enemy)
 	state.board.place(ENEMY_ID, ENEMY_CELL)
 
@@ -269,7 +269,7 @@ func _ok(state, role: String) -> void:
 		role,
 		state.active_side,
 		int(enemy.hp) if enemy != null else -1,
-		str(monkey.mark_target) if monkey != null else "missing",
+		str(monkey.mark_target_id()) if monkey != null else "missing",
 		int(state.get_player("player").gold),
 		int(state.huoyan_seq),
 	])
@@ -296,7 +296,7 @@ func _huoyan_state_complete(state) -> bool:
 	var enemy = state.find_unit(ENEMY_ID)
 	var monkey = state.find_unit(MONKEY_ID)
 	return enemy != null and enemy.hp == 5 and monkey != null \
-		and monkey.mark_target == "" and int(state.huoyan_seq) == 1
+		and monkey.mark_target_id() == "" and int(state.huoyan_seq) == 1
 
 
 func _fail(message: String) -> void:

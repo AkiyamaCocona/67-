@@ -14,11 +14,12 @@ extends RefCounted
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
 
-## 3 己方 + 3 敌方回合 = 6 个半回合（含当前己方回合）。
-const MARK_HALF_TURNS := 6
-const MAX_MARK_HALF_TURNS := 12
+## 3 回合（拥有者相对，完整回合数；含施放当回合）。
+const MARK_TURNS := 3
+const MAX_MARK_TURNS := 12
 const BONUS_DAMAGE := 2
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
@@ -53,14 +54,15 @@ static func is_mark_ability(ability: Dictionary) -> bool:
 	return not mark_effect(ability).is_empty()
 
 
-## 标记持续半回合数：own_turns + enemy_turns；缺省 3 + 3。
-static func half_turns_for(ability: Dictionary) -> int:
+## 标记持续完整回合数：优先 duration_turns；旧字段 own_turns/enemy_turns 兼容换算；缺省 3。
+static func turns_for(ability: Dictionary) -> int:
 	var effect := mark_effect(ability)
 	if effect.is_empty():
 		return 0
-	var own := maxi(0, int(effect.get("own_turns", 3)))
-	var enemy := maxi(0, int(effect.get("enemy_turns", 3)))
-	return mini(own + enemy, MAX_MARK_HALF_TURNS)
+	var turns := DurationRulesScript.turns_for_effect(effect)
+	if turns <= 0:
+		turns = MARK_TURNS
+	return mini(turns, MAX_MARK_TURNS)
 
 
 static func bonus_damage_for(ability: Dictionary) -> int:
@@ -162,8 +164,8 @@ static func apply(state, caster_id: String, target_id: String, ability: Dictiona
 	if revealed:
 		target.break_stealth()
 
-	var half_turns := half_turns_for(ability)
-	caster.begin_mark(target_id, half_turns)
+	var turns := turns_for(ability)
+	caster.begin_mark(target_id, turns)
 	caster.huoyan_used_this_turn = true
 
 	var event := {
@@ -173,7 +175,7 @@ static func apply(state, caster_id: String, target_id: String, ability: Dictiona
 		"target_id": target_id,
 		"target_cell": target.pos,
 		"revealed": revealed,
-		"mark_half_turns": half_turns,
+		"mark_turns": turns,
 		"target_is_hero": bool(target.is_hero),
 	}
 	state.huoyan_events = [event]
@@ -186,7 +188,7 @@ static func apply(state, caster_id: String, target_id: String, ability: Dictiona
 		"target_id": target_id,
 		"target_cell": target.pos,
 		"revealed": revealed,
-		"mark_half_turns": half_turns,
+		"mark_turns": turns,
 		"target_is_hero": bool(target.is_hero),
 		"events": [event],
 	}
@@ -198,17 +200,18 @@ static func bonus_for(attacker, target) -> int:
 		return 0
 	if bool(attacker.is_hero) or bool(target.is_hero):
 		return 0
-	if not attacker.has_mark() or str(attacker.mark_target) != str(target.battle_unit_id):
+	if not attacker.has_mark() or attacker.mark_target_id() != str(target.battle_unit_id):
 		return 0
 	return BONUS_DAMAGE
 
 
 ## 普攻命中标记目标后消耗标记；目标是否是英雄都消耗（英雄不加伤害）。
+## 只消耗当前形态的标记；被变身挂起的原身标记不因复制体普攻而消耗。
 static func consume_mark(attacker, target) -> void:
 	if attacker == null or target == null:
 		return
-	if str(attacker.mark_target) == str(target.battle_unit_id):
-		attacker.clear_mark()
+	if attacker.mark_target_id() == str(target.battle_unit_id):
+		attacker.clear_mark(false)
 
 
 static func fail(error_code: String) -> Dictionary:

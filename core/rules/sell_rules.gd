@@ -54,7 +54,9 @@ static func sell_unit(
 		return _fail(ERR_NO_UNIT, SOURCE_BOARD)
 	if bool(unit.is_hero):
 		return _fail(ERR_HERO_RESTRICTED, SOURCE_BOARD)
-	var piece: Dictionary = pieces.get(str(unit.def_id), {})
+	# 变身期间出售按猴哥原身份 / 原星级返池，不按复制体身份。
+	var piece_id := str(unit.original_def_id())
+	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE, SOURCE_BOARD)
 	if not _piece_sellable(piece):
@@ -62,8 +64,7 @@ static func sell_unit(
 	if not unit.is_alive():
 		return _fail(ERR_NO_UNIT, SOURCE_BOARD)
 
-	var piece_id := str(unit.def_id)
-	var star: int = clampi(int(unit.star), 1, 3)
+	var star: int = clampi(int(unit.original_star()), 1, 3)
 	var cell: Vector2i = unit.pos
 	if state.board.unit_at(cell) == unit.battle_unit_id:
 		state.board.remove_at(cell)

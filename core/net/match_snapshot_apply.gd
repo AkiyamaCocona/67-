@@ -81,6 +81,10 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	state.huoyan_seq = maxi(0, int(snapshot.get("huoyan_seq", 0)))
 	var huoyan_events = snapshot.get("huoyan_events", [])
 	state.huoyan_events = huoyan_events.duplicate(true) if typeof(huoyan_events) == TYPE_ARRAY else []
+	state.transform_seq = maxi(0, int(snapshot.get("transform_seq", 0)))
+	var transform_events = snapshot.get("transform_events", [])
+	state.transform_events = transform_events.duplicate(true) \
+		if typeof(transform_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -217,18 +221,42 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.cloud_used_this_turn = bool(
 		info.get("cloud_used", unit.cloud_used_this_turn)
 	)
-	unit.stealth_half_turns = clampi(
-		int(info.get("stealth", unit.stealth_half_turns)),
-		0,
-		StealthRulesScript.MAX_HALF_TURNS
-	)
-	unit.mark_target = str(info.get("mark_target", unit.mark_target))
-	unit.mark_half_turns = clampi(
-		int(info.get("mark_turns", unit.mark_half_turns)), 0, 12
-	)
 	unit.huoyan_used_this_turn = bool(
 		info.get("huoyan_used", unit.huoyan_used_this_turn)
 	)
+	# 客机镜像只重建当前形态的公开持续效果（不执行规则；宿主快照覆盖）。
+	unit.timed_effects.clear()
+	unit._timed_effect_serial = 0
+	if info.has("entry_seq"):
+		unit.entry_seq = maxi(0, int(info.get("entry_seq", 0)))
+	var stealth_turns := clampi(
+		int(info.get("stealth", 0)), 0, StealthRulesScript.MAX_TURNS
+	)
+	if stealth_turns > 0:
+		unit.add_timed_effect("stealth", unit.side, stealth_turns)
+	var mark_target := str(info.get("mark_target", ""))
+	var mark_turns := clampi(int(info.get("mark_turns", 0)), 0, 12)
+	if mark_target != "" and mark_turns > 0:
+		unit.add_timed_effect("mark", unit.side, mark_turns, {"target_id": mark_target})
+	var transform_value = info.get("transform", {})
+	if typeof(transform_value) == TYPE_DICTIONARY and not (transform_value as Dictionary).is_empty():
+		var transform_info: Dictionary = transform_value
+		var original_def := str(transform_info.get("original_def_id", unit.def_id))
+		var original_star := clampi(int(transform_info.get("original_star", 1)), 1, 3)
+		unit.add_timed_effect("transform", unit.side, clampi(
+			int(transform_info.get("remaining_turns", 0)), 0, 12
+		), {
+			"target_unit_id": str(transform_info.get("target_unit_id", "")),
+			"target_def_id": str(transform_info.get("target_def_id", unit.def_id)),
+			"target_side": str(transform_info.get("target_side", "")),
+			"base_snapshot": {
+				"def_id": original_def,
+				"star": original_star,
+				"hp": int(info.get("hp", unit.hp)),
+				"max_hp": int(info.get("max_hp", unit.max_hp)),
+			},
+			"damage_taken": 0,
+		})
 
 
 ## 按快照里的坐标重建占用表；死掉的英雄仍保留在棋盘上。

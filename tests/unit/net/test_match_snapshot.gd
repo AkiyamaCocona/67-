@@ -4,6 +4,7 @@ const MatchStateScript = preload("res://core/model/match_state.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")
 const SnapshotScript = preload("res://core/net/match_snapshot.gd")
+const QishierRulesScript = preload("res://core/rules/qishier_rules.gd")
 
 
 func _hero_def() -> Dictionary:
@@ -455,7 +456,7 @@ func test_cloud_state_and_enhancements_are_copied() -> void:
 		"traits": ["first_strike"],
 	}, "player", Vector2i(2, 0), 1)
 	unit.cloud_used_this_turn = true
-	unit.stealth_half_turns = 4
+	unit.begin_stealth(4)
 	unit.set_enhancements(["monkey_enhance_yinshen"])
 	player.add_unit(unit)
 	assert_true(state.board.place(unit.battle_unit_id, unit.pos), "place cloud unit")
@@ -502,7 +503,7 @@ func test_cloud_state_and_enhancements_are_copied() -> void:
 	assert_true(copied != null, "cloud unit copied")
 	if copied != null:
 		assert_true(copied.cloud_used_this_turn, "cloud used copied")
-		assert_eq(copied.stealth_half_turns, 4, "stealth copied")
+		assert_eq(copied.active_stealth_turns(), 4, "stealth copied")
 		assert_true(copied.has_enhancement("monkey_enhance_yinshen"), "unit enhanced copied")
 		assert_true(copied.has_trait("first_strike"), "unit traits copied")
 	assert_eq(
@@ -548,7 +549,7 @@ func test_huoyan_mark_and_events_are_copied() -> void:
 		"caster_id": "p_huoyan",
 		"target_id": "e_target",
 		"revealed": true,
-		"mark_half_turns": 6,
+		"mark_turns": 6,
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
@@ -568,8 +569,8 @@ func test_huoyan_mark_and_events_are_copied() -> void:
 	var copied = mirror.find_unit("p_huoyan")
 	assert_true(copied != null, "huoyan unit copied")
 	if copied != null:
-		assert_eq(copied.mark_target, "e_target", "mark target copied")
-		assert_eq(copied.mark_half_turns, 5, "mark turns copied")
+		assert_eq(copied.mark_target_id(), "e_target", "mark target copied")
+		assert_eq(copied.mark_remaining_turns(), 5, "mark turns copied")
 		assert_true(copied.huoyan_used_this_turn, "huoyan used copied")
 	assert_eq(int(mirror.huoyan_seq), 2, "huoyan seq copied")
 	assert_eq(
@@ -612,3 +613,62 @@ func test_invalid_snapshot_rejected() -> void:
 	assert_false(SnapshotScript.is_valid(bad_shop), "shop level must be numeric")
 
 	assert_false(SnapshotScript.is_valid({}), "empty snapshot")
+
+
+func test_transform_state_is_captured_and_copied() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	state.get_player("player").gold = 100
+	var monkey = BattleUnitScript.new()
+	monkey.setup_from_data("p_t", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+	}, "player", Vector2i(2, 5), 1)
+	monkey.entry_seq = state.next_entry_seq()
+	monkey.set_enhancements(["monkey_enhance_qishier"])
+	state.get_player("player").add_unit(monkey)
+	state.board.place(monkey.battle_unit_id, monkey.pos)
+	var blade = BattleUnitScript.new()
+	blade.setup_from_data("e_t", "ink_blade", {
+		"stats": {"hp": 10, "atk": 4, "mov": 2, "rng": 1},
+		"rarity": 2,
+		"abilities": ["basic_attack", "ink_veil"],
+	}, "enemy", Vector2i(2, 4), 1)
+	blade.entry_seq = state.next_entry_seq()
+	blade.hp = 6
+	blade.begin_stealth(2)
+	state.get_player("enemy").add_unit(blade)
+	state.board.place(blade.battle_unit_id, blade.pos)
+	var ability := {
+		"id": "monkey_enhance_qishier",
+		"type": "enhancement",
+		"gold_cost": 3,
+		"action_cost": "action",
+		"effects": [{"type": "transform", "duration_turns": 3}],
+	}
+	monkey.add_trait("truesight")
+	assert_true(bool(QishierRulesScript.apply(state, "p_t", "e_t", ability).get("ok", false)), "transform")
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "transform snapshot valid")
+	var unit_info: Dictionary = {}
+	for info in snapshot.get("units", []):
+		if str(info.get("id", "")) == "p_t":
+			unit_info = info
+			break
+	assert_eq(str(unit_info.get("def_id", "")), "ink_blade", "copied def captured")
+	assert_eq(int(unit_info.get("hp", 0)), 6, "copied current hp captured")
+	assert_eq(int(unit_info.get("stealth", 0)), 2, "copied active stealth captured")
+	var transform_info = unit_info.get("transform", {})
+	assert_eq(str(transform_info.get("original_def_id", "")), "monkey_king", "original captured")
+	assert_eq(int(transform_info.get("remaining_turns", 0)), 3, "remaining captured")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply transform snapshot")
+	var copied = mirror.find_unit("p_t")
+	assert_true(copied != null and copied.is_transformed(), "mirror transformed")
+	if copied != null:
+		assert_eq(str(copied.def_id), "ink_blade", "mirror copied def")
+		assert_eq(copied.hp, 6, "mirror copied hp")
+		assert_eq(copied.active_stealth_turns(), 2, "mirror copied stealth")
+		assert_eq(copied.original_def_id(), "monkey_king", "mirror original identity")
+		assert_eq(copied.transform_remaining_turns(), 3, "mirror remaining")

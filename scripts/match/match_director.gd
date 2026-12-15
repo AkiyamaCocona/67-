@@ -45,8 +45,16 @@ signal huoyan_used(
 	caster_id: String,
 	target_id: String,
 	revealed: bool,
-	mark_half_turns: int
+	mark_turns: int
 )
+## 七十二变：变身 / 变回表现（纯表现）。
+signal transform_used(
+	caster_id: String,
+	target_id: String,
+	target_def_id: String,
+	remaining_turns: int
+)
+signal transform_ended(event: Dictionary)
 
 const MatchStateScript := preload("res://core/model/match_state.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
@@ -177,6 +185,8 @@ func end_turn() -> Dictionary:
 			turn_started.emit(str(event.get("side", "")), int(event.get("round", 1)))
 		elif event_type == "match_end":
 			match_ended.emit(str(event.get("winner", "")))
+		elif event_type == "transform_ended":
+			transform_ended.emit(event.duplicate(true))
 	return result
 
 

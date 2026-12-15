@@ -65,7 +65,7 @@ func _run() -> void:
 	)
 	enemy.max_hp = 10
 	enemy.hp = 10
-	enemy.begin_stealth(6)
+	enemy.begin_stealth(3)
 	state.board.place(ENEMY_ID, ENEMY_CELL)
 	state.get_player("enemy").add_unit(enemy)
 	player.gold = 10
@@ -141,8 +141,8 @@ func _run() -> void:
 	if not monkey.huoyan_used_this_turn:
 		_fail("火眼金睛 once-per-turn flag should be set")
 		return
-	if str(monkey.mark_target) != ENEMY_ID or monkey.mark_half_turns != 6:
-		_fail("mark should be stored with 6 half turns")
+	if str(monkey.mark_target_id()) != ENEMY_ID or monkey.mark_remaining_turns() != 3:
+		_fail("mark should be stored with 3 full turns")
 		return
 	if enemy.is_stealthed():
 		_fail("marking a stealthed target should reveal it")
@@ -151,7 +151,11 @@ func _run() -> void:
 		_fail("huoyan event should be recorded once")
 		return
 
-	# 技能栏显示当前标记对象与剩余回合。
+	# 技能栏显示当前标记对象与剩余回合（等火眼金睛表现队列播完解除输入锁）。
+	for _i in 120:
+		if not main._combat_visuals.is_busy():
+			break
+		await process_frame
 	_right_click(main, board.cell_global_rect(MONKEY_CELL).get_center())
 	await process_frame
 	huoyan_index = _skill_index(main, "火眼金睛")
@@ -179,7 +183,7 @@ func _run() -> void:
 	if enemy.hp != hp_before - 5:
 		_fail("attack should deal ATK 3 + 2, hp %d -> %d" % [hp_before, enemy.hp])
 		return
-	if str(monkey.mark_target) != "":
+	if str(monkey.mark_target_id()) != "":
 		_fail("mark should be consumed by the attack")
 		return
 

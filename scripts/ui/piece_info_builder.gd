@@ -81,6 +81,22 @@ static func for_unit(config, unit) -> Dictionary:
 	if config != null:
 		piece = config.get_hero(str(unit.def_id)) if bool(unit.is_hero) \
 			else config.get_piece(str(unit.def_id))
+	var transform_line := ""
+	if unit.is_transformed():
+		var info: Dictionary = unit.transform_info()
+		var original_id := str(info.get("original_def_id", ""))
+		var original_piece: Dictionary = config.get_piece(original_id) if config != null else {}
+		var original_name := TEXT.localized_name(original_piece, original_id)
+		if original_id == "monkey_king" and original_name == original_id:
+			original_name = "猴哥"
+		var target_id := str(unit.def_id)
+		var target_name := TEXT.localized_name(piece, target_id)
+		transform_line = "由猴哥「七十二变」所变 · 原形：%s（%d★）· 复制：%s · 剩余 %d 回合" % [
+			original_name,
+			int(info.get("original_star", 1)),
+			target_name,
+			int(info.get("remaining_turns", 0)),
+		]
 	return build(config, piece, str(unit.def_id), {
 		"is_hero": bool(unit.is_hero),
 		"side": str(unit.side),
@@ -95,6 +111,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"ability_bonuses": unit.ability_bonuses,
 		"traits": unit.traits,
 		"keyword_stacks": unit.keyword_stacks,
+		"transform_line": transform_line,
 	})
 
 
@@ -206,6 +223,7 @@ static func build(
 		"trait_rows": TEXT.trait_rows(config, piece, opts),
 		"keyword_stacks": keyword_stacks,
 		"bonus_lines": TEXT.bonus_lines(config, bonuses, ability_bonuses),
+		"transform_line": str(opts.get("transform_line", "")),
 	}
 
 

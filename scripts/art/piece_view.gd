@@ -33,6 +33,9 @@ var star := 1
 ## 隐身法：隐身中缠一层缓慢飘动的水墨烟雾；剩余回合数保留给棋子介绍框。
 var stealth := false
 var stealth_turns := 0
+## 七十二变：变身中显示朱印「变」+ 剩余完整回合数（纯表现）。
+var transform := false
+var transform_turns := 0
 ## 关键词印章：id → 层数/数值（反伤）；只做显示，不参与规则。
 var keywords: Dictionary = {}
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
@@ -80,6 +83,11 @@ var atk_known := false
 ## < 0 表示默认值未知，不显示绿色。
 var base_hp := -1
 var base_atk := -1
+## 阵亡动画期间保持视图存在，由 Board 在动画结束后移除。
+var dying := false
+const DEATH_FADE_TIME := 0.56
+## 阵亡时的红闪衰减（与受击共用 hit_flash 数值）。
+var _death_flash_tween: Tween
 
 
 func _init() -> void:
@@ -178,6 +186,16 @@ func set_stealth(value: bool, turns := 0) -> void:
 	queue_redraw()
 
 
+## 七十二变：朱印「变」+ 剩余回合数；只改显示，不参与规则。
+func set_transform(value: bool, turns := 0) -> void:
+	var next_turns := maxi(0, turns) if value else 0
+	if transform == value and transform_turns == next_turns:
+		return
+	transform = value
+	transform_turns = next_turns
+	queue_redraw()
+
+
 ## 关键词印章：id → 层数/数值（反伤）。只改显示，不参与规则。
 func set_keywords(values: Dictionary) -> void:
 	var next: Dictionary = values.duplicate(true) if typeof(values) == TYPE_DICTIONARY else {}
@@ -217,6 +235,8 @@ func is_actionable() -> bool:
 ## 受击表现：令牌周围红闪 + 短促横向抖动；intensity 由伤害占最大生命比例决定。
 ## 只改显示，不参与规则。
 func play_hit(intensity := 1.0) -> void:
+	if dying:
+		return
 	_feedback.play_hit(intensity)
 	set_process(true)
 	queue_redraw()
@@ -225,8 +245,44 @@ func play_hit(intensity := 1.0) -> void:
 ## 增益表现：底部金色光晕 + 墨环扩散；gain 为本次总加成点（+ATK + +HP）。
 ## 只改显示，不参与规则。
 func play_buff(gain: int) -> void:
+	if dying:
+		return
 	_feedback.play_buff(gain)
 	set_process(true)
+	queue_redraw()
+
+
+## 普通棋子阵亡：红色闪光 + 轻微倾倒/缩小/淡出；实际移除由 Board 在动画结束后做。
+func play_death() -> void:
+	if dying:
+		return
+	dying = true
+	active = false
+	highlighted = false
+	_feedback.finish_hit(self)
+	set_process(false)
+	_input.set_interactive(false)
+	_input.reset()
+	if is_instance_valid(_death_flash_tween) and _death_flash_tween.is_valid():
+		_death_flash_tween.kill()
+	_feedback.hit_flash = 1.0
+	queue_redraw()
+	_death_flash_tween = create_tween()
+	_death_flash_tween.tween_method(_set_hit_flash, 1.0, 0.0, 0.34) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var tilt := -7.0 if enemy else 7.0
+	var fall: Tween = create_tween()
+	fall.set_parallel(true)
+	fall.tween_property(self, "scale", Vector2(0.66, 0.66), DEATH_FADE_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	fall.tween_property(self, "rotation", deg_to_rad(tilt), DEATH_FADE_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	fall.tween_property(self, "modulate:a", 0.0, DEATH_FADE_TIME) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _set_hit_flash(value: float) -> void:
+	_feedback.hit_flash = value
 	queue_redraw()
 
 
@@ -247,9 +303,10 @@ func _advance_hit(delta: float) -> void:
 
 
 ## 更新普通棋子生命；只改显示，不改规则。
-func set_hp(value: int, max_value: int) -> void:
+## allow_negative=true 用于七十二变变回阵亡瞬间：保留并显示原始负数 HP。
+func set_hp(value: int, max_value: int, allow_negative := false) -> void:
 	var next_max := maxi(0, max_value)
-	var next_hp := clampi(value, 0, next_max)
+	var next_hp := mini(value, next_max) if allow_negative else clampi(value, 0, next_max)
 	if next_hp == hp and next_max == max_hp:
 		return
 	hp = next_hp

@@ -76,6 +76,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"cloud_events": state.cloud_events.duplicate(true),
 		"huoyan_seq": state.huoyan_seq,
 		"huoyan_events": state.huoyan_events.duplicate(true),
+		"transform_seq": state.transform_seq,
+		"transform_events": state.transform_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -133,8 +135,9 @@ static func _capture_shop_slots(slots: Array) -> Array:
 
 
 static func _capture_unit(unit) -> Dictionary:
-	return {
+	var info := {
 		"id": unit.battle_unit_id,
+		"entry_seq": int(unit.entry_seq),
 		"def_id": unit.def_id,
 		"side": unit.side,
 		"pos": {"col": unit.pos.x, "row": unit.pos.y},
@@ -168,8 +171,11 @@ static func _capture_unit(unit) -> Dictionary:
 		"entered": unit.entered_board_this_turn,
 		"summoned": unit.summoned_this_turn,
 		"cloud_used": unit.cloud_used_this_turn,
-		"stealth": unit.stealth_half_turns,
-		"mark_target": unit.mark_target,
-		"mark_turns": unit.mark_half_turns,
+		"stealth": int(unit.active_stealth_turns()),
+		"mark_target": str(unit.mark_target_id()),
+		"mark_turns": int(unit.mark_remaining_turns()),
 		"huoyan_used": unit.huoyan_used_this_turn,
 	}
+	if unit.is_transformed():
+		info["transform"] = unit.transform_info()
+	return info

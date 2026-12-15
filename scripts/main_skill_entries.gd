@@ -7,6 +7,7 @@ const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 
 var _m = null
 
@@ -130,13 +131,15 @@ func piece_skill_entries(unit) -> Array:
 		var ability: Dictionary = config.get_ability(str(enhancement_id))
 		if ability.is_empty():
 			continue
+		if unit.is_transformed() and QishierRulesScript.is_transform_ability(ability):
+			continue
 		var desc_key := str(ability.get("description_key", ""))
 		var cost := 0
 		var detail := "未接入"
 		var subtext := ""
 		var available := true
 		var kind := "enhancement"
-		# 隐身法 / 火眼金睛等已接入的强化显示费用、状态与标记对象。
+		# 隐身法 / 火眼金睛 / 七十二变等已接入的强化显示费用、状态与标记对象。
 		if StealthRulesScript.has_stealth_effect(ability):
 			cost = maxi(0, int(ability.get("gold_cost", 0)))
 			if unit.is_stealthed():
@@ -155,6 +158,14 @@ func piece_skill_entries(unit) -> Array:
 			detail = huoyan_detail(mark_code)
 			available = mark_code == ""
 			subtext = huoyan_mark_text(state, unit)
+		elif QishierRulesScript.is_transform_ability(ability):
+			cost = maxi(0, int(ability.get("gold_cost", 0)))
+			kind = "qishier"
+			var qishier_code := QishierRulesScript.check(state, unit, ability)
+			if qishier_code == "" and not QishierRulesScript.can_use(state, unit, ability):
+				qishier_code = QishierRulesScript.ERR_NO_TARGET
+			detail = qishier_detail(qishier_code)
+			available = qishier_code == ""
 		entries.append({
 			"id": str(enhancement_id),
 			"name": _m._piece_display_name(ability, str(enhancement_id)),
@@ -165,7 +176,58 @@ func piece_skill_entries(unit) -> Array:
 			"kind": kind,
 			"available": available,
 		})
+	# 七十二变：变身期间最后固定追加一行不可释放的「七十二变」。
+	if unit.is_transformed():
+		entries.append(transform_locked_entry(unit))
 	return entries
+
+
+## 变身期间技能栏最下方：不可点击的「七十二变 · 变身中 · 剩 N 回合」。
+func transform_locked_entry(unit) -> Dictionary:
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var ability: Dictionary = config.get_ability("monkey_enhance_qishier") \
+		if config != null else {}
+	var turns: int = int(unit.transform_remaining_turns())
+	var desc_template := str(tr("ability.monkey_enhance_qishier.locked_desc"))
+	var desc := desc_template
+	if desc_template.find("%s") >= 0 and desc_template.find("%d") >= 0:
+		desc = desc_template % [_transform_target_name(unit), turns]
+	return {
+		"id": "monkey_enhance_qishier",
+		"name": _m._piece_display_name(ability, "monkey_enhance_qishier"),
+		"cost": 3,
+		"desc": desc,
+		"detail": "变身中 · 剩 %d 回合" % turns,
+		"subtext": "",
+		"kind": "transform",
+		"available": false,
+	}
+
+
+func _transform_target_name(unit) -> String:
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(str(unit.def_id)) if config != null else {}
+	return _m._piece_display_name(piece, str(unit.def_id))
+
+
+func qishier_detail(code: String) -> String:
+	match code:
+		QishierRulesScript.ERR_ALREADY_TRANSFORMED:
+			return "变身中"
+		QishierRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金币不足"
+		QishierRulesScript.ERR_CANNOT_ACT:
+			return "已行动"
+		QishierRulesScript.ERR_NO_TARGET:
+			return "无目标"
+		QishierRulesScript.ERR_PENDING_MERGE, QishierRulesScript.ERR_PENDING_CHEST:
+			return "请先处理当前选择"
+		QishierRulesScript.ERR_NOT_YOUR_TURN, QishierRulesScript.ERR_PHASE:
+			return "非我方回合"
+		"":
+			return ""
+		_:
+			return "不可用"
 
 
 func enhancement_detail(code: String) -> String:
@@ -206,7 +268,7 @@ func huoyan_detail(code: String) -> String:
 func huoyan_mark_text(state, unit) -> String:
 	if state == null or unit == null or not unit.has_mark():
 		return "标记：无"
-	var target = state.find_unit(str(unit.mark_target))
+	var target = state.find_unit(str(unit.mark_target_id()))
 	if target == null or not target.is_alive():
 		return "标记：无"
 	var config = _m.get_node_or_null("/root/ConfigDB")

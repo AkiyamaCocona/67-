@@ -120,6 +120,9 @@ var _board_layout = null
 var _interaction = null
 ## 阵亡动画期间保留视图：unit_id -> true，动画结束后才真正移除。
 var _dying_units: Dictionary = {}
+## 七十二变到期动画期间保留变身视图：unit_id -> transform_ended 事件；
+## 动画播完前同步不覆盖外观/HP，也不移除已死亡的原身。
+var _transform_reverts: Dictionary = {}
 ## 正在播放前冲/受击动画的单位：期间布局同步不要强行把 position 拉回格子。
 var _animated_units: Dictionary = {}
 ## 数值表现锁定：命中表现播完前，状态同步不要覆盖 HP/ATK，也不要移除视图。
@@ -232,6 +235,10 @@ func set_locked(value: bool) -> void:
 		clear_move_targets()
 		clear_place_targets()
 		clear_skill_targets()
+
+
+func is_locked() -> bool:
+	return _locked
 
 
 ## 设置当前视角的己方：视角另一侧的单位统一用红色边框区分。
@@ -362,6 +369,38 @@ func clear_unit_holds() -> void:
 ## 命中帧直接更新单位生命徽记；权威数值由表现事件携带。
 func apply_unit_hp(unit_id: String, value: int) -> void:
 	_units.apply_unit_hp(unit_id, value)
+
+
+## 七十二变到期：登记待播的变回动画，并在动画结束前锁住该单位视图。
+func mark_transform_revert(event: Dictionary) -> void:
+	var unit_id := str(event.get("unit_id", ""))
+	if unit_id == "":
+		return
+	_transform_reverts[unit_id] = event.duplicate(true)
+
+
+func has_transform_revert(unit_id: String) -> bool:
+	return _transform_reverts.has(unit_id)
+
+
+## 变回动画时长估算（供战斗表现队列与结算延迟使用）。
+func transform_revert_duration(event: Dictionary) -> float:
+	return _combat_fx.transform_revert_duration(event)
+
+
+## 播放变回原身（以及死亡时后续阵亡）动画；返回总时长。
+func play_transform_revert(unit_id: String) -> float:
+	return _combat_fx.play_transform_revert(unit_id)
+
+
+func clear_transform_revert(unit_id: String) -> void:
+	_transform_reverts.erase(unit_id)
+	_combat_fx.forget_transform_revert_tween(unit_id)
+
+
+func clear_transform_reverts() -> void:
+	_combat_fx.cancel_transform_reverts()
+	_transform_reverts.clear()
 
 
 ## 取消英雄视图的按下缩放；攻击手势接管长按后调用。

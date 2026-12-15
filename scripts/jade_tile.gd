@@ -38,9 +38,11 @@ var _move_highlight: Panel
 var _place_highlight: Panel
 var _swap_highlight: Panel
 var _skill_highlight: Panel
+var _taunt_highlight: Panel
 var _material: ShaderMaterial
 var _state_tween: Tween
 var _flash_tween: Tween
+var _taunt_tween: Tween
 
 
 func _ready() -> void:
@@ -74,6 +76,10 @@ func _ready() -> void:
 	_skill_highlight = JadeTileHighlights.make(
 		self, "SkillHighlight",
 		Color(0.66, 0.16, 0.11, 0.24), Color(1.0, 0.36, 0.25, 0.96)
+	)
+	_taunt_highlight = JadeTileHighlights.make(
+		self, "TauntHighlight",
+		Color(0.72, 0.20, 0.12, 0.28), Color(1.0, 0.44, 0.28, 0.98)
 	)
 
 	_apply_palette()
@@ -174,6 +180,22 @@ func set_swap_highlight(value: bool) -> void:
 func set_skill_highlight(value: bool) -> void:
 	if is_instance_valid(_skill_highlight):
 		_skill_highlight.visible = value
+
+
+## 嘲讽拦截提示：红色描边脉冲两次后淡出；独立于技能高亮，互不清除。
+func flash_taunt() -> void:
+	if not is_instance_valid(_taunt_highlight):
+		return
+	if _taunt_tween != null and _taunt_tween.is_valid():
+		_taunt_tween.kill()
+	_taunt_highlight.visible = true
+	_taunt_highlight.modulate.a = 0.0
+	_taunt_tween = create_tween()
+	_taunt_tween.tween_property(_taunt_highlight, "modulate:a", 1.0, 0.10)
+	_taunt_tween.tween_property(_taunt_highlight, "modulate:a", 0.35, 0.16)
+	_taunt_tween.tween_property(_taunt_highlight, "modulate:a", 1.0, 0.16)
+	_taunt_tween.tween_property(_taunt_highlight, "modulate:a", 0.0, 0.22)
+	_taunt_tween.tween_callback(func() -> void: _taunt_highlight.visible = false)
 
 
 func get_side_color() -> Color:

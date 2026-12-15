@@ -31,6 +31,8 @@ func wire_state_updates() -> void:
 		local_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		local_director.cloud_used.connect(_m._cloud_wiring.on_used)
 		local_director.huoyan_used.connect(_m._combat_visuals.on_huoyan_used)
+		local_director.transform_used.connect(_m._combat_visuals.on_transform_used)
+		local_director.transform_ended.connect(_m._combat_visuals.on_transform_ended)
 	if is_instance_valid(_m._online_turn_flow) and _m._online_turn_flow.director != null:
 		var online_director = _m._online_turn_flow.director
 		online_director.turn_started.connect(on_turn_started)
@@ -40,11 +42,14 @@ func wire_state_updates() -> void:
 		online_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		online_director.cloud_used.connect(_m._cloud_wiring.on_used)
 		online_director.huoyan_used.connect(_m._combat_visuals.on_huoyan_used)
+		online_director.transform_used.connect(_m._combat_visuals.on_transform_used)
+		online_director.transform_ended.connect(_m._combat_visuals.on_transform_ended)
 		_m._online_turn_flow.attack_visual_requested.connect(_m._combat_visuals.on_client_attack_visual)
 		_m._online_turn_flow.merge_visual_requested.connect(_m._combat_visuals.on_merge_events)
 		_m._online_turn_flow.skill_visual_requested.connect(_m._combat_visuals.on_client_skill_visual)
 		_m._online_turn_flow.cloud_visual_requested.connect(_m._cloud_wiring.on_client_visual)
 		_m._online_turn_flow.huoyan_visual_requested.connect(_m._combat_visuals.on_client_huoyan_visual)
+		_m._online_turn_flow.transform_visual_requested.connect(_m._combat_visuals.on_client_transform_events)
 		_m._online_turn_flow.rematch_status_changed.connect(_m._result_flow.on_rematch_status_changed)
 		_m._online_turn_flow.rematch_started.connect(_m._result_flow.on_rematch_started)
 		if _m._net != null and not bool(_m._net.is_host()):

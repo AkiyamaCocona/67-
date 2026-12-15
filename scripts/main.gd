@@ -392,6 +392,10 @@ func _huoyan_error_text(code: String) -> String:
 	return _skill_targeting.huoyan_error_text(code)
 
 
+func _qishier_error_text(code: String) -> String:
+	return _skill_targeting.qishier_error_text(code)
+
+
 ## 一次把金币、商店、备战席、棋盘单位同步到当前权威状态。
 func _sync_all() -> void:
 	_state_sync.sync_all()
@@ -513,6 +517,12 @@ func _error_text(code: String) -> String:
 
 func _show_toast(text: String, color := Color(0.96, 0.91, 0.78, 0.98)) -> void:
 	_guards.show_toast(text, color)
+
+
+func _show_toast_at(
+	text: String, anchor: Vector2, color := Color(0.96, 0.91, 0.78, 0.98)
+) -> void:
+	_guards.show_toast_at(text, anchor, color)
 
 
 # ---------------------------------------------------------------------------

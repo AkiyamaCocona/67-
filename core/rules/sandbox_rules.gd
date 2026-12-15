@@ -64,6 +64,7 @@ static func spawn_piece(
 	var unit_id := _next_unit_id(player, piece_id)
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, clamped_star)
+	unit.entry_seq = state.next_entry_seq()
 	StarRulesScript.apply_to_unit(unit, piece, state.star_scaling)
 	StealthRulesScript.apply_on_deploy(unit, abilities)
 	if not immediate_action:

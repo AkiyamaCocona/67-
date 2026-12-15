@@ -7,6 +7,8 @@ extends Control
 ## 只做输入编排和目标预览；是否合法由 AttackRules 校验，执行由 main/导演负责。
 
 signal attack_requested(attacker_id: String, target_id: String)
+## 松手的目标本来合法，但射程内有生效嘲讽：给 UI 解释原因，不发起攻击。
+signal attack_blocked_by_taunt(attacker_id: String, target_id: String)
 signal attack_cancelled
 
 const HOLD_DELAY := 0.2
@@ -67,10 +69,18 @@ func finish_aim_at(global_pos: Vector2) -> bool:
 	var attacker_id := _candidate_id
 	var info := _target_info(global_pos)
 	var target_id := ""
+	var taunt_blocked := false
 	if bool(info.get("valid", false)):
+		target_id = str(info.get("target_id", ""))
+	elif bool(info.get("taunt_blocked", false)):
+		taunt_blocked = true
 		target_id = str(info.get("target_id", ""))
 	_stop_aim()
 	if attacker_id != "" and target_id != "":
+		if taunt_blocked:
+			attack_blocked_by_taunt.emit(attacker_id, target_id)
+			attack_cancelled.emit()
+			return false
 		attack_requested.emit(attacker_id, target_id)
 		return true
 	attack_cancelled.emit()
@@ -147,10 +157,14 @@ func _target_info(global_pos: Vector2) -> Dictionary:
 	var attacker = _state.find_unit(_candidate_id)
 	var target = _state.find_unit(target_id)
 	var valid := AttackRulesScript.can_attack(_state, attacker, target)
+	var taunt_blocked := false
+	if not valid:
+		taunt_blocked = AttackRulesScript.blocked_by_taunt(_state, attacker, target)
 	return {
 		"cell": cell,
 		"target_id": target_id,
 		"valid": valid,
+		"taunt_blocked": taunt_blocked,
 		"center": _board.cell_global_center(cell),
 		"rect": _board.cell_global_rect(cell),
 	}

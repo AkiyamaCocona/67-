@@ -44,7 +44,7 @@ func _stealth_ability() -> Dictionary:
 		"type": "enhancement",
 		"gold_cost": 1,
 		"action_cost": "action",
-		"effects": [{"type": "stealth", "own_turns": 3, "enemy_turns": 3}],
+		"effects": [{"type": "stealth", "duration_turns": 3}],
 	}
 
 
@@ -128,23 +128,25 @@ func test_cast_requires_turn_action_gold_and_no_recast() -> void:
 	assert_eq(int(state.get_player("player").gold), 99, "1 gold spent")
 	assert_true(monkey.has_acted_this_turn, "cast consumes the action")
 	assert_true(monkey.is_stealthed(), "stealthed")
-	assert_eq(monkey.stealth_half_turns, 6, "6 half turns")
+	assert_eq(monkey.active_stealth_turns(), 3, "3 full turns")
 	assert_eq(monkey.stealth_remaining_turns(), 3, "shows 3 rounds")
 	assert_eq(StealthRulesScript.check(state, monkey, ability),
 		StealthRulesScript.ERR_ALREADY_STEALTHED, "no recast while stealthed")
 
 
-func test_six_half_turns_expire_at_next_own_turn() -> void:
+func test_three_full_turns_expire_at_next_own_turn() -> void:
 	var state = _state()
 	var monkey = _add_monkey(state, Vector2i(3, 5))
 	StealthRulesScript.apply(state, monkey.battle_unit_id, _stealth_ability())
-	assert_eq(monkey.stealth_half_turns, 6, "start")
-	# 己方①(当前) → 敌方① → 己方② → 敌方② → 己方③ → 敌方③，之后己方④开始解除。
-	var expected := [5, 4, 3, 2, 1]
+	assert_eq(monkey.active_stealth_turns(), 3, "start")
+	# 拥有者相对：只在自己的对手回合结束时扣 1。
+	# 己方①结束(不扣) → 敌方①结束(2) → 己方②结束(不扣) → 敌方②结束(1)
+	# → 己方③结束(不扣) → 敌方③结束(0，己方④开始前解除)。
+	var expected := [3, 2, 2, 1, 1]
 	for i in expected.size():
 		MatchFlowScript.end_turn(state, str(state.active_side))
-		assert_true(monkey.is_stealthed(), "still stealthed after half turn %d" % (i + 1))
-		assert_eq(monkey.stealth_half_turns, int(expected[i]), "countdown %d" % (i + 1))
+		assert_true(monkey.is_stealthed(), "still stealthed after end %d" % (i + 1))
+		assert_eq(monkey.active_stealth_turns(), int(expected[i]), "countdown %d" % (i + 1))
 	MatchFlowScript.end_turn(state, str(state.active_side))
 	assert_false(monkey.is_stealthed(), "expired at the next own turn start")
 	assert_eq(str(state.active_side), "player", "own turn started")
@@ -222,7 +224,7 @@ func _deploy_stealth_ability() -> Dictionary:
 		"id": "ink_veil",
 		"type": "passive",
 		"trigger": "on_deploy",
-		"effects": [{"type": "stealth", "own_turns": 1, "enemy_turns": 1}],
+		"effects": [{"type": "stealth", "duration_turns": 1}],
 	}
 
 
@@ -234,10 +236,10 @@ func test_on_deploy_stealth_lasts_one_own_and_one_enemy_turn() -> void:
 		monkey, {"ink_veil": _deploy_stealth_ability()}
 	)
 	assert_true(bool(applied.get("triggered", false)), "on deploy triggered")
-	assert_eq(int(applied.get("stealth_half_turns", 0)), 2, "1 own + 1 enemy")
-	assert_eq(monkey.stealth_half_turns, 2, "2 half turns")
+	assert_eq(int(applied.get("stealth_turns", 0)), 1, "1 full turn")
+	assert_eq(monkey.active_stealth_turns(), 1, "1 full turn active")
 	MatchFlowScript.end_turn(state, "player")
-	assert_eq(monkey.stealth_half_turns, 1, "enemy half turn left")
+	assert_eq(monkey.active_stealth_turns(), 1, "own turn end does not tick")
 	MatchFlowScript.end_turn(state, "enemy")
 	assert_false(monkey.is_stealthed(), "expired at next own turn")
 
@@ -248,7 +250,7 @@ func test_on_deploy_does_not_shorten_longer_stealth() -> void:
 	monkey.abilities.append("ink_veil")
 	monkey.begin_stealth(5)
 	StealthRulesScript.apply_on_deploy(monkey, {"ink_veil": _deploy_stealth_ability()})
-	assert_eq(monkey.stealth_half_turns, 5, "longer stealth kept")
+	assert_eq(monkey.active_stealth_turns(), 5, "longer stealth kept")
 
 
 func test_merge_keeps_max_remaining() -> void:
@@ -257,8 +259,8 @@ func test_merge_keeps_max_remaining() -> void:
 	var a = _add_monkey(state, Vector2i(3, 4))
 	var b = _add_monkey(state, Vector2i(4, 4))
 	var c = _add_monkey(state, Vector2i(5, 4))
-	a.stealth_half_turns = 5
-	b.stealth_half_turns = 3
+	a.begin_stealth(5)
+	b.begin_stealth(3)
 	var result: Dictionary = MergeRulesScript.try_merge(state, "player", "monkey_king", 1, pieces)
 	assert_true(bool(result.get("ok", false)), "merge ok")
 	var merges: Array = result.get("merges", [])

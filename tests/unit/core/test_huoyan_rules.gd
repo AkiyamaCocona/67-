@@ -44,8 +44,7 @@ func _ability() -> Dictionary:
 			{
 				"type": "mark",
 				"bonus_damage": 2,
-				"own_turns": 3,
-				"enemy_turns": 3,
+				"duration_turns": 3,
 				"reveal_stealth": true,
 				"bonus_excludes_hero": true,
 			},
@@ -99,7 +98,7 @@ func _add_truesight(unit) -> void:
 func test_mark_data_and_truesight_trait() -> void:
 	var ability := _ability()
 	assert_true(HuoyanRulesScript.is_mark_ability(ability), "mark ability detected")
-	assert_eq(HuoyanRulesScript.half_turns_for(ability), 6, "3 own + 3 enemy")
+	assert_eq(HuoyanRulesScript.turns_for(ability), 3, "3 full turns")
 	assert_eq(HuoyanRulesScript.bonus_damage_for(ability), 2, "bonus +2")
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data("u1", "test_piece", _unit_def(), "player", Vector2i(0, 0))
@@ -161,9 +160,8 @@ func test_cast_mark_costs_gold_once_and_clears_stealth() -> void:
 	assert_eq(int(state.get_player("player").gold), gold_before - 1, "1 gold spent")
 	assert_false(monkey.has_acted_this_turn, "mark does not consume action")
 	assert_true(monkey.huoyan_used_this_turn, "once-per-turn flag")
-	assert_eq(monkey.mark_target, "e_stealth", "mark target")
-	assert_eq(monkey.mark_half_turns, 6, "6 half turns")
-	assert_eq(monkey.mark_remaining_turns(), 3, "shows 3 rounds")
+	assert_eq(monkey.mark_target_id(), "e_stealth", "mark target")
+	assert_eq(monkey.mark_remaining_turns(), 3, "3 full turns")
 	assert_false(enemy.is_stealthed(), "stealth cleared by reveal")
 	assert_eq(int(state.huoyan_seq), 1, "event seq")
 	assert_true(bool(state.huoyan_events[0].get("revealed", false)), "event revealed")
@@ -192,7 +190,7 @@ func test_next_basic_attack_gets_plus_two_and_consumes_mark() -> void:
 		"attack other"
 	)
 	assert_eq(other.hp, other_before - 3, "other target has no bonus")
-	assert_eq(monkey.mark_target, "e_target", "mark kept after other target")
+	assert_eq(monkey.mark_target_id(), "e_target", "mark kept after other target")
 	monkey.has_acted_this_turn = false
 
 	var enemy_before: int = enemy.hp
@@ -200,7 +198,7 @@ func test_next_basic_attack_gets_plus_two_and_consumes_mark() -> void:
 	assert_true(bool(result.get("ok", false)), "attack marked target")
 	assert_eq(int(result.get("huoyan_bonus", 0)), 2, "bonus recorded")
 	assert_eq(enemy.hp, enemy_before - 5, "ATK 3 + 2")
-	assert_eq(monkey.mark_target, "", "mark consumed")
+	assert_eq(monkey.mark_target_id(), "", "mark consumed")
 
 
 func test_mark_hero_has_no_bonus_but_is_consumed() -> void:
@@ -219,20 +217,24 @@ func test_mark_hero_has_no_bonus_but_is_consumed() -> void:
 	assert_true(bool(result.get("ok", false)), "attack hero")
 	assert_eq(int(result.get("huoyan_bonus", 0)), 0, "no +2 against hero")
 	assert_eq(hero.hp, hp_before - 1, "normal→hero rarity damage")
-	assert_eq(monkey.mark_target, "", "hero mark still consumed")
+	assert_eq(monkey.mark_target_id(), "", "hero mark still consumed")
 
 
-func test_mark_expires_after_six_half_turns() -> void:
+func test_mark_expires_after_three_full_turns() -> void:
 	var state = _state()
 	var monkey = _add_unit(state, "player", "p_monkey", Vector2i(3, 5))
 	_add_truesight(monkey)
 	_add_unit(state, "enemy", "e_target", Vector2i(3, 4))
 	HuoyanRulesScript.apply(state, "p_monkey", "e_target", _ability())
-	assert_eq(monkey.mark_half_turns, 6, "start")
-	for i in 6:
-		MatchFlowScript.end_turn(state, str(state.active_side))
-	assert_eq(monkey.mark_target, "", "mark expired")
-	assert_eq(monkey.mark_half_turns, 0, "turns zeroed")
+	assert_eq(monkey.mark_remaining_turns(), 3, "start")
+	# 拥有者相对：只在自己的对手回合结束时扣 1。
+	MatchFlowScript.end_turn(state, "player")
+	assert_eq(monkey.mark_remaining_turns(), 3, "own turn end does not tick")
+	for i in 3:
+		MatchFlowScript.end_turn(state, "enemy")
+		MatchFlowScript.end_turn(state, "player")
+	assert_eq(monkey.mark_target_id(), "", "mark expired")
+	assert_eq(monkey.mark_remaining_turns(), 0, "turns zeroed")
 
 
 func test_repeat_mark_refreshes_and_reveals_again() -> void:
@@ -241,7 +243,7 @@ func test_repeat_mark_refreshes_and_reveals_again() -> void:
 	_add_truesight(monkey)
 	var enemy = _add_unit(state, "enemy", "e_target", Vector2i(3, 4), 6)
 	HuoyanRulesScript.apply(state, "p_monkey", "e_target", _ability())
-	monkey.mark_half_turns = 2
+	monkey.begin_mark("e_target", 1)
 	enemy.begin_stealth(4)
 	monkey.huoyan_used_this_turn = false
 	state.get_player("player").gold = 100
@@ -249,7 +251,7 @@ func test_repeat_mark_refreshes_and_reveals_again() -> void:
 		bool(HuoyanRulesScript.apply(state, "p_monkey", "e_target", _ability()).get("ok", false)),
 		"repeat mark allowed"
 	)
-	assert_eq(monkey.mark_half_turns, 6, "duration refreshed")
+	assert_eq(monkey.mark_remaining_turns(), 3, "duration refreshed")
 	assert_false(enemy.is_stealthed(), "repeat mark reveals again")
 
 
@@ -261,7 +263,7 @@ func test_mark_clears_when_target_removed() -> void:
 	HuoyanRulesScript.apply(state, "p_monkey", "e_target", _ability())
 	enemy.take_damage(999)
 	MatchFlowScript.resolve_deaths(state)
-	assert_eq(monkey.mark_target, "", "dead target clears mark")
+	assert_eq(monkey.mark_target_id(), "", "dead target clears mark")
 
 
 func test_multiple_monkeys_mark_independently() -> void:
@@ -274,8 +276,8 @@ func test_multiple_monkeys_mark_independently() -> void:
 	var eb = _add_unit(state, "enemy", "e_b", Vector2i(4, 4))
 	assert_true(bool(HuoyanRulesScript.apply(state, "p_monkey_a", "e_a", _ability()).get("ok", false)), "a mark")
 	assert_true(bool(HuoyanRulesScript.apply(state, "p_monkey_b", "e_b", _ability()).get("ok", false)), "b mark")
-	assert_eq(a.mark_target, "e_a", "a target")
-	assert_eq(b.mark_target, "e_b", "b target")
+	assert_eq(a.mark_target_id(), "e_a", "a target")
+	assert_eq(b.mark_target_id(), "e_b", "b target")
 	var ra: Dictionary = AttackRulesScript.apply_attack(state, "p_monkey_a", "e_a")
 	assert_eq(int(ra.get("huoyan_bonus", 0)), 2, "a gets +2")
-	assert_eq(b.mark_target, "e_b", "b mark independent")
+	assert_eq(b.mark_target_id(), "e_b", "b mark independent")

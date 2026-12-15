@@ -15,7 +15,7 @@ extends RefCounted
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const PassiveRulesScript := preload("res://core/rules/passive_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
-const MarkTickRulesScript := preload("res://core/rules/mark_tick_rules.gd")
+const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -45,14 +45,13 @@ static func start_match(state, economy: Dictionary = {}) -> void:
 
 static func begin_turn(state, economy: Dictionary = {}) -> void:
 	state.phase = PHASE_TURN_ACTIONS
-	# 隐身法 / 火眼金睛：每进入一个半回合（任意一方）倒计 1。
-	StealthRulesScript.tick_all(state)
-	MarkTickRulesScript.tick_all(state)
+	# 持续效果（隐身 / 标记 / 七十二变）不再在 begin_turn 倒计；
+	# 统一由 end_turn 的 DurationRules.tick_turn_end 按拥有者相对规则结算。
 	var player = state.get_player(state.active_side)
 	if player == null:
 		return
 
-	for unit in player.board_units():
+	for unit in state.units_by_entry(state.active_side):
 		unit.begin_turn()
 
 	if not economy.is_empty():
@@ -95,11 +94,22 @@ static func end_turn(
 	var passive_events: Array = PassiveRulesScript.resolve_turn_end(
 		state, side, abilities, rng
 	)
+	# 持续效果统一倒计（拥有者相对，只扣拥有者对手方的效果）：
+	# 位于回合结束被动之后、死亡检查之前。
+	var duration_events: Array = DurationRulesScript.tick_turn_end(state, side)
+	var transform_events_this_turn: Array = []
 
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
 	for event in passive_events:
 		events.append(event)
+	for event in duration_events:
+		events.append(event)
+		if str(event.get("type", "")) == "transform_ended":
+			transform_events_this_turn.append(event)
+	if not transform_events_this_turn.is_empty():
+		state.transform_events = transform_events_this_turn.duplicate(true)
+		state.transform_seq = int(state.transform_seq) + 1
 
 	# T1 未确认：状态 tick 留空接口。
 	check_match_end(state)

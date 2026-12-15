@@ -55,6 +55,16 @@ static func draw(
 	var line_w := rect.size.x - pad * 2.0
 	DECOR.rule(canvas, Vector2(pad, layout["divider"]), line_w, s, reveal)
 
+	if bool(layout.get("has_transform", false)):
+		var body_t := LAYOUT.body_font_size(s)
+		canvas.draw_multiline_string(
+			font,
+			Vector2(pad, float(layout["transform_pos"].y) + font.get_ascent(body_t)),
+			str(layout.get("transform_text", "")),
+			HORIZONTAL_ALIGNMENT_LEFT, float(layout["inner_w"]), body_t, -1,
+			Color(DECOR.SEAL_RED.darkened(0.08), 0.92)
+		)
+
 	for chip in layout["chips"]:
 		_draw_chip(canvas, font, chip, s)
 

@@ -43,7 +43,8 @@ static func resolve_turn_end(state, side: String, abilities: Dictionary, rng = n
 	var player = state.get_player(side)
 	if player == null:
 		return events
-	for unit in player.board_units():
+	# 2026-12-15：按炉石式入场顺序（entry_seq）遍历当前方棋盘单位。
+	for unit in state.units_by_entry(side):
 		if unit == null or not unit.is_alive():
 			continue
 		for ability in passives_for(unit, abilities):

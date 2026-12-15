@@ -159,7 +159,7 @@ func test_deploy_applies_on_deploy_stealth() -> void:
 			"id": "ink_veil",
 			"type": "passive",
 			"trigger": "on_deploy",
-			"effects": [{"type": "stealth", "own_turns": 1, "enemy_turns": 1}],
+			"effects": [{"type": "stealth", "duration_turns": 1}],
 		}
 	}
 	var result: Dictionary = DeploymentRulesScript.deploy_from_bench(
@@ -168,7 +168,7 @@ func test_deploy_applies_on_deploy_stealth() -> void:
 	assert_true(bool(result.ok), "deploy should succeed")
 	var unit = state.find_unit(str(result.get("unit_id", "")))
 	assert_true(unit != null, "unit exists")
-	assert_eq(unit.stealth_half_turns, 2, "on deploy stealth: 1 own + 1 enemy")
+	assert_eq(unit.active_stealth_turns(), 1, "on deploy stealth: 1 full turn")
 
 
 func test_first_strike_deploy_can_act_immediately() -> void:

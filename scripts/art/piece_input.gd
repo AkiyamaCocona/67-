@@ -67,6 +67,14 @@ func set_interactive(value: bool) -> void:
 	_v.queue_redraw()
 
 
+## 阵亡/重置：清掉悬停与按下状态并停掉缩放动画。
+func reset() -> void:
+	_hovering = false
+	_pressing = false
+	if is_instance_valid(_tween) and _tween.is_valid():
+		_tween.kill()
+
+
 func on_mouse_entered() -> void:
 	if not ((_v.active and _v.interactive) or _v.hoverable):
 		return

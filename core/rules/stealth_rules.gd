@@ -16,9 +16,11 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 
-## 3 己方 + 3 敌方回合 = 6 个半回合（含当前己方回合）。
-const STEALTH_HALF_TURNS := 6
-const MAX_HALF_TURNS := 12
+const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
+
+## 3 回合（拥有者相对，完整回合数）；旧数据 own_turns/enemy_turns 兼容换算。
+const STEALTH_TURNS := 3
+const MAX_TURNS := 12
 
 ## 被动触发：棋子部署上阵时自动隐身（墨刀客「隐锋」）。
 const TRIGGER_ON_DEPLOY := "on_deploy"
@@ -50,14 +52,15 @@ static func has_stealth_effect(ability: Dictionary) -> bool:
 	return not stealth_effect(ability).is_empty()
 
 
-## 效果声明的半回合数：己方 + 敌方回合数；缺省为 3 + 3。
-static func half_turns_for(ability: Dictionary) -> int:
+## 效果声明的完整回合数；优先 duration_turns，旧字段 own_turns/enemy_turns 兼容换算。
+static func turns_for(ability: Dictionary) -> int:
 	var effect := stealth_effect(ability)
 	if effect.is_empty():
 		return 0
-	var own := maxi(0, int(effect.get("own_turns", 3)))
-	var enemy := maxi(0, int(effect.get("enemy_turns", 3)))
-	return mini(own + enemy, MAX_HALF_TURNS)
+	var turns := DurationRulesScript.turns_for_effect(effect)
+	if turns <= 0:
+		turns = STEALTH_TURNS
+	return mini(turns, MAX_TURNS)
 
 
 ## 上阵时自动隐身的被动：type passive + trigger on_deploy + stealth 效果。
@@ -71,7 +74,7 @@ static func on_deploy_stealth_effect(ability: Dictionary) -> Dictionary:
 
 ## 部署上阵时结算自带技能的 on_deploy 隐身；不消耗行动、不扣金。
 ## 已有更长的隐身（如三合保留）时 begin_stealth 取较大值，不会被缩短。
-## 返回 {triggered, ability_id, stealth_half_turns}；没有触发返回 {}。
+## 返回 {triggered, ability_id, stealth_turns}；没有触发返回 {}。
 static func apply_on_deploy(unit, abilities: Dictionary) -> Dictionary:
 	if unit == null or abilities.is_empty():
 		return {}
@@ -82,15 +85,15 @@ static func apply_on_deploy(unit, abilities: Dictionary) -> Dictionary:
 			continue
 		if on_deploy_stealth_effect(ability).is_empty():
 			continue
-		var half_turns := half_turns_for(ability)
-		if half_turns <= 0:
+		var turns := turns_for(ability)
+		if turns <= 0:
 			continue
-		unit.begin_stealth(half_turns)
-		if half_turns > int(applied.get("stealth_half_turns", 0)):
+		unit.begin_stealth(turns)
+		if turns > int(applied.get("stealth_turns", 0)):
 			applied = {
 				"triggered": true,
 				"ability_id": str(ability_id),
-				"stealth_half_turns": half_turns,
+				"stealth_turns": turns,
 			}
 	return applied
 
@@ -135,8 +138,8 @@ static func apply(state, unit_id: String, ability: Dictionary) -> Dictionary:
 	var gold_cost := maxi(0, int(ability.get("gold_cost", 0)))
 	player.gold = maxi(0, int(player.gold) - gold_cost)
 
-	var half_turns := half_turns_for(ability)
-	unit.begin_stealth(half_turns)
+	var turns := turns_for(ability)
+	unit.begin_stealth(turns)
 	unit.mark_acted()
 	return {
 		"ok": true,
@@ -144,7 +147,7 @@ static func apply(state, unit_id: String, ability: Dictionary) -> Dictionary:
 		"unit_id": unit_id,
 		"enhancement_id": str(ability.get("id", "")),
 		"gold_cost": gold_cost,
-		"stealth_half_turns": half_turns,
+		"stealth_turns": turns,
 	}
 
 
@@ -156,22 +159,6 @@ static func blocks_targeting(caster_side: String, target, caster = null) -> bool
 	if caster != null and caster.has_trait(EnhancementRulesScript.TRUESIGHT):
 		return false
 	return target.is_stealthed()
-
-
-## 每进入一个半回合（任意一方）调用：所有棋子倒计 1。
-## 返回本步到期的单位 id。
-static func tick_all(state) -> Array:
-	var expired: Array = []
-	if state == null:
-		return expired
-	for side in MatchFlowScript.SIDES:
-		var player = state.get_player(side)
-		if player == null:
-			continue
-		for unit in player.board_units():
-			if unit != null and unit.tick_stealth():
-				expired.append(unit.battle_unit_id)
-	return expired
 
 
 static func fail(error_code: String) -> Dictionary:

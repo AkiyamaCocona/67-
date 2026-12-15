@@ -98,8 +98,7 @@ func test_ink_blade_deploy_stealth_data() -> void:
 	assert_eq(effects.size(), 1, "ink_veil has one effect")
 	var effect: Dictionary = effects[0]
 	assert_eq(str(effect.get("type", "")), "stealth", "ink_veil effect is stealth")
-	assert_eq(int(effect.get("own_turns", 0)), 1, "1 own turn")
-	assert_eq(int(effect.get("enemy_turns", 0)), 1, "1 enemy turn")
+	assert_eq(int(effect.get("duration_turns", 0)), 1, "1 full turn")
 	db.free()
 
 

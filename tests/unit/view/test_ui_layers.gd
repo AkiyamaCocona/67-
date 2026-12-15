@@ -43,5 +43,9 @@ func test_targeting_focus_stacks_above_context_ui() -> void:
 		"targeting focus covers the match scene while selecting")
 	assert_gt(UiLayers.TARGETING_ARROW, UiLayers.TARGETING_FOCUS,
 		"the aim arrow stays above the dim layer")
+	assert_gt(UiLayers.TARGETING_HOVER_PIECE, UiLayers.TARGETING_FOCUS,
+		"the hovered target piece stays above the dim layer")
+	assert_gt(UiLayers.TARGETING_ARROW, UiLayers.TARGETING_HOVER_PIECE,
+		"the aim arrow stays above the hovered piece")
 	assert_gt(UiLayers.TOAST, UiLayers.TARGETING_ARROW,
 		"toast stays readable above the focus layer")

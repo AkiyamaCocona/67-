@@ -85,6 +85,8 @@ func _on_end_turn_pressed() -> void:
 		return
 	if _ending_turn or _end_turn_guard_active:
 		return
+	if is_instance_valid(_board) and _board.is_locked():
+		return
 	if _gate_error(ActionGateRulesScript.CMD_END_TURN) != "":
 		return
 	_clear_selection()
@@ -141,6 +143,7 @@ func _sync_end_turn_enabled() -> void:
 	hud.set_enabled(
 		_gate_error(ActionGateRulesScript.CMD_END_TURN) == ""
 		and not _end_turn_guard_active
+		and not (is_instance_valid(_board) and _board.is_locked())
 	)
 
 

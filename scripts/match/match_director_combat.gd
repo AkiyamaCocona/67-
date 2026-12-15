@@ -11,6 +11,7 @@ const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
@@ -177,7 +178,7 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 	return result
 
 
-## 猴哥强化：隐身法直接施放；火眼金睛需要目标。
+## 猴哥强化：隐身法直接施放；火眼金睛 / 七十二变需要目标。
 ## 校验单位确实拥有该强化，再按数据里的效果类型分发。
 func use_enhancement(
 	unit_id: String, enhancement_id: String, target_id := ""
@@ -193,13 +194,31 @@ func use_enhancement(
 	var unit = state.find_unit(unit_id)
 	if unit == null:
 		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_CASTER)
-	if not unit.has_enhancement(enhancement_id):
-		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
 	var config = _d.get_node_or_null("/root/ConfigDB")
 	if config == null:
 		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
 	var ability: Dictionary = config.get_ability(enhancement_id)
 	if ability.is_empty():
+		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
+
+	if QishierRulesScript.is_transform_ability(ability):
+		# 变身中的单位不能再次释放（即使复制体强化里带七十二变）。
+		if unit.is_transformed() or not unit.has_enhancement(enhancement_id):
+			return QishierRulesScript.fail(QishierRulesScript.ERR_ALREADY_TRANSFORMED) \
+				if unit.is_transformed() else QishierRulesScript.fail(QishierRulesScript.ERR_NO_EFFECT)
+		var result: Dictionary = QishierRulesScript.apply(
+			state, unit_id, target_id, ability
+		)
+		if bool(result.get("ok", false)):
+			_d.transform_used.emit(
+				unit_id,
+				target_id,
+				str(result.get("target_def_id", "")),
+				int(result.get("remaining_turns", 0))
+			)
+		return result
+
+	if not unit.has_enhancement(enhancement_id):
 		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
 
 	if HuoyanRulesScript.is_mark_ability(ability):
@@ -211,7 +230,7 @@ func use_enhancement(
 				unit_id,
 				target_id,
 				bool(result.get("revealed", false)),
-				int(result.get("mark_half_turns", 0))
+				int(result.get("mark_turns", 0))
 			)
 		return result
 

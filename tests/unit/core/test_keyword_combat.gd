@@ -301,6 +301,57 @@ func test_hero_attacker_respects_taunt() -> void:
 	assert_true(targets.has(Vector2i(4, 7)), "taunt cell")
 
 
+func test_taunt_block_hint_needs_an_in_range_active_taunt() -> void:
+	var state = _state()
+	var attacker = _add_unit(state, "player", "a1", Vector2i(3, 3), 70, 5, 3)
+	var taunt = _add_unit(
+		state, "enemy", "taunt1", Vector2i(4, 3), 70, 5, 1, "any", 1, ["taunt"]
+	)
+	var squishy = _add_unit(state, "enemy", "squishy", Vector2i(3, 5), 70, 5)
+	var far = _add_unit(state, "enemy", "far", Vector2i(7, 7), 70, 5)
+
+	assert_true(
+		AttackRulesScript.blocked_by_taunt(state, attacker, squishy),
+		"legal target is blocked only by taunt"
+	)
+	assert_true(
+		AttackRulesScript.taunt_targets(state, attacker).has(Vector2i(4, 3)),
+		"in-range taunt is reported for the flash hint"
+	)
+	assert_false(
+		AttackRulesScript.blocked_by_taunt(state, attacker, far),
+		"out-of-range target is not a taunt block"
+	)
+	assert_false(
+		AttackRulesScript.blocked_by_taunt(state, attacker, taunt),
+		"the taunt itself is attackable"
+	)
+	var immune = _add_unit(
+		state, "player", "immune", Vector2i(2, 2), 70, 5, 3, "any", 1, ["taunt_immune"]
+	)
+	assert_false(
+		AttackRulesScript.blocked_by_taunt(state, immune, squishy),
+		"taunt_immune attacker gets no hint"
+	)
+
+	taunt.begin_stealth(6)
+	assert_false(
+		AttackRulesScript.blocked_by_taunt(state, attacker, squishy),
+		"stealthed taunt does not block or hint"
+	)
+
+	var loner = _add_unit(state, "player", "a2", Vector2i(0, 2), 70, 5, 1)
+	var near = _add_unit(state, "enemy", "near", Vector2i(0, 3), 70, 5)
+	assert_false(
+		AttackRulesScript.blocked_by_taunt(state, loner, near),
+		"no taunt in range means no hint"
+	)
+	assert_true(
+		AttackRulesScript.taunt_targets(state, loner).is_empty(),
+		"no in-range taunt cells to flash"
+	)
+
+
 func test_windfury_allows_second_attack_only() -> void:
 	var state = _state()
 	var attacker = _add_unit(

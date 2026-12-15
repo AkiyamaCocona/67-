@@ -65,7 +65,9 @@ func clear_place_targets() -> void:
 
 
 ## 技能瞄准高亮：红色准星框标出合法目标格。
-func set_skill_targets(cells: Array) -> void:
+## show_tile=false 时只记录目标（供规则/手势查询），不点亮瓷砖上的红色面板；
+## 选目标聚焦层会改用格子外侧的框显示，避免棋子边缘被底色染色。
+func set_skill_targets(cells: Array, show_tile := true) -> void:
 	clear_skill_targets()
 	if _b._locked:
 		return
@@ -75,7 +77,8 @@ func set_skill_targets(cells: Array) -> void:
 		if index < 0 or index >= _b._tiles.size():
 			continue
 		_b._skill_targets[pos] = true
-		_b._tiles[index].set_skill_highlight(true)
+		if show_tile:
+			_b._tiles[index].set_skill_highlight(true)
 
 
 func clear_skill_targets() -> void:
@@ -88,6 +91,17 @@ func clear_skill_targets() -> void:
 
 func has_skill_targets() -> bool:
 	return not _b._skill_targets.is_empty()
+
+
+## 嘲讽拦截提示：短暂闪烁射程内生效中的嘲讽棋子格。
+func flash_taunt_cells(cells: Array) -> void:
+	if _b._locked:
+		return
+	for cell in cells:
+		var index: int = _b._cell_index(Vector2i(cell))
+		if index < 0 or index >= _b._tiles.size():
+			continue
+		_b._tiles[index].flash_taunt()
 
 
 ## 全局坐标 → 棋盘逻辑格；不在任何格子上返回 (-1, -1)。

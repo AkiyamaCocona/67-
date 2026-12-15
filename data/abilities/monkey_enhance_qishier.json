@@ -4,7 +4,18 @@
   "name_key": "ability.monkey_enhance_qishier.name",
   "description_key": "ability.monkey_enhance_qishier.desc",
   "type": "enhancement",
-  "placeholder": true,
-  "gold_cost": 0,
-  "visual": { "skill": "somersault_cloud" }
+  "gold_cost": 3,
+  "action_cost": "action",
+  "target": {
+    "selector": "any_board_non_hero",
+    "global": true
+  },
+  "effects": [
+    {
+      "type": "transform",
+      "duration_turns": 3,
+      "copy": "current_state"
+    }
+  ],
+  "visual": { "skill": "qishier" }
 }

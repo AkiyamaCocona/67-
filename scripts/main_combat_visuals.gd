@@ -31,6 +31,8 @@ func is_busy() -> bool:
 
 ## 重赛/返回大厅：丢弃未播完的表现并清掉数值锁。
 func reset() -> void:
+	if is_instance_valid(_m._board):
+		_m._board.clear_transform_reverts()
 	if _queue != null:
 		_queue.clear()
 	if is_instance_valid(_m._board):
@@ -257,7 +259,7 @@ func on_unit_skill_used(
 
 ## 火眼金睛：本地/房主释放后播放金光与显形表现，再同步状态。
 func on_huoyan_used(
-	caster_id: String, target_id: String, revealed: bool, _mark_half_turns: int
+	caster_id: String, target_id: String, revealed: bool, _mark_turns: int
 ) -> void:
 	_m._cancel_result_wait()
 	var play := func() -> float:
@@ -266,6 +268,43 @@ func on_huoyan_used(
 		return _m._board.play_huoyan(caster_id, target_id, revealed)
 	_enqueue("huoyan", play, 1.0)
 	_m._sync_all()
+
+
+## 七十二变：本地/房主释放后立即同步令牌外观、技能栏与介绍框（无专属表现动画）。
+func on_transform_used(
+	_caster_id: String, _target_id: String, _target_def_id: String, _remaining_turns: int
+) -> void:
+	_m._cancel_result_wait()
+	_m._sync_all()
+
+
+## 七十二变到期：先保留变身形态并排队播放「变回原身 → 显示 HP → 阵亡」动画。
+## 无论变回后存活还是死亡都先播变回动画；纯表现，不新增规则。
+func on_transform_ended(event: Dictionary) -> void:
+	if not is_instance_valid(_m._board):
+		return
+	var unit_id := str(event.get("unit_id", ""))
+	if unit_id == "":
+		return
+	_m._cancel_result_wait()
+	_m._board.mark_transform_revert(event)
+	var estimate: float = _m._board.transform_revert_duration(event)
+	_enqueue("transform_revert", func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		return _m._board.play_transform_revert(unit_id)
+	, estimate)
+	_m._sync_all()
+
+
+## 客机：快照里的公开七十二变事件 → 本地回放同一套变回表现。
+func on_client_transform_events(events: Array) -> void:
+	for event in events:
+		if typeof(event) != TYPE_DICTIONARY:
+			continue
+		if str(event.get("type", "")) != "transform_ended":
+			continue
+		on_transform_ended(event)
 
 
 ## 客机：快照里的公开火眼金睛事件 → 本地播放同一套表现。
@@ -277,7 +316,7 @@ func on_client_huoyan_visual(events: Array) -> void:
 			str(event.get("caster_id", "")),
 			str(event.get("target_id", "")),
 			bool(event.get("revealed", false)),
-			int(event.get("mark_half_turns", 0))
+			int(event.get("mark_turns", 0))
 		)
 
 

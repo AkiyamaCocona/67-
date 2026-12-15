@@ -8,13 +8,23 @@ const INK_SLASH_FX_SCRIPT := preload("res://scripts/board/ink_slash_fx.gd")
 const JADE_SKILL_FX_SCRIPT := preload("res://scripts/board/jade_skill_fx.gd")
 const HUOYAN_FX_SCRIPT := preload("res://scripts/board/huoyan_fx.gd")
 const HERO_DEATH_FX_SCRIPT := preload("res://scripts/board/hero_death_fx.gd")
+const TRANSFORM_REVERT_FX_SCRIPT := preload("res://scripts/board/transform_revert_fx.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 
 const HERO_DEATH_DURATION := 0.72
 ## 技能命中后，阵亡棋子视图在受击表现播完前保留的时长（秒）。
 const SKILL_HIT_HOLD := 0.24
+## 七十二变到期：翻转回原身时长 + 变回后显示 HP 的停顿 + 普通棋子阵亡时长。
+const TRANSFORM_REVERT_FLIP_OUT := 0.20
+const TRANSFORM_REVERT_FLIP_IN := 0.16
+const TRANSFORM_REVERT_POP := 0.08
+const TRANSFORM_REVERT_HP_HOLD := 0.38
+const TRANSFORM_REVERT_ALIVE_TAIL := 0.12
+const PIECE_DEATH_DURATION := 0.56
+const TRANSFORM_REVERT_FINISH_PAD := 0.02
 
 var _b = null
+var _revert_tweens: Dictionary = {}
 
 
 ## board 是 board.gd 实例；单位视图、特效层与表现状态都由它持有。
@@ -200,3 +210,147 @@ func _finish_hero_death(unit_id: String, view) -> void:
 	if _b.unit_view(unit_id) != view:
 		return
 	_b.remove_unit_view(unit_id)
+
+
+## 七十二变变回动画总时长（不含队列收尾缓冲）。
+func transform_revert_duration(event: Dictionary) -> float:
+	var morph := TRANSFORM_REVERT_FLIP_OUT + TRANSFORM_REVERT_FLIP_IN + TRANSFORM_REVERT_POP
+	var died: bool = bool(event.get("died", false)) or int(event.get("hp", 0)) <= 0
+	if died:
+		return morph + TRANSFORM_REVERT_HP_HOLD + PIECE_DEATH_DURATION
+	return morph + TRANSFORM_REVERT_ALIVE_TAIL
+
+
+## 播放七十二变到期动画：变身棋子翻转回原猴哥 → 显示变回后的 HP（可负）→
+## 若 HP <= 0 再播放阵亡动画并移除；存活则保留原身视图交给队列收尾同步。
+## 返回动画总时长（带一点收尾缓冲，确保清理先于队列空闲 sync）。
+func play_transform_revert(unit_id: String) -> float:
+	var event: Dictionary = _b._transform_reverts.get(unit_id, {})
+	var view = _b.unit_view(unit_id)
+	if event.is_empty() or not is_instance_valid(view):
+		_b._transform_reverts.erase(unit_id)
+		return 0.0
+	var died: bool = bool(event.get("died", false)) or int(event.get("hp", 0)) <= 0
+	if view.has_method("set_active"):
+		view.set_active(false)
+	if view.has_method("set_highlighted"):
+		view.set_highlighted(false)
+	if view.has_method("set_hoverable"):
+		view.set_hoverable(false)
+	if view.has_method("cancel_press"):
+		view.cancel_press()
+	view.modulate.a = 1.0
+	view.rotation = 0.0
+	view.scale = Vector2.ONE
+	view.pivot_offset = view.size * 0.5
+
+	var center_global: Vector2 = view.get_global_transform() * (view.size * 0.5)
+	var fx = TRANSFORM_REVERT_FX_SCRIPT.new()
+	_b.add_fx(fx)
+	fx.play(_b, center_global, maxf(view.size.x, view.size.y))
+
+	var morph := TRANSFORM_REVERT_FLIP_OUT + TRANSFORM_REVERT_FLIP_IN + TRANSFORM_REVERT_POP
+	var total := morph + TRANSFORM_REVERT_ALIVE_TAIL
+	if died:
+		total = morph + TRANSFORM_REVERT_HP_HOLD + PIECE_DEATH_DURATION
+	var tween: Tween = _b.create_tween()
+	_revert_tweens[unit_id] = tween
+	tween.tween_property(view, "scale", Vector2(0.06, 1.05), TRANSFORM_REVERT_FLIP_OUT) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func() -> void: _apply_restored_visual(view, event))
+	tween.tween_property(view, "scale", Vector2(1.08, 1.08), TRANSFORM_REVERT_FLIP_IN) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(view, "scale", Vector2.ONE, TRANSFORM_REVERT_POP) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if died:
+		tween.tween_interval(TRANSFORM_REVERT_HP_HOLD)
+		tween.tween_callback(func() -> void: _start_piece_death(view))
+		tween.tween_interval(PIECE_DEATH_DURATION)
+		tween.tween_callback(
+			func() -> void: _finish_transform_revert(unit_id, view, true)
+		)
+	else:
+		tween.tween_interval(TRANSFORM_REVERT_ALIVE_TAIL)
+		tween.tween_callback(
+			func() -> void: _finish_transform_revert(unit_id, view, false)
+		)
+	return total + TRANSFORM_REVERT_FINISH_PAD
+
+
+## 翻转到中点：把令牌替换为原猴哥形态、显示变回后的原始 HP（允许 0 或负）。
+func _apply_restored_visual(view, event: Dictionary) -> void:
+	if not is_instance_valid(view):
+		return
+	var def_id := str(event.get("restored_def_id", ""))
+	var piece: Dictionary = {}
+	var config = _b.get_node_or_null("/root/ConfigDB")
+	if config != null and def_id != "":
+		piece = config.get_piece(def_id)
+	if not piece.is_empty() and view.has_method("set_piece"):
+		var color := Color("#3f493f")
+		var faction_id := str(piece.get("faction", ""))
+		if config != null and config.factions.has(faction_id):
+			var color_text := str(config.factions[faction_id].get("color", ""))
+			if Color.html_is_valid(color_text):
+				color = Color(color_text)
+		view.set_piece(piece, color)
+	if view.has_method("set_star"):
+		view.set_star(clampi(int(event.get("restored_star", 1)), 1, 3))
+	if view.has_method("set_transform"):
+		view.set_transform(false, 0)
+	if view.has_method("set_sick"):
+		view.set_sick(false)
+	if view.has_method("set_stealth"):
+		view.set_stealth(false, 0)
+	if view.has_method("set_keywords"):
+		var keywords = event.get("restored_keywords", {})
+		view.set_keywords(keywords if typeof(keywords) == TYPE_DICTIONARY else {})
+	if view.has_method("set_stat_baseline"):
+		# 原身星级下的真实 baseline 交给队列收尾的同步；动画期间不做加成绿色误判。
+		view.set_stat_baseline(-1, -1)
+	if view.has_method("set_hp"):
+		var max_hp := maxi(1, int(event.get("max_hp", 1)))
+		view.set_hp(int(event.get("hp", 0)), max_hp, true)
+	if view.has_method("set_atk") and event.has("restored_atk"):
+		view.set_atk(int(event.get("restored_atk", 0)))
+	view.queue_redraw()
+
+
+func _start_piece_death(view) -> void:
+	if is_instance_valid(view) and view.has_method("play_death"):
+		view.play_death()
+
+
+func _finish_transform_revert(unit_id: String, view, died: bool) -> void:
+	_revert_tweens.erase(unit_id)
+	_b._transform_reverts.erase(unit_id)
+	if not is_instance_valid(view):
+		return
+	if died:
+		if _b.unit_view(unit_id) == view:
+			_b.remove_unit_view(unit_id)
+		return
+	view.scale = Vector2.ONE
+	view.rotation = 0.0
+	view.modulate.a = 1.0
+
+
+## 重赛/返回大厅：取消尚未播完的变回动画并清理保留状态。
+func cancel_transform_reverts() -> void:
+	for unit_id in _revert_tweens.keys():
+		forget_transform_revert_tween(str(unit_id))
+	_revert_tweens.clear()
+	for unit_id in _b._transform_reverts.keys():
+		var view = _b.unit_view(str(unit_id))
+		if is_instance_valid(view):
+			view.scale = Vector2.ONE
+			view.rotation = 0.0
+			view.modulate.a = 1.0
+	_b._transform_reverts.clear()
+
+
+func forget_transform_revert_tween(unit_id: String) -> void:
+	var tween = _revert_tweens.get(unit_id, null)
+	if tween != null and is_instance_valid(tween) and tween.is_valid():
+		tween.kill()
+	_revert_tweens.erase(unit_id)

@@ -51,9 +51,10 @@ func set_actionable_units(unit_ids: Array, highlight_ids: Array = []) -> void:
 		var view = unit_views[unit_id]
 		if not is_instance_valid(view) or not view.has_method("set_active"):
 			continue
-		view.set_active(unit_ids.has(unit_id))
+		var reverting: bool = _b._transform_reverts.has(unit_id)
+		view.set_active(false if reverting else unit_ids.has(unit_id))
 		if view.has_method("set_highlighted"):
-			view.set_highlighted(highlighted.has(unit_id))
+			view.set_highlighted(false if reverting else highlighted.has(unit_id))
 
 
 ## 宝箱强制选择期间：只保留 hover 放大，不点亮可行动边框、不接收点击。
@@ -296,7 +297,7 @@ func _finish_cloud_move(unit_id: String, view, learned_text := "") -> void:
 func sync_unit_cells(cells: Dictionary) -> void:
 	for unit_id in unit_views.keys():
 		if not cells.has(unit_id):
-			if not _b._dying_units.has(unit_id):
+			if not _b._dying_units.has(unit_id) and not _b._transform_reverts.has(unit_id):
 				remove_unit_view(unit_id)
 			continue
 		var cell := Vector2i(cells[unit_id])
@@ -323,7 +324,7 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 		if unit_id == "":
 			continue
 		seen[unit_id] = true
-		if _b._dying_units.has(unit_id):
+		if _b._dying_units.has(unit_id) or _b._transform_reverts.has(unit_id):
 			continue
 		# 数值表现锁定期间只同步非数值信息；HP/ATK 由命中帧的表现写入。
 		var held: bool = _b._held_units.has(unit_id)
@@ -336,6 +337,18 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 				continue
 		elif view.has_method("set_sick"):
 			view.set_sick(bool(unit.entered_board_this_turn))
+		# 七十二变：def_id 变了就切换令牌外观（仍是同一个 unit_id 视图）。
+		if existed and not bool(unit.is_hero) and view.has_method("set_piece"):
+			var def_id := str(unit.def_id)
+			if str(view.piece.get("id", "")) != def_id:
+				var new_data := piece_config(def_id)
+				if not new_data.is_empty():
+					view.set_piece(
+						new_data,
+						_faction_color_for(new_data, str(new_data.get("faction", unit.faction)))
+					)
+		if view.has_method("set_transform"):
+			view.set_transform(unit.is_transformed(), unit.transform_remaining_turns())
 		if view.has_method("set_first_strike_ready"):
 			view.set_first_strike_ready(
 				KEYWORD_RULES_SCRIPT.has_first_strike(unit)
@@ -382,7 +395,7 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 
 	for unit_id in unit_views.keys():
 		if not seen.has(unit_id) and not _b._dying_units.has(unit_id) \
-			and not _b._held_units.has(unit_id):
+			and not _b._transform_reverts.has(unit_id) and not _b._held_units.has(unit_id):
 			remove_unit_view(unit_id)
 	for unit_id in last_unit_stats.keys():
 		if not seen.has(unit_id):
@@ -399,6 +412,17 @@ func piece_config(def_id: String) -> Dictionary:
 	if config_db == null:
 		return {}
 	return config_db.get_piece(def_id)
+
+
+func _faction_color_for(def_data: Dictionary, fallback_id: String) -> Color:
+	var config_db = _b.get_node_or_null("/root/ConfigDB")
+	var color := Color("#3f493f")
+	var faction_id := str(def_data.get("faction", fallback_id))
+	if config_db != null and config_db.factions.has(faction_id):
+		var color_text := str(config_db.factions[faction_id].get("color", ""))
+		if Color.html_is_valid(color_text):
+			color = Color(color_text)
+	return color
 
 
 func spawn_unit_view(unit, star_scaling: Dictionary = {}):
@@ -467,7 +491,8 @@ func spawn_unit_view(unit, star_scaling: Dictionary = {}):
 func layout_unit_view(unit_id: String, view) -> void:
 	if not is_instance_valid(view):
 		return
-	if _b._dying_units.has(unit_id) or bool(_b._animated_units.get(unit_id, false)):
+	if _b._dying_units.has(unit_id) or _b._transform_reverts.has(unit_id) \
+		or bool(_b._animated_units.get(unit_id, false)):
 		return
 	var rect := unit_rect(unit_cells.get(unit_id, Vector2i(-1, -1)), view)
 	if rect.size == Vector2.ZERO:
@@ -486,6 +511,7 @@ func build_heroes() -> void:
 	unit_sides.clear()
 	_b._animated_units.clear()
 	_b._dying_units.clear()
+	_b._transform_reverts.clear()
 
 	var config_db = _b.get_node_or_null("/root/ConfigDB")
 	var match_data: Dictionary = {}
@@ -544,7 +570,8 @@ func build_heroes() -> void:
 
 func layout_units() -> void:
 	for unit_id in unit_views:
-		if _b._dying_units.has(unit_id) or bool(_b._animated_units.get(unit_id, false)):
+		if _b._dying_units.has(unit_id) or _b._transform_reverts.has(unit_id) \
+			or bool(_b._animated_units.get(unit_id, false)):
 			continue
 		var view = unit_views[unit_id]
 		if not is_instance_valid(view):

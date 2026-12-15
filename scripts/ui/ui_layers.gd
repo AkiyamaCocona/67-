@@ -36,6 +36,8 @@ const CHEST_ANIMATION := 3650
 const CHEST_OVERLAY := 3700
 ## 技能选目标聚焦层：压暗全屏，并在暗层之上重绘目标高亮与提示。
 const TARGETING_FOCUS := 3750
+## 悬停/瞄准中的合法目标棋子：临时抬到暗层之上保持全亮。
+const TARGETING_HOVER_PIECE := 3751
 ## 聚焦期间瞄准箭头临时提升到这里，保证箭头不被压暗。
 const TARGETING_ARROW := 3752
 const TOAST := 3800
@@ -61,6 +63,7 @@ const ORDER := [
 	CHEST_ANIMATION,
 	CHEST_OVERLAY,
 	TARGETING_FOCUS,
+	TARGETING_HOVER_PIECE,
 	TARGETING_ARROW,
 	TOAST,
 	SETTINGS,

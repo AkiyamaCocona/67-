@@ -7,7 +7,7 @@
   "gold_cost": 1,
   "action_cost": "action",
   "effects": [
-    { "type": "stealth", "own_turns": 3, "enemy_turns": 3 }
+    { "type": "stealth", "duration_turns": 3 }
   ],
   "visual": { "skill": "somersault_cloud" }
 }

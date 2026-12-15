@@ -190,6 +190,14 @@ func _run() -> void:
 			_fail("火眼金睛 should enter target selection")
 			return
 		main._cancel_skill_targeting()
+	elif enhancement_name == "七十二变":
+		# 已接入：棋盘上没有其他普通棋子时显示「无目标」，不会进入选目标。
+		if enhancement_detail != "无目标":
+			_fail("七十二变 row without targets should show 无目标, got %s" % enhancement_detail)
+			return
+		if main._skill_targeting_active():
+			_fail("七十二变 without targets must not enter target selection")
+			return
 	else:
 		# 其余强化仍是占位：只提示未接入。
 		if enhancement_detail != "未接入":

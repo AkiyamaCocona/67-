@@ -64,9 +64,9 @@ func begin(
 	_validator = validator
 	_active = true
 	_pressed = false
-	_board.set_skill_targets(_targets.keys())
+	_board.set_skill_targets(_targets.keys(), not is_instance_valid(_focus))
 	if is_instance_valid(_focus):
-		_focus.begin("请选择一个目标", _board, _targets.keys(), "skill", _arrow)
+		_focus.begin("请选择一个目标", _board, _targets.keys(), "skill", _arrow, _targets)
 	set_process_input(true)
 	if carry_press:
 		press_at(global_pos)
@@ -135,8 +135,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-	if event is InputEventMouseMotion and _pressed:
-		_update_aim(_mouse_global())
+	if event is InputEventMouseMotion:
+		if is_instance_valid(_focus) and is_instance_valid(_board):
+			_focus.set_hover_cell(_board.cell_at_global(_mouse_global()))
+		if _pressed:
+			_update_aim(_mouse_global())
 		return
 
 	if event is InputEventKey:
@@ -160,6 +163,8 @@ func _update_aim(global_pos: Vector2) -> void:
 	if not is_instance_valid(_arrow) or not is_instance_valid(_board):
 		return
 	var cell: Vector2i = _board.cell_at_global(global_pos)
+	if is_instance_valid(_focus):
+		_focus.set_hover_cell(cell)
 	var target_id := _valid_target_at(cell)
 	if target_id == "":
 		_arrow.set_aim(global_pos, false)

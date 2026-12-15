@@ -10,14 +10,15 @@ extends Control
 const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const PROMPT_TEXT := "请选择一个目标"
-const DIM := Color(0.012, 0.016, 0.012, 0.62)
+## 轻压暗：只收拢注意力，不盖住棋子与棋盘细节。
+const DIM := Color(0.012, 0.016, 0.012, 0.35)
 const GOLD := Color("#e3c47c")
 const GOLD_OUTLINE := Color(0.12, 0.08, 0.02, 0.96)
 const GOLD_SHADOW := Color(0.02, 0.02, 0.01, 0.88)
-const SKILL_FILL := Color(0.66, 0.16, 0.11, 0.22)
 const SKILL_BORDER := Color(1.0, 0.40, 0.26, 1.0)
-const MOVE_FILL := Color(0.55, 0.85, 0.65, 0.20)
 const MOVE_BORDER := Color(0.68, 1.0, 0.80, 1.0)
+## 目标框画在格子外侧，避开棋子本体与 HP/ATK 徽记。
+const FRAME_GROW := 3.0
 ## 提示字呼吸一个来回的时长（秒）。
 const BREATH_PERIOD := 2.2
 
@@ -26,7 +27,13 @@ var _active := false
 var _prompt_visible := false
 var _board = null
 var _cells: Array = []
-var _fill := SKILL_FILL
+## 格 → 单位 id；悬停合法目标时用来把对应棋子抬到暗层之上。
+var _cell_units: Dictionary = {}
+## 当前指针下的格子；(-1,-1) 表示不在任何目标上。
+var _hover_cell := Vector2i(-1, -1)
+var _raised_view = null
+var _raised_relative := true
+var _raised_z := 0
 var _border := SKILL_BORDER
 ## 瞄准箭头是聚焦层的兄弟节点：激活期间临时提到暗层之上，结束时还原。
 var _arrow = null
@@ -59,6 +66,7 @@ func setup(font: Font) -> void:
 	_prompt.add_theme_constant_override("shadow_offset_x", 2)
 	_prompt.add_theme_constant_override("shadow_offset_y", 3)
 	_prompt.visible = false
+	_prompt.z_index = 3
 	add_child(_prompt)
 	_layout_prompt()
 
@@ -73,12 +81,21 @@ func is_prompt_visible() -> bool:
 
 ## 进入聚焦：kind = "skill"（红框）或 "move"（绿框，筋斗云落点）。
 ## arrow 可传瞄准箭头节点，激活期间会被提到暗层之上。
-func begin(prompt_text: String, board, cells: Array, kind := "skill", arrow = null) -> void:
+## cell_units：格 → 单位 id，悬停合法目标时把该棋子临时抬到暗层之上。
+func begin(
+	prompt_text: String,
+	board,
+	cells: Array,
+	kind := "skill",
+	arrow = null,
+	cell_units: Dictionary = {}
+) -> void:
 	if _active:
 		end()
 	_active = true
 	_board = board
 	_cells = cells.duplicate()
+	_cell_units = cell_units.duplicate()
 	_set_kind(kind)
 	_arrow = arrow if is_instance_valid(arrow) else null
 	if _arrow != null:
@@ -88,25 +105,64 @@ func begin(prompt_text: String, board, cells: Array, kind := "skill", arrow = nu
 	queue_redraw()
 
 
+## 指针移到某个格子：合法目标棋子临时抬到暗层之上（静态全亮，不呼吸），
+## 并视为正式开始选择，收起中央提示；离开后棋子还原。
+func set_hover_cell(cell: Vector2i) -> void:
+	if not _active or cell == _hover_cell:
+		return
+	_hover_cell = cell
+	if _cells.has(cell):
+		_hide_prompt()
+		_raise_unit(str(_cell_units.get(cell, "")))
+	else:
+		_clear_raised()
+	queue_redraw()
+
+
 ## 玩家正式开始选择目标（按下瞄准 / 悬停合法落点）：提示词消失，暗层保留。
 func begin_selection() -> void:
 	if _active:
 		_hide_prompt()
 
 
-## 选择完成或取消：恢复画面与箭头层级。
+## 选择完成或取消：恢复画面、棋子层级与箭头层级。
 func end() -> void:
 	if not _active:
 		return
 	_active = false
 	_hide_prompt()
+	_clear_raised()
+	_hover_cell = Vector2i(-1, -1)
 	_board = null
 	_cells.clear()
+	_cell_units.clear()
 	if is_instance_valid(_arrow):
 		_arrow.z_index = UiLayers.ATTACK_ARROW
 	_arrow = null
 	visible = false
 	queue_redraw()
+
+
+## 把目标棋子抬到暗层之上；只改显示层级，不碰规则状态。
+func _raise_unit(unit_id: String) -> void:
+	_clear_raised()
+	if unit_id == "" or not is_instance_valid(_board):
+		return
+	var view = _board.unit_view(unit_id)
+	if not is_instance_valid(view):
+		return
+	_raised_view = view
+	_raised_relative = bool(view.z_as_relative)
+	_raised_z = int(view.z_index)
+	view.z_as_relative = false
+	view.z_index = UiLayers.TARGETING_HOVER_PIECE
+
+
+func _clear_raised() -> void:
+	if is_instance_valid(_raised_view):
+		_raised_view.z_as_relative = _raised_relative
+		_raised_view.z_index = _raised_z
+	_raised_view = null
 
 
 func _process(delta: float) -> void:
@@ -146,9 +202,7 @@ func _hide_prompt() -> void:
 
 
 func _set_kind(kind: String) -> void:
-	var moving := kind == "move"
-	_fill = MOVE_FILL if moving else SKILL_FILL
-	_border = MOVE_BORDER if moving else SKILL_BORDER
+	_border = MOVE_BORDER if kind == "move" else SKILL_BORDER
 
 
 func _draw() -> void:
@@ -164,19 +218,22 @@ func _draw() -> void:
 			continue
 		var top_left: Vector2 = inverse * rect.position
 		var bottom_right: Vector2 = inverse * rect.end
-		rect = Rect2(top_left, bottom_right - top_left).grow(-2.0)
+		# 外扩到格子外沿：不覆盖棋子本体，也不挡生命/攻击徽记。
+		rect = Rect2(top_left, bottom_right - top_left).grow(FRAME_GROW)
 		if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 			continue
-		draw_rect(rect, _fill)
-		draw_rect(rect.grow(1.5), Color(_border, 0.30), false, 6.0)
-		draw_rect(rect, _border, false, 3.0)
-		_draw_corner_marks(rect)
+		var hovered: bool = cell == _hover_cell
+		var glow_alpha := 0.34 if hovered else 0.18
+		var glow_width := 6.0 if hovered else 5.0
+		var line_width := 4.0 if hovered else 2.5
+		draw_rect(rect.grow(4.0), Color(_border, glow_alpha), false, glow_width)
+		draw_rect(rect, _border, false, line_width)
+		_draw_corner_marks(rect, 5.0 if hovered else 4.0)
 
 
-## 四角短准星，沿用攻击瞄准的「锁定」语言。
-func _draw_corner_marks(rect: Rect2) -> void:
-	var arm := minf(rect.size.x, rect.size.y) * 0.24
-	var width := 4.0
+## 四角短准星，沿用攻击瞄准的「锁定」语言；线段落在格子外侧。
+func _draw_corner_marks(rect: Rect2, width := 4.0) -> void:
+	var arm := minf(rect.size.x, rect.size.y) * 0.22
 	var top_left := rect.position
 	var bottom_right := rect.end
 	var top_right := Vector2(bottom_right.x, top_left.y)

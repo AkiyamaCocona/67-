@@ -37,7 +37,8 @@ ability.monkey_enhance_ruyi.desc,效果尚未接入。,
 ability.monkey_enhance_santou.name,三头六臂,Three Heads Six Arms
 ability.monkey_enhance_santou.desc,效果尚未接入。,
 ability.monkey_enhance_qishier.name,七十二变,Seventy-Two Transformations
-ability.monkey_enhance_qishier.desc,效果尚未接入。,
+ability.monkey_enhance_qishier.desc,消耗 3 金与本回合行动：选择棋盘上除自己外的一枚普通棋子（不含英雄、备战席与变身中的棋子），变为其当前状态的复制，持续 3 回合。复制体不参与三合、不视为落盘；变回时只保留变身期间受到的伤害。,
+ability.monkey_enhance_qishier.locked_desc,七十二变（已变身）：正在以「%s」的形态行动，剩余 %d 回合后变回猴哥。变身期间无法再次释放。,
 ability.monkey_enhance_fatiang.name,法天象地,Cosmic Body
 ability.monkey_enhance_fatiang.desc,效果尚未接入。,
 ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body

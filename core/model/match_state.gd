@@ -43,6 +43,11 @@ var cloud_seq := 0
 ## 最近一次火眼金睛事件（公开信息；供联机播放识破/显形表现）。
 var huoyan_events: Array = []
 var huoyan_seq := 0
+## 最近一次七十二变事件（公开信息；变身 / 变回表现）。
+var transform_events: Array = []
+var transform_seq := 0
+## 全局入场序号分配器（炉石式回合结束 / 持续效果结算顺序）。
+var entry_seq_counter := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
 ## 来自 data/boards/*.json 的 deployment；缺省为底部两行 / 顶部两行。
 var deployment: Dictionary = {}
@@ -78,6 +83,9 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	cloud_seq = 0
 	huoyan_events = []
 	huoyan_seq = 0
+	transform_events = []
+	transform_seq = 0
+	entry_seq_counter = 0
 	deployment = _deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
@@ -96,6 +104,7 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 		var unit_id := "%s_hero" % side
 		var unit = BattleUnitScript.new()
 		unit.setup_from_data(unit_id, hero_id, hero_defs[hero_id], side, pos)
+		unit.entry_seq = next_entry_seq()
 		if not board.place(unit_id, pos):
 			return false
 
@@ -137,6 +146,32 @@ func get_units() -> Array:
 	return result
 
 
+## 分配下一个稳定的入场序号（英雄 / 购买 / 部署 / 三合生成 / 沙盒）。
+func next_entry_seq() -> int:
+	entry_seq_counter += 1
+	return entry_seq_counter
+
+
+## 按炉石式入场顺序返回棋盘单位（可限定 side；空字符串 = 双方）。
+## entry_seq 相同（旧测试手工构造）时按 battle_unit_id 稳定排序。
+func units_by_entry(side := "") -> Array:
+	var result: Array = []
+	for unit in get_units():
+		if unit == null:
+			continue
+		if side != "" and str(unit.side) != side:
+			continue
+		result.append(unit)
+	result.sort_custom(func(a, b) -> bool:
+		var sa := int(a.entry_seq)
+		var sb := int(b.entry_seq)
+		if sa != sb:
+			return sa < sb
+		return str(a.battle_unit_id) < str(b.battle_unit_id)
+	)
+	return result
+
+
 func find_unit(unit_id: String):
 	for side in players:
 		var player = players[side]
@@ -148,7 +183,7 @@ func find_unit(unit_id: String):
 	return null
 
 
-## 某单位离场/死亡/被三合后，清除所有以它为目标的火眼金睛标记。
+## 某单位离场/死亡/被三合后，清除所有以它为目标的火眼金睛标记（含挂起原身）。
 func clear_marks_targeting(unit_id: String) -> void:
 	if unit_id == "":
 		return
@@ -157,8 +192,16 @@ func clear_marks_targeting(unit_id: String) -> void:
 		if player == null:
 			continue
 		for unit in player.units.values():
-			if unit != null and str(unit.mark_target) == unit_id:
-				unit.clear_mark()
+			if unit != null and unit.mark_target_id() == unit_id:
+				unit.clear_mark(true)
+			elif unit != null:
+				# 挂起的标记在当前形态下不生效，也要按 payload 清理。
+				for effect in unit.timed_effects:
+					if str(effect.get("kind", "")) != "mark":
+						continue
+					if str(effect.get("payload", {}).get("target_id", "")) == unit_id:
+						unit.remove_timed_effect_by_id(int(effect.get("id", -1)))
+						break
 
 
 func is_match_over() -> bool:

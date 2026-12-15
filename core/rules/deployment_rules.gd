@@ -93,6 +93,7 @@ static func buy_from_shop(
 			unit_id, piece_id, piece, side, cell, star, {}, state.star_scaling,
 			[], 0, abilities
 		)
+		unit.entry_seq = state.next_entry_seq()
 		if not state.board.place(unit_id, cell):
 			# 理论上已校验过占用；回滚，避免半途状态。
 			player.gold += cost
@@ -162,6 +163,7 @@ static func deploy_from_bench(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
 		enhancements, stealth, abilities, keywords
 	)
+	unit.entry_seq = state.next_entry_seq()
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)
@@ -254,7 +256,8 @@ static func _make_unit(
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
 	unit.set_enhancements(enhancements)
 	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
-	unit.begin_stealth(int(stealth))
+	if int(stealth) > 0:
+		unit.begin_stealth(int(stealth))
 	StealthRulesScript.apply_on_deploy(unit, abilities)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	# 新上阵：召唤失调（先攻词条除外）。

@@ -46,7 +46,7 @@ var move_then_attack := false
 ## HP 已降到 0 以下、但本批次尚未统一死亡检查；吸血可以把它救回来。
 var pending_death := false
 var abilities: Array[String] = []
-## 筋斗云获得的强化（技能 id，已去重；效果尚未接入，只用于按钮/持久化）。
+## 筋斗云获得的强化（技能 id，已去重）。
 var enhancements: Array[String] = []
 
 var alive := true
@@ -55,16 +55,16 @@ var entered_board_this_turn := false
 var summoned_this_turn := false
 ## 筋斗云本回合是否已用（每回合 1 次；不消耗行动，独立于 has_acted）。
 var cloud_used_this_turn := false
-## 隐身法剩余「半回合」数（0 = 未隐身）。每进入任意一方的回合 -1；
-## 施放时 6 = 3 己方 + 3 敌方回合（当回合算己方①），归 0 时解除。
-var stealth_half_turns := 0
-## 火眼金睛：当前被这只猴哥标记的目标 unit_id（"" = 无标记）。
-## 标记记在施法者身上，每个猴哥独立；目标死亡/离场/改标记时清除。
-var mark_target := ""
-## 火眼金睛标记剩余「半回合」数（0 = 无标记）；6 = 3 己方 + 3 敌方。
-var mark_half_turns := 0
 ## 火眼金睛本回合是否已用（不消耗行动，但每个己方回合最多 1 次）。
 var huoyan_used_this_turn := false
+## 入场序号（炉石式回合结束结算顺序）；创建/部署/三合生成时分配，移动/变身/变回不变。
+var entry_seq := 0
+## 通用持续效果表（2026-12-15 统一计时）：
+## [{id, kind, owner_side, remaining_turns, suspended, payload}]
+## kind: "stealth" / "mark" / "transform"；owner_side 为效果拥有者方。
+## 只在该效果拥有者的对手回合结束时扣 1（见 DurationRules）。
+var timed_effects: Array[Dictionary] = []
+var _timed_effect_serial := 0
 
 
 func setup_from_data(
@@ -118,13 +118,13 @@ func setup_from_data(
 	entered_board_this_turn = false
 	summoned_this_turn = false
 	cloud_used_this_turn = false
-	stealth_half_turns = 0
-	mark_target = ""
-	mark_half_turns = 0
 	huoyan_used_this_turn = false
 	attacks_made_this_turn = 0
 	moved_this_turn = false
 	pending_death = false
+	entry_seq = 0
+	timed_effects.clear()
+	_timed_effect_serial = 0
 
 
 func is_alive() -> bool:
@@ -138,6 +138,11 @@ func take_damage(amount: int) -> int:
 	hp -= applied
 	if hp <= 0:
 		pending_death = true
+	var transform_effect := get_timed_effect("transform")
+	if not transform_effect.is_empty():
+		var payload: Dictionary = transform_effect.get("payload", {})
+		payload["damage_taken"] = int(payload.get("damage_taken", 0)) + applied
+		transform_effect["payload"] = payload
 	return applied
 
 
@@ -148,6 +153,13 @@ func heal(amount: int) -> int:
 	hp += applied
 	if hp > 0:
 		pending_death = false
+	var transform_effect := get_timed_effect("transform")
+	if applied > 0 and not transform_effect.is_empty():
+		var payload: Dictionary = transform_effect.get("payload", {})
+		payload["damage_taken"] = maxi(
+			0, int(payload.get("damage_taken", 0)) - applied
+		)
+		transform_effect["payload"] = payload
 	return applied
 
 
@@ -177,54 +189,263 @@ func mark_moved() -> void:
 	mark_acted()
 
 
-## 隐身法：是否处于隐身。
+# ---------------------------------------------------------------------------
+# 通用持续效果（统一计时，2026-12-15）
+# ---------------------------------------------------------------------------
+
+## 注册一条持续效果。turns 是完整回合数；只在该效果拥有者的对手回合结束时扣 1。
+func add_timed_effect(
+	kind: String,
+	owner_side: String,
+	turns: int,
+	payload: Dictionary = {},
+	suspended := false
+) -> Dictionary:
+	_timed_effect_serial += 1
+	var effect := {
+		"id": _timed_effect_serial,
+		"kind": kind,
+		"owner_side": owner_side,
+		"remaining_turns": maxi(0, int(turns)),
+		"suspended": bool(suspended),
+		"payload": payload.duplicate(true),
+	}
+	timed_effects.append(effect)
+	return effect
+
+
+## 查找一条持续效果；默认忽略被变身挂起的条目。
+func get_timed_effect(kind: String, active_only := true) -> Dictionary:
+	for effect in timed_effects:
+		if str(effect.get("kind", "")) != kind:
+			continue
+		if active_only and bool(effect.get("suspended", false)):
+			continue
+		if int(effect.get("remaining_turns", 0)) > 0:
+			return effect
+	return {}
+
+
+func has_timed_effect(kind: String) -> bool:
+	return not get_timed_effect(kind).is_empty()
+
+
+func remove_timed_effect_by_id(effect_id: int) -> void:
+	for i in range(timed_effects.size() - 1, -1, -1):
+		if int(timed_effects[i].get("id", -1)) == effect_id:
+			timed_effects.remove_at(i)
+			return
+
+
+func remove_timed_effects(kind: String, active_only := false) -> void:
+	for i in range(timed_effects.size() - 1, -1, -1):
+		var effect: Dictionary = timed_effects[i]
+		if str(effect.get("kind", "")) != kind:
+			continue
+		if active_only and bool(effect.get("suspended", false)):
+			continue
+		timed_effects.remove_at(i)
+
+
+func set_effects_suspended(kind: String, value: bool) -> void:
+	for effect in timed_effects:
+		if str(effect.get("kind", "")) == kind:
+			effect["suspended"] = value
+
+
+## 隐身法：是否处于隐身（被挂起的原身隐身不算）。
 func is_stealthed() -> bool:
-	return stealth_half_turns > 0
+	return not get_timed_effect("stealth").is_empty()
 
 
-## 剩余「回合数」供 UI：每 2 个半回合计 1（3 → 2 → 1）。
+func active_stealth_turns() -> int:
+	var effect := get_timed_effect("stealth")
+	return int(effect.get("remaining_turns", 0)) if not effect.is_empty() else 0
+
+
+## 剩余完整回合数供 UI（3 → 2 → 1）。
 func stealth_remaining_turns() -> int:
-	return (stealth_half_turns + 1) / 2
+	return active_stealth_turns()
 
 
 ## 开始/续上隐身倒计时；已隐身时取较大值（三合保留剩余回合）。
-func begin_stealth(half_turns: int) -> void:
-	stealth_half_turns = maxi(stealth_half_turns, maxi(0, half_turns))
+func begin_stealth(turns: int) -> void:
+	var next := maxi(0, int(turns))
+	if next <= 0:
+		return
+	var active := get_timed_effect("stealth")
+	if not active.is_empty():
+		active["remaining_turns"] = maxi(int(active.get("remaining_turns", 0)), next)
+		return
+	add_timed_effect("stealth", side, next)
 
 
-## 新半回合开始：倒计 1；返回是否在本步到期。
-func tick_stealth() -> bool:
-	if stealth_half_turns <= 0:
-		return false
-	stealth_half_turns -= 1
-	return stealth_half_turns == 0
-
-
-## 攻击或使用筋斗云后立即破隐。
+## 攻击或使用筋斗云后立即破隐（只清当前形态的隐身，挂起的原身隐身在变回时恢复）。
 func break_stealth() -> void:
-	stealth_half_turns = 0
+	remove_timed_effects("stealth", true)
 
 
-## 火眼金睛：标记剩余「回合数」供 UI（3 → 2 → 1）。
+## 火眼金睛：标记目标 id（只看当前形态的标记；挂起的原身标记不在当前形态生效）。
+func mark_target_id() -> String:
+	var effect := get_timed_effect("mark")
+	if effect.is_empty():
+		return ""
+	return str(effect.get("payload", {}).get("target_id", ""))
+
+
+## 火眼金睛：标记剩余完整回合数（3 → 2 → 1）。
 func mark_remaining_turns() -> int:
-	return (mark_half_turns + 1) / 2
+	var effect := get_timed_effect("mark")
+	return int(effect.get("remaining_turns", 0)) if not effect.is_empty() else 0
 
 
 ## 火眼金睛：开始/刷新标记；已有标记会被替换。
-func begin_mark(target_id: String, half_turns: int) -> void:
-	mark_target = target_id
-	mark_half_turns = maxi(0, half_turns)
+func begin_mark(target_id: String, turns: int) -> void:
+	remove_timed_effects("mark", false)
+	if target_id == "" or turns <= 0:
+		return
+	add_timed_effect("mark", side, turns, {"target_id": target_id})
 
 
-## 火眼金睛：清除标记。
-func clear_mark() -> void:
-	mark_target = ""
-	mark_half_turns = 0
+## 火眼金睛：清除标记。include_suspended=false 只清当前形态（消耗/到期），true 连挂起原身一起清（目标离场）。
+func clear_mark(include_suspended := true) -> void:
+	remove_timed_effects("mark", not include_suspended)
 
 
-## 火眼金睛：标记是否仍有效（目标 id 与剩余时间都非空）。
+## 火眼金睛：当前形态是否有有效标记。
 func has_mark() -> bool:
-	return mark_target != "" and mark_half_turns > 0
+	return mark_target_id() != "" and mark_remaining_turns() > 0
+
+
+# ---------------------------------------------------------------------------
+# 七十二变形态覆盖（2026-12-15）
+# ---------------------------------------------------------------------------
+
+## 记录当前有效形态的完整快照（值拷贝）。
+func snapshot_form() -> Dictionary:
+	return {
+		"def_id": def_id,
+		"faction": faction,
+		"hp": hp,
+		"max_hp": max_hp,
+		"atk": atk,
+		"mov": mov,
+		"rng": rng,
+		"rarity": rarity,
+		"star": star,
+		"bonuses": bonuses.duplicate(true),
+		"ability_bonuses": ability_bonuses.duplicate(true),
+		"attack_pattern": attack_pattern,
+		"move_pattern": move_pattern,
+		"damage_bonus": damage_bonus,
+		"damage_reduction": damage_reduction,
+		"damage_taken_multiplier": damage_taken_multiplier,
+		"crit_chance": crit_chance,
+		"crit_multiplier": crit_multiplier,
+		"tags": tags.duplicate(),
+		"traits": traits.duplicate(),
+		"keyword_stacks": keyword_stacks.duplicate(true),
+		"abilities": abilities.duplicate(),
+		"enhancements": enhancements.duplicate(),
+		"move_then_attack": move_then_attack,
+	}
+
+
+## 把一份形态快照覆盖到当前单位上（不动身份、位置、入场序号和每回合行动标记）。
+func apply_form_snapshot(snap: Dictionary) -> void:
+	def_id = str(snap.get("def_id", def_id))
+	faction = str(snap.get("faction", faction))
+	hp = int(snap.get("hp", hp))
+	max_hp = maxi(1, int(snap.get("max_hp", max_hp)))
+	atk = int(snap.get("atk", atk))
+	mov = maxi(0, int(snap.get("mov", mov)))
+	rng = maxi(1, int(snap.get("rng", rng)))
+	rarity = int(snap.get("rarity", rarity))
+	star = clampi(int(snap.get("star", star)), 1, 3)
+	var raw_bonuses = snap.get("bonuses", {})
+	bonuses = raw_bonuses.duplicate(true) if typeof(raw_bonuses) == TYPE_DICTIONARY else {}
+	var raw_ability_bonuses = snap.get("ability_bonuses", {})
+	ability_bonuses = raw_ability_bonuses.duplicate(true) \
+		if typeof(raw_ability_bonuses) == TYPE_DICTIONARY else {}
+	attack_pattern = str(snap.get("attack_pattern", attack_pattern))
+	move_pattern = str(snap.get("move_pattern", move_pattern))
+	damage_bonus = float(snap.get("damage_bonus", damage_bonus))
+	damage_reduction = float(snap.get("damage_reduction", damage_reduction))
+	damage_taken_multiplier = float(snap.get("damage_taken_multiplier", damage_taken_multiplier))
+	crit_chance = float(snap.get("crit_chance", crit_chance))
+	crit_multiplier = float(snap.get("crit_multiplier", crit_multiplier))
+	tags = _to_string_array(snap.get("tags", tags))
+	traits = _to_string_array(snap.get("traits", traits))
+	var raw_stacks = snap.get("keyword_stacks", {})
+	keyword_stacks = raw_stacks.duplicate(true) if typeof(raw_stacks) == TYPE_DICTIONARY else {}
+	abilities = _to_string_array(snap.get("abilities", abilities))
+	set_enhancements(snap.get("enhancements", enhancements))
+	move_then_attack = bool(snap.get("move_then_attack", move_then_attack))
+
+
+func is_transformed() -> bool:
+	return not get_timed_effect("transform").is_empty()
+
+
+func transform_remaining_turns() -> int:
+	var effect := get_timed_effect("transform")
+	return int(effect.get("remaining_turns", 0)) if not effect.is_empty() else 0
+
+
+func transform_info() -> Dictionary:
+	var effect := get_timed_effect("transform")
+	if effect.is_empty():
+		return {}
+	var payload: Dictionary = effect.get("payload", {})
+	var base: Dictionary = payload.get("base_snapshot", {})
+	return {
+		"target_unit_id": str(payload.get("target_unit_id", "")),
+		"target_def_id": str(payload.get("target_def_id", def_id)),
+		"target_side": str(payload.get("target_side", "")),
+		"original_def_id": str(base.get("def_id", def_id)),
+		"original_star": int(base.get("star", star)),
+		"remaining_turns": int(effect.get("remaining_turns", 0)),
+		"damage_taken": int(payload.get("damage_taken", 0)),
+	}
+
+
+## 真实身份（变身期间仍是猴哥；出售返池 / 介绍框来源用）。
+func original_def_id() -> String:
+	if is_transformed():
+		return str(transform_info().get("original_def_id", def_id))
+	return def_id
+
+
+func original_star() -> int:
+	if is_transformed():
+		return int(transform_info().get("original_star", star))
+	return star
+
+
+## 变身时把原猴哥自己的隐身 / 火眼金睛标记挂起（计时照常走）。
+func suspend_effects_for_transform() -> void:
+	for kind in ["stealth", "mark"]:
+		for effect in timed_effects:
+			if str(effect.get("kind", "")) == kind and not bool(effect.get("suspended", false)):
+				effect["suspended"] = true
+
+
+## 变身到期：移除复制来的隐身、恢复原身快照并按“伤害保留”结算 HP，再解除原效果挂起。
+func restore_from_transform(transform_effect: Dictionary) -> void:
+	var payload: Dictionary = transform_effect.get("payload", {})
+	var base = payload.get("base_snapshot", {})
+	if typeof(base) != TYPE_DICTIONARY or (base as Dictionary).is_empty():
+		return
+	var damage_taken := maxi(0, int(payload.get("damage_taken", 0)))
+	remove_timed_effects("stealth", true)
+	for effect in timed_effects:
+		if str(effect.get("kind", "")) in ["stealth", "mark"]:
+			effect["suspended"] = false
+	var base_dict: Dictionary = base
+	apply_form_snapshot(base_dict)
+	max_hp = maxi(1, int(base_dict.get("max_hp", max_hp)))
+	hp = int(base_dict.get("hp", hp)) - damage_taken
+	pending_death = hp <= 0
 
 
 ## 是否拥有某个通用词条。

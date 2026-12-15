@@ -15,6 +15,9 @@ func test_piece_view_hp_clamps_and_tracks_state() -> void:
 	assert_eq(view.hp, 70, "hp never exceeds max")
 	view.set_hp(-5, 70)
 	assert_eq(view.hp, 0, "hp never goes below zero")
+	view.set_hp(-2, 3, true)
+	assert_eq(view.hp, -2, "revert death preview may show raw negative hp")
+	assert_eq(HpBadge.format_hp(-2), "-2", "negative hp formats with sign")
 	view.free()
 
 

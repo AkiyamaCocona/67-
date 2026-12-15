@@ -15,8 +15,7 @@
     {
       "type": "mark",
       "bonus_damage": 2,
-      "own_turns": 3,
-      "enemy_turns": 3,
+      "duration_turns": 3,
       "reveal_stealth": true,
       "bonus_excludes_hero": true
     }

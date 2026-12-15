@@ -80,8 +80,8 @@ func _run() -> void:
 	if int(player.gold) != gold_before - 1:
 		_fail("隐身法 should deduct 1 gold, %d -> %d" % [gold_before, int(player.gold)])
 		return
-	if not monkey.is_stealthed() or monkey.stealth_half_turns != 6:
-		_fail("monkey should be stealthed with 6 half turns")
+	if not monkey.is_stealthed() or monkey.active_stealth_turns() != 3:
+		_fail("monkey should be stealthed with 3 full turns")
 		return
 	if not monkey.has_acted_this_turn:
 		_fail("casting 隐身法 must consume the turn action")

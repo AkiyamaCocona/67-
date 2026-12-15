@@ -6,6 +6,6 @@
   "type": "passive",
   "trigger": "on_deploy",
   "effects": [
-    { "type": "stealth", "own_turns": 1, "enemy_turns": 1 }
+    { "type": "stealth", "duration_turns": 1 }
   ]
 }

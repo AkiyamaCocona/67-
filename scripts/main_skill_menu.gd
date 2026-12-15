@@ -5,6 +5,7 @@ extends RefCounted
 
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 
 var _m = null
 
@@ -313,6 +314,22 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			_m._begin_skill_targeting(
 				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
 			)
+		"qishier":
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var ability: Dictionary = config.get_ability(str(entry.get("id", ""))) \
+				if config != null else {}
+			var state = _m._current_match_state()
+			var qishier_code: String = QishierRulesScript.check(state, unit, ability)
+			if qishier_code == "" and not QishierRulesScript.can_use(state, unit, ability):
+				qishier_code = QishierRulesScript.ERR_NO_TARGET
+			if qishier_code != "":
+				_m._show_toast(_m._qishier_error_text(qishier_code))
+				return
+			_m._begin_skill_targeting(
+				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
+			)
+		"transform":
+			_m._show_toast("变 身 中 · 剩 %d 回 合" % int(unit.transform_remaining_turns()))
 		"enhancement":
 			_cast_enhancement(unit, entry)
 		_:
@@ -325,6 +342,9 @@ func _cast_enhancement(unit, entry: Dictionary) -> void:
 	var config = _m.get_node_or_null("/root/ConfigDB")
 	var enhancement_id := str(entry.get("id", ""))
 	var ability: Dictionary = config.get_ability(enhancement_id) if config != null else {}
+	if QishierRulesScript.is_transform_ability(ability):
+		_m._show_toast("变 身 中 · 不 能 再 次 释 放")
+		return
 	if not StealthRulesScript.has_stealth_effect(ability):
 		_m._show_toast("该 强 化 效 果 还 未 接 入")
 		return

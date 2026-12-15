@@ -31,8 +31,8 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"is_hero": bool(unit.is_hero),
 			"pos": unit.pos,
 			"hp": int(unit.hp),
-			"mark_target": str(unit.mark_target),
-			"mark_turns": int(unit.mark_half_turns),
+			"mark_target": str(unit.mark_target_id()),
+			"mark_turns": int(unit.mark_remaining_turns()),
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
@@ -40,6 +40,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var ability_seq_before := int(state.ability_seq)
 	var cloud_seq_before := int(state.cloud_seq)
 	var huoyan_seq_before := int(state.huoyan_seq)
+	var transform_seq_before := int(state.transform_seq)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
@@ -69,6 +70,11 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		and int(state.huoyan_seq) > huoyan_seq_before \
 		and not state.huoyan_events.is_empty():
 		_f.huoyan_visual_requested.emit(state.huoyan_events.duplicate(true))
+
+	if not suppress_visual \
+		and int(state.transform_seq) > transform_seq_before \
+		and not state.transform_events.is_empty():
+		_f.transform_visual_requested.emit(state.transform_events.duplicate(true))
 
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。

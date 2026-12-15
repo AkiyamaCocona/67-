@@ -3,7 +3,7 @@ extends Node
 ## 局域网隐身法双进程验证：
 ##   godot --headless --path . res://tests/net/lan_stealth_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_stealth_pair.tscn -- --role=client --delay=1.0
-## 期望：房主给一只猴哥装上隐身法 → use_enhancement → 扣 1 金、消耗行动、隐身 6 半回合；
+## 期望：房主给一只猴哥装上隐身法 → use_enhancement → 扣 1 金、消耗行动、隐身 3 完整回合；
 ##       客机收到快照并看到隐身状态；换到客机回合后，客机伪造一条越权 use_enhancement
 ##       → 房主拒绝并回快照，金币/隐身剩余不变。打印 LAN_STEALTH_OK。
 
@@ -102,8 +102,8 @@ func _host_tick(state, delta: float) -> void:
 		if monkey == null or not monkey.is_stealthed():
 			_fail("host monkey should be stealthed")
 			return
-		if monkey.stealth_half_turns != 6:
-			_fail("stealth should be 6 half turns, got %d" % monkey.stealth_half_turns)
+		if monkey.active_stealth_turns() != 3:
+			_fail("stealth should be 3 full turns, got %d" % monkey.active_stealth_turns())
 			return
 		if not monkey.has_acted_this_turn:
 			_fail("隐身法 should consume the turn action")
@@ -112,7 +112,7 @@ func _host_tick(state, delta: float) -> void:
 			_fail("隐身法 should cost 1 gold")
 			return
 		print("LAN_STEALTH_HOST_CAST stealth=%d gold=%d" % [
-			monkey.stealth_half_turns, state.get_player("player").gold,
+			monkey.active_stealth_turns(), state.get_player("player").gold,
 		])
 		return
 
@@ -141,13 +141,13 @@ func _client_tick(state, delta: float) -> void:
 		if not monkey.has_acted_this_turn:
 			_fail("client should see the consumed action")
 			return
-		print("LAN_STEALTH_CLIENT_SAW_CAST stealth=%d" % monkey.stealth_half_turns)
+		print("LAN_STEALTH_CLIENT_SAW_CAST stealth=%d" % monkey.active_stealth_turns())
 
 	# 客机回合伪造越权隐身法命令；房主应拒绝并回快照。
 	if _client_saw_cast and not _client_forged and state.active_side == "enemy":
 		_client_forged = true
 		_client_gold_at_forge = int(state.get_player("player").gold)
-		_client_stealth_at_forge = int(monkey.stealth_half_turns)
+		_client_stealth_at_forge = int(monkey.active_stealth_turns())
 		if not NetSession.send_match_command("use_enhancement", {
 			"caster": MONKEY_ID,
 			"enhancement": STEALTH_ID,
@@ -167,8 +167,8 @@ func _client_tick(state, delta: float) -> void:
 			if int(state.get_player("player").gold) != _client_gold_at_forge:
 				_fail("forged enhancement must not spend gold")
 				return
-			# 敌方回合内没有新的半回合切换，剩余值不应被重置或增加。
-			if int(after.stealth_half_turns) > _client_stealth_at_forge:
+			# 敌方回合内没有新的回合结束倒计，剩余值不应被重置或增加。
+			if int(after.active_stealth_turns()) > _client_stealth_at_forge:
 				_fail("forged enhancement must not refresh stealth")
 				return
 			_ok(state, "client")
@@ -222,7 +222,7 @@ func _ok(state, role: String) -> void:
 	print("LAN_STEALTH_OK role=%s active=%s stealth=%d gold=%d" % [
 		role,
 		state.active_side,
-		int(monkey.stealth_half_turns) if monkey != null else -1,
+		int(monkey.active_stealth_turns()) if monkey != null else -1,
 		int(state.get_player("player").gold),
 	])
 	NetSession.leave_session()

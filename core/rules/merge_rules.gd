@@ -141,6 +141,7 @@ static func place_pending(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
 		enhancements, stealth, abilities, keywords
 	)
+	unit.entry_seq = state.next_entry_seq()
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)
@@ -180,6 +181,9 @@ static func _collect_copies(
 	for unit in player.board_units():
 		if unit == null or unit.is_hero:
 			continue
+		# 七十二变变身中的棋子不参与三合（既不能被吃，也不能成为合成结果）。
+		if unit.is_transformed():
+			continue
 		if str(unit.def_id) != piece_id or int(unit.star) != star:
 			continue
 		if not unit.is_alive():
@@ -193,7 +197,7 @@ static func _collect_copies(
 			"cell": unit.pos,
 			"bonuses": unit.bonuses.duplicate(true),
 			"enhancements": unit.enhancements.duplicate(),
-			"stealth": int(unit.stealth_half_turns),
+			"stealth": int(unit.active_stealth_turns()),
 			"keywords": unit.keyword_stacks.duplicate(true),
 		})
 
@@ -313,7 +317,8 @@ static func _make_unit(
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
 	unit.set_enhancements(enhancements)
 	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
-	unit.begin_stealth(int(stealth))
+	if int(stealth) > 0:
+		unit.begin_stealth(int(stealth))
 	StealthRulesScript.apply_on_deploy(unit, abilities)
 	StarRulesScript.apply_to_unit(unit, piece, star_scaling)
 	KeywordRulesScript.mark_summoned(unit)
