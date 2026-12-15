@@ -95,6 +95,9 @@ func _run() -> void:
 		_fail("acted hero must not enter attack aiming")
 		return
 
+	# 战斗表现期间全锁：等上一段攻击表现播完再继续。
+	await create_timer(0.35).timeout
+
 	# 4. 击杀敌方英雄：立即结束对局，不等结束回合。
 	enemy_hero.hp = 1
 	player_hero.has_acted_this_turn = false

@@ -37,6 +37,11 @@ func sync_all() -> void:
 		_m._local_turn_flow.refresh_action_state()
 	elif is_instance_valid(_m._online_turn_flow):
 		_m._online_turn_flow.refresh_action_state()
+	# 战斗表现期间全锁：HUD 最后再压一次，队列空闲时会重新 _sync_all() 恢复。
+	if _m._combat_visuals != null and _m._combat_visuals.is_busy():
+		var hud = _m._current_hud()
+		if is_instance_valid(hud):
+			hud.set_enabled(false)
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。
@@ -99,6 +104,8 @@ func sync_shop_from_state() -> void:
 	var can_act: bool = _m.ActionGateRulesScript.check(
 		state, side, _m.ActionGateRulesScript.CMD_INTERACT
 	) == ""
+	if _m._combat_visuals != null and _m._combat_visuals.is_busy():
+		can_act = false
 	var chest_mine: bool = state.is_pending_chest() and state.pending_chest_side() == side
 	if chest_mine:
 		_m._shop.set_interactive(false)

@@ -125,11 +125,35 @@ func _run() -> void:
 	if int(target_view.get("hp")) != 3:
 		_fail("HP badge must not drop before the jade impact, hp=%d" % int(target_view.get("hp")))
 		return
+	# 表现期间全锁：棋盘、商店、结束回合都不接受操作。
+	if main._can_place_now():
+		_fail("combat presentation should lock input")
+		return
+	if not board._locked:
+		_fail("board should be locked during the combat presentation")
+		return
+	var hud = main._current_hud()
+	if hud == null or not hud._button.disabled:
+		_fail("end turn should be disabled during the combat presentation")
+		return
+	if main._shop._interactive:
+		_fail("shop should be locked during the combat presentation")
+		return
 	await create_timer(1.0).timeout
 	if not is_instance_valid(target_view) or int(target_view.get("hp")) != 0:
 		_fail("HP badge should drop at the jade impact")
 		return
-	await create_timer(0.2).timeout
+	await create_timer(1.15).timeout
+	if not main._can_place_now() or board._locked:
+		_fail("input should recover after the combat presentation")
+		return
+	hud = main._current_hud()
+	if hud != null and hud._button.disabled:
+		_fail("end turn should recover after the combat presentation")
+		return
+	if not main._shop._interactive:
+		_fail("shop should recover after the combat presentation")
+		return
 
 	# 重新打开：伤害已永久变为 4。
 	_right_click(main, hero_pos)

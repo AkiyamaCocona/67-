@@ -99,6 +99,9 @@ func is_same_skill_actor(actor: Dictionary) -> bool:
 func open_menu(actor: Dictionary) -> bool:
 	if _m._settings.is_open():
 		return false
+	# 战斗表现期间全锁：不允许再开技能栏（关闭不受影响）。
+	if _m._combat_visuals != null and _m._combat_visuals.is_busy():
+		return false
 	var state = _m._current_match_state()
 	if state == null or state.is_match_over():
 		return false

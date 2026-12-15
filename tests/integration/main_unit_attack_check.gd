@@ -158,6 +158,9 @@ func _run() -> void:
 		_fail("normal→hero attack must consume action")
 		return
 
+	# 战斗表现期间全锁：等上一段攻击表现播完再继续。
+	await create_timer(0.35).timeout
+
 	# 6) 嘲讽拦截：射程内有嘲讽时攻击别人不提交，手势发出提示信号。
 	_add_piece(state, config, "player", "p_probe", "ink_blade", Vector2i(1, 4))
 	_add_piece(state, config, "enemy", "e_taunt", "ink_blade", Vector2i(1, 5))

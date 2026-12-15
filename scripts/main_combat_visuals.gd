@@ -38,13 +38,22 @@ func reset() -> void:
 	_m._last_attack_duration = 0.0
 
 
-## 队列空闲：清掉残留的数值锁，并与权威状态对一次账。
+## 队列忙闲：忙时锁棋盘与结束回合，空闲时解锁、清掉数值锁并对账。
 func _on_queue_busy_changed(busy: bool) -> void:
+	if is_instance_valid(_m._board):
+		_m._board.set_locked(busy)
 	if busy:
+		_lock_hud()
 		return
 	if is_instance_valid(_m._board):
 		_m._board.clear_unit_holds()
 	_m._sync_all()
+
+
+func _lock_hud() -> void:
+	var hud = _m._current_hud()
+	if is_instance_valid(hud):
+		hud.set_enabled(false)
 
 
 ## 入队一条表现，并同步「最后一段表现还剩多久」（结算层延迟用，宁多勿少）。

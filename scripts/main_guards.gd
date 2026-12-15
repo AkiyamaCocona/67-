@@ -20,6 +20,9 @@ func can_place_now() -> bool:
 		return false
 	if _m._settings.is_open():
 		return false
+	# 战斗表现期间全锁：队列播完（或超时/清空）后自动恢复。
+	if _m._combat_visuals != null and _m._combat_visuals.is_busy():
+		return false
 	if is_instance_valid(_m._bench_swap_animation) and _m._bench_swap_animation.is_playing():
 		return false
 	var side = _m._display_side()
@@ -107,16 +110,42 @@ func error_text(code: String) -> String:
 
 
 func show_toast(text: String, color := Color(0.96, 0.91, 0.78, 0.98)) -> void:
+	show_toast_at(text, Vector2.INF, color)
+
+
+## anchor 为 INF 时沿用棋盘底部；否则放在该点（目标格中心）旁边并夹在棋盘内。
+func show_toast_at(
+	text: String, anchor: Vector2, color := Color(0.96, 0.91, 0.78, 0.98)
+) -> void:
 	if not is_instance_valid(_m._toast) or text == "":
 		return
 	_m._toast.text = text
 	_m._toast.add_theme_color_override("font_color", color)
 	_m._toast.size = Vector2(420.0, 30.0)
 	if is_instance_valid(_m._board):
-		_m._toast.position = _m._board.position + Vector2(
-			_m._board.size.x * 0.5 - _m._toast.size.x * 0.5,
-			_m._board.size.y - 62.0
-		)
+		var board_rect := Rect2(_m._board.position, _m._board.size)
+		if anchor == Vector2.INF:
+			_m._toast.position = _m._board.position + Vector2(
+				_m._board.size.x * 0.5 - _m._toast.size.x * 0.5,
+				_m._board.size.y - 62.0
+			)
+		else:
+			# 贴在目标旁边时用更窄的框，尽量以目标格为中心。
+			_m._toast.size = Vector2(320.0, 30.0)
+			var token := piece_token_size()
+			var pos := Vector2(
+				anchor.x - _m._toast.size.x * 0.5,
+				anchor.y - _m._toast.size.y - token * 0.5 - 4.0
+			)
+			# 顶到棋盘上沿时改放目标下方。
+			if pos.y < board_rect.position.y + 4.0:
+				pos.y = anchor.y + token * 0.5 + 4.0
+			var max_x: float = board_rect.end.x - _m._toast.size.x - 4.0
+			pos.x = clampf(
+				pos.x, board_rect.position.x + 4.0,
+				maxf(board_rect.position.x + 4.0, max_x)
+			)
+			_m._toast.position = pos
 	if is_instance_valid(_m._toast_tween) and _m._toast_tween.is_valid():
 		_m._toast_tween.kill()
 	_m._toast.modulate.a = 1.0
