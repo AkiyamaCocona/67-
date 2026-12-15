@@ -46,7 +46,12 @@ func _treasures() -> Dictionary:
 			"name_key": "treasure.dinghai_shenzhen.name",
 			"description_key": "treasure.dinghai_shenzhen.desc",
 			"unique": true,
-			"effects": [{"type": "attack_modifier", "range_bonus": 1}],
+			"effects": [{
+				"type": "attack_modifier",
+				"range_bonus": 1,
+				"ignore_taunt": true,
+				"damage_type": "true",
+			}],
 		},
 	}
 
@@ -252,8 +257,10 @@ func test_transform_suspends_treasure_and_does_not_copy_target_treasure() -> voi
 	monkey.equip_treasure(TREASURE_ID)
 	var target = _add_monkey(state, Vector2i(4, 6), 1, "player", "p_other")
 	assert_true(TreasureRulesScript.treasure_exists_on_field(state, TREASURE_ID), "treasure on field")
-	assert_eq(int(TreasureRulesScript.effective_attack(monkey, _treasures()).get("rng", 0)), 2,
-		"equipped monkey effective rng 2")
+	var profile: Dictionary = TreasureRulesScript.effective_attack(monkey, _treasures())
+	assert_eq(int(profile.get("rng", 0)), 2, "equipped monkey effective rng 2")
+	assert_true(bool(profile.get("ignore_taunt", false)), "attack ignores taunt")
+	assert_eq(str(profile.get("damage_type", "")), "true", "true-damage visual flag")
 	monkey.add_timed_effect("transform", "player", 1, {"base_snapshot": monkey.snapshot_form()})
 	assert_true(monkey.is_transformed(), "transformed")
 	assert_eq(monkey.treasure_id, TREASURE_ID, "treasure still recorded on original unit")
@@ -291,6 +298,8 @@ func test_config_db_loads_treasure_and_cloud_pool_changed() -> void:
 	assert_eq(effects.size(), 1, "treasure has one effect")
 	assert_eq(str((effects[0] as Dictionary).get("type", "")), "attack_modifier", "attack modifier")
 	assert_eq(int((effects[0] as Dictionary).get("range_bonus", 0)), 1, "range bonus 1")
+	assert_true(bool((effects[0] as Dictionary).get("ignore_taunt", false)), "ignore taunt")
+	assert_eq(str((effects[0] as Dictionary).get("damage_type", "")), "true", "damage type true")
 	var cloud: Dictionary = db.get_ability(CLOUD_ID)
 	var grants: Array = cloud.get("treasure_grants", [])
 	assert_eq(grants.size(), 1, "cloud has one treasure grant")

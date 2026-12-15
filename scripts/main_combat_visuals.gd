@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 main.gd 持有；信号从 main 的导演/联机流程接到这里，只做表现。
 
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_queue.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
@@ -175,7 +176,10 @@ func on_unit_attacked(
 	huoyan_bonus := 0
 ) -> void:
 	_m._cancel_result_wait()
-	_enqueue_attack(attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus)
+	_enqueue_attack(
+		attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus,
+		_attacker_has_true_damage(attacker_id)
+	)
 	_m._sync_all()
 
 
@@ -195,8 +199,24 @@ func on_client_attack_visual(
 			var before_hp = target_view.get("hp")
 			if typeof(before_hp) == TYPE_INT or typeof(before_hp) == TYPE_FLOAT:
 				target_hp = maxi(0, int(before_hp) - damage)
-	_enqueue_attack(attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus)
+	_enqueue_attack(
+		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
+		_attacker_has_true_damage(attacker_id)
+	)
 	_m._sync_all()
+
+
+## 攻击者当前是否持有真伤标记（只决定伤害数字白色高亮，不改伤害数值）。
+func _attacker_has_true_damage(attacker_id: String) -> bool:
+	var state = _m._current_match_state()
+	if state == null:
+		return false
+	var attacker = state.find_unit(attacker_id)
+	if attacker == null:
+		return false
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var treasures: Dictionary = config.treasures if config != null else {}
+	return TreasureRulesScript.attack_has_true_damage(attacker, treasures)
 
 
 ## 入队一次攻击表现；目标先上数值锁，命中帧由 unit_attack_fx 解锁。
@@ -206,7 +226,8 @@ func _enqueue_attack(
 	damage: int,
 	ranged: bool,
 	target_hp: int,
-	huoyan_bonus: int
+	huoyan_bonus: int,
+	true_damage := false
 ) -> void:
 	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
 	if hold:
@@ -218,7 +239,7 @@ func _enqueue_attack(
 		if not is_instance_valid(_m._board):
 			return 0.0
 		var duration: float = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus
+			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus, true_damage
 		)
 		if duration <= 0.0 and hold:
 			_m._board.release_unit(target_id)

@@ -19,7 +19,12 @@ func _treasures() -> Dictionary:
 			"id": "dinghai_shenzhen",
 			"type": "treasure",
 			"unique": true,
-			"effects": [{"type": "attack_modifier", "range_bonus": 1}],
+			"effects": [{
+				"type": "attack_modifier",
+				"range_bonus": 1,
+				"ignore_taunt": true,
+				"damage_type": "true",
+			}],
 		},
 	}
 
@@ -204,8 +209,37 @@ func test_treasure_range_bonus_allows_attack_at_distance_2() -> void:
 	)
 	assert_true(bool(result.get("ok", false)), "attack at distance 2 succeeds")
 	assert_true(bool(result.get("ranged", false)), "effective rng 2 is marked ranged")
+	assert_true(bool(result.get("true_damage", false)), "treasure attack carries true-damage visual flag")
 	assert_eq(int(result.get("damage", 0)), 12, "normal damage is ATK")
 	assert_eq(int(target.hp), 58, "target loses ATK damage")
+
+
+func test_treasure_attack_ignores_taunt() -> void:
+	var state = _state()
+	_add_unit(state, "player", "player_monkey", Vector2i(1, 4), 70, 12, 1, "forward_arc")
+	_add_unit(state, "enemy", "enemy_taunt", Vector2i(1, 3), 70, 12)
+	_add_unit(state, "enemy", "enemy_squishy", Vector2i(2, 3), 70, 12)
+	var monkey = state.find_unit("player_monkey")
+	var squishy = state.find_unit("enemy_squishy")
+	monkey.equip_treasure("dinghai_shenzhen")
+	state.find_unit("enemy_taunt").set_keyword("taunt", 1)
+	var base_targets: Dictionary = AttackRulesScript.attack_targets(state, monkey)
+	assert_eq(base_targets.size(), 1, "without treasure modifier taunt restricts")
+	assert_true(base_targets.has(Vector2i(1, 3)), "only taunt target allowed")
+	assert_true(AttackRulesScript.blocked_by_taunt(state, monkey, squishy), "taunt hint shown")
+	var treasures := _treasures()
+	var armed_targets: Dictionary = AttackRulesScript.attack_targets(state, monkey, treasures)
+	assert_true(armed_targets.has(Vector2i(1, 3)), "armed can still attack taunt")
+	assert_true(armed_targets.has(Vector2i(2, 3)), "armed ignores taunt restriction")
+	assert_true(AttackRulesScript.taunt_targets(state, monkey, treasures).is_empty(),
+		"no taunt flash targets")
+	assert_false(AttackRulesScript.blocked_by_taunt(state, monkey, squishy, treasures),
+		"no taunt hint when ignoring taunt")
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "player_monkey", "enemy_squishy", treasures
+	)
+	assert_true(bool(result.get("ok", false)), "armed attack bypasses taunt")
+	assert_true(bool(result.get("true_damage", false)), "true-damage visual flag")
 
 
 func test_out_of_range_and_off_turn_and_acted_are_rejected() -> void:

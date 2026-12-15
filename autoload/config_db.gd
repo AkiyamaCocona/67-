@@ -279,6 +279,12 @@ func _validate_treasure_effects(raw, label: String) -> void:
 				_error("%s: effect range_bonus must be numeric" % label)
 			elif float(bonus) < 0.0:
 				_error("%s: effect range_bonus must be >= 0" % label)
+		if effect.has("ignore_taunt") and typeof(effect.get("ignore_taunt")) != TYPE_BOOL:
+			_error("%s: effect ignore_taunt must be bool" % label)
+		if effect.has("damage_type"):
+			var damage_type := str(effect.get("damage_type", ""))
+			if damage_type != "physical" and damage_type != "true":
+				_error("%s: effect damage_type must be 'physical' or 'true'" % label)
 
 
 ## 技能数据里的 treasure_grants：[{treasure_id, chance}]；宝器必须存在，概率 0..1。

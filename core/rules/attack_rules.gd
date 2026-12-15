@@ -45,7 +45,9 @@ static func can_start_attack(state, unit_id: String) -> bool:
 ## 当前可攻击目标：cell -> unit_id。
 ## 英雄可打敌方英雄/普通棋子；普通棋子只能打敌方普通棋子。
 static func attack_targets(state, attacker, treasures := {}) -> Dictionary:
-	return _apply_taunt(state, attacker, _legal_attack_targets(state, attacker, treasures))
+	return _apply_taunt(
+		state, attacker, _legal_attack_targets(state, attacker, treasures), treasures
+	)
 
 
 ## 攻击者射程覆盖的棋盘格（纯几何：不按目标、嘲讽、隐身过滤）。
@@ -89,7 +91,8 @@ static func _legal_attack_targets(state, attacker, treasures := {}) -> Dictionar
 ## 射程内生效中的嘲讽者：cell -> unit_id。
 ## UI 在玩家试图绕过嘲讽时用它闪烁提示；taunt_immune 的攻击者不受限制。
 static func taunt_targets(state, attacker, treasures := {}) -> Dictionary:
-	if KeywordRulesScript.is_taunt_immune(attacker):
+	if KeywordRulesScript.is_taunt_immune(attacker) \
+		or TreasureRulesScript.attack_ignores_taunt(attacker, treasures):
 		return {}
 	return _taunt_cells_of(state, _legal_attack_targets(state, attacker, treasures))
 
@@ -98,7 +101,8 @@ static func taunt_targets(state, attacker, treasures := {}) -> Dictionary:
 static func blocked_by_taunt(state, attacker, target, treasures := {}) -> bool:
 	if state == null or attacker == null or target == null:
 		return false
-	if KeywordRulesScript.is_taunt_immune(attacker):
+	if KeywordRulesScript.is_taunt_immune(attacker) \
+		or TreasureRulesScript.attack_ignores_taunt(attacker, treasures):
 		return false
 	if KeywordRulesScript.taunt_active(target):
 		return false
@@ -127,9 +131,10 @@ static func can_attack(state, attacker, target, treasures := {}) -> bool:
 
 
 ## 嘲讽：射程内存在可攻击的嘲讽者时，普攻只能选嘲讽者。
-## taunt_immune 的攻击者不受限制；隐身中的嘲讽者不算生效。
-static func _apply_taunt(state, attacker, targets: Dictionary) -> Dictionary:
-	if targets.is_empty() or KeywordRulesScript.is_taunt_immune(attacker):
+## taunt_immune 或宝器 ignore_taunt 的攻击者不受限制；隐身中的嘲讽者不算生效。
+static func _apply_taunt(state, attacker, targets: Dictionary, treasures := {}) -> Dictionary:
+	if targets.is_empty() or KeywordRulesScript.is_taunt_immune(attacker) \
+		or TreasureRulesScript.attack_ignores_taunt(attacker, treasures):
 		return targets
 	var taunt_cells := _taunt_cells_of(state, targets)
 	if taunt_cells.is_empty():
@@ -206,6 +211,8 @@ static func apply_attack(
 
 	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
 	var ranged: bool = int(profile.get("rng", attacker.rng)) > 1
+	# 真伤标记：当前只供伤害数字白色高亮，实际伤害仍走原管线（按用户 2026-12-16 确认）。
+	var true_damage: bool = str(profile.get("damage_type", "physical")) == "true"
 	var events: Array[Dictionary] = [{
 		"type": "unit_attack",
 		"attacker_id": attacker_id,
@@ -217,6 +224,7 @@ static func apply_attack(
 		"healed": int(resolution.get("healed", 0)),
 		"target_hp": maxi(0, int(target.hp)),
 		"ranged": ranged,
+		"true_damage": true_damage,
 		"huoyan_bonus": huoyan_bonus,
 	}]
 	for effect_event in resolution.get("events", []):
@@ -244,6 +252,7 @@ static func apply_attack(
 		"healed": int(resolution.get("healed", 0)),
 		"target_hp": maxi(0, int(target.hp)),
 		"ranged": ranged,
+		"true_damage": true_damage,
 		"huoyan_bonus": huoyan_bonus,
 		"winner": winner,
 		"events": events,

@@ -6,7 +6,12 @@
   "description_key": "treasure.dinghai_shenzhen.desc",
   "unique": true,
   "effects": [
-    { "type": "attack_modifier", "range_bonus": 1 }
+    {
+      "type": "attack_modifier",
+      "range_bonus": 1,
+      "ignore_taunt": true,
+      "damage_type": "true"
+    }
   ],
   "visual": { "motif": "staff" }
 }

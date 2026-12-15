@@ -1,8 +1,9 @@
 class_name TreasureRules
 extends RefCounted
 
-## 宝器规则（2026-12-15 用户确认接口；2026-12-16 起接入效果「攻击范围+1」）。
-## 其余效果（普通攻击无视嘲讽 / 无视减伤）仍待接入。
+## 宝器规则（2026-12-15 用户确认接口；2026-12-16 起接入效果）。
+## 定海神针 effect（attack_modifier）：range_bonus 攻击范围+1、ignore_taunt 普攻无视嘲讽、
+## damage_type=true 真伤标记（仅伤害数字白色高亮；真实伤害管线暂不改实际伤害）。
 ##
 ## - 普通棋子 1 个宝器槽（BattleUnit.treasure_id）；英雄不可装备。
 ## - 唯一同名宝器（treasure.unique=true）：全场（双方棋盘单位、备战席、待放置三合）
@@ -47,6 +48,7 @@ static func attack_modifier(unit, treasures: Dictionary) -> Dictionary:
 
 
 ## 当前有效普攻参数：attack_pattern 不变，rng = 基础 rng + 宝器 range_bonus。
+## 另带 ignore_taunt / damage_type 供普攻过滤与真伤视觉使用。
 ## 未装备 / 变身挂起 / 无修正时返回单位基础值。
 static func effective_attack(unit, treasures: Dictionary) -> Dictionary:
 	var pattern := "orthogonal"
@@ -54,10 +56,30 @@ static func effective_attack(unit, treasures: Dictionary) -> Dictionary:
 	if unit != null:
 		pattern = str(unit.attack_pattern)
 		radius = maxi(1, int(unit.rng))
+	var ignore_taunt := false
+	var damage_type := "physical"
 	var effect := attack_modifier(unit, treasures)
 	if not effect.is_empty():
 		radius = maxi(1, radius + maxi(0, int(effect.get("range_bonus", 0))))
-	return {"attack_pattern": pattern, "rng": radius}
+		ignore_taunt = bool(effect.get("ignore_taunt", false))
+		damage_type = str(effect.get("damage_type", "physical"))
+	return {
+		"attack_pattern": pattern,
+		"rng": radius,
+		"ignore_taunt": ignore_taunt,
+		"damage_type": damage_type,
+	}
+
+
+## 普通攻击是否无视嘲讽（宝器 attack_modifier.ignore_taunt）。
+static func attack_ignores_taunt(unit, treasures: Dictionary) -> bool:
+	return bool(effective_attack(unit, treasures).get("ignore_taunt", false))
+
+
+## 普通攻击是否带真伤标记（宝器 attack_modifier.damage_type == "true"）。
+## 目前只用于伤害数字白色高亮，不改真实伤害数值管线。
+static func attack_has_true_damage(unit, treasures: Dictionary) -> bool:
+	return str(effective_attack(unit, treasures).get("damage_type", "physical")) == "true"
 
 
 ## 全场是否已有这把宝器（双方棋盘单位、备战席、待放置三合落点）。

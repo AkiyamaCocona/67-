@@ -9,6 +9,9 @@ const RED := Color("#e04a34")
 const RED_GLOW := Color(0.88, 0.20, 0.12, 0.24)
 const HUOYAN_GOLD := Color("#f2dda0")
 const HUOYAN_OUTLINE := Color(0.26, 0.16, 0.04, 0.95)
+## 真伤伤害数字：白色高亮（仅表现；真实伤害数值管线暂未接入）。
+const TRUE_DAMAGE_WHITE := Color("#ffffff")
+const TRUE_DAMAGE_OUTLINE := Color(1.0, 0.96, 0.80, 0.95)
 
 const LUNGE_TIME := 0.09
 const RETURN_TIME := 0.18
@@ -25,7 +28,8 @@ static func play(
 	damage: int,
 	ranged: bool,
 	target_hp := -1,
-	bonus_damage := 0
+	bonus_damage := 0,
+	true_damage := false
 ) -> float:
 	if board == null:
 		return 0.0
@@ -62,7 +66,8 @@ static func play(
 			target_hp,
 			death,
 			death_duration,
-			bonus_damage
+			bonus_damage,
+			true_damage
 		)
 	return _play_melee(
 		board,
@@ -77,7 +82,8 @@ static func play(
 		target_hp,
 		death,
 		death_duration,
-		bonus_damage
+		bonus_damage,
+		true_damage
 	)
 
 
@@ -94,7 +100,8 @@ static func _play_melee(
 	target_hp: int,
 	death: bool,
 	death_duration: float,
-	bonus_damage: int
+	bonus_damage: int,
+	true_damage: bool
 ) -> float:
 	board.begin_unit_animation(attacker_id)
 	var base_position: Vector2 = attacker.position
@@ -122,7 +129,7 @@ static func _play_melee(
 	impact.tween_callback(func() -> void:
 		_impact(
 			board, target_id, target_global, damage, target_size,
-			target_hp, death, bonus_damage
+			target_hp, death, bonus_damage, true_damage
 		)
 	)
 	var total := LUNGE_TIME + RETURN_TIME
@@ -142,7 +149,8 @@ static func _play_projectile(
 	target_hp: int,
 	death: bool,
 	death_duration: float,
-	bonus_damage: int
+	bonus_damage: int,
+	true_damage: bool
 ) -> float:
 	var attacker_center: Vector2 = board.unit_global_center(attacker_id)
 	var direction_global := (target_global - attacker_center).normalized()
@@ -179,7 +187,7 @@ static func _play_projectile(
 	tween.tween_callback(func() -> void:
 		_impact(
 			board, target_id, target_global, damage, target_size,
-			target_hp, death, bonus_damage
+			target_hp, death, bonus_damage, true_damage
 		)
 	)
 	tween.tween_callback(projectile.queue_free)
@@ -194,7 +202,8 @@ static func _impact(
 	target_size: float,
 	target_hp: int,
 	death: bool,
-	bonus_damage: int
+	bonus_damage: int,
+	true_damage := false
 ) -> void:
 	# 命中帧才更新 HP 徽记：与红闪/伤害数字同帧，避免松手瞬间先掉血。
 	if target_id != "" and target_hp >= 0:
@@ -207,7 +216,12 @@ static func _impact(
 			board.play_hero_death(target_id, target_global, target_hp, target_size)
 		elif is_instance_valid(target) and target.has_method("play_hit"):
 			target.play_hit(intensity)
-	if bonus_damage > 0:
+	if true_damage:
+		board.spawn_damage_number_at(
+			target_global, damage, target_size, intensity,
+			TRUE_DAMAGE_WHITE, TRUE_DAMAGE_OUTLINE
+		)
+	elif bonus_damage > 0:
 		board.spawn_damage_number_at(
 			target_global, damage, target_size, intensity,
 			HUOYAN_GOLD, HUOYAN_OUTLINE
