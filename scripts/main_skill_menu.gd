@@ -31,11 +31,11 @@ func handle_input(event: InputEvent) -> void:
 	if not is_left and not is_right:
 		return
 
-	var showing: bool = is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing()
+	var showing: bool = _any_menu_showing()
 	var actor := skill_owner_at_global(button.position)
 
 	if showing:
-		if _m._skill_menu.contains_global_point(button.position):
+		if _contains_any_menu_point(button.position):
 			return
 		var same_actor := is_same_skill_actor(actor)
 		close_menu()
@@ -61,7 +61,23 @@ func handle_input(event: InputEvent) -> void:
 		_m.get_viewport().set_input_as_handled()
 
 
-## 右键位置的主人：英雄优先，其次是带技能的当前方普通棋子。
+func _any_menu_showing() -> bool:
+	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
+		return true
+	return is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing()
+
+
+func _contains_any_menu_point(point: Vector2) -> bool:
+	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing() \
+		and _m._skill_menu.contains_global_point(point):
+		return true
+	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing() \
+		and _m._treasure_menu.contains_global_point(point):
+		return true
+	return false
+
+
+## 右键位置的主人：英雄优先，其次是带技能或已装备宝器的当前方普通棋子。
 func skill_owner_at_global(global_pos: Vector2) -> Dictionary:
 	if not is_instance_valid(_m._board):
 		return {}
@@ -84,7 +100,9 @@ func skill_owner_at_global(global_pos: Vector2) -> Dictionary:
 		return {}
 	if str(unit.side) != str(state.active_side) or str(unit.side) != _m._display_side():
 		return {}
-	if _m._skill_entries.piece_skill_entries(unit).is_empty():
+	var has_skill: bool = not _m._skill_entries.piece_skill_entries(unit).is_empty()
+	var has_treasure: bool = not _m._treasure_entries.treasure_entry(unit).is_empty()
+	if not has_skill and not has_treasure:
 		return {}
 	return {"kind": "piece", "side": str(unit.side), "unit_id": unit_id}
 
@@ -137,15 +155,32 @@ func open_menu(actor: Dictionary) -> bool:
 	_m._skill_side = side
 	_m._skill_actor_kind = str(context["kind"])
 	_m._skill_unit_id = str(context["unit_id"])
-	_m._skill_menu.show_for(
-		context["anchor"],
-		str(context["title"]),
-		context["skills"],
-		int(player.gold),
-		bool(context["can_act"]),
-		_m.size,
-		_m._skill_ui()
-	)
+	var skills: Array = context["skills"]
+	var treasure: Dictionary = context["treasure"]
+	var skill_showing := false
+	var skill_rect := Rect2()
+	if not skills.is_empty():
+		_m._skill_menu.show_for(
+			context["anchor"],
+			str(context["title"]),
+			skills,
+			int(player.gold),
+			bool(context["can_act"]),
+			_m.size,
+			_m._skill_ui()
+		)
+		skill_showing = _m._skill_menu.is_showing()
+		if skill_showing:
+			skill_rect = _m._skill_menu.panel_global_rect()
+	if not treasure.is_empty() and is_instance_valid(_m._treasure_menu):
+		_m._treasure_menu.show_for(
+			treasure,
+			context["anchor"],
+			skill_rect,
+			skill_showing,
+			_m.size,
+			_m._skill_ui()
+		)
 	return true
 
 
@@ -157,6 +192,7 @@ func menu_context(state, side: String, actor: Dictionary) -> Dictionary:
 	if unit == null or not unit.is_alive() or not is_instance_valid(_m._board):
 		return {}
 	var skills: Array = []
+	var treasure: Dictionary = {}
 	var title := ""
 	var can_act := true
 	var anchor := Rect2()
@@ -170,7 +206,8 @@ func menu_context(state, side: String, actor: Dictionary) -> Dictionary:
 		anchor = _m._board.cell_global_rect(_m._board.hero_cell(side))
 	else:
 		skills = _m._skill_entries.piece_skill_entries(unit)
-		if skills.is_empty():
+		treasure = _m._treasure_entries.treasure_entry(unit) if _m._treasure_entries != null else {}
+		if skills.is_empty() and treasure.is_empty():
 			return {}
 		title = _m._piece_display_name(
 			_m._skill_entries.piece_data(str(unit.def_id)), str(unit.def_id)
@@ -180,6 +217,7 @@ func menu_context(state, side: String, actor: Dictionary) -> Dictionary:
 		"kind": kind,
 		"unit_id": unit_id,
 		"skills": skills,
+		"treasure": treasure,
 		"title": title,
 		"can_act": can_act,
 		"anchor": anchor,
@@ -189,14 +227,16 @@ func menu_context(state, side: String, actor: Dictionary) -> Dictionary:
 func close_menu(animate := true) -> void:
 	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
 		_m._skill_menu.hide_menu(animate)
+	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
+		_m._treasure_menu.hide_menu(animate)
 	_m._skill_side = ""
 	_m._skill_actor_kind = ""
 	_m._skill_unit_id = ""
 
 
-## 键盘/外部浮层用：技能栏开着则关闭并返回 true。
+## 键盘/外部浮层用：技能栏或宝器栏开着则关闭并返回 true。
 func dismiss_menu(animate := true) -> bool:
-	if not is_instance_valid(_m._skill_menu) or not _m._skill_menu.is_showing():
+	if not _any_menu_showing():
 		return false
 	close_menu(animate)
 	return true
@@ -204,7 +244,7 @@ func dismiss_menu(animate := true) -> bool:
 
 ## 每次状态同步后校正菜单：换手、宝箱/三合、结算、主人移动/死亡都跟随。
 func sync_menu() -> void:
-	if not is_instance_valid(_m._skill_menu) or not _m._skill_menu.is_showing():
+	if not _any_menu_showing():
 		return
 	var state = _m._current_match_state()
 	if state == null or state.is_match_over() or _m._settings.is_open() \
@@ -218,14 +258,40 @@ func sync_menu() -> void:
 	if unit == null or not unit.is_alive() or player == null:
 		close_menu(false)
 		return
-	if _m._skill_actor_kind == "piece" \
-		and _m._skill_entries.piece_skill_entries(unit).is_empty():
-		close_menu(false)
-		return
-	var can_act: bool = _m._skill_entries.hero_actionable_now(_m._skill_side) \
-		if _m._skill_actor_kind == "hero" else true
-	_m._skill_menu.reposition(_m._skill_entries.actor_global_rect(unit), _m.size, _m._skill_ui())
-	_m._skill_menu.update_context(int(player.gold), can_act)
+	var skills: Array = []
+	var treasure: Dictionary = {}
+	if _m._skill_actor_kind == "piece":
+		skills = _m._skill_entries.piece_skill_entries(unit)
+		treasure = _m._treasure_entries.treasure_entry(unit) if _m._treasure_entries != null else {}
+		if skills.is_empty() and treasure.is_empty():
+			close_menu(false)
+			return
+	else:
+		skills = _m._skill_entries.hero_skill_entries(_m._skill_side)
+		if skills.is_empty():
+			close_menu(false)
+			return
+	var anchor: Rect2 = _m._skill_entries.actor_global_rect(unit)
+	var treasure_showing: bool = is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing()
+	# 技能栏内容变化（如强化被移除/变身）时按需关闭或刷新。
+	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
+		if skills.is_empty():
+			_m._skill_menu.hide_menu(false)
+		else:
+			var can_act: bool = _m._skill_entries.hero_actionable_now(_m._skill_side) \
+				if _m._skill_actor_kind == "hero" else true
+			_m._skill_menu.reposition(anchor, _m.size, _m._skill_ui())
+			_m._skill_menu.update_context(int(player.gold), can_act)
+	# 宝器栏跟随：宝器被卸下/变化（含变身挂起状态）时刷新或关闭。
+	if treasure_showing:
+		if treasure.is_empty():
+			_m._treasure_menu.hide_menu(false)
+		else:
+			var skill_showing: bool = is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing()
+			var skill_rect: Rect2 = _m._skill_menu.panel_global_rect() if skill_showing else Rect2()
+			_m._treasure_menu.reposition(
+				treasure, anchor, skill_rect, skill_showing, _m.size, _m._skill_ui()
+			)
 
 
 ## 瞄准中若回合/待处理状态/设置变化，立即退出，避免对着过期目标释放。

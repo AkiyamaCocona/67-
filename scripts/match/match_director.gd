@@ -38,7 +38,8 @@ signal cloud_used(
 	caster_id: String,
 	from_cell: Vector2i,
 	to_cell: Vector2i,
-	enhancement_id: String
+	enhancement_id: String,
+	treasure_id: String
 )
 ## 火眼金睛：供视图播放金光/显形表现；不参与规则。
 signal huoyan_used(
@@ -77,6 +78,7 @@ var shop_pool: Dictionary = {}
 var chest_reward: Dictionary = {}
 var pieces: Dictionary = {}
 var abilities: Dictionary = {}
+var treasures: Dictionary = {}
 var shop_rng = null
 ## 非商店随机（筋斗云强化等）：与商店抽卡分离，但仍由同一局种子确定。
 var effect_rng = null
@@ -118,6 +120,7 @@ func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
 	chest_reward = config.get_reward(str(match_data.get("chest_reward_id", "chest_reward")))
 	pieces = config.pieces
 	abilities = config.abilities
+	treasures = config.treasures
 
 	state = MatchStateScript.new()
 	if not state.setup(match_data, config.heroes, board_data):

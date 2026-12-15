@@ -57,13 +57,45 @@ func _run() -> void:
 	)
 
 	# 1) 普通棋子近战：ATK 12 → 敌方 70 → 58。
+	# 拉出箭头时射程内 8 格铺淡红底色，且在棋子视图下层；松手后清掉。
 	if not board._unit_views["p_blade"].active:
 		_fail("normal melee piece should be actionable")
 		return
+	board.unit_press_started.emit("p_blade")
+	main._attack_gesture._begin_aim()
+	if not main._attack_gesture.is_aiming():
+		_fail("attack aim should start for p_blade")
+		return
+	await process_frame
+	var range_highlight_count := 0
+	for tile in board._tiles:
+		var pos: Vector2i = tile.grid_position
+		var in_range: bool = maxi(absi(pos.x - 2), absi(pos.y - 2)) == 1
+		if tile._attack_range_highlight.visible != in_range:
+			_fail("attack range highlight mismatch at %s" % str(pos))
+			return
+		if in_range:
+			range_highlight_count += 1
+			if tile.z_index >= board._unit_views["p_blade"].z_index:
+				_fail("attack range highlight must render below pieces")
+				return
+			var range_style = tile._attack_range_highlight.get_theme_stylebox("panel")
+			if not (range_style is StyleBoxFlat) \
+				or range_style.border_width_left != 1 \
+				or range_style.border_color.a <= 0.0:
+				_fail("attack range highlight should have a thin red border")
+				return
+	if range_highlight_count != 8:
+		_fail("rng=1 attack range should highlight 8 surrounding cells, got %d" % range_highlight_count)
+		return
 	seen_ranged["value"] = true
-	if not _attack(main, "p_blade", Vector2i(2, 3)):
+	if not main._attack_gesture.finish_aim_at(board.cell_global_center(Vector2i(2, 3))):
 		_fail("normal melee attack should commit")
 		return
+	for tile in board._tiles:
+		if tile._attack_range_highlight.visible:
+			_fail("attack range highlight should clear after release")
+			return
 	if state.find_unit("e_blade").hp != 58:
 		_fail("normal melee should deal ATK damage, got hp %d" % state.find_unit("e_blade").hp)
 		return

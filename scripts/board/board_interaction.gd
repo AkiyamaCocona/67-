@@ -64,6 +64,33 @@ func clear_place_targets() -> void:
 	_b._place_targets.clear()
 
 
+## 攻击瞄准范围：淡红底色标出攻击者射程内的棋盘格；其它高亮互不清除，
+## 由调用方在进入/退出瞄准时统一管理。
+func set_attack_range_cells(cells: Array) -> void:
+	clear_attack_range_cells()
+	if _b._locked:
+		return
+	for cell in cells:
+		var pos := Vector2i(cell)
+		var index: int = _b._cell_index(pos)
+		if index < 0 or index >= _b._tiles.size():
+			continue
+		_b._attack_range_cells[pos] = true
+		_b._tiles[index].set_attack_range_highlight(true)
+
+
+func clear_attack_range_cells() -> void:
+	for cell in _b._attack_range_cells:
+		var index: int = _b._cell_index(cell)
+		if index >= 0 and index < _b._tiles.size():
+			_b._tiles[index].set_attack_range_highlight(false)
+	_b._attack_range_cells.clear()
+
+
+func has_attack_range_cells() -> bool:
+	return not _b._attack_range_cells.is_empty()
+
+
 ## 技能瞄准高亮：红色准星框标出合法目标格。
 ## show_tile=false 时只记录目标（供规则/手势查询），不点亮瓷砖上的红色面板；
 ## 选目标聚焦层会改用格子外侧的框显示，避免棋子边缘被底色染色。

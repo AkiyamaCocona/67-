@@ -74,7 +74,9 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
-	var result: Dictionary = AttackRulesScript.apply_attack(state, attacker_id, target_id)
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, attacker_id, target_id, _d.treasures
+	)
 	if not bool(result.get("ok", false)):
 		return result
 
@@ -157,7 +159,7 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 		return CloudRulesScript.fail(CloudRulesScript.ERR_NO_ABILITY)
 
 	var result: Dictionary = CloudRulesScript.apply(
-		state, caster_id, cell, ability, _d.effect_rng
+		state, caster_id, cell, ability, _d.effect_rng, _d.treasures
 	)
 	if not bool(result.get("ok", false)):
 		return result
@@ -173,7 +175,8 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 		caster_id,
 		result.get("from", Vector2i.ZERO),
 		result.get("to", Vector2i.ZERO),
-		str(result.get("enhancement_id", ""))
+		str(result.get("enhancement_id", "")),
+		str(result.get("treasure_id", ""))
 	)
 	return result
 

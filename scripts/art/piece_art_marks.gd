@@ -1,6 +1,6 @@
 extends RefCounted
 
-## 棋子令牌/宽卡的装饰标记：稀有度星点、角饰、召唤失调沙漏、先攻小旗。
+## 棋子令牌/宽卡的装饰标记：稀有度星点、角饰、召唤失调沙漏。
 ## 纯绘制辅助，由 piece_art.gd 调用；不读配置、不碰规则。
 
 
@@ -81,31 +81,3 @@ static func draw_hourglass(canvas: CanvasItem, center: Vector2, r: float, pal: D
 		Color(pal["gold_light"], 0.75), maxf(1.0, r * 0.045), true
 	)
 
-
-static func draw_first_strike_flag(
-	canvas: CanvasItem,
-	center: Vector2,
-	r: float,
-	pal: Dictionary,
-	flag_color: Color
-) -> void:
-	# 墨底圆牌 + 荧光绿旗：与沙漏同尺寸，表示「本回合因先攻可行动」。
-	canvas.draw_circle(center, r, Color(pal["ink"], 0.86))
-	canvas.draw_arc(center, r, 0.0, TAU, 24, Color(pal["gold"], 0.90), maxf(1.0, r * 0.13), true)
-	var pole_x := center.x - r * 0.38
-	var top := center.y - r * 0.50
-	var bottom := center.y + r * 0.50
-	canvas.draw_line(
-		Vector2(pole_x, bottom), Vector2(pole_x, top),
-		Color(pal["gold_light"], 0.96), maxf(1.0, r * 0.12), true
-	)
-	var flag := PackedVector2Array([
-		Vector2(pole_x, top),
-		Vector2(pole_x + r * 0.74, top + r * 0.20),
-		Vector2(pole_x, top + r * 0.42),
-	])
-	canvas.draw_colored_polygon(flag, flag_color)
-	canvas.draw_polyline(
-		PackedVector2Array([flag[0], flag[1], flag[2]]),
-		Color(pal["ink"], 0.38), maxf(1.0, r * 0.06), true
-	)

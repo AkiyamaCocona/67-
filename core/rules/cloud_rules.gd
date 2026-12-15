@@ -16,6 +16,7 @@ extends RefCounted
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -124,14 +125,15 @@ static func can_target_cell(state, caster, cell: Vector2i, ability: Dictionary) 
 	return not state.board.is_occupied(cell)
 
 
-## 释放筋斗云：移动 + 本回合已用标记 + 随机强化。
-## 成功返回 from/to/enhancement_id；不扣行动、不触发宝箱。
+## 释放筋斗云：移动 + 本回合已用标记 + 随机强化 + 按配置概率自动装备宝器。
+## 成功返回 from/to/enhancement_id/treasure_id/treasure_equipped；不扣行动、不触发宝箱。
 static func apply(
 	state,
 	caster_id: String,
 	cell: Vector2i,
 	ability: Dictionary,
-	rng = null
+	rng = null,
+	treasures: Dictionary = {}
 ) -> Dictionary:
 	if state == null:
 		return fail(ERR_NO_MATCH)
@@ -156,6 +158,12 @@ static func apply(
 		player.gold = maxi(0, int(player.gold) - gold_cost)
 
 	var enhancement_id := _grant_enhancement(caster, ability, rng)
+	# 宝器：任意星级均可按 chance 判定；唯一同名宝器全场最多存在一把。
+	var treasure_grant: Dictionary = TreasureRulesScript.grant_from_cloud(
+		state, caster, ability, treasures, rng
+	)
+	var treasure_id := str(treasure_grant.get("treasure_id", ""))
+	var treasure_equipped := bool(treasure_grant.get("equipped", false))
 	var event := {
 		"type": "cloud_used",
 		"caster_id": caster_id,
@@ -164,6 +172,8 @@ static func apply(
 		"to_cell": cell,
 		"enhancement_id": enhancement_id,
 		"enhancement_added": enhancement_id != "",
+		"treasure_id": treasure_id,
+		"treasure_equipped": treasure_equipped,
 	}
 	state.cloud_events = [event]
 	state.cloud_seq = int(state.cloud_seq) + 1
@@ -175,6 +185,8 @@ static func apply(
 		"from": from_cell,
 		"to": cell,
 		"enhancement_id": enhancement_id,
+		"treasure_id": treasure_id,
+		"treasure_equipped": treasure_equipped,
 		"events": [event],
 	}
 
@@ -204,6 +216,24 @@ static func _grant_enhancement(caster, ability: Dictionary, rng = null) -> Strin
 	return picked if caster.add_enhancement(picked) else ""
 
 
+## 筋斗云当前星级是否还有可习得的强化（供测试/调试）。
+static func remaining_enhancements(caster, ability: Dictionary) -> Array:
+	var result: Array = []
+	var pools = ability.get("enhancement_pools", {})
+	if typeof(pools) != TYPE_DICTIONARY:
+		return result
+	var star := clampi(int(caster.star), 1, 3)
+	var pool = pools.get(str(star), [])
+	if not (pool is Array):
+		return result
+	for value in pool:
+		var enhancement_id := str(value)
+		if enhancement_id != "" and not caster.has_enhancement(enhancement_id) \
+			and not result.has(enhancement_id):
+			result.append(enhancement_id)
+	return result
+
+
 ## 统一失败返回；MatchDirector 在进入规则前也会用。
 static func fail(error_code: String) -> Dictionary:
 	return {
@@ -214,5 +244,7 @@ static func fail(error_code: String) -> Dictionary:
 		"from": Vector2i.ZERO,
 		"to": Vector2i.ZERO,
 		"enhancement_id": "",
+		"treasure_id": "",
+		"treasure_equipped": false,
 		"events": [],
 	}

@@ -43,6 +43,7 @@ func _run() -> void:
 		["sell shovel", main._sell_shovel, UiLayers.SELL_SHOVEL],
 		["hover hint", main._piece_info, UiLayers.HOVER_HINT],
 		["skill menu", main._skill_menu, UiLayers.SKILL_MENU],
+		["treasure menu", main._treasure_menu, UiLayers.SKILL_MENU],
 		["chest animation", main._chest_animation, UiLayers.CHEST_ANIMATION],
 		["chest overlay", main._chest_reward, UiLayers.CHEST_OVERLAY],
 		["targeting focus", main._targeting_focus, UiLayers.TARGETING_FOCUS],

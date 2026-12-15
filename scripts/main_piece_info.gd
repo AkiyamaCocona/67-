@@ -118,6 +118,8 @@ func allowed() -> bool:
 		return false
 	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
 		return false
+	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
+		return false
 	if is_instance_valid(_m._chest_reward) and _m._chest_reward.is_showing():
 		return false
 	if is_instance_valid(_m._result_view) and _m._result_view.is_showing():

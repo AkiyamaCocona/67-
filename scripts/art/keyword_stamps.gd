@@ -25,8 +25,11 @@ const MAX_STAMPS := 5
 ## 超过上限时最后一枚画成竖排省略号（同款印面 + 三个点）。
 const OVERFLOW_DOT_OFFSETS := [-0.20, 0.0, 0.20]
 const OVERFLOW_DOT_RADIUS := 0.085
-## 印面内单字的最大字宽（相对边长）：正好收在内圈金线以内，绝不超出格子。
+## 印面内单字的基础最大字宽（相对边长）：正好收在内圈金线以内，绝不超出格子。
 const GLYPH_MAX_WIDTH := 0.78
+## 单字印章只放大文字 10%，印面边长（STAMP_SIZE）保持不变；
+## 框内文字多于 1 个（反伤带数值，如「反2」）时保持原字号。
+const SINGLE_GLYPH_SCALE := 1.10
 ## 以下的比例都相对令牌边长 s。
 const STAMP_SIZE := 0.16
 ## 左右两列的中心 x：让印章贴边但不压到令牌描边。
@@ -118,6 +121,11 @@ static func stamp_tilt(index: int) -> float:
 	return float(TILTS[index % TILTS.size()])
 
 
+## 单字印章放大 10%；框内文字多于 1 个（反伤带数值）保持原字号。
+static func glyph_scale(has_value: bool) -> float:
+	return 1.0 if has_value else SINGLE_GLYPH_SCALE
+
+
 ## 在令牌上画关键词印章。keywords 是 id → 层数/数值（反伤 = 数值）。
 static func draw(
 	canvas: CanvasItem,
@@ -161,17 +169,20 @@ static func _draw_stamp(
 
 	var glyph := str(GLYPHS.get(keyword_id, "印"))
 	var value_shown := keyword_id == "thorns" and stacks > 1
-	var glyph_size := maxi(7, int(round(side * (0.68 if value_shown else 0.78))))
+	var scale := glyph_scale(value_shown)
+	var glyph_size := maxi(7, int(round(side * (0.68 if value_shown else 0.78) * scale)))
 	var glyph_offset := -side * 0.11 if value_shown else 0.0
 	_draw_centered_glyph(
 		canvas, font, glyph, Vector2(0.0, glyph_offset), glyph_size,
-		Color(pal["paper"], 0.97), Color(pal["ink"], 0.55), side
+		Color(pal["paper"], 0.97), Color(pal["ink"], 0.55), side,
+		GLYPH_MAX_WIDTH * scale
 	)
 	if value_shown:
 		_draw_centered_glyph(
 			canvas, font, str(mini(stacks, 99)), Vector2(0.0, side * 0.26),
 			maxi(6, int(round(side * 0.39))),
-			Color(pal["paper"], 0.95), Color(pal["ink"], 0.45), side
+			Color(pal["paper"], 0.95), Color(pal["ink"], 0.45), side,
+			GLYPH_MAX_WIDTH
 		)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -220,7 +231,7 @@ static func _draw_seal_face(canvas: CanvasItem, side: float, pal: Dictionary) ->
 
 
 ## 以 offset 为中心画一个字：水平居中、按 ascent/descent 垂直居中。
-## 字宽超过印面可用宽度时自动缩小，保证永远不超出格子。
+## 字宽超过印面可用宽度（max_width_ratio × side）时自动缩小，保证永远不超出格子。
 static func _draw_centered_glyph(
 	canvas: CanvasItem,
 	font: Font,
@@ -229,10 +240,11 @@ static func _draw_centered_glyph(
 	font_size: int,
 	color: Color,
 	outline: Color,
-	side: float
+	side: float,
+	max_width_ratio: float
 ) -> void:
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var max_width := side * GLYPH_MAX_WIDTH
+	var max_width := side * max_width_ratio
 	if text_size.x > max_width and text_size.x > 0.0:
 		font_size = maxi(6, int(round(float(font_size) * max_width / text_size.x)))
 		text_size = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)

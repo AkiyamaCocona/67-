@@ -101,16 +101,51 @@ func spawn_stat_gain_at(
 	tween.tween_callback(label.queue_free)
 
 
-## 筋斗云习得强化：落地后在该棋子旁边飘出一行金字，上浮淡出。
-## 纯表现：强化已由规则层记录，这里只读名字。
-func spawn_enhancement_learned_at(canvas, unit_id: String, text: String) -> void:
-	if text == "" or not canvas.is_inside_tree():
+## 筋斗云落地奖励提示（习得强化 / 获得宝器等）：在棋子旁边飘出金字，上浮淡出。
+## 同一批次可带多条（如强化 + 宝器），使用完全一致的字体、颜色、描边与动画，
+## 竖直堆叠在棋子同一侧；空字符串跳过。纯表现，规则结果已由核心记录。
+func spawn_enhancement_learned_at(
+	canvas, unit_id: String, text: String, extra_text := ""
+) -> void:
+	if not canvas.is_inside_tree():
+		return
+	var lines: Array[String] = []
+	if text != "":
+		lines.append(text)
+	if extra_text != "" and extra_text != text:
+		lines.append(extra_text)
+	if lines.is_empty():
 		return
 	var view = canvas.unit_view(unit_id)
 	if not is_instance_valid(view):
 		return
+	var line_size := Vector2(260.0, 30.0)
+	var line_gap := 2.0
+	var total_h := float(lines.size()) * line_size.y \
+		+ float(lines.size() - 1) * line_gap
+	var local_center: Vector2 = canvas.get_global_transform().affine_inverse() \
+		* canvas.unit_global_center(unit_id)
+	var margin: float = view.size.x * 0.5 + 8.0
+	var put_right: bool = local_center.x + margin + line_size.x <= canvas.size.x - 4.0
+	var top_y := local_center.y - total_h * 0.5
+	for i in lines.size():
+		var line_name := "CloudRewardLearned" if i == 0 \
+			else "CloudRewardLearned%d" % i
+		var label := _make_cloud_reward_label(lines[i], line_size, line_name)
+		var y := top_y + float(i) * (line_size.y + line_gap)
+		if put_right:
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			label.position = Vector2(local_center.x + margin, y)
+		else:
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			label.position = Vector2(local_center.x - margin - line_size.x, y)
+		canvas.add_fx(label)
+		_play_cloud_reward_label(label)
+
+
+func _make_cloud_reward_label(text: String, label_size: Vector2, node_name: String) -> Label:
 	var label := Label.new()
-	label.name = "EnhancementLearned"
+	label.name = node_name
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -119,20 +154,12 @@ func spawn_enhancement_learned_at(canvas, unit_id: String, text: String) -> void
 	label.add_theme_color_override("font_color", Color("#e8c878"))
 	label.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.03, 0.95))
 	label.add_theme_constant_override("outline_size", 4)
-	label.size = Vector2(260.0, 30.0)
-
-	var local_center: Vector2 = canvas.get_global_transform().affine_inverse() \
-		* canvas.unit_global_center(unit_id)
-	var margin: float = view.size.x * 0.5 + 8.0
-	if local_center.x + margin + label.size.x <= canvas.size.x - 4.0:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		label.position = local_center + Vector2(margin, -label.size.y * 0.5)
-	else:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		label.position = local_center - Vector2(margin + label.size.x, label.size.y * 0.5)
+	label.size = label_size
 	label.modulate.a = 0.0
-	canvas.add_fx(label)
+	return label
 
+
+func _play_cloud_reward_label(label: Label) -> void:
 	var tween := label.create_tween()
 	tween.tween_property(label, "modulate:a", 1.0, 0.12)
 	tween.parallel().tween_property(label, "position:y", label.position.y - 22.0, 0.9) \

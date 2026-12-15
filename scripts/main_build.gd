@@ -171,6 +171,10 @@ func build_skill_menu() -> void:
 	_m._skill_menu.setup(_m._kai_font)
 	_m._skill_menu.skill_chosen.connect(_m._skill_menu_wiring.on_chosen)
 	_m._skill_menu.skill_held.connect(_m._skill_menu_wiring.on_held)
+	_m._treasure_menu = _m.TREASURE_MENU_SCRIPT.new()
+	_m._treasure_menu.name = "TreasureMenu"
+	_m.add_child(_m._treasure_menu)
+	_m._treasure_menu.setup(_m._kai_font)
 
 
 ## 对局结算层：胜负/平局 + 再来一局 + 返回大厅。

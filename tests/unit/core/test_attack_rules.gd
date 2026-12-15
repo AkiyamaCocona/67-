@@ -13,6 +13,17 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const AttackRulesScript = preload("res://core/rules/attack_rules.gd")
 
 
+func _treasures() -> Dictionary:
+	return {
+		"dinghai_shenzhen": {
+			"id": "dinghai_shenzhen",
+			"type": "treasure",
+			"unique": true,
+			"effects": [{"type": "attack_modifier", "range_bonus": 1}],
+		},
+	}
+
+
 func _hero_def() -> Dictionary:
 	return {
 		"is_hero": true,
@@ -176,6 +187,27 @@ func test_ranged_piece_targets_at_range_and_marks_ranged() -> void:
 	assert_eq(int(result.damage), 24, "ranged normal damage is ATK")
 
 
+func test_treasure_range_bonus_allows_attack_at_distance_2() -> void:
+	var state = _state()
+	_add_unit(state, "player", "player_monkey", Vector2i(3, 4), 70, 12, 1, "forward_arc")
+	_add_unit(state, "enemy", "enemy_far", Vector2i(3, 2), 70, 12)
+	var monkey = state.find_unit("player_monkey")
+	var target = state.find_unit("enemy_far")
+	monkey.equip_treasure("dinghai_shenzhen")
+	var treasures := _treasures()
+	assert_false(AttackRulesScript.can_attack(state, monkey, target),
+		"without treasures dict base rng 1 cannot reach row 2")
+	assert_true(AttackRulesScript.can_attack(state, monkey, target, treasures),
+		"range +1 reaches forward row 2")
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "player_monkey", "enemy_far", treasures
+	)
+	assert_true(bool(result.get("ok", false)), "attack at distance 2 succeeds")
+	assert_true(bool(result.get("ranged", false)), "effective rng 2 is marked ranged")
+	assert_eq(int(result.get("damage", 0)), 12, "normal damage is ATK")
+	assert_eq(int(target.hp), 58, "target loses ATK damage")
+
+
 func test_out_of_range_and_off_turn_and_acted_are_rejected() -> void:
 	var state = _state()
 	_add_unit(state, "player", "player_blade", Vector2i(0, 0), 70, 12, 1, "any")
@@ -203,3 +235,30 @@ func test_hero_death_still_ends_match_immediately() -> void:
 	assert_eq(str(result.winner), "player", "attacker wins immediately")
 	assert_true(state.is_match_over(), "match ends without ending turn")
 	assert_eq(str(state.phase), MatchFlowScript.PHASE_MATCH_END)
+
+
+func test_attack_range_cells_cover_board_only_and_ignore_occupants() -> void:
+	var state = _state()
+	_add_unit(state, "player", "player_corner", Vector2i(0, 0), 70, 12, 1, "any")
+	var corner_cells: Array[Vector2i] = AttackRulesScript.attack_range_cells(
+		state, state.find_unit("player_corner")
+	)
+	assert_eq(corner_cells.size(), 3, "corner rng=1 Chebyshev range clips to 3 board cells")
+	assert_true(corner_cells.has(Vector2i(1, 0)), "right neighbour is in range")
+	assert_true(corner_cells.has(Vector2i(0, 1)), "lower neighbour is in range")
+	assert_true(corner_cells.has(Vector2i(1, 1)), "diagonal neighbour is in range")
+	assert_false(corner_cells.has(Vector2i(-1, 0)), "off-board cells are not highlighted")
+
+	_add_unit(state, "player", "player_monkey", Vector2i(3, 4), 70, 12, 1, "forward_arc")
+	var monkey = state.find_unit("player_monkey")
+	var arc_cells: Array[Vector2i] = AttackRulesScript.attack_range_cells(state, monkey)
+	assert_eq(arc_cells.size(), 3, "forward_arc rng=1 covers the 3 cells ahead")
+	assert_true(arc_cells.has(Vector2i(3, 3)), "occupied friendly hero cell stays in geometric range")
+	assert_true(arc_cells.has(Vector2i(2, 3)), "left-forward cell is in range")
+
+	monkey.equip_treasure("dinghai_shenzhen")
+	var extended: Array[Vector2i] = AttackRulesScript.attack_range_cells(
+		state, monkey, _treasures()
+	)
+	assert_eq(extended.size(), 6, "range +1 extends forward_arc to 2 rows x 3 columns")
+	assert_true(extended.has(Vector2i(3, 2)), "second forward row is highlighted with treasure bonus")

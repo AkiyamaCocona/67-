@@ -18,6 +18,8 @@ static func ready(view) -> void:
 	view._skill_targeting.setup(view)
 	view._skill_entries = view.SKILL_ENTRIES_SCRIPT.new()
 	view._skill_entries.setup(view)
+	view._treasure_entries = view.TREASURE_ENTRIES_SCRIPT.new()
+	view._treasure_entries.setup(view)
 	view._skill_menu_wiring = view.SKILL_MENU_SCRIPT.new()
 	view._skill_menu_wiring.setup(view)
 	view._chest_wiring = view.CHEST_OVERLAY_SCRIPT.new()

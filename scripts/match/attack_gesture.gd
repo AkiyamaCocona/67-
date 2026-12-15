@@ -17,6 +17,7 @@ const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 var _board = null
 var _state = null
 var _arrow = null
+var _treasures: Dictionary = {}
 var _can_interact: Callable
 var _clear_selection: Callable
 
@@ -30,13 +31,15 @@ func setup(
 	state,
 	arrow,
 	can_interact: Callable,
-	clear_selection: Callable
+	clear_selection: Callable,
+	treasures: Dictionary = {}
 ) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_board = board
 	_state = state
 	_arrow = arrow
+	_treasures = treasures
 	_can_interact = can_interact
 	_clear_selection = clear_selection
 	if is_instance_valid(_board) and not _board.unit_press_started.is_connected(_on_unit_press_started):
@@ -124,6 +127,7 @@ func _begin_aim() -> void:
 		_clear_selection.call()
 	if is_instance_valid(_board):
 		_board.cancel_unit_press(attacker_id)
+		_show_attack_range(attacker_id)
 	if is_instance_valid(_arrow):
 		_arrow.begin(
 			_board.unit_global_center(attacker_id),
@@ -131,6 +135,18 @@ func _begin_aim() -> void:
 				return _board.unit_edge_point(attacker_id, direction)
 		)
 	_update_aim(_mouse_global())
+
+
+## 拉出箭头的瞬间给攻击者射程内的棋盘格铺淡红底色；纯显示、不参与目标校验。
+func _show_attack_range(attacker_id: String) -> void:
+	if not is_instance_valid(_board) or _state == null:
+		return
+	var attacker = _state.find_unit(attacker_id)
+	if attacker == null:
+		return
+	_board.set_attack_range_cells(
+		AttackRulesScript.attack_range_cells(_state, attacker, _treasures)
+	)
 
 
 func _update_aim(global_pos: Vector2) -> void:
@@ -156,10 +172,10 @@ func _target_info(global_pos: Vector2) -> Dictionary:
 		return {}
 	var attacker = _state.find_unit(_candidate_id)
 	var target = _state.find_unit(target_id)
-	var valid := AttackRulesScript.can_attack(_state, attacker, target)
+	var valid := AttackRulesScript.can_attack(_state, attacker, target, _treasures)
 	var taunt_blocked := false
 	if not valid:
-		taunt_blocked = AttackRulesScript.blocked_by_taunt(_state, attacker, target)
+		taunt_blocked = AttackRulesScript.blocked_by_taunt(_state, attacker, target, _treasures)
 	return {
 		"cell": cell,
 		"target_id": target_id,
@@ -182,6 +198,8 @@ func _stop_aim() -> void:
 	_aiming = false
 	_candidate_id = ""
 	_press_token += 1
+	if is_instance_valid(_board):
+		_board.clear_attack_range_cells()
 	if is_instance_valid(_arrow):
 		_arrow.stop()
 	set_process_input(false)

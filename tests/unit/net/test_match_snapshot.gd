@@ -672,3 +672,72 @@ func test_transform_state_is_captured_and_copied() -> void:
 		assert_eq(copied.active_stealth_turns(), 2, "mirror copied stealth")
 		assert_eq(copied.original_def_id(), "monkey_king", "mirror original identity")
 		assert_eq(copied.transform_remaining_turns(), 3, "mirror remaining")
+
+func test_treasure_state_is_copied_publicly() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data("p_treasure", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
+	}, "player", Vector2i(3, 6), 1)
+	unit.treasure_id = "dinghai_shenzhen"
+	player.add_unit(unit)
+	assert_true(state.board.place(unit.battle_unit_id, unit.pos), "place treasure unit")
+	player.set_bench_piece(2, "monkey_king", 2, {}, [], 0, {}, "dinghai_shenzhen")
+	state.pending_merge = {
+		"side": "player",
+		"piece_id": "monkey_king",
+		"star": 2,
+		"bonuses": {},
+		"enhancements": [],
+		"treasure_id": "dinghai_shenzhen",
+	}
+	state.cloud_seq = 2
+	state.cloud_events = [{
+		"type": "cloud_used",
+		"caster_id": "p_treasure",
+		"ability_id": "monkey_somersault_cloud",
+		"from_cell": Vector2i(3, 0),
+		"to_cell": Vector2i(3, 6),
+		"enhancement_id": "monkey_enhance_yinshen",
+		"enhancement_added": true,
+		"treasure_id": "dinghai_shenzhen",
+		"treasure_equipped": true,
+	}]
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("format", 0)), 18, "snapshot format 18")
+	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
+	var unit_info: Dictionary = {}
+	for info in snapshot.get("units", []):
+		if str(info.get("id", "")) == "p_treasure":
+			unit_info = info
+			break
+	assert_eq(str(unit_info.get("treasure_id", "")), "dinghai_shenzhen", "unit treasure captured")
+	var bench: Array = snapshot.get("players", {}).get("player", {}).get("bench", [])
+	assert_eq(str((bench[2] as Dictionary).get("treasure_id", "")), "dinghai_shenzhen",
+		"bench treasure captured")
+	assert_eq(str((snapshot.get("pending_merge", {}) as Dictionary).get("treasure_id", "")),
+		"dinghai_shenzhen", "pending merge treasure captured")
+	var events: Array = snapshot.get("cloud_events", [])
+	assert_eq(str((events[0] as Dictionary).get("treasure_id", "")), "dinghai_shenzhen",
+		"cloud event treasure captured")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply treasure snapshot")
+	var copied = mirror.find_unit("p_treasure")
+	assert_true(copied != null, "treasure unit copied")
+	if copied != null:
+		assert_eq(copied.treasure_id, "dinghai_shenzhen", "mirror treasure copied")
+	assert_eq(mirror.get_player("player").bench_treasure(2), "dinghai_shenzhen",
+		"mirror bench treasure copied")
+	assert_eq(str((mirror.pending_merge as Dictionary).get("treasure_id", "")),
+		"dinghai_shenzhen", "mirror pending treasure copied")
+
+	var bad = snapshot.duplicate(true)
+	bad.get("units", [])[0]["treasure_id"] = 123
+	assert_false(SnapshotScript.is_valid(bad), "non-string treasure_id rejected")

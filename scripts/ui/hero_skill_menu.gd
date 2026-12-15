@@ -165,6 +165,13 @@ func contains_global_point(point: Vector2) -> bool:
 	return _panel_view.get_global_rect().has_point(point)
 
 
+## 面板当前全局矩形（供宝器栏避让/叠放布局用）。
+func panel_global_rect() -> Rect2:
+	if not is_instance_valid(_panel_view):
+		return Rect2()
+	return _panel_view.get_global_rect()
+
+
 func skill_button_count() -> int:
 	return _skills.size()
 

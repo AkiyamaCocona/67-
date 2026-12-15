@@ -34,6 +34,7 @@ var flash_amount := 0.0
 var press_scale := 1.0
 
 var _face: ColorRect
+var _attack_range_highlight: Panel
 var _move_highlight: Panel
 var _place_highlight: Panel
 var _swap_highlight: Panel
@@ -61,6 +62,11 @@ func _ready() -> void:
 	_material.shader = TILE_SHADER
 	_face.material = _material
 
+	# 攻击范围：淡红罩色 + 1px 细红框；先加，保证其他高亮框画在它上面。
+	_attack_range_highlight = JadeTileHighlights.make(
+		self, "AttackRangeHighlight",
+		Color(0.95, 0.34, 0.28, 0.20), Color(1.0, 0.38, 0.30, 0.88), 1
+	)
 	_move_highlight = JadeTileHighlights.make(
 		self, "MoveHighlight",
 		Color(0.55, 0.85, 0.65, 0.26), Color(0.65, 1.0, 0.78, 0.92)
@@ -162,6 +168,12 @@ func set_selected(value: bool) -> void:
 func set_move_highlight(value: bool) -> void:
 	if is_instance_valid(_move_highlight):
 		_move_highlight.visible = value
+
+
+## 攻击瞄准范围：格子底层的淡红滤镜（瓷砖 z 低于棋子，不会盖住棋子）。
+func set_attack_range_highlight(value: bool) -> void:
+	if is_instance_valid(_attack_range_highlight):
+		_attack_range_highlight.visible = value
 
 
 ## 拖拽放置目标（金色描边），与移动可达格（绿色）区分。

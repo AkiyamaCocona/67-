@@ -1,0 +1,302 @@
+extends "res://tests/test_case.gd"
+
+## 宝器接口与「定海神针」：筋斗云返回按概率自动装备（任意星级，测试期 100%）、
+## 唯一同名宝器全场最多 1 把（没了可再产生）、三合/备战席/出售/七十二变规则。
+
+const MatchStateScript = preload("res://core/model/match_state.gd")
+const MatchFlowScript = preload("res://core/rules/match_flow.gd")
+const BattleUnitScript = preload("res://core/model/battle_unit.gd")
+const CloudRulesScript = preload("res://core/rules/cloud_rules.gd")
+const TreasureRulesScript = preload("res://core/rules/treasure_rules.gd")
+const DeploymentRulesScript = preload("res://core/rules/deployment_rules.gd")
+const MergeRulesScript = preload("res://core/rules/merge_rules.gd")
+const SellRulesScript = preload("res://core/rules/sell_rules.gd")
+const BattleRNGScript = preload("res://core/rng/battle_rng.gd")
+
+const CLOUD_ID := "monkey_somersault_cloud"
+const TREASURE_ID := "dinghai_shenzhen"
+
+
+func _hero_def() -> Dictionary:
+	return {
+		"is_hero": true,
+		"rarity": 0,
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
+	}
+
+
+func _monkey_def() -> Dictionary:
+	return {
+		"id": "monkey_king",
+		"is_hero": false,
+		"rarity": 1,
+		"cost": 3,
+		"attack_pattern": "forward_arc",
+		"move_pattern": "airwalk",
+		"abilities": ["basic_attack", CLOUD_ID],
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+	}
+
+
+func _treasures() -> Dictionary:
+	return {
+		TREASURE_ID: {
+			"id": TREASURE_ID,
+			"type": "treasure",
+			"name_key": "treasure.dinghai_shenzhen.name",
+			"description_key": "treasure.dinghai_shenzhen.desc",
+			"unique": true,
+			"effects": [{"type": "attack_modifier", "range_bonus": 1}],
+		},
+	}
+
+
+func _ability(chance := 1.0) -> Dictionary:
+	return {
+		"id": CLOUD_ID,
+		"type": "active",
+		"action_cost": "none",
+		"gold_cost": 0,
+		"effects": [{"type": "cloud_move", "grant_enhancement": true}],
+		"enhancement_pools": {
+			"1": ["e1", "e2", "e3"],
+			"2": ["e4", "e5", "e6"],
+			"3": ["e7", "e8", "e9"],
+		},
+		"treasure_grants": [{"treasure_id": TREASURE_ID, "chance": chance}],
+	}
+
+
+func _state() -> Variant:
+	var state = MatchStateScript.new()
+	var ok: bool = state.setup(
+		{
+			"first_side": "player",
+			"max_rounds": 30,
+			"heroes": {"player": "h_p", "enemy": "h_e"},
+			"star_scaling": {"hp": [1.0, 2.0, 4.0], "atk": [1.0, 2.0, 4.0]},
+		},
+		{"h_p": _hero_def(), "h_e": _hero_def()},
+		{
+			"cols": 8,
+			"rows": 8,
+			"deployment": {
+				"player": {"rows": [6, 7]},
+				"enemy": {"rows": [0, 1]},
+			},
+			"hero_start": {
+				"player": {"col": 0, "row": 7},
+				"enemy": {"col": 7, "row": 0},
+			},
+		}
+	)
+	assert_true(ok, "state setup")
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	player.gold = 100
+	player.ensure_bench()
+	return state
+
+
+func _add_monkey(state, pos: Vector2i, star := 1, side := "player", unit_id := ""):
+	var player = state.get_player(side)
+	var unit = BattleUnitScript.new()
+	if unit_id == "":
+		unit_id = "%s_monkey_king_%d" % [side, player.units.size() + 1]
+	unit.setup_from_data(unit_id, "monkey_king", _monkey_def(), side, pos, star)
+	assert_true(state.board.place(unit.battle_unit_id, pos), "place monkey")
+	player.add_unit(unit)
+	return unit
+
+
+func test_cloud_return_equips_treasure_at_any_star_and_still_grants_enhancement() -> void:
+	for star in [1, 2, 3]:
+		var state = _state()
+		var monkey = _add_monkey(state, Vector2i(3, 0), star)
+		var result: Dictionary = CloudRulesScript.apply(
+			state, monkey.battle_unit_id, Vector2i(3, 7), _ability(), BattleRNGScript.new(3),
+			_treasures()
+		)
+		assert_true(bool(result.get("ok", false)), "apply ok at star %d" % star)
+		assert_eq(monkey.treasure_id, TREASURE_ID, "treasure equipped at star %d" % star)
+		assert_eq(str(result.get("treasure_id", "")), TREASURE_ID, "result treasure id")
+		assert_true(bool(result.get("treasure_equipped", false)), "result treasure_equipped")
+		assert_true(monkey.enhancements.size() == 1, "random enhancement still granted")
+		var event: Dictionary = state.cloud_events[0]
+		assert_eq(str(event.get("treasure_id", "")), TREASURE_ID, "event treasure id")
+		assert_true(bool(event.get("treasure_equipped", false)), "event treasure equipped")
+
+
+func test_unique_treasure_only_one_on_field_and_regenerates_after_loss() -> void:
+	var state = _state()
+	var first = _add_monkey(state, Vector2i(3, 0), 1, "player", "p_m1")
+	var second = _add_monkey(state, Vector2i(4, 0), 2, "player", "p_m2")
+	var first_result: Dictionary = CloudRulesScript.apply(
+		state, first.battle_unit_id, Vector2i(3, 7), _ability(), BattleRNGScript.new(1),
+		_treasures()
+	)
+	assert_true(bool(first_result.get("ok", false)), "first cloud ok")
+	assert_eq(first.treasure_id, TREASURE_ID, "first monkey equips")
+
+	var second_result: Dictionary = CloudRulesScript.apply(
+		state, second.battle_unit_id, Vector2i(4, 7), _ability(), BattleRNGScript.new(2),
+		_treasures()
+	)
+	assert_true(bool(second_result.get("ok", false)), "second cloud ok")
+	assert_eq(second.treasure_id, "", "second monkey cannot get a duplicate")
+	assert_eq(str(second_result.get("treasure_id", "")), "", "second result no treasure")
+	assert_false(bool(second_result.get("treasure_equipped", false)), "second not equipped")
+	assert_eq(second.enhancements.size(), 1, "second still learns an enhancement")
+
+	# 持有者从场上消失（死亡/出售）后，本局可以再产生一把。
+	assert_eq(state.board.remove_at(first.pos), first.battle_unit_id, "remove holder from board")
+	state.get_player("player").remove_unit(first.battle_unit_id)
+	assert_false(TreasureRulesScript.treasure_exists_on_field(state, TREASURE_ID),
+		"no treasure on field after holder removed")
+	# second 回到敌方区域才能再次激活筋斗云。
+	assert_true(state.board.move(second.pos, Vector2i(4, 0)), "second moves back to enemy area")
+	second.pos = Vector2i(4, 0)
+	second.cloud_used_this_turn = false
+	var again: Dictionary = CloudRulesScript.apply(
+		state, second.battle_unit_id, Vector2i(5, 7), _ability(), BattleRNGScript.new(3),
+		_treasures()
+	)
+	assert_true(bool(again.get("ok", false)), "cloud again ok")
+	assert_eq(second.treasure_id, TREASURE_ID, "treasure regenerated for another monkey")
+
+
+func test_bench_treasure_blocks_unique_grant() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	player.set_bench_piece(0, "monkey_king", 1, {}, [], 0, {}, TREASURE_ID)
+	assert_eq(player.bench_treasure(0), TREASURE_ID, "bench stores treasure")
+	var monkey = _add_monkey(state, Vector2i(3, 0))
+	var result: Dictionary = CloudRulesScript.apply(
+		state, monkey.battle_unit_id, Vector2i(3, 7), _ability(), BattleRNGScript.new(1),
+		_treasures()
+	)
+	assert_true(bool(result.get("ok", false)), "cloud ok")
+	assert_eq(monkey.treasure_id, "", "treasure on bench counts as existing")
+
+
+func test_chance_zero_does_not_equip() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 0))
+	var result: Dictionary = CloudRulesScript.apply(
+		state, monkey.battle_unit_id, Vector2i(3, 7), _ability(0.0),
+		BattleRNGScript.new(1), _treasures()
+	)
+	assert_true(bool(result.get("ok", false)), "cloud ok")
+	assert_eq(monkey.treasure_id, "", "chance 0 never equips")
+	assert_eq(monkey.enhancements.size(), 1, "enhancement still granted")
+	assert_false(bool(result.get("treasure_equipped", false)), "not equipped")
+
+
+func test_bench_deploy_and_merge_preserve_treasure() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	player.set_bench_piece(0, "monkey_king", 2, {}, [], 0, {}, TREASURE_ID)
+	var deployed: Dictionary = DeploymentRulesScript.deploy_from_bench(
+		state, "player", 0, Vector2i(4, 6),
+		{"monkey_king": _monkey_def()}, {}, {CLOUD_ID: _ability()}
+	)
+	assert_true(bool(deployed.get("ok", false)), "deploy ok")
+	var unit = state.find_unit(str(deployed.get("unit_id", "")))
+	assert_true(unit != null, "deployed unit exists")
+	if unit != null:
+		assert_eq(unit.treasure_id, TREASURE_ID, "deployed piece keeps treasure")
+	assert_eq(player.bench_treasure(0), "", "bench slot cleared")
+
+	var merge_state = _state()
+	var a = _add_monkey(merge_state, Vector2i(3, 6), 1, "player", "p_a")
+	var _b = _add_monkey(merge_state, Vector2i(4, 6), 1, "player", "p_b")
+	var _c = _add_monkey(merge_state, Vector2i(5, 6), 1, "player", "p_c")
+	a.equip_treasure(TREASURE_ID)
+	var merged: Dictionary = MergeRulesScript.try_merge(
+		merge_state, "player", "monkey_king", 1, {"monkey_king": _monkey_def()}
+	)
+	assert_true(bool(merged.get("ok", false)), "merge ok")
+	assert_true((merged.get("merges", []) as Array).size() == 1, "one merge happened")
+	var mp = merge_state.get_player("player")
+	assert_eq(mp.bench_piece(4), "monkey_king", "merged monkey on bench")
+	assert_eq(mp.bench_treasure(4), TREASURE_ID, "treasure preserved through merge")
+	# 放回棋盘也保留。
+	var placed: Dictionary = DeploymentRulesScript.deploy_from_bench(
+		merge_state, "player", 4, Vector2i(3, 6),
+		{"monkey_king": _monkey_def()}, {}, {}
+	)
+	assert_true(bool(placed.get("ok", false)), "redeploy merged monkey")
+	var merged_unit = merge_state.find_unit(str(placed.get("unit_id", "")))
+	if merged_unit != null:
+		assert_eq(merged_unit.treasure_id, TREASURE_ID, "merged unit keeps treasure on board")
+
+
+func test_sell_with_treasure_removes_treasure_and_no_extra_gold() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 0))
+	monkey.equip_treasure(TREASURE_ID)
+	var player = state.get_player("player")
+	player.gold = 5
+	var result: Dictionary = SellRulesScript.sell_unit(
+		state, "player", monkey.battle_unit_id, {"monkey_king": _monkey_def()}, 1
+	)
+	assert_true(bool(result.get("ok", false)), "sell ok")
+	assert_eq(int(player.gold), 6, "fixed 1 gold, treasure gives nothing extra")
+	assert_false(TreasureRulesScript.treasure_exists_on_field(state, TREASURE_ID),
+		"treasure gone with sold unit")
+
+
+func test_transform_suspends_treasure_and_does_not_copy_target_treasure() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 6), 1, "player", "p_m")
+	monkey.equip_treasure(TREASURE_ID)
+	var target = _add_monkey(state, Vector2i(4, 6), 1, "player", "p_other")
+	assert_true(TreasureRulesScript.treasure_exists_on_field(state, TREASURE_ID), "treasure on field")
+	assert_eq(int(TreasureRulesScript.effective_attack(monkey, _treasures()).get("rng", 0)), 2,
+		"equipped monkey effective rng 2")
+	monkey.add_timed_effect("transform", "player", 1, {"base_snapshot": monkey.snapshot_form()})
+	assert_true(monkey.is_transformed(), "transformed")
+	assert_eq(monkey.treasure_id, TREASURE_ID, "treasure still recorded on original unit")
+	assert_eq(monkey.active_treasure_id(), "", "treasure suspended while transformed")
+	assert_eq(int(TreasureRulesScript.effective_attack(monkey, _treasures()).get("rng", 0)), 1,
+		"treasure range bonus suspended while transformed")
+	assert_true(TreasureRulesScript.treasure_exists_on_field(state, TREASURE_ID),
+		"suspended treasure still occupies unique slot")
+	assert_false(monkey.snapshot_form().has("treasure_id"), "form snapshot excludes treasure")
+	monkey.apply_form_snapshot(target.snapshot_form())
+	assert_eq(monkey.treasure_id, TREASURE_ID, "target treasure not copied over own treasure")
+	monkey.remove_timed_effects("transform")
+	assert_eq(monkey.active_treasure_id(), TREASURE_ID, "treasure active again after transform")
+	assert_eq(int(TreasureRulesScript.effective_attack(monkey, _treasures()).get("rng", 0)), 2,
+		"treasure range bonus restored after transform")
+
+
+func test_hero_cannot_equip_treasure() -> void:
+	var state = _state()
+	var hero = state.get_hero("player")
+	assert_false(TreasureRulesScript.can_equip(state, hero, TREASURE_ID, _treasures()),
+		"heroes have no treasure slot")
+	assert_false(TreasureRulesScript.can_equip(state, hero, TREASURE_ID, {}),
+		"unknown treasure rejected")
+
+
+func test_config_db_loads_treasure_and_cloud_pool_changed() -> void:
+	var db = load("res://autoload/config_db.gd").new()
+	var ok: bool = db.load_all()
+	assert_true(ok, "ConfigDB loads with treasures dir")
+	var treasure: Dictionary = db.get_treasure(TREASURE_ID)
+	assert_eq(str(treasure.get("type", "")), "treasure", "treasure type")
+	assert_true(bool(treasure.get("unique", false)), "treasure is unique")
+	var effects: Array = treasure.get("effects", [])
+	assert_eq(effects.size(), 1, "treasure has one effect")
+	assert_eq(str((effects[0] as Dictionary).get("type", "")), "attack_modifier", "attack modifier")
+	assert_eq(int((effects[0] as Dictionary).get("range_bonus", 0)), 1, "range bonus 1")
+	var cloud: Dictionary = db.get_ability(CLOUD_ID)
+	var grants: Array = cloud.get("treasure_grants", [])
+	assert_eq(grants.size(), 1, "cloud has one treasure grant")
+	assert_eq(str((grants[0] as Dictionary).get("treasure_id", "")), TREASURE_ID, "grant treasure id")
+	assert_almost_eq(float((grants[0] as Dictionary).get("chance", 0.0)), 1.0, 0.0001,
+		"test chance is 100%")
+	var pool2: Array = cloud.get("enhancement_pools", {}).get("2", [])
+	assert_false(pool2.has("monkey_enhance_ruyi"), "ruyi removed from 2-star pool")
+	db.free()

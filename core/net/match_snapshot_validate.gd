@@ -80,6 +80,8 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		if pending_merge.has("keywords") and not _is_keyword_stacks(pending_merge.get("keywords")):
 			return false
+		if pending_merge.has("treasure_id") and not _is_treasure_id(pending_merge.get("treasure_id")):
+			return false
 	var pending_chest = snapshot.get("pending_chest", {})
 	if typeof(pending_chest) != TYPE_DICTIONARY:
 		return false
@@ -176,6 +178,8 @@ static func _is_valid_bench(bench: Variant) -> bool:
 			return false
 		if value.has("keywords") and not _is_keyword_stacks(value.get("keywords")):
 			return false
+		if value.has("treasure_id") and not _is_treasure_id(value.get("treasure_id")):
+			return false
 	return true
 
 
@@ -247,6 +251,8 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		return false
 	if entry.has("enhancements") and not _is_enhancements(entry.get("enhancements")):
 		return false
+	if entry.has("treasure_id") and not _is_treasure_id(entry.get("treasure_id")):
+		return false
 	if entry.has("cloud_used") and typeof(entry.get("cloud_used")) != TYPE_BOOL:
 		return false
 	if not _is_stealth(entry.get("stealth", 0)):
@@ -291,6 +297,11 @@ static func _is_enhancements(value: Variant) -> bool:
 		if seen.size() > 32:
 			return false
 	return true
+
+
+## 宝器 id：空字符串（未装备）或非空字符串。
+static func _is_treasure_id(value: Variant) -> bool:
+	return typeof(value) == TYPE_STRING and str(value).length() <= 64
 
 
 ## 隐身剩余完整回合数：0–MAX_TURNS 的数字。

@@ -62,6 +62,15 @@ func test_glyph_width_uses_the_seal_but_stays_inside() -> void:
 	assert_le(Stamps.GLYPH_MAX_WIDTH, 0.80, "glyph never leaves the inner square")
 
 
+func test_single_glyph_scales_but_multi_character_value_stays() -> void:
+	assert_almost_eq(Stamps.glyph_scale(false), 1.10, 0.0001, "single glyph is 10% larger")
+	assert_almost_eq(Stamps.glyph_scale(true), 1.0, 0.0001, "thorns value keeps original size")
+	assert_le(
+		Stamps.GLYPH_MAX_WIDTH * Stamps.glyph_scale(false), 0.88,
+		"enlarged single glyph still stays inside the seal"
+	)
+
+
 func test_visible_keywords_keep_the_most_recent() -> void:
 	# 字典插入顺序 = 获得顺序：先攻最旧、反伤最新。
 	# 溢出时最后一格是省略号，所以只留最近 4 枚。

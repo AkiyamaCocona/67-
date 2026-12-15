@@ -81,11 +81,13 @@ func on_targeted(caster_id: String, ability_id: String, cell: Vector2i) -> void:
 
 
 ## 本地/房主/客机共用：先锁住棋子视图并播放腾云移动，再同步权威状态。
+## treasure_equipped_id 非空时额外提示「获得宝器 · XXX」（房主结果 / 客机事件）。
 func on_used(
 	caster_id: String,
 	from_cell: Vector2i,
 	to_cell: Vector2i,
-	enhancement_id: String
+	enhancement_id: String,
+	treasure_equipped_id: String = ""
 ) -> void:
 	cancel()
 	var learned_text := ""
@@ -95,10 +97,22 @@ func on_used(
 		var name = _m._piece_display_name(ability, enhancement_id) \
 			if not ability.is_empty() else enhancement_id
 		learned_text = "习得 · %s" % name
+	var treasure_text := ""
+	if treasure_equipped_id != "":
+		var treasure_name: String = treasure_equipped_id
+		if _m._treasure_entries != null:
+			treasure_name = _m._treasure_entries.treasure_display_name(treasure_equipped_id)
+		# 与同批次「习得 · XXX」同一格式（两字动词 · 名称），在棋子旁同批飘出。
+		treasure_text = "获得 · %s" % treasure_name
 	if is_instance_valid(_m._board):
-		_m._board.play_cloud_move(caster_id, from_cell, to_cell, 0.46, learned_text)
-	elif learned_text != "":
-		_m._show_toast(learned_text)
+		_m._board.play_cloud_move(
+			caster_id, from_cell, to_cell, 0.46, learned_text, treasure_text
+		)
+	else:
+		if learned_text != "":
+			_m._show_toast(learned_text)
+		if treasure_text != "":
+			_m._show_toast(treasure_text)
 	_m._sync_all()
 
 
@@ -106,11 +120,15 @@ func on_client_visual(events: Array) -> void:
 	for event in events:
 		if typeof(event) != TYPE_DICTIONARY:
 			continue
+		var treasure_id := ""
+		if bool(event.get("treasure_equipped", false)):
+			treasure_id = str(event.get("treasure_id", ""))
 		on_used(
 			str(event.get("caster_id", "")),
 			event.get("from_cell", Vector2i.ZERO),
 			event.get("to_cell", Vector2i.ZERO),
-			str(event.get("enhancement_id", ""))
+			str(event.get("enhancement_id", "")),
+			treasure_id
 		)
 
 

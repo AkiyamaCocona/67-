@@ -48,6 +48,9 @@ var pending_death := false
 var abilities: Array[String] = []
 ## 筋斗云获得的强化（技能 id，已去重）。
 var enhancements: Array[String] = []
+## 已装备宝器 id（宝器数据见 data/treasures/）；空字符串 = 未装备。
+## 七十二变变身期间原宝器挂起、不复制目标宝器（snapshot_form 不含此字段）。
+var treasure_id := ""
 
 var alive := true
 var has_acted_this_turn := false
@@ -87,6 +90,7 @@ func setup_from_data(
 	bonuses = p_bonuses.duplicate(true) if typeof(p_bonuses) == TYPE_DICTIONARY else {}
 	ability_bonuses = {}
 	enhancements = []
+	treasure_id = ""
 	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
 	move_pattern = str(data.get("move_pattern", "orthogonal"))
 	damage_bonus = float(data.get("damage_bonus", 0.0))
@@ -129,6 +133,27 @@ func setup_from_data(
 
 func is_alive() -> bool:
 	return alive and hp > 0
+
+
+## 当前是否装备宝器（变身期间原宝器仍记录在单位上，只做挂起）。
+func has_treasure() -> bool:
+	return treasure_id != ""
+
+
+func has_treasure_id(id: String) -> bool:
+	return id != "" and treasure_id == id
+
+
+## 装备宝器（校验/唯一性由 TreasureRules 负责）；空 id 表示卸下。
+func equip_treasure(id: String) -> void:
+	treasure_id = id
+
+
+## 当前生效的宝器：七十二变变身期间挂起，返回空。
+func active_treasure_id() -> String:
+	if is_transformed():
+		return ""
+	return treasure_id
 
 
 ## 扣血但不在本批次立即判定死亡：HP≤0 只标记 pending_death，

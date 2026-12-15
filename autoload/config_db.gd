@@ -18,6 +18,7 @@ var economies: Dictionary = {}
 var boards: Dictionary = {}
 var matches: Dictionary = {}
 var rewards: Dictionary = {}
+var treasures: Dictionary = {}
 
 var errors: Array[String] = []
 var loaded := false
@@ -45,6 +46,7 @@ func load_all() -> bool:
 	_load_dir("boards", boards)
 	_load_dir("match", matches)
 	_load_dir("rewards", rewards)
+	_load_dir("treasures", treasures)
 
 	_validate()
 	content_hash = _compute_content_hash()
@@ -95,6 +97,10 @@ func get_reward(id := "chest_reward") -> Dictionary:
 	return rewards.get(id, {})
 
 
+func get_treasure(id: String) -> Dictionary:
+	return treasures.get(id, {})
+
+
 func _reset() -> void:
 	manifest.clear()
 	pieces.clear()
@@ -108,6 +114,7 @@ func _reset() -> void:
 	boards.clear()
 	matches.clear()
 	rewards.clear()
+	treasures.clear()
 	errors.clear()
 	content_hash = ""
 	loaded = false
@@ -192,9 +199,13 @@ func _validate() -> void:
 	for reward_id in rewards:
 		_validate_reward(reward_id, rewards[reward_id])
 
+	for id in treasures:
+		_validate_treasure(id, treasures[id])
+
 	for id in abilities:
 		if _contains_revive(abilities[id]):
 			_error("ability '%s': revive is disabled in v0.5" % id)
+		_validate_treasure_grants(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
 		_validate_keyword(id, keywords[id])
@@ -233,6 +244,64 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 func _validate_keyword(id: String, data: Dictionary) -> void:
 	var label := "keyword '%s'" % id
 	_require(data, ["name_key", "description_key"], label)
+
+
+func _validate_treasure(id: String, data: Dictionary) -> void:
+	var label := "treasure '%s'" % id
+	_require(data, ["name_key", "description_key"], label)
+	if data.has("type") and str(data.get("type", "")) != "treasure":
+		_error("%s: type must be 'treasure'" % label)
+	if data.has("unique") and typeof(data.get("unique")) != TYPE_BOOL:
+		_error("%s: unique must be bool" % label)
+	if data.has("effects"):
+		_validate_treasure_effects(data.get("effects"), label)
+
+
+## 宝器效果：effects 是带 type 的对象数组；attack_modifier 可带 range_bonus（非负数字）。
+func _validate_treasure_effects(raw, label: String) -> void:
+	if typeof(raw) != TYPE_ARRAY:
+		_error("%s: effects must be an array" % label)
+		return
+	for effect in raw:
+		if typeof(effect) != TYPE_DICTIONARY:
+			_error("%s: effects entries must be objects" % label)
+			continue
+		var effect_type := str(effect.get("type", ""))
+		if effect_type == "":
+			_error("%s: effect missing type" % label)
+			continue
+		if effect_type != "attack_modifier":
+			_error("%s: unknown treasure effect '%s'" % [label, effect_type])
+			continue
+		if effect.has("range_bonus"):
+			var bonus = effect.get("range_bonus")
+			if typeof(bonus) != TYPE_INT and typeof(bonus) != TYPE_FLOAT:
+				_error("%s: effect range_bonus must be numeric" % label)
+			elif float(bonus) < 0.0:
+				_error("%s: effect range_bonus must be >= 0" % label)
+
+
+## 技能数据里的 treasure_grants：[{treasure_id, chance}]；宝器必须存在，概率 0..1。
+func _validate_treasure_grants(data: Dictionary, label: String) -> void:
+	if not data.has("treasure_grants"):
+		return
+	var grants = data.get("treasure_grants")
+	if typeof(grants) != TYPE_ARRAY:
+		_error("%s: treasure_grants must be an array" % label)
+		return
+	for grant in grants:
+		if typeof(grant) != TYPE_DICTIONARY:
+			_error("%s: treasure_grants entries must be objects" % label)
+			continue
+		var treasure_id := str(grant.get("treasure_id", ""))
+		if treasure_id == "" or not treasures.has(treasure_id):
+			_error("%s: unknown treasure '%s'" % [label, treasure_id])
+		if grant.has("chance"):
+			var chance = grant.get("chance")
+			if typeof(chance) != TYPE_INT and typeof(chance) != TYPE_FLOAT:
+				_error("%s: treasure grant chance must be numeric" % label)
+			elif float(chance) < 0.0 or float(chance) > 1.0:
+				_error("%s: treasure grant chance must be 0..1" % label)
 
 
 func _validate_hero(id: String, data: Dictionary) -> void:

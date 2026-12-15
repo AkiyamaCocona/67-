@@ -115,6 +115,10 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 			var bench_keywords = entry.get("keywords", {})
 			if typeof(bench_keywords) == TYPE_DICTIONARY and not (bench_keywords as Dictionary).is_empty():
 				piece_entry["keywords"] = (bench_keywords as Dictionary).duplicate(true)
+			# 宝器（装备 id）；未装备时不带。
+			var bench_treasure := str(entry.get("treasure_id", ""))
+			if bench_treasure != "":
+				piece_entry["treasure_id"] = bench_treasure
 			out.append(piece_entry)
 		else:
 			out.append({})
@@ -153,6 +157,7 @@ static func _capture_unit(unit) -> Dictionary:
 		"bonuses": unit.bonuses.duplicate(true),
 		"ability_bonuses": unit.ability_bonuses.duplicate(true),
 		"enhancements": unit.enhancements.duplicate(),
+		"treasure_id": str(unit.treasure_id),
 		"attack_pattern": unit.attack_pattern,
 		"move_pattern": unit.move_pattern,
 		"damage_bonus": unit.damage_bonus,

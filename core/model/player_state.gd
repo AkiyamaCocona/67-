@@ -252,7 +252,8 @@ func set_bench_piece(
 	bonuses: Dictionary = {},
 	enhancements: Array = [],
 	stealth := 0,
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	treasure_id := ""
 ) -> bool:
 	if not is_valid_bench_index(index):
 		return false
@@ -276,8 +277,16 @@ func set_bench_piece(
 	# 关键词层数（反伤数值等）；空时不写入，保持旧条目形状。
 	if typeof(keywords) == TYPE_DICTIONARY and not (keywords as Dictionary).is_empty():
 		entry["keywords"] = (keywords as Dictionary).duplicate(true)
+	# 宝器（装备 id）；未装备时不写入。
+	if str(treasure_id) != "":
+		entry["treasure_id"] = str(treasure_id)
 	bench[index] = entry
 	return true
+
+
+## 备战席棋子的宝器 id；非棋子/未装备返回空。
+func bench_treasure(index: int) -> String:
+	return str(bench_entry(index).get("treasure_id", ""))
 
 
 ## 备战席棋子的关键词层数；非棋子/没有记录返回空。

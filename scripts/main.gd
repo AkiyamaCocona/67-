@@ -22,12 +22,14 @@ const CHEST_REWARD_SCRIPT := preload("res://scripts/ui/chest_reward_view.gd")
 const CHEST_ANIMATION_SCRIPT := preload("res://scripts/ui/chest_animation.gd")
 const RESULT_VIEW_SCRIPT := preload("res://scripts/ui/match_result_view.gd")
 const HERO_SKILL_MENU_SCRIPT := preload("res://scripts/ui/hero_skill_menu.gd")
+const TREASURE_MENU_SCRIPT := preload("res://scripts/ui/treasure_menu.gd")
 const PIECE_INFO_SCRIPT := preload("res://scripts/ui/piece_info_panel.gd")
 const TARGETING_FOCUS_SCRIPT := preload("res://scripts/ui/targeting_focus_overlay.gd")
 const PIECE_INFO_WIRING_SCRIPT := preload("res://scripts/main_piece_info.gd")
 const CLOUD_WIRING_SCRIPT := preload("res://scripts/main_cloud_targeting.gd")
 const SKILL_TARGETING_SCRIPT := preload("res://scripts/main_skill_targeting.gd")
 const SKILL_ENTRIES_SCRIPT := preload("res://scripts/main_skill_entries.gd")
+const TREASURE_ENTRIES_SCRIPT := preload("res://scripts/main_treasure_entries.gd")
 const SKILL_MENU_SCRIPT := preload("res://scripts/main_skill_menu.gd")
 const CHEST_OVERLAY_SCRIPT := preload("res://scripts/main_chest_overlay.gd")
 const CHEST_FLIGHT_SCRIPT := preload("res://scripts/main_chest_flight.gd")
@@ -110,6 +112,8 @@ var _chest_online_open_pending := false
 var _chest_flight_active := false
 var _result_view: Control
 var _skill_menu: Control
+## 宝器栏：右键已装备宝器的本方棋子时在左侧弹出（左侧放不下时叠在技能栏上/下）。
+var _treasure_menu: Control
 var _skill_side := ""
 ## 当前技能栏的主人：hero / piece；piece 时用 unit_id（猴哥筋斗云）。
 var _skill_actor_kind := ""
@@ -126,6 +130,8 @@ var _cloud_wiring = null
 var _skill_targeting = null
 ## 技能条目组装与技能栏交互。
 var _skill_entries = null
+## 宝器栏条目组装（读 ConfigDB 宝器数据 + 单位宝器槽）。
+var _treasure_entries = null
 var _skill_menu_wiring = null
 ## 宝箱浮层接线与奖励飞行。
 var _chest_wiring = null

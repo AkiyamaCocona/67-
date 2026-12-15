@@ -5,6 +5,7 @@ extends RefCounted
 
 const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
 var _f = null
 
@@ -92,6 +93,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 
 
 func _infer_attack_visual(state, units_before: Dictionary, acted_before: Dictionary) -> Dictionary:
+	var treasures: Dictionary = _f.director.treasures if _f != null and _f.director != null else {}
 	for attacker in state.get_units():
 		if attacker == null or not attacker.has_acted_this_turn:
 			continue
@@ -108,7 +110,7 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 			if after != null and after_hp >= before_hp:
 				continue
 			var target_pos: Vector2i = target_info.get("pos", Vector2i.ZERO)
-			if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos):
+			if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos, treasures):
 				continue
 			var damage := maxi(0, before_hp - maxi(0, after_hp))
 			if damage <= 0:
@@ -119,11 +121,12 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 				and int(attacker_info.get("mark_turns", 0)) > 0 \
 				and str(attacker_info.get("mark_target", "")) == str(target_id):
 				bonus = 2
+			var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
 			return {
 				"attacker": attacker_id,
 				"target": str(target_id),
 				"damage": damage,
-				"ranged": attacker.rng > 1,
+				"ranged": int(profile.get("rng", attacker.rng)) > 1,
 				"huoyan_bonus": bonus,
 			}
 	return {}

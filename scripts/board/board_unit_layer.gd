@@ -226,7 +226,8 @@ func play_cloud_move(
 	from_cell: Vector2i,
 	to_cell: Vector2i,
 	duration := 0.46,
-	learned_text := ""
+	learned_text := "",
+	extra_learned_text := ""
 ) -> float:
 	var view = unit_views.get(unit_id, null)
 	if not is_instance_valid(view):
@@ -268,7 +269,9 @@ func play_cloud_move(
 		duration
 	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_callback(
-		Callable(self, "_finish_cloud_move").bind(unit_id, view, learned_text)
+		Callable(self, "_finish_cloud_move").bind(
+			unit_id, view, learned_text, extra_learned_text
+		)
 	)
 	unit_tweens[unit_id] = tween
 	return duration
@@ -286,11 +289,13 @@ func _step_cloud_view(
 	view.position = from.lerp(to, t) + arc * sin(PI * t)
 
 
-func _finish_cloud_move(unit_id: String, view, learned_text := "") -> void:
+func _finish_cloud_move(
+	unit_id: String, view, learned_text := "", extra_learned_text := ""
+) -> void:
 	_b._animated_units.erase(unit_id)
 	layout_unit_view(unit_id, view)
-	if learned_text != "":
-		_b.spawn_enhancement_learned_at(unit_id, learned_text)
+	if learned_text != "" or extra_learned_text != "":
+		_b.spawn_enhancement_learned_at(unit_id, learned_text, extra_learned_text)
 
 
 ## 用权威状态（或快照）覆盖棋盘上所有单位视图的坐标。

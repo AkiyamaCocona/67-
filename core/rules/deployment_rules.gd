@@ -146,6 +146,7 @@ static func deploy_from_bench(
 	var enhancements: Array[String] = player.bench_enhancements(bench_index)
 	var stealth: int = player.bench_stealth(bench_index)
 	var keywords: Dictionary = player.bench_keywords(bench_index)
+	var treasure_id: String = player.bench_treasure(bench_index)
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -161,7 +162,7 @@ static func deploy_from_bench(
 	var unit_id := _next_unit_id(player, piece_id)
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
-		enhancements, stealth, abilities, keywords
+		enhancements, stealth, abilities, keywords, treasure_id
 	)
 	unit.entry_seq = state.next_entry_seq()
 	if not state.board.place(unit_id, cell):
@@ -247,7 +248,8 @@ static func _make_unit(
 	enhancements: Array = [],
 	stealth := 0,
 	abilities: Dictionary = {},
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	treasure_id := ""
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
@@ -256,6 +258,7 @@ static func _make_unit(
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
 	unit.set_enhancements(enhancements)
 	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
+	unit.equip_treasure(str(treasure_id))
 	if int(stealth) > 0:
 		unit.begin_stealth(int(stealth))
 	StealthRulesScript.apply_on_deploy(unit, abilities)

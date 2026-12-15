@@ -6,7 +6,7 @@ extends RefCounted
 ## - 英雄 → 敌方普通棋子：伤害 = 攻击方左上角星级（当前商店等级）。
 ## - 普通棋子 → 敌方普通棋子：伤害 = 普通伤害管线（以自身 ATK 为基础）。
 ## - 普通棋子 → 英雄：伤害 = 普通棋子 rarity 点数，直接扣英雄 HP。
-## - 攻击距离沿用单位数据的 rng + attack_pattern；本阶段不做视线阻挡。
+## - 攻击距离沿用单位数据的 rng + attack_pattern（可被宝器 TreasureRules.effective_attack 加 range_bonus）；本阶段不做视线阻挡。
 ## - 攻击消耗本回合四选一行动；英雄死亡立即结束对局；普通棋子死亡永久移除。
 ##
 ## 纯逻辑，不读输入、不碰视图、不执行网络。
@@ -14,6 +14,7 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
@@ -43,19 +44,31 @@ static func can_start_attack(state, unit_id: String) -> bool:
 
 ## 当前可攻击目标：cell -> unit_id。
 ## 英雄可打敌方英雄/普通棋子；普通棋子只能打敌方普通棋子。
-static func attack_targets(state, attacker) -> Dictionary:
-	return _apply_taunt(state, attacker, _legal_attack_targets(state, attacker))
+static func attack_targets(state, attacker, treasures := {}) -> Dictionary:
+	return _apply_taunt(state, attacker, _legal_attack_targets(state, attacker, treasures))
+
+
+## 攻击者射程覆盖的棋盘格（纯几何：不按目标、嘲讽、隐身过滤）。
+## 供瞄准时的范围底色显示；与合法目标校验共用 TargetingRules 的形状/射程。
+static func attack_range_cells(state, attacker, treasures := {}) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if state == null or state.board == null or attacker == null:
+		return result
+	for cell in TargetingRulesScript.attack_cells(attacker, treasures):
+		if state.board.is_inside(cell):
+			result.append(cell)
+	return result
 
 
 ## 不考虑嘲讽时的合法攻击目标：cell -> unit_id。
-static func _legal_attack_targets(state, attacker) -> Dictionary:
+static func _legal_attack_targets(state, attacker, treasures := {}) -> Dictionary:
 	var result: Dictionary = {}
 	if state == null or state.board == null or attacker == null:
 		return result
 	if not _can_act_now(state, attacker):
 		return result
 
-	for cell in TargetingRulesScript.attack_cells(attacker):
+	for cell in TargetingRulesScript.attack_cells(attacker, treasures):
 		if not state.board.is_inside(cell):
 			continue
 		var target_id: String = state.board.unit_at(cell)
@@ -67,7 +80,7 @@ static func _legal_attack_targets(state, attacker) -> Dictionary:
 		# 隐身法：不能被敌方直接指向；火眼金睛 truesight 例外。
 		if StealthRulesScript.blocks_targeting(attacker.side, target, attacker):
 			continue
-		if not TargetingRulesScript.can_attack_unit(attacker, target):
+		if not TargetingRulesScript.can_attack_unit(attacker, target, treasures):
 			continue
 		result[cell] = target_id
 	return result
@@ -75,21 +88,21 @@ static func _legal_attack_targets(state, attacker) -> Dictionary:
 
 ## 射程内生效中的嘲讽者：cell -> unit_id。
 ## UI 在玩家试图绕过嘲讽时用它闪烁提示；taunt_immune 的攻击者不受限制。
-static func taunt_targets(state, attacker) -> Dictionary:
+static func taunt_targets(state, attacker, treasures := {}) -> Dictionary:
 	if KeywordRulesScript.is_taunt_immune(attacker):
 		return {}
-	return _taunt_cells_of(state, _legal_attack_targets(state, attacker))
+	return _taunt_cells_of(state, _legal_attack_targets(state, attacker, treasures))
 
 
 ## 目标本来合法，只因射程内存在生效嘲讽而不可选（UI 提示用）。
-static func blocked_by_taunt(state, attacker, target) -> bool:
+static func blocked_by_taunt(state, attacker, target, treasures := {}) -> bool:
 	if state == null or attacker == null or target == null:
 		return false
 	if KeywordRulesScript.is_taunt_immune(attacker):
 		return false
 	if KeywordRulesScript.taunt_active(target):
 		return false
-	var legal := _legal_attack_targets(state, attacker)
+	var legal := _legal_attack_targets(state, attacker, treasures)
 	if not legal.values().has(str(target.battle_unit_id)):
 		return false
 	return not _taunt_cells_of(state, legal).is_empty()
@@ -106,10 +119,10 @@ static func _taunt_cells_of(state, targets: Dictionary) -> Dictionary:
 
 
 ## 攻击是否合法。UI 的准星和房主的命令校验共用这一套。
-static func can_attack(state, attacker, target) -> bool:
+static func can_attack(state, attacker, target, treasures := {}) -> bool:
 	if target == null:
 		return false
-	var allowed := attack_targets(state, attacker)
+	var allowed := attack_targets(state, attacker, treasures)
 	return allowed.values().has(str(target.battle_unit_id))
 
 
@@ -151,7 +164,9 @@ static func hero_damage_for(state, attacker) -> int:
 
 
 ## 执行一次攻击。返回 ok / error_code / damage / target_hp / ranged / winner / events。
-static func apply_attack(state, attacker_id: String, target_id: String) -> Dictionary:
+static func apply_attack(
+	state, attacker_id: String, target_id: String, treasures := {}
+) -> Dictionary:
 	if state == null:
 		return _fail(ERR_NO_MATCH)
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
@@ -172,10 +187,10 @@ static func apply_attack(state, attacker_id: String, target_id: String) -> Dicti
 		return _fail(ERR_INVALID_TARGET)
 	if attacker.side == target.side:
 		return _fail(ERR_WRONG_SIDE)
-	if not TargetingRulesScript.can_attack_unit(attacker, target):
+	if not TargetingRulesScript.can_attack_unit(attacker, target, treasures):
 		return _fail(ERR_OUT_OF_RANGE)
 	# 嘲讽：射程内有可攻击的嘲讽者时不能打别人。
-	var allowed := attack_targets(state, attacker)
+	var allowed := attack_targets(state, attacker, treasures)
 	if not allowed.values().has(target.battle_unit_id):
 		return _fail(ERR_TAUNT)
 
@@ -189,7 +204,8 @@ static func apply_attack(state, attacker_id: String, target_id: String) -> Dicti
 	var blocked := bool(resolution.get("blocked", false))
 	var reported := 0 if blocked else damage
 
-	var ranged: bool = attacker.rng > 1
+	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
+	var ranged: bool = int(profile.get("rng", attacker.rng)) > 1
 	var events: Array[Dictionary] = [{
 		"type": "unit_attack",
 		"attacker_id": attacker_id,

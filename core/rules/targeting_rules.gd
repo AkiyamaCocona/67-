@@ -4,7 +4,10 @@ extends RefCounted
 ## 攻击范围：
 ## - attack_pattern = "any"：切比雪夫距离（1 星 rng=1 → 周围 8 格）
 ## - attack_pattern = "orthogonal"：曼哈顿距离（默认）
-## - attack_pattern = "forward_arc"：只打正前方三格（左上/正前/右上），目前按 rng=1 定义
+## - attack_pattern = "forward_arc"：正前方 rng 行 × 3 列（横向 ±1）
+## 宝器可通过 TreasureRules.effective_attack 给有效 rng 加值（形状不变）。
+
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
 ## 前方 = 朝对手英雄初始位置：player 向上（-1），enemy 向下（+1）。
 const FORWARD_ARC := "forward_arc"
@@ -18,16 +21,18 @@ const ORTHOGONAL := [
 ]
 
 
-static func attack_cells(unit) -> Array[Vector2i]:
+static func attack_cells(unit, treasures := {}) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if unit == null:
 		return result
+	var profile: Dictionary = TreasureRulesScript.effective_attack(unit, treasures)
+	var pattern := str(profile.get("attack_pattern", "orthogonal"))
+	var radius := maxi(1, int(profile.get("rng", 1)))
 
-	if str(unit.attack_pattern) == FORWARD_ARC:
-		return _forward_arc_cells(unit)
+	if pattern == FORWARD_ARC:
+		return _forward_arc_cells(unit, radius)
 
-	var radius := maxi(1, unit.rng)
-	if unit.attack_pattern == "any":
+	if pattern == "any":
 		for dx in range(-radius, radius + 1):
 			for dy in range(-radius, radius + 1):
 				if dx == 0 and dy == 0:
@@ -45,24 +50,29 @@ static func attack_cells(unit) -> Array[Vector2i]:
 	return result
 
 
-static func is_in_attack_range(attacker, target) -> bool:
+static func is_in_attack_range(attacker, target, treasures := {}) -> bool:
 	if attacker == null or target == null:
 		return false
 	if not attacker.is_alive() or not target.is_alive():
 		return false
-	return is_in_attack_range_to_cell(attacker, target.pos)
+	return is_in_attack_range_to_cell(attacker, target.pos, treasures)
 
 
 ## 只看攻击者射程与目标坐标，不检查目标是否存活。
 ## 联机动画需要根据快照反推“攻击了哪个已经被移除的单位”时使用。
-static func is_in_attack_range_to_cell(attacker, target_pos: Vector2i) -> bool:
+static func is_in_attack_range_to_cell(attacker, target_pos: Vector2i, treasures := {}) -> bool:
 	if attacker == null:
 		return false
+	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
+	var pattern := str(profile.get("attack_pattern", "orthogonal"))
+	var radius := maxi(1, int(profile.get("rng", 1)))
 	var delta: Vector2i = target_pos - attacker.pos
-	if str(attacker.attack_pattern) == FORWARD_ARC:
-		return delta.y == forward_sign(attacker) and absi(delta.x) <= FORWARD_ARC_HALF_WIDTH
-	var radius := maxi(1, attacker.rng)
-	if attacker.attack_pattern == "any":
+	if pattern == FORWARD_ARC:
+		var depth: int = delta.y * forward_sign(attacker)
+		if depth < 1 or depth > radius:
+			return false
+		return absi(delta.x) <= FORWARD_ARC_HALF_WIDTH
+	if pattern == "any":
 		return maxi(absi(delta.x), absi(delta.y)) <= radius
 	return absi(delta.x) + absi(delta.y) <= radius
 
@@ -74,32 +84,36 @@ static func forward_sign(unit) -> int:
 	return -1
 
 
-## 前方三格（rng=1）；目前 forward_arc 不支持更大射程。
-static func _forward_arc_cells(unit) -> Array[Vector2i]:
+## 正前方 rng 行 × 3 列（横向 ±1）：rng=1 为前方三格，rng=2 为前方 2 行 × 3 列。
+static func _forward_arc_cells(unit, radius := 1) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var forward := forward_sign(unit)
-	for lateral in range(-FORWARD_ARC_HALF_WIDTH, FORWARD_ARC_HALF_WIDTH + 1):
-		result.append(unit.pos + Vector2i(lateral, forward))
+	var depth := maxi(1, radius)
+	for step in range(1, depth + 1):
+		for lateral in range(-FORWARD_ARC_HALF_WIDTH, FORWARD_ARC_HALF_WIDTH + 1):
+			result.append(unit.pos + Vector2i(lateral, forward * step))
 	return result
 
 
-static func can_attack_unit(attacker, target) -> bool:
+static func can_attack_unit(attacker, target, treasures := {}) -> bool:
 	if attacker == null or target == null:
 		return false
 	if attacker.side == target.side:
 		return false
-	return is_in_attack_range(attacker, target)
+	return is_in_attack_range(attacker, target, treasures)
 
 
-static func enemy_cells_in_range(board, attacker, units_by_id: Dictionary) -> Dictionary:
+static func enemy_cells_in_range(
+	board, attacker, units_by_id: Dictionary, treasures := {}
+) -> Dictionary:
 	var result: Dictionary = {}
-	for cell in attack_cells(attacker):
+	for cell in attack_cells(attacker, treasures):
 		if not board.is_inside(cell):
 			continue
 		var unit_id: String = board.unit_at(cell)
 		if unit_id == "":
 			continue
 		var target = units_by_id.get(unit_id, null)
-		if target != null and can_attack_unit(attacker, target):
+		if target != null and can_attack_unit(attacker, target, treasures):
 			result[cell] = unit_id
 	return result

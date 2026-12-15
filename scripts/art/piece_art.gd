@@ -134,6 +134,7 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 ## opts: active(bool), sick(bool), first_strike(bool), ghost(bool), enemy(bool),
 ##       stealth(bool), keywords(Dictionary id→层数), font(Font)
 ## 描边颜色优先级：敌方暗红 > 可行动（先攻荧光绿 / 普通绿色）> 常态金色。
+## 先攻不再画右上小旗：词条已由「先」字关键词印章表示，只保留荧光绿描边。
 static func draw_board_token(
 	canvas: CanvasItem,
 	rect: Rect2,
@@ -235,14 +236,6 @@ static func draw_board_token(
 			rect.position + Vector2(s * 0.815, s * 0.185),
 			s * 0.135,
 			pal
-		)
-	elif first_strike:
-		MARKS.draw_first_strike_flag(
-			canvas,
-			rect.position + Vector2(s * 0.815, s * 0.185),
-			s * 0.135,
-			pal,
-			BORDER_FIRST_STRIKE
 		)
 
 	# 关键词印章：画在烟雾与状态标记之上，任何盘面都保持可读。

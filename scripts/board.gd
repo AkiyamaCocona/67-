@@ -131,6 +131,7 @@ var _held_units: Dictionary = {}
 var _move_targets: Dictionary = {}
 var _place_targets: Dictionary = {}
 var _skill_targets: Dictionary = {}
+var _attack_range_cells: Dictionary = {}
 var _popups = null
 var _combat_fx = null
 
@@ -235,6 +236,7 @@ func set_locked(value: bool) -> void:
 		clear_move_targets()
 		clear_place_targets()
 		clear_skill_targets()
+		clear_attack_range_cells()
 
 
 func is_locked() -> bool:
@@ -287,6 +289,19 @@ func set_place_targets(cells: Array) -> void:
 
 func clear_place_targets() -> void:
 	_interaction.clear_place_targets()
+
+
+## 攻击瞄准范围：给射程内的格子铺一层淡红底色（只做显示，位于棋子下层）。
+func set_attack_range_cells(cells: Array) -> void:
+	_interaction.set_attack_range_cells(cells)
+
+
+func clear_attack_range_cells() -> void:
+	_interaction.clear_attack_range_cells()
+
+
+func has_attack_range_cells() -> bool:
+	return _interaction.has_attack_range_cells()
 
 
 func set_skill_targets(cells: Array, show_tile := true) -> void:
@@ -510,13 +525,18 @@ func play_cloud_move(
 	from_cell: Vector2i,
 	to_cell: Vector2i,
 	duration := 0.46,
-	learned_text := ""
+	learned_text := "",
+	extra_learned_text := ""
 ) -> float:
-	return _units.play_cloud_move(unit_id, from_cell, to_cell, duration, learned_text)
+	return _units.play_cloud_move(
+		unit_id, from_cell, to_cell, duration, learned_text, extra_learned_text
+	)
 
 
-func spawn_enhancement_learned_at(unit_id: String, text: String) -> void:
-	_popups.spawn_enhancement_learned_at(self, unit_id, text)
+func spawn_enhancement_learned_at(
+	unit_id: String, text: String, extra_text := ""
+) -> void:
+	_popups.spawn_enhancement_learned_at(self, unit_id, text, extra_text)
 
 
 ## 用权威状态（或快照）覆盖棋盘上所有单位视图的坐标。

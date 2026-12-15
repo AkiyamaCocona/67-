@@ -360,6 +360,8 @@ func setup_attack_gesture() -> void:
 	if state == null or not is_instance_valid(_m._board) \
 		or not is_instance_valid(_m._attack_arrow):
 		return
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var treasures: Dictionary = config.treasures if config != null else {}
 	_m._attack_gesture = _m.ATTACK_GESTURE_SCRIPT.new()
 	_m._attack_gesture.name = "AttackGesture"
 	_m.add_child(_m._attack_gesture)
@@ -368,7 +370,8 @@ func setup_attack_gesture() -> void:
 		state,
 		_m._attack_arrow,
 		Callable(self, "can_attack_now"),
-		Callable(_m, "_clear_board_selection")
+		Callable(_m, "_clear_board_selection"),
+		treasures
 	)
 	_m._attack_gesture.attack_requested.connect(on_attack_requested)
 	_m._attack_gesture.attack_blocked_by_taunt.connect(on_attack_blocked_by_taunt)
@@ -401,8 +404,10 @@ func on_attack_blocked_by_taunt(attacker_id: String, target_id: String) -> void:
 	if attacker == null or target == null:
 		return
 	_last_taunt_hint_msec = now
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var treasures: Dictionary = config.treasures if config != null else {}
 	var taunt_cells: Array = []
-	for cell in AttackRulesScript.taunt_targets(state, attacker):
+	for cell in AttackRulesScript.taunt_targets(state, attacker, treasures):
 		taunt_cells.append(cell)
 	if not taunt_cells.is_empty():
 		_m._board.flash_taunt_cells(taunt_cells)

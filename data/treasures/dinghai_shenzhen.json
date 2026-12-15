@@ -1,0 +1,12 @@
+{
+  "id": "dinghai_shenzhen",
+  "schema_version": 3,
+  "type": "treasure",
+  "name_key": "treasure.dinghai_shenzhen.name",
+  "description_key": "treasure.dinghai_shenzhen.desc",
+  "unique": true,
+  "effects": [
+    { "type": "attack_modifier", "range_bonus": 1 }
+  ],
+  "visual": { "motif": "staff" }
+}

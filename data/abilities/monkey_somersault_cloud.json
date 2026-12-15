@@ -20,8 +20,11 @@
   ],
   "enhancement_pools": {
     "1": ["monkey_enhance_yinshen", "monkey_enhance_huoyan", "monkey_enhance_qishier"],
-    "2": ["monkey_enhance_ruyi", "monkey_enhance_santou", "monkey_enhance_dingshen"],
+    "2": ["monkey_enhance_santou", "monkey_enhance_dingshen"],
     "3": ["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao"]
   },
+  "treasure_grants": [
+    { "treasure_id": "dinghai_shenzhen", "chance": 1.0 }
+  ],
   "visual": { "skill": "somersault_cloud" }
 }

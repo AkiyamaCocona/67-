@@ -60,6 +60,7 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 		var enhancements := _merge_enhancements(selected)
 		var stealth := _merge_stealth(selected)
 		var keywords := _merge_keywords(selected)
+		var treasure_id := _merge_treasure(selected)
 		var sources: Array = []
 		for copy in selected:
 			sources.append({
@@ -72,7 +73,8 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			_remove_copy(state, player, copy)
 		var next_star := current_star + 1
 		var placement := _place_merged(
-			state, side, player, piece_id, next_star, bonuses, enhancements, stealth, keywords
+			state, side, player, piece_id, next_star, bonuses, enhancements, stealth, keywords,
+			treasure_id
 		)
 		placement["side"] = side
 		placement["from_star"] = current_star
@@ -81,6 +83,7 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 		placement["enhancements"] = enhancements
 		placement["stealth"] = stealth
 		placement["keywords"] = keywords.duplicate(true)
+		placement["treasure_id"] = treasure_id
 		placement["sources"] = sources
 		merges.append(placement.duplicate(true))
 		if str(placement.get("kind", "")) == "recycled":
@@ -127,6 +130,7 @@ static func place_pending(
 	var stealth: int = maxi(0, int(pending.get("stealth", 0)))
 	var keywords: Dictionary = pending.get("keywords", {}) \
 		if typeof(pending.get("keywords", {})) == TYPE_DICTIONARY else {}
+	var treasure_id := str(pending.get("treasure_id", ""))
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -139,7 +143,7 @@ static func place_pending(
 	var unit_id := _next_unit_id(player, piece_id)
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
-		enhancements, stealth, abilities, keywords
+		enhancements, stealth, abilities, keywords, treasure_id
 	)
 	unit.entry_seq = state.next_entry_seq()
 	if not state.board.place(unit_id, cell):
@@ -199,6 +203,7 @@ static func _collect_copies(
 			"enhancements": unit.enhancements.duplicate(),
 			"stealth": int(unit.active_stealth_turns()),
 			"keywords": unit.keyword_stacks.duplicate(true),
+			"treasure_id": str(unit.treasure_id),
 		})
 
 	player.ensure_bench()
@@ -216,6 +221,7 @@ static func _collect_copies(
 			"enhancements": player.bench_enhancements(i),
 			"stealth": player.bench_stealth(i),
 			"keywords": bench_keywords,
+			"treasure_id": player.bench_treasure(i),
 		})
 	return copies
 
@@ -242,13 +248,14 @@ static func _place_merged(
 	bonuses: Dictionary,
 	enhancements: Array = [],
 	stealth := 0,
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	treasure_id := ""
 ) -> Dictionary:
 	player.ensure_bench()
 	var bench_index: int = player.first_empty_bench_for_merge()
 	if bench_index >= 0:
 		if player.set_bench_piece(
-			bench_index, piece_id, star, bonuses, enhancements, stealth, keywords
+			bench_index, piece_id, star, bonuses, enhancements, stealth, keywords, treasure_id
 		):
 			return {
 				"ok": true,
@@ -260,6 +267,7 @@ static func _place_merged(
 				"enhancements": enhancements.duplicate(),
 				"stealth": int(stealth),
 				"keywords": keywords.duplicate(true),
+				"treasure_id": str(treasure_id),
 			}
 
 	if pending_cells(state, side).is_empty():
@@ -284,6 +292,8 @@ static func _place_merged(
 	}
 	if not keywords.is_empty():
 		state.pending_merge["keywords"] = keywords.duplicate(true)
+	if str(treasure_id) != "":
+		state.pending_merge["treasure_id"] = str(treasure_id)
 	return {
 		"ok": true,
 		"error_code": "",
@@ -293,6 +303,7 @@ static func _place_merged(
 		"enhancements": enhancements.duplicate(),
 		"stealth": int(stealth),
 		"keywords": keywords.duplicate(true),
+		"treasure_id": str(treasure_id),
 	}
 
 
@@ -308,7 +319,8 @@ static func _make_unit(
 	enhancements: Array = [],
 	stealth := 0,
 	abilities: Dictionary = {},
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	treasure_id := ""
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
@@ -317,6 +329,7 @@ static func _make_unit(
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
 	unit.set_enhancements(enhancements)
 	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
+	unit.equip_treasure(str(treasure_id))
 	if int(stealth) > 0:
 		unit.begin_stealth(int(stealth))
 	StealthRulesScript.apply_on_deploy(unit, abilities)
@@ -350,6 +363,15 @@ static func _merge_enhancements(selected: Array) -> Array:
 			if enhancement_id != "" and not merged.has(enhancement_id):
 				merged.append(enhancement_id)
 	return merged
+
+
+## 三合保留宝器：取合并来源里第一件非空宝器（唯一同名宝器，天然只有一把）。
+static func _merge_treasure(selected: Array) -> String:
+	for copy in selected:
+		var treasure_id := str(copy.get("treasure_id", ""))
+		if treasure_id != "":
+			return treasure_id
+	return ""
 
 
 ## 三合关键词：取并集；可叠加的（反伤）数值相加，其余只留 1 层。

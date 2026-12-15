@@ -152,6 +152,23 @@ func layout() -> void:
 		var actor = state.find_unit(_m._skill_unit_id) if state != null else null
 		_m._skill_menu.reposition(_m._skill_actor_global_rect(actor), s, ui)
 
+	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
+		var state = _m._current_match_state()
+		var actor = state.find_unit(_m._skill_unit_id) if state != null else null
+		var treasure: Dictionary = {}
+		if actor != null and _m._treasure_entries != null:
+			treasure = _m._treasure_entries.treasure_entry(actor)
+		if treasure.is_empty():
+			_m._treasure_menu.hide_menu(false)
+		else:
+			var skill_showing: bool = is_instance_valid(_m._skill_menu) \
+				and _m._skill_menu.is_showing()
+			var skill_rect: Rect2 = _m._skill_menu.panel_global_rect() \
+				if skill_showing else Rect2()
+			_m._treasure_menu.reposition(
+				treasure, _m._skill_actor_global_rect(actor), skill_rect, skill_showing, s, ui
+			)
+
 	if is_instance_valid(_m._chest_reward):
 		_m._chest_reward.layout_for(s, ui)
 

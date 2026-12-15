@@ -143,7 +143,8 @@ static func _apply_bench(player, bench: Variant) -> void:
 			entry.get("bonuses", {}),
 			entry.get("enhancements", []),
 			maxi(0, int(entry.get("stealth", 0))),
-			bench_keywords if typeof(bench_keywords) == TYPE_DICTIONARY else {}
+			bench_keywords if typeof(bench_keywords) == TYPE_DICTIONARY else {},
+			str(entry.get("treasure_id", ""))
 		)
 
 
@@ -213,6 +214,7 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	for ability in info.get("abilities", []):
 		unit.abilities.append(str(ability))
 	unit.set_enhancements(info.get("enhancements", []))
+	unit.treasure_id = str(info.get("treasure_id", ""))
 
 	unit.alive = bool(info.get("alive", unit.hp > 0)) and unit.hp > 0
 	unit.has_acted_this_turn = bool(info.get("acted", unit.has_acted_this_turn))
