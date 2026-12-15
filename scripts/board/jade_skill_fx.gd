@@ -26,6 +26,7 @@ var _damage := 0
 var _honorable := false
 var _bonus_after := 0
 var _bonus_delta := 0
+var _target_hp := -1
 var _time := 0.0
 var _board = null
 var _target_id := ""
@@ -50,7 +51,8 @@ func play(
 	damage: int,
 	honorable: bool,
 	bonus_after: int,
-	bonus_delta: int
+	bonus_delta: int,
+	target_hp := -1
 ) -> void:
 	_board = board
 	_target_id = target_id
@@ -58,6 +60,7 @@ func play(
 	_honorable = honorable
 	_bonus_after = maxi(0, bonus_after)
 	_bonus_delta = maxi(0, bonus_delta)
+	_target_hp = target_hp
 	_cell = maxf(28.0, cell_size)
 	var inv := get_global_transform().affine_inverse()
 	_from = inv * from_global
@@ -93,12 +96,16 @@ func _process(delta: float) -> void:
 func _on_impact() -> void:
 	if _board == null:
 		return
+	# 数值与命中表现同帧：HP 徽记、红闪、伤害数字一起出现。
+	if _target_hp >= 0:
+		_board.apply_unit_hp(_target_id, _target_hp)
 	var intensity: float = _board.hit_intensity(_target_id, _damage, _honorable)
 	_board.play_unit_hit(_target_id, _damage, _honorable)
 	_board.spawn_damage_number_at(
 		get_global_transform() * _to, _damage, _cell * 1.05,
 		intensity, JADE_LIGHT, Color(0.28, 0.21, 0.10, 0.95)
 	)
+	_board.release_unit(_target_id)
 
 
 func _draw() -> void:

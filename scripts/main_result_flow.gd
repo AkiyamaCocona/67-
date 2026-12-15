@@ -105,6 +105,7 @@ func on_rematch_pressed() -> void:
 	if is_instance_valid(_m._drag_layer):
 		_m._drag_layer.cancel()
 	_m._pending_merge_events.clear()
+	_m._combat_visuals.reset()
 	if _m._online:
 		if is_instance_valid(_m._online_turn_flow) \
 			and not _m._online_turn_flow.request_rematch():
@@ -131,6 +132,7 @@ func on_rematch_started() -> void:
 	_m._rematch_in_progress = true
 	cancel_result_wait()
 	_m._last_attack_duration = 0.0
+	_m._combat_visuals.reset()
 	if is_instance_valid(_m._result_view):
 		_m._result_view.hide_result()
 	if is_instance_valid(_m._board):

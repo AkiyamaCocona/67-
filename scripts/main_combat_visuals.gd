@@ -4,13 +4,53 @@ extends RefCounted
 ## 由 main.gd 持有；信号从 main 的导演/联机流程接到这里，只做表现。
 
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_queue.gd")
+
+## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
+const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
+const TAUNT_HINT_COOLDOWN_MS := 3000
 
 var _m = null
+var _last_taunt_hint_msec := -TAUNT_HINT_COOLDOWN_MS
+## 战斗表现队列：攻击/技能/火眼金睛串行播放，避免动画重叠与数值乱序。
+var _queue = null
 
 
 ## main 是 main.gd 实例；棋盘、备战席与各流程都借用它。
 func setup(main) -> void:
 	_m = main
+	_queue = COMBAT_QUEUE_SCRIPT.new()
+	_queue.setup(main)
+	_queue.busy_changed.connect(_on_queue_busy_changed)
+
+
+## 是否有战斗表现还在播（后续输入门控会用它）。
+func is_busy() -> bool:
+	return _queue != null and _queue.is_busy()
+
+
+## 重赛/返回大厅：丢弃未播完的表现并清掉数值锁。
+func reset() -> void:
+	if _queue != null:
+		_queue.clear()
+	if is_instance_valid(_m._board):
+		_m._board.clear_unit_holds()
+	_m._last_attack_duration = 0.0
+
+
+## 队列空闲：清掉残留的数值锁，并与权威状态对一次账。
+func _on_queue_busy_changed(busy: bool) -> void:
+	if busy:
+		return
+	if is_instance_valid(_m._board):
+		_m._board.clear_unit_holds()
+	_m._sync_all()
+
+
+## 入队一条表现，并同步「最后一段表现还剩多久」（结算层延迟用，宁多勿少）。
+func _enqueue(kind: String, play: Callable, estimate: float) -> void:
+	_queue.enqueue(kind, play, estimate)
+	_m._last_attack_duration = _queue.remaining_estimate()
 
 
 func on_merge_events(events: Array) -> void:
@@ -114,7 +154,7 @@ func merge_animation_center(points: Array) -> Vector2:
 	return total / float(points.size())
 
 
-## 本地/热座/房主：先播攻击动画，再同步 HP/死亡/可行动状态。
+## 本地/热座/房主：攻击表现入队；HP/死亡等目标数值等命中帧再更新。
 func on_unit_attacked(
 	attacker_id: String,
 	target_id: String,
@@ -124,10 +164,7 @@ func on_unit_attacked(
 	huoyan_bonus := 0
 ) -> void:
 	_m._cancel_result_wait()
-	if is_instance_valid(_m._board):
-		_m._last_attack_duration = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus
-		)
+	_enqueue_attack(attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus)
 	_m._sync_all()
 
 
@@ -147,13 +184,38 @@ func on_client_attack_visual(
 			var before_hp = target_view.get("hp")
 			if typeof(before_hp) == TYPE_INT or typeof(before_hp) == TYPE_FLOAT:
 				target_hp = maxi(0, int(before_hp) - damage)
-		_m._last_attack_duration = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus
-		)
+	_enqueue_attack(attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus)
 	_m._sync_all()
 
 
-## 本地/房主：先播技能表现，再同步 HP/死亡/可行动状态。
+## 入队一次攻击表现；目标先上数值锁，命中帧由 unit_attack_fx 解锁。
+func _enqueue_attack(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool,
+	target_hp: int,
+	huoyan_bonus: int
+) -> void:
+	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
+	if hold:
+		_m._board.hold_unit(target_id)
+		# 致命一击即使排在队列后面，也先锁住英雄视图，避免同步提前移除。
+		if target_hp == 0:
+			_m._board.mark_hero_dying(target_id)
+	var play := func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		var duration: float = _m._board.play_attack(
+			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus
+		)
+		if duration <= 0.0 and hold:
+			_m._board.release_unit(target_id)
+		return duration
+	_enqueue("attack", play, 1.0)
+
+
+## 本地/房主：技能表现入队；HP/死亡等目标数值等命中帧再更新。
 func on_unit_skill_used(
 	caster_id: String,
 	ability_id: String,
@@ -167,11 +229,20 @@ func on_unit_skill_used(
 ) -> void:
 	_m._cancel_result_wait()
 	var visual_id := ability_visual_id(ability_id)
-	if is_instance_valid(_m._board):
-		_m._last_attack_duration = _m._board.play_skill(
+	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
+	if hold:
+		_m._board.hold_unit(target_id)
+	var play := func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		var duration: float = _m._board.play_skill(
 			caster_id, target_id, damage, target_cell,
 			visual_id, honorable, damage_bonus_after, damage_bonus_delta, target_hp
 		)
+		if duration <= 0.0 and hold:
+			_m._board.release_unit(target_id)
+		return duration
+	_enqueue("skill", play, 2.0)
 	_m._sync_all()
 
 
@@ -180,8 +251,11 @@ func on_huoyan_used(
 	caster_id: String, target_id: String, revealed: bool, _mark_half_turns: int
 ) -> void:
 	_m._cancel_result_wait()
-	if is_instance_valid(_m._board):
-		_m._board.play_huoyan(caster_id, target_id, revealed)
+	var play := func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		return _m._board.play_huoyan(caster_id, target_id, revealed)
+	_enqueue("huoyan", play, 1.0)
 	_m._sync_all()
 
 
@@ -249,6 +323,7 @@ func setup_attack_gesture() -> void:
 		Callable(_m, "_clear_board_selection")
 	)
 	_m._attack_gesture.attack_requested.connect(on_attack_requested)
+	_m._attack_gesture.attack_blocked_by_taunt.connect(on_attack_blocked_by_taunt)
 
 
 func can_attack_now() -> bool:
@@ -263,6 +338,29 @@ func on_attack_requested(attacker_id: String, target_id: String) -> void:
 	if not can_attack_now():
 		return
 	commit_unit_attack(attacker_id, target_id)
+
+
+## 玩家试图绕过嘲讽：闪一下射程内的嘲讽棋子，并在目标旁提示；3 秒冷却。
+func on_attack_blocked_by_taunt(attacker_id: String, target_id: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_taunt_hint_msec < TAUNT_HINT_COOLDOWN_MS:
+		return
+	var state = _m._current_match_state()
+	if state == null or not is_instance_valid(_m._board):
+		return
+	var attacker = state.find_unit(attacker_id)
+	var target = state.find_unit(target_id)
+	if attacker == null or target == null:
+		return
+	_last_taunt_hint_msec = now
+	var taunt_cells: Array = []
+	for cell in AttackRulesScript.taunt_targets(state, attacker):
+		taunt_cells.append(cell)
+	if not taunt_cells.is_empty():
+		_m._board.flash_taunt_cells(taunt_cells)
+	var center: Vector2 = _m._board.cell_global_center(target.pos)
+	var local: Vector2 = _m.get_global_transform().affine_inverse() * center
+	_m._show_toast_at(TAUNT_HINT_TEXT, local)
 
 
 func commit_unit_attack(attacker_id: String, target_id: String) -> bool:

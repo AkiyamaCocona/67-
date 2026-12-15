@@ -117,7 +117,19 @@ func _run() -> void:
 		_fail("event should carry bonus total=1 delta=1")
 		return
 
-	await create_timer(1.2).timeout
+	# HP 徽记必须等到音刃命中帧（约 0.89s）才掉，而不是松手瞬间。
+	var target_view = board.unit_view("p_jade_target")
+	if target_view == null:
+		_fail("killed target view should be held during the jade animation")
+		return
+	if int(target_view.get("hp")) != 3:
+		_fail("HP badge must not drop before the jade impact, hp=%d" % int(target_view.get("hp")))
+		return
+	await create_timer(1.0).timeout
+	if not is_instance_valid(target_view) or int(target_view.get("hp")) != 0:
+		_fail("HP badge should drop at the jade impact")
+		return
+	await create_timer(0.2).timeout
 
 	# 重新打开：伤害已永久变为 4。
 	_right_click(main, hero_pos)

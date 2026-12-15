@@ -196,6 +196,9 @@ static func _impact(
 	death: bool,
 	bonus_damage: int
 ) -> void:
+	# 命中帧才更新 HP 徽记：与红闪/伤害数字同帧，避免松手瞬间先掉血。
+	if target_id != "" and target_hp >= 0:
+		board.apply_unit_hp(target_id, target_hp)
 	var intensity := 1.0
 	if target_id != "":
 		intensity = board.hit_intensity(target_id, damage, target_hp == 0)
@@ -211,3 +214,5 @@ static func _impact(
 		)
 	else:
 		board.spawn_damage_number_at(target_global, damage, target_size, intensity)
+	if target_id != "":
+		board.release_unit(target_id)

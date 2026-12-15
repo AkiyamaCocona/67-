@@ -141,6 +141,35 @@ func end_unit_animation(unit_id: String) -> void:
 		layout_unit_view(unit_id, view)
 
 
+## 数值表现锁定（带持有计数）：命中表现播完前，同步不覆盖 HP/ATK，也不移除视图。
+func hold_unit(unit_id: String) -> void:
+	if unit_id == "":
+		return
+	_b._held_units[unit_id] = int(_b._held_units.get(unit_id, 0)) + 1
+
+
+func release_unit(unit_id: String) -> void:
+	if unit_id == "" or not _b._held_units.has(unit_id):
+		return
+	var count := int(_b._held_units[unit_id]) - 1
+	if count <= 0:
+		_b._held_units.erase(unit_id)
+	else:
+		_b._held_units[unit_id] = count
+
+
+func clear_unit_holds() -> void:
+	_b._held_units.clear()
+
+
+## 命中帧直接更新生命徽记；最大生命沿用视图当前值（伤害事件不改最大生命）。
+func apply_unit_hp(unit_id: String, value: int) -> void:
+	var view = unit_views.get(unit_id, null)
+	if not is_instance_valid(view) or not view.has_method("set_hp"):
+		return
+	view.set_hp(maxi(0, value), int(view.get("max_hp")))
+
+
 ## 取消英雄视图的按下缩放；攻击手势接管长按后调用。
 func cancel_unit_press(unit_id: String) -> void:
 	var view = unit_views.get(unit_id, null)
@@ -296,6 +325,8 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 		seen[unit_id] = true
 		if _b._dying_units.has(unit_id):
 			continue
+		# 数值表现锁定期间只同步非数值信息；HP/ATK 由命中帧的表现写入。
+		var held: bool = _b._held_units.has(unit_id)
 		unit_sides[unit_id] = str(unit.side)
 		var view = unit_views.get(unit_id, null)
 		var existed := is_instance_valid(view)
@@ -320,9 +351,9 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 					piece_config, int(unit.star), star_scaling
 				)
 				view.set_stat_baseline(int(base_stats["hp"]), int(base_stats["atk"]))
-		if view.has_method("set_hp"):
+		if view.has_method("set_hp") and not held:
 			view.set_hp(int(unit.hp), int(unit.max_hp))
-		if view.has_method("set_atk"):
+		if view.has_method("set_atk") and not held:
 			view.set_atk(int(unit.atk))
 		if view.has_method("set_stealth"):
 			view.set_stealth(unit.is_stealthed(), unit.stealth_remaining_turns())
@@ -337,6 +368,9 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 			layout_unit_view(unit_id, view)
 
 		# 已存在的单位属性变大（如硕根「内卷」）：飘 +N/+N。新上阵/三合新棋子不飘。
+		# 数值被锁定时先不比较，等命中表现结束后的同步再补飘字。
+		if held:
+			continue
 		var stats := {"hp": int(unit.max_hp), "atk": int(unit.atk)}
 		if existed and last_unit_stats.has(unit_id):
 			var delta: Dictionary = _b.stat_gain_delta(last_unit_stats[unit_id], stats)
@@ -347,7 +381,8 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 		last_unit_stats[unit_id] = stats
 
 	for unit_id in unit_views.keys():
-		if not seen.has(unit_id) and not _b._dying_units.has(unit_id):
+		if not seen.has(unit_id) and not _b._dying_units.has(unit_id) \
+			and not _b._held_units.has(unit_id):
 			remove_unit_view(unit_id)
 	for unit_id in last_unit_stats.keys():
 		if not seen.has(unit_id):

@@ -9,6 +9,8 @@ extends Control
 ## 所有偏移/断点由固定哈希决定，不使用随机数。
 
 const TOTAL := 1.00
+## 笔头扫过目标的时刻：命中表现（HP、红闪、伤害数字）在这里对齐。
+const IMPACT_TIME := 0.12
 ## 笔头从左下扫到右上的窗口。
 const REVEAL_START := 0.02
 const REVEAL_TIME := 0.42
@@ -30,6 +32,8 @@ var _bend := 0.0
 ## 笔肚半宽（一格棋子宽度的一半）。
 var _belly := 45.0
 var _time := 0.0
+var _impact_callback := Callable()
+var _impact_done := false
 
 
 func _ready() -> void:
@@ -38,7 +42,7 @@ func _ready() -> void:
 	z_index = 5
 
 
-func play(from_global: Vector2, to_global: Vector2) -> void:
+func play(from_global: Vector2, to_global: Vector2, on_impact := Callable()) -> void:
 	var inv := get_global_transform().affine_inverse()
 	var caster := inv * from_global
 	_target = inv * to_global
@@ -50,6 +54,8 @@ func play(from_global: Vector2, to_global: Vector2) -> void:
 	_end = _target + dir * length * 0.5
 	_bend = clampf(dist * 0.18, 12.0, 40.0)
 	_belly = clampf(dist * 0.50, 34.0, 62.0)
+	_impact_callback = on_impact
+	_impact_done = false
 	_time = 0.0
 	set_process(true)
 	queue_redraw()
@@ -61,6 +67,10 @@ func duration() -> float:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if not _impact_done and _time >= IMPACT_TIME:
+		_impact_done = true
+		if _impact_callback.is_valid():
+			_impact_callback.call()
 	if _time >= TOTAL:
 		queue_free()
 		return

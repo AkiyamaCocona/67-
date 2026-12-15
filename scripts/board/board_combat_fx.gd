@@ -58,11 +58,9 @@ func play_skill(
 	if is_instance_valid(_b.unit_view(caster_id)):
 		from = _b.unit_edge_point(caster_id, target_global - from)
 
-	var held_id := ""
 	var target_view = _b.unit_view(target_id)
 	if target_hp == 0 and is_instance_valid(target_view) \
 		and not target_view.has_method("play_death"):
-		held_id = target_id
 		_b._dying_units[target_id] = true
 		_b.begin_unit_animation(target_id)
 
@@ -73,20 +71,29 @@ func play_skill(
 		_b.add_fx(jade_fx)
 		jade_fx.play(
 			_b, from, target_global, cell_size, target_id,
-			damage, honorable, bonus_after, bonus_delta
+			damage, honorable, bonus_after, bonus_delta, target_hp
 		)
 		return float(jade_fx.duration())
 
 	var fx = INK_SLASH_FX_SCRIPT.new()
 	_b.add_fx(fx)
-	fx.play(from, target_global)
+	fx.play(from, target_global, func() -> void:
+		_on_skill_impact(target_id, damage, target_hp, target_global)
+	)
+	return float(fx.duration())
+
+
+## 墨扫命中帧：HP 徽记、红闪、伤害数字同时发生，然后交还数值锁。
+func _on_skill_impact(
+	target_id: String, damage: int, target_hp: int, target_global: Vector2
+) -> void:
+	if target_hp >= 0:
+		_b.apply_unit_hp(target_id, target_hp)
 	play_unit_hit(target_id, damage, target_hp == 0)
 	_b.spawn_damage_number_at(
 		target_global, damage, 72.0, hit_intensity(target_id, damage, target_hp == 0)
 	)
-	if held_id != "":
-		_release_held_unit_later(held_id)
-	return float(fx.duration())
+	_b.release_unit(target_id)
 
 
 ## 火眼金睛：施法者双眼金光 + 金色视线 + 目标金环；显形时烟散。返回时长。

@@ -122,6 +122,9 @@ var _interaction = null
 var _dying_units: Dictionary = {}
 ## 正在播放前冲/受击动画的单位：期间布局同步不要强行把 position 拉回格子。
 var _animated_units: Dictionary = {}
+## 数值表现锁定：命中表现播完前，状态同步不要覆盖 HP/ATK，也不要移除视图。
+## unit_id -> 持有计数（同一单位可被多段表现同时持有）。
+var _held_units: Dictionary = {}
 var _move_targets: Dictionary = {}
 var _place_targets: Dictionary = {}
 var _skill_targets: Dictionary = {}
@@ -279,8 +282,8 @@ func clear_place_targets() -> void:
 	_interaction.clear_place_targets()
 
 
-func set_skill_targets(cells: Array) -> void:
-	_interaction.set_skill_targets(cells)
+func set_skill_targets(cells: Array, show_tile := true) -> void:
+	_interaction.set_skill_targets(cells, show_tile)
 
 
 func clear_skill_targets() -> void:
@@ -289,6 +292,11 @@ func clear_skill_targets() -> void:
 
 func has_skill_targets() -> bool:
 	return _interaction.has_skill_targets()
+
+
+## 嘲讽拦截提示：短暂闪烁射程内生效中的嘲讽棋子格。
+func flash_taunt_cells(cells: Array) -> void:
+	_interaction.flash_taunt_cells(cells)
 
 
 ## 全局坐标 → 棋盘逻辑格；不在任何格子上返回 (-1, -1)。
@@ -336,6 +344,24 @@ func begin_unit_animation(unit_id: String) -> void:
 
 func end_unit_animation(unit_id: String) -> void:
 	_units.end_unit_animation(unit_id)
+
+
+## 数值表现锁定：命中表现播完前，状态同步不覆盖该单位的 HP/ATK 与移除。
+func hold_unit(unit_id: String) -> void:
+	_units.hold_unit(unit_id)
+
+
+func release_unit(unit_id: String) -> void:
+	_units.release_unit(unit_id)
+
+
+func clear_unit_holds() -> void:
+	_units.clear_unit_holds()
+
+
+## 命中帧直接更新单位生命徽记；权威数值由表现事件携带。
+func apply_unit_hp(unit_id: String, value: int) -> void:
+	_units.apply_unit_hp(unit_id, value)
 
 
 ## 取消英雄视图的按下缩放；攻击手势接管长按后调用。

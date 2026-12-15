@@ -39,6 +39,7 @@ func return_to_lobby() -> void:
 	_m._cancel_attack_gesture()
 	_m._cancel_result_wait()
 	_m._last_attack_duration = 0.0
+	_m._combat_visuals.reset()
 	_m._rematch_in_progress = false
 	if is_instance_valid(_m._result_view):
 		_m._result_view.hide_result()

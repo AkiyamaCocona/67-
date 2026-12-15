@@ -67,6 +67,8 @@ func _run() -> void:
 	if state.find_unit("e_blade").hp != 58:
 		_fail("normal melee should deal ATK damage, got hp %d" % state.find_unit("e_blade").hp)
 		return
+	# HP 徽记在命中帧才更新：等攻击表现播完再断言。
+	await create_timer(0.35).timeout
 	var e_blade_view = board.unit_view("e_blade")
 	if e_blade_view == null or e_blade_view.hp != 58:
 		_fail("normal piece view should show synced HP 58")
@@ -89,7 +91,8 @@ func _run() -> void:
 	if state.find_unit("e_blade") != null:
 		_fail("dead normal target should be removed from state")
 		return
-	await process_frame
+	# 视图保留到命中表现播完，再等队列空闲同步。
+	await create_timer(0.9).timeout
 	if board.unit_view("e_blade") != null:
 		_fail("dead normal target view should be removed")
 		return
@@ -111,6 +114,7 @@ func _run() -> void:
 	if not state.find_unit("p_scribe").has_acted_this_turn:
 		_fail("ranged attack must consume action")
 		return
+	await create_timer(0.4).timeout
 	var e_dummy_view = board.unit_view("e_dummy")
 	if e_dummy_view == null or e_dummy_view.hp != 46:
 		_fail("ranged target view should show synced HP 46")
@@ -130,6 +134,7 @@ func _run() -> void:
 	if not state.get_hero("player").has_acted_this_turn:
 		_fail("hero attack must consume action")
 		return
+	await create_timer(0.4).timeout
 	var e_dummy2_view = board.unit_view("e_dummy2")
 	if e_dummy2_view == null or e_dummy2_view.hp != 67:
 		_fail("hero→normal target view should show synced HP 67")
@@ -151,6 +156,50 @@ func _run() -> void:
 		return
 	if not state.find_unit("p_warden").has_acted_this_turn:
 		_fail("normal→hero attack must consume action")
+		return
+
+	# 6) 嘲讽拦截：射程内有嘲讽时攻击别人不提交，手势发出提示信号。
+	_add_piece(state, config, "player", "p_probe", "ink_blade", Vector2i(1, 4))
+	_add_piece(state, config, "enemy", "e_taunt", "ink_blade", Vector2i(1, 5))
+	_add_piece(state, config, "enemy", "e_free", "ink_blade", Vector2i(2, 5))
+	state.find_unit("e_taunt").add_trait("taunt")
+	main._sync_all()
+	await process_frame
+	var taunt_hints: Array = []
+	main._attack_gesture.attack_blocked_by_taunt.connect(
+		func(attacker_id: String, target_id: String) -> void:
+			taunt_hints.append([attacker_id, target_id])
+	)
+	if _attack(main, "p_probe", Vector2i(2, 5)):
+		_fail("attack on a non-taunt target should be blocked by taunt")
+		return
+	if taunt_hints.size() != 1 or taunt_hints[0][1] != "e_free":
+		_fail("taunt hint should name the attempted target")
+		return
+	if main._toast.text != "请 攻 击 带 有 嘲 讽 的 棋 子":
+		_fail("taunt hint toast text, got '%s'" % main._toast.text)
+		return
+	var target_center: Vector2 = board.cell_global_center(Vector2i(2, 5))
+	var toast_center: Vector2 = main._toast.position + main._toast.size * 0.5
+	if absf(toast_center.x - target_center.x) > 8.0:
+		_fail("taunt hint should be horizontally centered on the target")
+		return
+	if main._toast.position.y >= target_center.y \
+		or main._toast.position.y < target_center.y - 120.0:
+		_fail("taunt hint should sit just above the target")
+		return
+	var flashed := false
+	for tile in board._tiles:
+		if tile.grid_position == Vector2i(1, 5) and tile._taunt_highlight.visible:
+			flashed = true
+	if not flashed:
+		_fail("in-range taunt cell should flash")
+		return
+	if state.find_unit("p_probe").has_acted_this_turn:
+		_fail("blocked taunt attack must not consume action")
+		return
+	if not _attack(main, "p_probe", Vector2i(1, 5)):
+		_fail("the taunt itself should be attackable")
 		return
 
 	print("main unit attack check: OK")

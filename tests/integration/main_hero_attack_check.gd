@@ -122,7 +122,8 @@ func _run() -> void:
 	if not board.is_unit_dying("enemy_hero"):
 		_fail("lethal hero hit should start the death animation")
 		return
-	await create_timer(1.30).timeout
+	# 战斗表现队列可能让最后一击排在上一段动画之后，结算层按剩余时长保守延迟。
+	await create_timer(2.0).timeout
 	if not main._result_view.is_showing():
 		_fail("result view should appear after the death animation")
 		return
