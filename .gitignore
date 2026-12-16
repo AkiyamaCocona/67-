@@ -14,3 +14,6 @@ steam_appid.txt
 
 # Local visual snapshot output
 tests/visual/out/
+
+# Local agent task ledger (secretary/manager runtime state)
+.opencode/state/
