@@ -205,7 +205,8 @@ func _start_flow() -> void:
 
 
 func _on_attack_visual(
-	attacker_id: String, target_id: String, damage: int, ranged: bool, _bonus: int
+	attacker_id: String, target_id: String, damage: int, ranged: bool, _bonus: int,
+	_attack_fx: String
 ) -> void:
 	_client_attack_visuals += 1
 	print("LAN_ATTACK_CLIENT_VISUAL attacker=%s target=%s damage=%d ranged=%s" % [

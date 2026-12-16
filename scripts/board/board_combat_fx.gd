@@ -42,10 +42,12 @@ func play_attack(
 	ranged: bool,
 	target_hp := -1,
 	bonus_damage := 0,
-	true_damage := false
+	true_damage := false,
+	attack_fx := ""
 ) -> float:
 	return UNIT_ATTACK_FX_SCRIPT.play(
-		_b, attacker_id, target_id, damage, ranged, target_hp, bonus_damage, true_damage
+		_b, attacker_id, target_id, damage, ranged, target_hp, bonus_damage,
+		true_damage, attack_fx
 	)
 
 

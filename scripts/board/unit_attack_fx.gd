@@ -5,6 +5,9 @@ extends RefCounted
 ## - 远程（rng > 1）：从攻击者边缘向目标射出一道简单红色弹道。
 ## - 命中时：目标闪红 + 伤害数字；即使目标在同步中被移除，伤害数字仍会留在命中位置。
 
+const DINGHAI_STRIKE_FX_SCRIPT := preload("res://scripts/board/dinghai_strike_fx.gd")
+const ATTACK_FX_DINGHAI_STRIKE := "dinghai_strike"
+
 const RED := Color("#e04a34")
 const RED_GLOW := Color(0.88, 0.20, 0.12, 0.24)
 const HUOYAN_GOLD := Color("#f2dda0")
@@ -29,7 +32,8 @@ static func play(
 	ranged: bool,
 	target_hp := -1,
 	bonus_damage := 0,
-	true_damage := false
+	true_damage := false,
+	attack_fx := ""
 ) -> float:
 	if board == null:
 		return 0.0
@@ -54,6 +58,12 @@ static func play(
 		# 先锁住英雄视图，防止紧随其后的状态同步把死亡动画正要用的节点移除。
 		board.mark_hero_dying(target_id)
 
+	if attack_fx == ATTACK_FX_DINGHAI_STRIKE:
+		return _play_dinghai_strike(
+			board, attacker_id, attacker, target_id, target_global, target_local,
+			damage, target_size, direction, target_hp, death, death_duration,
+			bonus_damage, true_damage
+		)
 	if ranged:
 		return _play_projectile(
 			board,
@@ -85,6 +95,47 @@ static func play(
 		bonus_damage,
 		true_damage
 	)
+
+
+## 定海神针普攻：棋子微微腾空、金箍棒从天上砸向目标格；命中帧复用 _impact。
+## 覆盖近战前冲与远程弹道（含射程 +1 后被判定为 ranged 的普攻）。
+static func _play_dinghai_strike(
+	board,
+	attacker_id: String,
+	attacker,
+	target_id: String,
+	target_global: Vector2,
+	target_local: Vector2,
+	damage: int,
+	target_size: float,
+	direction: Vector2,
+	target_hp: int,
+	death: bool,
+	death_duration: float,
+	bonus_damage: int,
+	true_damage: bool
+) -> float:
+	var token := minf(attacker.size.x, attacker.size.y)
+	if token <= 1.0:
+		token = 64.0
+	board.begin_unit_animation(attacker_id)
+	var attacker_center: Vector2 = attacker.position + attacker.size * 0.5
+	var impact_cb := func() -> void:
+		_impact(
+			board, target_id, target_global, damage, target_size,
+			target_hp, death, bonus_damage, true_damage
+		)
+	var fx = DINGHAI_STRIKE_FX_SCRIPT.new()
+	fx.name = "DinghaiStrikeFX"
+	board.add_fx(fx)
+	fx.play(
+		board, attacker_id, attacker, attacker_center, target_local,
+		token, direction, impact_cb
+	)
+	var total: float = DINGHAI_STRIKE_FX_SCRIPT.TOTAL_TIME
+	if death:
+		total = maxf(total, DINGHAI_STRIKE_FX_SCRIPT.HIT_TIME + death_duration)
+	return total
 
 
 static func _play_melee(

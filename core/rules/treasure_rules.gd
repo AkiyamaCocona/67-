@@ -82,6 +82,25 @@ static func attack_has_true_damage(unit, treasures: Dictionary) -> bool:
 	return str(effective_attack(unit, treasures).get("damage_type", "physical")) == "true"
 
 
+## 指定宝器的普攻表现 id（visual.attack_fx）；无此字段返回空字符串。
+## 纯表现数据，不参与伤害/范围结算。
+static func attack_fx_for_treasure(treasure_id: String, treasures: Dictionary) -> String:
+	var data := treasure_def(treasures, treasure_id)
+	if data.is_empty():
+		return ""
+	var visual = data.get("visual", {})
+	if typeof(visual) != TYPE_DICTIONARY:
+		return ""
+	return str((visual as Dictionary).get("attack_fx", ""))
+
+
+## 单位当前生效宝器的普攻表现 id；七十二变挂起时 active_treasure_id() 为空，返回空字符串。
+static func attack_fx_id(unit, treasures: Dictionary) -> String:
+	if unit == null:
+		return ""
+	return attack_fx_for_treasure(unit.active_treasure_id(), treasures)
+
+
 ## 全场是否已有这把宝器（双方棋盘单位、备战席、待放置三合落点）。
 ## 变身中的棋子仍算持有（宝器只是挂起）；已死亡但未移除的单位仍持有。
 static func treasure_exists_on_field(state, treasure_id: String) -> bool:

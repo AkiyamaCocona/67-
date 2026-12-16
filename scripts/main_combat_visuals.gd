@@ -37,6 +37,7 @@ func reset() -> void:
 	if _queue != null:
 		_queue.clear()
 	if is_instance_valid(_m._board):
+		_m._board.clear_attack_fx()
 		_m._board.clear_unit_holds()
 	_m._last_attack_duration = 0.0
 
@@ -178,7 +179,8 @@ func on_unit_attacked(
 	_m._cancel_result_wait()
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus,
-		_attacker_has_true_damage(attacker_id)
+		_attacker_has_true_damage(attacker_id),
+		_attacker_attack_fx_id(attacker_id)
 	)
 	_m._sync_all()
 
@@ -189,7 +191,8 @@ func on_client_attack_visual(
 	target_id: String,
 	damage: int,
 	ranged: bool,
-	huoyan_bonus := 0
+	huoyan_bonus := 0,
+	attack_fx := ""
 ) -> void:
 	_m._cancel_result_wait()
 	var target_hp := -1
@@ -201,7 +204,7 @@ func on_client_attack_visual(
 				target_hp = maxi(0, int(before_hp) - damage)
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
-		_attacker_has_true_damage(attacker_id)
+		_attacker_has_true_damage(attacker_id), attack_fx
 	)
 	_m._sync_all()
 
@@ -219,6 +222,19 @@ func _attacker_has_true_damage(attacker_id: String) -> bool:
 	return TreasureRulesScript.attack_has_true_damage(attacker, treasures)
 
 
+## 攻击者当前生效宝器的普攻表现 id（无宝器 / 变身挂起返回空字符串）。
+func _attacker_attack_fx_id(attacker_id: String) -> String:
+	var state = _m._current_match_state()
+	if state == null:
+		return ""
+	var attacker = state.find_unit(attacker_id)
+	if attacker == null:
+		return ""
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var treasures: Dictionary = config.treasures if config != null else {}
+	return TreasureRulesScript.attack_fx_id(attacker, treasures)
+
+
 ## 入队一次攻击表现；目标先上数值锁，命中帧由 unit_attack_fx 解锁。
 func _enqueue_attack(
 	attacker_id: String,
@@ -227,7 +243,8 @@ func _enqueue_attack(
 	ranged: bool,
 	target_hp: int,
 	huoyan_bonus: int,
-	true_damage := false
+	true_damage := false,
+	attack_fx := ""
 ) -> void:
 	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
 	if hold:
@@ -239,7 +256,8 @@ func _enqueue_attack(
 		if not is_instance_valid(_m._board):
 			return 0.0
 		var duration: float = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus, true_damage
+			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
+			true_damage, attack_fx
 		)
 		if duration <= 0.0 and hold:
 			_m._board.release_unit(target_id)

@@ -13,5 +13,5 @@
       "damage_type": "true"
     }
   ],
-  "visual": { "motif": "staff" }
+  "visual": { "motif": "staff", "attack_fx": "dinghai_strike" }
 }

@@ -107,6 +107,8 @@ var _ornaments: Control
 var _mural_ornaments: Control
 var _grid_layer: Control
 var _coord_layer: Control
+## 地面特效层：贴地影子/冲击环/尘土，位于棋子视图（z 880/900）之下。
+var _ground_fx_layer: Control
 var _fx_layer: Control
 var _tiles: Array = []
 var _coordinates = null
@@ -179,6 +181,13 @@ func _ready() -> void:
 	_grid_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_grid_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_grid_layer)
+
+	_ground_fx_layer = Control.new()
+	_ground_fx_layer.name = "GroundEffects"
+	_ground_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ground_fx_layer.z_index = 870
+	_ground_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_ground_fx_layer)
 
 	_fx_layer = Control.new()
 	_fx_layer.name = "TileEffects"
@@ -435,10 +444,12 @@ func play_attack(
 	ranged: bool,
 	target_hp := -1,
 	bonus_damage := 0,
-	true_damage := false
+	true_damage := false,
+	attack_fx := ""
 ) -> float:
 	return _combat_fx.play_attack(
-		attacker_id, target_id, damage, ranged, target_hp, bonus_damage, true_damage
+		attacker_id, target_id, damage, ranged, target_hp, bonus_damage,
+		true_damage, attack_fx
 	)
 
 
@@ -501,6 +512,22 @@ func is_unit_dying(unit_id: String) -> bool:
 func add_fx(node: Node) -> void:
 	if is_instance_valid(_fx_layer) and is_instance_valid(node):
 		_fx_layer.add_child(node)
+
+
+## 贴地特效（影子/冲击环/尘土）：位于棋子视图之下、地块之上。
+func add_ground_fx(node: Node) -> void:
+	if is_instance_valid(_ground_fx_layer) and is_instance_valid(node):
+		_ground_fx_layer.add_child(node)
+
+
+## 重赛/返回大厅：取消仍在播放的攻击特效并恢复被它带动的棋子视图。
+func clear_attack_fx() -> void:
+	for layer in [_fx_layer, _ground_fx_layer]:
+		if not is_instance_valid(layer):
+			continue
+		for child in layer.get_children():
+			if child.has_method("cancel_play"):
+				child.cancel_play()
 
 
 func hero_cell(side: String) -> Vector2i:

@@ -255,6 +255,21 @@ func _validate_treasure(id: String, data: Dictionary) -> void:
 		_error("%s: unique must be bool" % label)
 	if data.has("effects"):
 		_validate_treasure_effects(data.get("effects"), label)
+	_validate_treasure_visual(data.get("visual"), label)
+
+
+## 宝器 visual：可选对象；attack_fx 为可选非空字符串（普攻表现 id，纯表现）。
+func _validate_treasure_visual(raw, label: String) -> void:
+	if raw == null:
+		return
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: visual must be an object" % label)
+		return
+	if not (raw as Dictionary).has("attack_fx"):
+		return
+	var fx = (raw as Dictionary).get("attack_fx")
+	if typeof(fx) != TYPE_STRING or str(fx) == "":
+		_error("%s: visual.attack_fx must be a non-empty string" % label)
 
 
 ## 宝器效果：effects 是带 type 的对象数组；attack_modifier 可带 range_bonus（非负数字）。

@@ -34,6 +34,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"hp": int(unit.hp),
 			"mark_target": str(unit.mark_target_id()),
 			"mark_turns": int(unit.mark_remaining_turns()),
+			"treasure_id": str(unit.active_treasure_id()),
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
@@ -87,7 +88,8 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 				str(inferred.get("target", "")),
 				int(inferred.get("damage", 0)),
 				bool(inferred.get("ranged", false)),
-				int(inferred.get("huoyan_bonus", 0))
+				int(inferred.get("huoyan_bonus", 0)),
+				str(inferred.get("attack_fx", ""))
 			)
 	_f._refresh()
 
@@ -128,5 +130,20 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 				"damage": damage,
 				"ranged": int(profile.get("rng", attacker.rng)) > 1,
 				"huoyan_bonus": bonus,
+				"attack_fx": _inferred_attack_fx(attacker, attacker_id, units_before, treasures),
 			}
 	return {}
+
+
+## 客机攻击反推的宝器普攻表现：优先读攻击后状态；攻击者被反伤打死移出状态时，
+## 退回快照前记录的公开 treasure_id，保证仍能播对应表现。
+func _inferred_attack_fx(
+	attacker, attacker_id: String, units_before: Dictionary, treasures: Dictionary
+) -> String:
+	var fx := TreasureRulesScript.attack_fx_id(attacker, treasures)
+	if fx != "":
+		return fx
+	var before_info: Dictionary = units_before.get(attacker_id, {})
+	return TreasureRulesScript.attack_fx_for_treasure(
+		str(before_info.get("treasure_id", "")), treasures
+	)

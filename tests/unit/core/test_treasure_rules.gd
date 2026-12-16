@@ -308,4 +308,32 @@ func test_config_db_loads_treasure_and_cloud_pool_changed() -> void:
 		"test chance is 100%")
 	var pool2: Array = cloud.get("enhancement_pools", {}).get("2", [])
 	assert_false(pool2.has("monkey_enhance_ruyi"), "ruyi removed from 2-star pool")
+	assert_eq(str((treasure.get("visual", {}) as Dictionary).get("attack_fx", "")),
+		"dinghai_strike", "treasure visual carries attack_fx")
+	db.free()
+
+
+func test_attack_fx_id_follows_active_treasure_and_suspends_on_transform() -> void:
+	var db = load("res://autoload/config_db.gd").new()
+	assert_true(db.load_all(), "ConfigDB loads")
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 6), 1, "player", "p_fx")
+	assert_eq(TreasureRulesScript.attack_fx_id(monkey, db.treasures), "",
+		"no treasure -> no attack fx")
+	monkey.equip_treasure(TREASURE_ID)
+	assert_eq(TreasureRulesScript.attack_fx_id(monkey, db.treasures), "dinghai_strike",
+		"equipped treasure resolves attack_fx")
+	assert_eq(TreasureRulesScript.attack_fx_for_treasure(TREASURE_ID, {}), "",
+		"unknown treasure table -> empty")
+	var visual_only: Dictionary = {
+		"t": {"visual": {"attack_fx": "dinghai_strike"}},
+	}
+	assert_eq(TreasureRulesScript.attack_fx_for_treasure("t", visual_only), "dinghai_strike",
+		"fallback by treasure id works for client inference")
+	monkey.add_timed_effect("transform", "player", 1, {"base_snapshot": monkey.snapshot_form()})
+	assert_eq(TreasureRulesScript.attack_fx_id(monkey, db.treasures), "",
+		"attack fx suspended while transformed")
+	monkey.remove_timed_effects("transform")
+	assert_eq(TreasureRulesScript.attack_fx_id(monkey, db.treasures), "dinghai_strike",
+		"attack fx restored after transform ends")
 	db.free()

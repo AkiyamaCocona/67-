@@ -221,7 +221,8 @@ func _on_skill_visual(events: Array) -> void:
 
 
 func _on_attack_visual(
-	_attacker_id: String, _target_id: String, _damage: int, _ranged: bool, _bonus: int
+	_attacker_id: String, _target_id: String, _damage: int, _ranged: bool, _bonus: int,
+	_attack_fx: String
 ) -> void:
 	_client_attack_visuals += 1
 

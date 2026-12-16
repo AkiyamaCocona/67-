@@ -9,7 +9,8 @@ signal attack_visual_requested(
 	target_id: String,
 	damage: int,
 	ranged: bool,
-	huoyan_bonus: int
+	huoyan_bonus: int,
+	attack_fx: String
 )
 ## 客机收到新快照时，如果房主发生了三合，请求本地播放一次合成动画。
 signal merge_visual_requested(events: Array)
