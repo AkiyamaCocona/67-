@@ -46,10 +46,19 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 		return _fail("ERR_CANNOT_ACT")
 
 	var from_cell: Vector2i = unit.pos
-	if not MovementRulesScript.move_unit(state.board, unit, target):
+	var ground_before: Dictionary = state.board.ground_treasure_at(target)
+	var enhancements_before: Array = unit.enhancements.duplicate()
+	if not MovementRulesScript.move_unit(state.board, unit, target, _d.abilities):
 		return _fail("ERR_INVALID_MOVE")
 
 	unit.mark_moved()
+	var picked_treasure := ""
+	var picked_enhancements: Array = []
+	if not ground_before.is_empty():
+		picked_treasure = str(unit.treasure_id)
+		for enhancement_id in unit.enhancements:
+			if not enhancements_before.has(enhancement_id):
+				picked_enhancements.append(str(enhancement_id))
 	_d.unit_moved.emit(unit_id, from_cell, target)
 	return {
 		"ok": true,
@@ -57,6 +66,11 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 		"unit_id": unit_id,
 		"from": from_cell,
 		"to": target,
+		"treasure_pickup": {
+			"treasure_id": picked_treasure,
+			"retained": (ground_before.get("enhancements", []) as Array).duplicate(),
+			"gained": picked_enhancements,
+		},
 	}
 
 
@@ -75,7 +89,7 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
 	var result: Dictionary = AttackRulesScript.apply_attack(
-		state, attacker_id, target_id, _d.treasures
+		state, attacker_id, target_id, _d.treasures, _d.abilities, _d.effect_rng
 	)
 	if not bool(result.get("ok", false)):
 		return result
@@ -118,7 +132,7 @@ func use_ability(caster_id: String, ability_id: String, target_id: String) -> Di
 		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
 
 	var result: Dictionary = AbilityRulesScript.apply_ability(
-		state, caster_id, target_id, ability
+		state, caster_id, target_id, ability, _d.treasures, _d.abilities, _d.effect_rng
 	)
 	if not bool(result.get("ok", false)):
 		return result
@@ -159,7 +173,7 @@ func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:
 		return CloudRulesScript.fail(CloudRulesScript.ERR_NO_ABILITY)
 
 	var result: Dictionary = CloudRulesScript.apply(
-		state, caster_id, cell, ability, _d.effect_rng, _d.treasures
+		state, caster_id, cell, ability, _d.effect_rng, _d.treasures, _d.abilities
 	)
 	if not bool(result.get("ok", false)):
 		return result

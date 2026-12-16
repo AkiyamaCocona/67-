@@ -144,6 +144,41 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		seen_cells[cell_key] = true
 
+	if not _is_valid_ground_treasures(
+		snapshot.get("ground_treasures", []), seen_cells
+	):
+		return false
+
+	return true
+
+
+## 地面宝器：{col,row,treasure_id,enhancements} 数组；不能与单位同格、不能重复格。
+static func _is_valid_ground_treasures(value: Variant, unit_cells: Dictionary) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	var seen: Dictionary = {}
+	for entry in value:
+		if typeof(entry) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = entry
+		var col = info.get("col", null)
+		var row = info.get("row", null)
+		if not _is_number(col) or not _is_number(row):
+			return false
+		if int(col) < 0 or int(row) < 0 or int(col) > 255 or int(row) > 255:
+			return false
+		var key := "%d,%d" % [int(col), int(row)]
+		if seen.has(key) or unit_cells.has(key):
+			return false
+		seen[key] = true
+		var treasure_id = info.get("treasure_id", "")
+		if typeof(treasure_id) != TYPE_STRING or str(treasure_id) == "" \
+			or str(treasure_id).length() > 64:
+			return false
+		if info.has("enhancements") and not _is_enhancements(info.get("enhancements")):
+			return false
+		if seen.size() > 64:
+			return false
 	return true
 
 

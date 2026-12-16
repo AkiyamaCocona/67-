@@ -3,7 +3,7 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 18
+const FORMAT_VERSION := 19
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]

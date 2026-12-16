@@ -103,14 +103,14 @@ static func can_use(state, caster, ability: Dictionary) -> bool:
 	return check(state, caster, ability) == ""
 
 
-## 己方两行的所有空格（不含被占用的格子）。
+## 己方两行的所有可落格：空格；以及地面宝器格（仅猴哥可落并拾取）。
 static func target_cells(state, caster, ability: Dictionary) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	if check(state, caster, ability) != "":
 		return cells
 	for cell in state.friendly_cells(caster.side):
 		var pos := Vector2i(cell)
-		if state.board.is_occupied(pos):
+		if not _can_land_cell(state, caster, pos):
 			continue
 		cells.append(pos)
 	return cells
@@ -122,6 +122,14 @@ static func can_target_cell(state, caster, cell: Vector2i, ability: Dictionary) 
 		return false
 	if not state.is_friendly_cell(caster.side, cell):
 		return false
+	return _can_land_cell(state, caster, cell)
+
+
+static func _can_land_cell(state, caster, cell: Vector2i) -> bool:
+	if state == null or state.board == null:
+		return false
+	if state.board.has_ground_treasure(cell):
+		return TreasureRulesScript.can_pick_up_ground(caster)
 	return not state.board.is_occupied(cell)
 
 
@@ -133,7 +141,8 @@ static func apply(
 	cell: Vector2i,
 	ability: Dictionary,
 	rng = null,
-	treasures: Dictionary = {}
+	treasures: Dictionary = {},
+	abilities: Dictionary = {}
 ) -> Dictionary:
 	if state == null:
 		return fail(ERR_NO_MATCH)
@@ -145,9 +154,24 @@ static func apply(
 		return fail(ERR_OCCUPIED if state.board.is_occupied(cell) else ERR_INVALID_CELL)
 
 	var from_cell: Vector2i = caster.pos
-	if not state.board.move(from_cell, cell):
-		return fail(ERR_OCCUPIED)
-	caster.pos = cell
+	var chest_ground: Dictionary = state.board.ground_treasure_at(cell)
+	var picked_treasure := ""
+	var picked_equipped := false
+	var picked_enhancements: Array = []
+	if not chest_ground.is_empty():
+		# 地面宝器：只有猴哥能落；先拾取并装备/继承，再继续筋斗云自身结算。
+		var picked: Dictionary = TreasureRulesScript.pickup_ground_treasure(
+			state.board, caster, cell, abilities
+		)
+		if not bool(picked.get("ok", false)):
+			return fail(ERR_OCCUPIED)
+		picked_treasure = str(picked.get("treasure_id", ""))
+		picked_equipped = bool(picked.get("equipped", false))
+		picked_enhancements = (picked.get("retained", []) as Array).duplicate()
+	else:
+		if not state.board.move(from_cell, cell):
+			return fail(ERR_OCCUPIED)
+		caster.pos = cell
 	caster.cloud_used_this_turn = true
 	# 隐身法：使用筋斗云立即破隐（移动本体照常结算）。
 	caster.break_stealth()
@@ -162,8 +186,10 @@ static func apply(
 	var treasure_grant: Dictionary = TreasureRulesScript.grant_from_cloud(
 		state, caster, ability, treasures, rng
 	)
-	var treasure_id := str(treasure_grant.get("treasure_id", ""))
-	var treasure_equipped := bool(treasure_grant.get("equipped", false))
+	var granted_treasure_id := str(treasure_grant.get("treasure_id", ""))
+	var granted_equipped := bool(treasure_grant.get("equipped", false))
+	var treasure_id := granted_treasure_id if granted_equipped else picked_treasure
+	var treasure_equipped := granted_equipped or picked_equipped
 	var event := {
 		"type": "cloud_used",
 		"caster_id": caster_id,
@@ -174,6 +200,8 @@ static func apply(
 		"enhancement_added": enhancement_id != "",
 		"treasure_id": treasure_id,
 		"treasure_equipped": treasure_equipped,
+		"treasure_picked_up": picked_treasure != "",
+		"picked_enhancements": picked_enhancements,
 	}
 	state.cloud_events = [event]
 	state.cloud_seq = int(state.cloud_seq) + 1
@@ -187,6 +215,8 @@ static func apply(
 		"enhancement_id": enhancement_id,
 		"treasure_id": treasure_id,
 		"treasure_equipped": treasure_equipped,
+		"treasure_picked_up": picked_treasure != "",
+		"picked_enhancements": picked_enhancements,
 		"events": [event],
 	}
 
@@ -246,5 +276,7 @@ static func fail(error_code: String) -> Dictionary:
 		"enhancement_id": "",
 		"treasure_id": "",
 		"treasure_equipped": false,
+		"treasure_picked_up": false,
+		"picked_enhancements": [],
 		"events": [],
 	}

@@ -111,6 +111,7 @@ static func apply(snapshot: Dictionary, state) -> bool:
 				player.remove_unit(unit_id)
 
 	_rebuild_board(state)
+	_apply_ground_treasures(state, snapshot.get("ground_treasures", []))
 
 	for side in FORMAT.SIDES:
 		var hero = state.get_hero(side)
@@ -273,3 +274,23 @@ static func _rebuild_board(state) -> void:
 				continue
 			if state.board.is_inside(unit.pos):
 				state.board.place(unit.battle_unit_id, unit.pos)
+
+
+## 快照里的地面宝器写回棋盘（中立占格）。
+static func _apply_ground_treasures(state, values: Variant) -> void:
+	if state == null or state.board == null or not (values is Array):
+		return
+	var restored: Dictionary = {}
+	for entry in values:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = entry
+		var cell := Vector2i(int(info.get("col", -1)), int(info.get("row", -1)))
+		if not state.board.is_inside(cell):
+			continue
+		var enhancements = info.get("enhancements", [])
+		restored[cell] = {
+			"treasure_id": str(info.get("treasure_id", "")),
+			"enhancements": FORMAT.string_array(enhancements),
+		}
+	state.board.set_ground_treasures(restored)

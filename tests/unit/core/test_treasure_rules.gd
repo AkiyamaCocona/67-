@@ -11,6 +11,7 @@ const TreasureRulesScript = preload("res://core/rules/treasure_rules.gd")
 const DeploymentRulesScript = preload("res://core/rules/deployment_rules.gd")
 const MergeRulesScript = preload("res://core/rules/merge_rules.gd")
 const SellRulesScript = preload("res://core/rules/sell_rules.gd")
+const MovementRulesScript = preload("res://core/rules/movement_rules.gd")
 const BattleRNGScript = preload("res://core/rng/battle_rng.gd")
 
 const CLOUD_ID := "monkey_somersault_cloud"
@@ -33,6 +34,7 @@ func _monkey_def() -> Dictionary:
 		"cost": 3,
 		"attack_pattern": "forward_arc",
 		"move_pattern": "airwalk",
+		"tags": ["monkey"],
 		"abilities": ["basic_attack", CLOUD_ID],
 		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
 	}
@@ -52,8 +54,20 @@ func _treasures() -> Dictionary:
 				"ignore_taunt": true,
 				"damage_type": "true",
 			}],
+			"deathrattle": {
+				"type": "ground_treasure",
+				"max_retained_enhancements": 3,
+			},
 		},
 	}
+
+
+func _enhancement_abilities(ids: Array) -> Dictionary:
+	var result: Dictionary = {}
+	for value in ids:
+		var enhancement_id := str(value)
+		result[enhancement_id] = {"id": enhancement_id, "type": "enhancement"}
+	return result
 
 
 func _ability(chance := 1.0) -> Dictionary:
@@ -310,6 +324,10 @@ func test_config_db_loads_treasure_and_cloud_pool_changed() -> void:
 	assert_false(pool2.has("monkey_enhance_ruyi"), "ruyi removed from 2-star pool")
 	assert_eq(str((treasure.get("visual", {}) as Dictionary).get("attack_fx", "")),
 		"dinghai_strike", "treasure visual carries attack_fx")
+	var deathrattle: Dictionary = treasure.get("deathrattle", {})
+	assert_eq(str(deathrattle.get("type", "")), "ground_treasure", "deathrattle type")
+	assert_eq(int(deathrattle.get("max_retained_enhancements", 0)), 3,
+		"deathrattle retains up to 3 enhancements")
 	db.free()
 
 
@@ -337,3 +355,144 @@ func test_attack_fx_id_follows_active_treasure_and_suspends_on_transform() -> vo
 	assert_eq(TreasureRulesScript.attack_fx_id(monkey, db.treasures), "dinghai_strike",
 		"attack fx restored after transform ends")
 	db.free()
+
+
+func test_deathrattle_keeps_up_to_three_owned_enhancements_and_drops_on_cell() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 3), 1, "player", "p_drop")
+	monkey.equip_treasure(TREASURE_ID)
+	monkey.set_enhancements(["e1", "e2", "e3", "e4"])
+	monkey.take_damage(999)
+	var abilities: Dictionary = _enhancement_abilities(["e1", "e2", "e3", "e4"])
+	MatchFlowScript.resolve_deaths(state, abilities, _treasures(), BattleRNGScript.new(7))
+	assert_eq(state.get_player("player").get_unit("p_drop"), null, "dead monkey removed")
+	assert_true(state.board.is_occupied(Vector2i(3, 3)), "ground treasure occupies cell")
+	assert_eq(state.board.unit_at(Vector2i(3, 3)), "", "ground treasure is not a unit")
+	var ground: Dictionary = state.board.ground_treasure_at(Vector2i(3, 3))
+	assert_eq(str(ground.get("treasure_id", "")), TREASURE_ID, "dinghai dropped on death cell")
+	var kept: Array = ground.get("enhancements", [])
+	assert_eq(kept.size(), 3, "at most three enhancements retained")
+	for value in kept:
+		assert_true(["e1", "e2", "e3", "e4"].has(str(value)), "retained from dead monkey")
+		assert_true(monkey.enhancements.has(str(value)), "retained is owned")
+	var unique: Array = kept.duplicate()
+	assert_eq(unique.size(), 3, "no duplicate retained enhancements")
+	assert_true(TreasureRulesScript.treasure_exists_on_field(state, TREASURE_ID),
+		"ground treasure still occupies unique slot")
+	# 其他棋子不能走到宝器格；猴哥可以走上去并拾取。
+	var plain = _add_unit(state, "player_plain", Vector2i(3, 4), 2)
+	assert_false(MovementRulesScript.reachable_cells(state.board, plain).has(Vector2i(3, 3)),
+		"non-monkey cannot enter ground treasure cell")
+	assert_false(MovementRulesScript.move_unit(state.board, plain, Vector2i(3, 3)),
+		"non-monkey move rejected")
+	var picker = _add_unit(state, "player_picker", Vector2i(4, 3), 2, "monkey", "orthogonal")
+	picker.add_enhancement(str(kept[0]))
+	var before_count: int = picker.enhancements.size()
+	assert_true(MovementRulesScript.reachable_cells(state.board, picker).has(Vector2i(3, 3)),
+		"monkey can enter ground treasure cell")
+	assert_true(MovementRulesScript.move_unit(
+		state.board, picker, Vector2i(3, 3), abilities
+	), "monkey picks up by moving onto cell")
+	assert_eq(picker.pos, Vector2i(3, 3), "picker moved onto cell")
+	assert_eq(picker.treasure_id, TREASURE_ID, "picker equips treasure")
+	assert_true(state.board.ground_treasure_at(Vector2i(3, 3)).is_empty(),
+		"ground treasure removed after pickup")
+	assert_eq(picker.enhancements.size(), before_count + 2, "duplicate retained skill skipped")
+	for value in kept:
+		assert_true(picker.has_enhancement(str(value)), "picker owns retained enhancement")
+	assert_eq(state.board.unit_at(Vector2i(3, 3)), "player_picker", "picker now occupies cell")
+
+
+func test_deathrattle_with_three_or_fewer_keeps_all() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 3), 1, "player", "p_drop2")
+	monkey.equip_treasure(TREASURE_ID)
+	monkey.set_enhancements(["e1", "e2"])
+	monkey.take_damage(999)
+	MatchFlowScript.resolve_deaths(
+		state, _enhancement_abilities(["e1", "e2"]), _treasures(), BattleRNGScript.new(1)
+	)
+	var ground: Dictionary = state.board.ground_treasure_at(Vector2i(3, 3))
+	assert_eq((ground.get("enhancements", []) as Array).size(), 2, "all two kept")
+	assert_true((ground.get("enhancements", []) as Array).has("e1"), "e1 kept")
+	assert_true((ground.get("enhancements", []) as Array).has("e2"), "e2 kept")
+
+
+func test_deathrattle_excludes_cloud_even_if_listed() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 3), 1, "player", "p_drop3")
+	monkey.equip_treasure(TREASURE_ID)
+	monkey.set_enhancements([CLOUD_ID, "e1"])
+	monkey.take_damage(999)
+	var abilities: Dictionary = _enhancement_abilities(["e1"])
+	abilities[CLOUD_ID] = _ability()
+	MatchFlowScript.resolve_deaths(state, abilities, _treasures(), BattleRNGScript.new(1))
+	var ground: Dictionary = state.board.ground_treasure_at(Vector2i(3, 3))
+	var kept: Array = ground.get("enhancements", [])
+	assert_eq(kept.size(), 1, "cloud not retained")
+	assert_eq(str(kept[0]), "e1", "real enhancement retained")
+
+
+func test_deathrattle_during_transform_uses_original_monkey_enhancements() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 3), 1, "player", "p_tdrop")
+	monkey.equip_treasure(TREASURE_ID)
+	monkey.set_enhancements(["e1", "e2"])
+	var target_unit = _add_unit(state, "p_target", Vector2i(4, 3), 1, "blade", "orthogonal")
+	target_unit.set_enhancements(["e9"])
+	monkey.add_timed_effect("transform", "player", 2, {"base_snapshot": monkey.snapshot_form()})
+	monkey.apply_form_snapshot(target_unit.snapshot_form())
+	monkey.hp = 0
+	var abilities: Dictionary = _enhancement_abilities(["e1", "e2", "e9"])
+	abilities[CLOUD_ID] = _ability()
+	MatchFlowScript.resolve_deaths(state, abilities, _treasures(), BattleRNGScript.new(3))
+	var ground: Dictionary = state.board.ground_treasure_at(Vector2i(3, 3))
+	assert_eq(str(ground.get("treasure_id", "")), TREASURE_ID,
+		"transformed monkey still drops treasure")
+	var kept: Array = ground.get("enhancements", [])
+	assert_eq(kept.size(), 2, "retains original monkey enhancements")
+	assert_true(kept.has("e1") and kept.has("e2"), "original skills kept")
+	assert_false(kept.has("e9"), "copied target enhancement not retained")
+
+
+func test_cloud_can_land_on_ground_treasure_and_pick_it_up() -> void:
+	var state = _state()
+	var ground_cell := Vector2i(3, 6)
+	assert_true(state.board.place_ground_treasure(TREASURE_ID, ground_cell, ["e1", "e2"]),
+		"place ground treasure")
+	var monkey = _add_monkey(state, Vector2i(3, 0), 1, "player", "p_cloud_pick")
+	var abilities: Dictionary = _enhancement_abilities(["e1", "e2", "e3"])
+	abilities[CLOUD_ID] = _ability()
+	assert_true(CloudRulesScript.target_cells(state, monkey, _ability()).has(ground_cell),
+		"cloud target list includes ground treasure cell for monkey")
+	var result: Dictionary = CloudRulesScript.apply(
+		state, monkey.battle_unit_id, ground_cell, _ability(), BattleRNGScript.new(5),
+		_treasures(), abilities
+	)
+	assert_true(bool(result.get("ok", false)), "cloud pickup ok")
+	assert_eq(monkey.pos, ground_cell, "landed on ground treasure cell")
+	assert_eq(monkey.treasure_id, TREASURE_ID, "picked up and equipped treasure")
+	assert_true(monkey.has_enhancement("e1") and monkey.has_enhancement("e2"),
+		"inherited stored enhancements")
+	assert_eq(monkey.enhancements.size(), 3, "still draws one cloud enhancement (plus 2 inherited)")
+	assert_true(bool(result.get("treasure_equipped", false)), "result reports equipped")
+	assert_true(bool(result.get("treasure_picked_up", false)), "result reports picked up")
+	assert_eq(str(result.get("treasure_id", "")), TREASURE_ID, "result treasure id")
+	assert_true(state.board.ground_treasure_at(ground_cell).is_empty(),
+		"ground treasure cleared after cloud pickup")
+
+
+func _add_unit(state, unit_id: String, pos: Vector2i, mov: int, tag := "", pattern := "orthogonal"):
+	var player = state.get_player("player")
+	var unit = BattleUnitScript.new()
+	var tags: Array = [tag] if tag != "" else []
+	unit.setup_from_data(unit_id, "ink_blade", {
+		"id": "ink_blade",
+		"rarity": 1,
+		"tags": tags,
+		"move_pattern": pattern,
+		"stats": {"hp": 10, "atk": 3, "mov": mov, "rng": 1},
+	}, "player", pos, 1)
+	assert_true(state.board.place(unit.battle_unit_id, pos), "place unit")
+	player.add_unit(unit)
+	return unit

@@ -38,6 +38,7 @@ func commit_move(unit_id: String, cell: Vector2i) -> bool:
 			return false
 		if is_instance_valid(_f._board):
 			_f._board.move_unit(unit_id, cell)
+			_f._board.sync_ground_treasures(_f.director.state.board.ground_treasures())
 		_f._broadcast_snapshot()
 		_f._refresh()
 		return true

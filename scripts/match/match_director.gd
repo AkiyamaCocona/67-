@@ -175,7 +175,7 @@ func end_turn() -> Dictionary:
 	if config != null:
 		abilities = config.abilities
 	var result: Dictionary = MatchFlowScript.end_turn(
-		state, state.active_side, economy, shop_pool, abilities, effect_rng
+		state, state.active_side, economy, shop_pool, abilities, effect_rng, treasures
 	)
 	if not result.ok:
 		return result

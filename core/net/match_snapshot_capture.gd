@@ -65,6 +65,7 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"heroes": heroes,
 		"players": players,
 		"units": units,
+		"ground_treasures": _capture_ground_treasures(state.board),
 		"shop_sold_out": sold_out,
 		"pending_merge": state.pending_merge.duplicate(true),
 		"pending_chest": state.pending_chest.duplicate(true),
@@ -122,6 +123,32 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 			out.append(piece_entry)
 		else:
 			out.append({})
+	return out
+
+
+## 地面宝器（定海神针亡语留下的中立占格）：公开信息，按格子排序。
+static func _capture_ground_treasures(board) -> Array:
+	var out: Array = []
+	if board == null:
+		return out
+	var grounds: Dictionary = board.ground_treasures()
+	var cells: Array = grounds.keys()
+	cells.sort_custom(func(a, b) -> bool:
+		if int(a.y) != int(b.y):
+			return int(a.y) < int(b.y)
+		return int(a.x) < int(b.x)
+	)
+	for key in cells:
+		var cell: Vector2i = key
+		var entry = grounds[key]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		out.append({
+			"col": cell.x,
+			"row": cell.y,
+			"treasure_id": str((entry as Dictionary).get("treasure_id", "")),
+			"enhancements": FORMAT.string_array((entry as Dictionary).get("enhancements", [])),
+		})
 	return out
 
 

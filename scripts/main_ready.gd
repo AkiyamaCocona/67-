@@ -3,9 +3,12 @@ extends RefCounted
 ## 主场景启动接线：创建所有子模块、构建界面、进入本地或联机流程、触发入场。
 ## 由 main.gd 的 _ready() 调用；成员全部写在传入的 view 上。
 
+const PIECE_ART_ASSETS := preload("res://scripts/art/piece_art_assets.gd")
+
 
 static func ready(view) -> void:
 	TranslationServer.set_locale("zh_CN")
+	_warn_missing_piece_art(view)
 	view._net = view.get_node_or_null("/root/NetSession")
 	view._sandbox_mode = view._net != null and view._net.is_sandbox()
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -97,3 +100,15 @@ static func ready(view) -> void:
 	view.resized.connect(view._layout)
 	view._layout()
 	view._style_control.play_entrance()
+
+
+## 开发期主动提醒：普通棋子 4 个用图位置（head/shop_bg/token/full）缺哪张列一次。
+static func _warn_missing_piece_art(view) -> void:
+	if not OS.is_debug_build():
+		return
+	var config = view.get_node_or_null("/root/ConfigDB")
+	if config == null:
+		return
+	var pieces: Variant = config.get("pieces")
+	if typeof(pieces) == TYPE_DICTIONARY:
+		PIECE_ART_ASSETS.warn_missing_pieces(pieces)

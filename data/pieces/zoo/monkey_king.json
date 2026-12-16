@@ -22,6 +22,8 @@
   "visual": {
     "motif": "monkey",
     "theme": "wukong",
+    "token": "res://assets/art/pieces/zoo/monkey_king/token.png",
+    "token_bg": "#f5f1e6",
     "icon": "res://assets/art/pieces/zoo/monkey_king/icon.png",
     "portrait": "res://assets/art/pieces/zoo/monkey_king/portrait.png"
   },

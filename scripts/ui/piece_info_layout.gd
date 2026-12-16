@@ -8,6 +8,9 @@ const MIN_WIDTH := 250.0
 const MAX_WIDTH := 400.0
 const PAD := 14.0
 const PREVIEW := 96.0
+## 普通棋子的「立绘舞台」边长：介绍框大图可溢出座位边框，但不越过舞台矩形，
+## 避免压住右侧姓名/稀有度与下方分隔线、数值栏。
+const STAGE := 144.0
 const PREVIEW_GAP := 14.0
 const HEADER_EXTRA := 10.0
 const CHIP_H := 26.0
@@ -62,9 +65,23 @@ static func compute(
 	var pad := PAD * s
 	var inner_w := maxf(1.0, width - pad * 2.0)
 	var body := body_font_size(s)
+	var is_hero := bool(info.get("is_hero", false))
 
-	var preview := Rect2(Vector2(pad, pad), Vector2(PREVIEW * s, PREVIEW * s))
-	var name_pos := Vector2(preview.end.x + PREVIEW_GAP * s, pad + 26.0 * s)
+	var preview_size := Vector2(PREVIEW * s, PREVIEW * s)
+	var preview: Rect2
+	var stage: Rect2
+	if is_hero:
+		# 英雄暂不走外部图片计划：保持原 96 座位与紧凑头部。
+		preview = Rect2(Vector2(pad, pad), preview_size)
+		stage = preview
+	else:
+		var stage_size := STAGE * s
+		stage = Rect2(Vector2(pad, pad), Vector2(stage_size, stage_size))
+		preview = Rect2(
+			stage.position + (stage.size - preview_size) * 0.5,
+			preview_size
+		)
+	var name_pos := Vector2(stage.end.x + PREVIEW_GAP * s, pad + 26.0 * s)
 	var meta_pos := Vector2(name_pos.x, pad + 50.0 * s)
 	# 稀有度行：普通棋子先写「稀有度」标签，菱形点排在标签之后，远离左侧大图；
 	# 英雄没有标签，保持原来的「英」字朱印位置。
@@ -91,7 +108,7 @@ static func compute(
 		Vector2(20.0 * s, 20.0 * s)
 	)
 
-	var divider := pad + preview.size.y + HEADER_EXTRA * s
+	var divider := stage.end.y + HEADER_EXTRA * s
 	var transform_line := str(info.get("transform_line", ""))
 	var has_transform := transform_line != ""
 	var transform_top := divider + SECTION_GAP * s
@@ -193,6 +210,7 @@ static func compute(
 		"pad": pad,
 		"inner_w": inner_w,
 		"preview": preview,
+		"stage": stage,
 		"seal": seal,
 		"name_pos": name_pos,
 		"meta_pos": meta_pos,

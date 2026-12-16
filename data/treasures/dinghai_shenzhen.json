@@ -13,5 +13,9 @@
       "damage_type": "true"
     }
   ],
+  "deathrattle": {
+    "type": "ground_treasure",
+    "max_retained_enhancements": 3
+  },
   "visual": { "motif": "staff", "attack_fx": "dinghai_strike" }
 }

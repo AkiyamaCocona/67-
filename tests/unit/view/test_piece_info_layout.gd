@@ -141,3 +141,32 @@ func test_rarity_pips_clear_the_preview_and_hero_keeps_the_seal_slot() -> void:
 		float(hero["rarity_center"].x), float(hero["name_pos"].x) + 4.0, 0.01,
 		"hero seal keeps its original slot"
 	)
+
+
+func test_stage_reserves_overflow_and_pushes_stats_below_the_art() -> void:
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	var stage: Rect2 = layout["stage"]
+	var preview: Rect2 = layout["preview"]
+	assert_gt(stage.size.x, preview.size.x, "art stage is larger than the token seat")
+	assert_true(stage.encloses(preview), "token seat sits inside the art stage")
+	assert_gt(preview.position.y, stage.position.y, "art can overflow above the seat")
+	assert_ge(
+		float(layout["divider"]), stage.end.y,
+		"divider starts below the whole art stage"
+	)
+	var chips: Array = layout["chips"]
+	assert_gt(chips.size(), 0, "stat chips exist")
+	for chip in chips:
+		var chip_rect: Rect2 = chip["rect"]
+		assert_ge(
+			chip_rect.position.y, stage.end.y + 16.0,
+			"stat rows are pushed clear of the overflowing art"
+		)
+	var hero_info := _info()
+	hero_info["is_hero"] = true
+	var hero: Dictionary = LAYOUT.compute(
+		_font(), hero_info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_eq(Rect2(hero["stage"]), Rect2(hero["preview"]), "heroes keep compact preview")

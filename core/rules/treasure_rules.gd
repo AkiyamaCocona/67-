@@ -17,6 +17,8 @@ extends RefCounted
 
 const SOURCE_CLOUD := "cloud"
 const EFFECT_ATTACK_MODIFIER := "attack_modifier"
+const DEATHRATTLE_GROUND := "ground_treasure"
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 
 
 ## 按宝器 id 取定义；找不到返回空字典。
@@ -101,7 +103,7 @@ static func attack_fx_id(unit, treasures: Dictionary) -> String:
 	return attack_fx_for_treasure(unit.active_treasure_id(), treasures)
 
 
-## 全场是否已有这把宝器（双方棋盘单位、备战席、待放置三合落点）。
+## 全场是否已有这把宝器（双方棋盘单位、备战席、待放置三合落点、地面宝器）。
 ## 变身中的棋子仍算持有（宝器只是挂起）；已死亡但未移除的单位仍持有。
 static func treasure_exists_on_field(state, treasure_id: String) -> bool:
 	if state == null or treasure_id == "":
@@ -120,7 +122,162 @@ static func treasure_exists_on_field(state, treasure_id: String) -> bool:
 	if typeof(pending) == TYPE_DICTIONARY \
 		and str((pending as Dictionary).get("treasure_id", "")) == treasure_id:
 		return true
+	if state.board != null:
+		var grounds: Dictionary = state.board.ground_treasures()
+		for cell in grounds:
+			var entry = grounds[cell]
+			if typeof(entry) == TYPE_DICTIONARY \
+				and str((entry as Dictionary).get("treasure_id", "")) == treasure_id:
+				return true
 	return false
+
+
+## 宝器亡语定义（data/treasures/*.json 的 deathrattle）；没有返回空字典。
+static func deathrattle_def(treasures: Dictionary, treasure_id: String) -> Dictionary:
+	var data := treasure_def(treasures, treasure_id)
+	if data.is_empty():
+		return {}
+	var raw = data.get("deathrattle", {})
+	return raw if typeof(raw) == TYPE_DICTIONARY else {}
+
+
+static func has_ground_deathrattle(treasures: Dictionary, treasure_id: String) -> bool:
+	var raw := deathrattle_def(treasures, treasure_id)
+	return not raw.is_empty() and str(raw.get("type", "")) == DEATHRATTLE_GROUND
+
+
+## 亡语最多保留的强化数量；缺省 0。
+static func max_retained_enhancements(treasures: Dictionary, treasure_id: String) -> int:
+	var raw := deathrattle_def(treasures, treasure_id)
+	if raw.is_empty():
+		return 0
+	return clampi(int(raw.get("max_retained_enhancements", 0)), 0, 32)
+
+
+## 阵亡猴哥的原始强化：变身中取原身快照里的强化（不取复制目标的变化）。
+static func original_enhancements_for_death(unit) -> Array[String]:
+	var result: Array[String] = []
+	if unit == null:
+		return result
+	var source = unit.enhancements
+	if unit.is_transformed():
+		var effect: Dictionary = unit.get_timed_effect("transform")
+		var payload: Dictionary = effect.get("payload", {})
+		var base: Dictionary = payload.get("base_snapshot", {})
+		if typeof(base.get("enhancements", null)) == TYPE_ARRAY:
+			source = base.get("enhancements")
+	if not (source is Array):
+		return result
+	for value in source:
+		var enhancement_id := str(value)
+		if enhancement_id != "" and not result.has(enhancement_id):
+			result.append(enhancement_id)
+	return result
+
+
+## 可作为可习得技能保留的强化（排除筋斗云等非 enhancement 技能；有定义表时按类型过滤）。
+static func retainable_enhancements(unit, abilities: Dictionary = {}) -> Array[String]:
+	var result: Array[String] = []
+	for enhancement_id in original_enhancements_for_death(unit):
+		if not abilities.is_empty() and abilities.has(enhancement_id):
+			var ability = abilities.get(enhancement_id, {})
+			if typeof(ability) != TYPE_DICTIONARY:
+				continue
+			if str((ability as Dictionary).get("type", "")) != "enhancement":
+				continue
+		if not result.has(enhancement_id):
+			result.append(enhancement_id)
+	return result
+
+
+## 从候选里随机保留至多 max_count 个；rng 为空时按原顺序取前 max_count 个。
+static func pick_retained_enhancements(
+	candidates: Array, max_count: int, rng = null
+) -> Array[String]:
+	var result: Array[String] = []
+	var pool: Array = []
+	for value in candidates:
+		var enhancement_id := str(value)
+		if enhancement_id != "" and not pool.has(enhancement_id):
+			pool.append(enhancement_id)
+	var count := clampi(max_count, 0, pool.size())
+	for i in count:
+		var index := 0
+		if rng != null and pool.size() > 1:
+			index = rng.randi_range(0, pool.size() - 1)
+		result.append(str(pool[index]))
+		pool.remove_at(index)
+	return result
+
+
+## 单位阵亡时计算亡语掉落内容（不修改棋盘；由 MatchFlow.resolve_deaths 移除单位后放置）。
+## 返回 {treasure_id, cell, enhancements}；没有亡语或无需掉落返回空字典。
+static func deathrattle_drop(
+	unit, abilities: Dictionary, treasures: Dictionary, rng = null
+) -> Dictionary:
+	if unit == null or bool(unit.is_hero):
+		return {}
+	var treasure_id := str(unit.treasure_id)
+	if treasure_id == "" or not has_ground_deathrattle(treasures, treasure_id):
+		return {}
+	var max_kept := max_retained_enhancements(treasures, treasure_id)
+	var kept := pick_retained_enhancements(
+		retainable_enhancements(unit, abilities), max_kept, rng
+	)
+	return {
+		"treasure_id": treasure_id,
+		"cell": unit.pos,
+		"enhancements": kept,
+	}
+
+
+## 猴哥（data tags 含 "monkey"）是唯一能拾取地面宝器的单位。
+static func is_monkey_unit(unit) -> bool:
+	return unit != null and not bool(unit.is_hero) and unit.tags.has("monkey")
+
+
+static func can_pick_up_ground(unit) -> bool:
+	return unit != null and unit.is_alive() and is_monkey_unit(unit)
+
+
+## 猴哥走到地面宝器格：拾取并装备宝器、继承保留的强化（同名跳过）、清空地面。
+## 返回 {ok, treasure_id, equipped, retained, gained, cell}；失败 ok=false。
+static func pickup_ground_treasure(
+	board, unit, cell: Vector2i, abilities: Dictionary = {}
+) -> Dictionary:
+	if board == null or unit == null or not can_pick_up_ground(unit):
+		return {"ok": false, "error_code": "ERR_CANNOT_PICKUP"}
+	var entry: Dictionary = board.ground_treasure_at(cell)
+	if entry.is_empty():
+		return {"ok": false, "error_code": "ERR_NO_GROUND_TREASURE"}
+	var moved: Dictionary = board.move_onto_ground_treasure(unit.pos, cell)
+	if moved.is_empty():
+		return {"ok": false, "error_code": "ERR_OCCUPIED"}
+	unit.pos = cell
+	var treasure_id := str(moved.get("treasure_id", ""))
+	var equipped := false
+	if treasure_id != "" and str(unit.treasure_id) == "":
+		unit.equip_treasure(treasure_id)
+		equipped = true
+	var retained: Array[String] = []
+	for value in moved.get("enhancements", []):
+		var enhancement_id := str(value)
+		if enhancement_id != "":
+			retained.append(enhancement_id)
+	var gained: Array[String] = []
+	for enhancement_id in retained:
+		if unit.add_enhancement(enhancement_id):
+			gained.append(enhancement_id)
+	EnhancementRulesScript.apply_traits(unit, unit.enhancements, abilities)
+	return {
+		"ok": true,
+		"error_code": "",
+		"treasure_id": treasure_id,
+		"equipped": equipped,
+		"retained": retained,
+		"gained": gained,
+		"cell": cell,
+	}
 
 
 ## 该单位此刻能否装备指定宝器（英雄 / 已有宝器 / 未知宝器 / 唯一宝器已存在 → false）。

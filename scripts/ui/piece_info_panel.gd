@@ -10,6 +10,7 @@ const LAYOUT := preload("res://scripts/ui/piece_info_layout.gd")
 const ART := preload("res://scripts/ui/piece_info_art.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const HERO_VIEW_SCRIPT := preload("res://scripts/board/hero_piece_view.gd")
+const PieceArtAssets := preload("res://scripts/art/piece_art_assets.gd")
 const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const HIDE_DELAY := 0.08
@@ -26,6 +27,8 @@ var _show_tween: Tween
 var _hide_tween: Tween
 var _preview_piece: Control
 var _preview_hero: Control
+## 外部完整大图（full.png，缺省 token.png）：不裁剪地叠在预览令牌外框之上，允许溢出座位。
+var _preview_full: TextureRect
 
 
 func setup(font: Font) -> void:
@@ -132,6 +135,15 @@ func _build_previews() -> void:
 	_preview_hero.set_process(false)
 	add_child(_preview_hero)
 
+	_preview_full = TextureRect.new()
+	_preview_full.name = "PreviewFull"
+	_preview_full.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview_full.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_full.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview_full.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_preview_full.visible = false
+	add_child(_preview_full)
+
 
 ## 大图复用对局中的棋子视图，按介绍框尺寸放大绘制（矢量，始终清晰）。
 func _update_preview() -> void:
@@ -142,6 +154,7 @@ func _update_preview() -> void:
 	var piece: Dictionary = _info.get("piece", {})
 	var color := Color(_info.get("color", Color("#3f493f")))
 	if is_hero:
+		_preview_full.visible = false
 		var theme := str(piece.get("visual", {}).get("theme", "ink"))
 		_preview_hero.setup(str(_info.get("side", "player")), theme, color)
 		_preview_hero.set_stars(0)
@@ -151,12 +164,20 @@ func _update_preview() -> void:
 		_preview_hero.size = rect.size
 		_preview_hero.pivot_offset = rect.size * 0.5
 	else:
+		var showcase := PieceArtAssets.showcase_texture(piece)
+		_preview_full.visible = showcase != null
+		if showcase != null:
+			var stage: Rect2 = _layout["stage"]
+			_preview_full.texture = showcase
+			_preview_full.position = stage.position
+			_preview_full.size = stage.size
 		_preview_piece.setup(piece, color, "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
 		_preview_piece.set_star(int(_info.get("star", 1)))
 		_preview_piece.set_sick(false)
 		_preview_piece.set_enemy(false)
 		_preview_piece.set_keywords(_info.get("keyword_stacks", {}))
 		_preview_piece.set_badges_visible(false)
+		_preview_piece.set_token_art_visible(showcase == null)
 		_preview_piece.position = rect.position
 		_preview_piece.size = rect.size
 		_preview_piece.pivot_offset = rect.size * 0.5

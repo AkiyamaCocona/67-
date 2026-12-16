@@ -170,7 +170,12 @@ static func hero_damage_for(state, attacker) -> int:
 
 ## 执行一次攻击。返回 ok / error_code / damage / target_hp / ranged / winner / events。
 static func apply_attack(
-	state, attacker_id: String, target_id: String, treasures := {}
+	state,
+	attacker_id: String,
+	target_id: String,
+	treasures := {},
+	abilities := {},
+	rng = null
 ) -> Dictionary:
 	if state == null:
 		return _fail(ERR_NO_MATCH)
@@ -229,7 +234,7 @@ static func apply_attack(
 	}]
 	for effect_event in resolution.get("events", []):
 		events.append(effect_event)
-	var winner: String = MatchFlowScript.check_match_end(state)
+	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})
 

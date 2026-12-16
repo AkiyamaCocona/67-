@@ -31,6 +31,7 @@ static func draw(view: Control, banner: bool) -> void:
 			"keywords": view.keywords,
 			"font": badge_font(),
 			"anim_time": view._anim_time,
+			"art_visible": view.token_art_visible,
 		})
 		HIT_FEEDBACK.draw(view, view.size, view.hit_flash, view._hit_intensity)
 		if view._buff_time >= 0.0:

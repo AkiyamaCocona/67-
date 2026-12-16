@@ -87,6 +87,8 @@ func layout(clean_coords: bool, coords_visible: bool) -> void:
 		tile.set_wash_rect(Vector2(pad + col * cell, pad + row * cell) / s, cell / s)
 
 	_b._units.layout_units()
+	if _b._ground_treasures != null:
+		_b._ground_treasures.layout_views()
 
 	if not coords_visible:
 		return

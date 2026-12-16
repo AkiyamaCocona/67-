@@ -33,6 +33,7 @@ func refresh(announce := true) -> void:
 		_f.hud.set_status("请 选 择 宝 箱 奖 励")
 	if is_instance_valid(_f._board):
 		_f._board.sync_unit_cells(unit_cells(state))
+		_f._board.sync_ground_treasures(state.board.ground_treasures())
 		_f._board.set_actionable_units(
 			_f.director.actionable_unit_ids(), _f.director.highlightable_unit_ids()
 		)

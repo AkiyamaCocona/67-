@@ -32,6 +32,7 @@ const INTERACTION_SCRIPT := preload("res://scripts/board/board_interaction.gd")
 const ART_SCRIPT := preload("res://scripts/board/board_art.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const BoardCombatFx := preload("res://scripts/board/board_combat_fx.gd")
+const GROUND_TREASURES_SCRIPT := preload("res://scripts/board/board_ground_treasures.gd")
 
 const DEFAULT_BOARD_ID := "standard_8x8"
 const DEFAULT_MATCH_ID := "standard_match"
@@ -109,6 +110,8 @@ var _grid_layer: Control
 var _coord_layer: Control
 ## 地面特效层：贴地影子/冲击环/尘土，位于棋子视图（z 880/900）之下。
 var _ground_fx_layer: Control
+## 地面宝器层：定海神针亡语立绘（z 875），在贴地特效之上、棋子之下。
+var _ground_treasure_layer: Control
 var _fx_layer: Control
 var _tiles: Array = []
 var _coordinates = null
@@ -120,6 +123,8 @@ var _units = null
 var _board_layout = null
 ## 目标高亮、格子查询与点击/悬停交互。
 var _interaction = null
+## 地面宝器视图同步/布局。
+var _ground_treasures = null
 ## 阵亡动画期间保留视图：unit_id -> true，动画结束后才真正移除。
 var _dying_units: Dictionary = {}
 ## 七十二变到期动画期间保留变身视图：unit_id -> transform_ended 事件；
@@ -189,6 +194,12 @@ func _ready() -> void:
 	_ground_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_ground_fx_layer)
 
+	_ground_treasure_layer = Control.new()
+	_ground_treasure_layer.name = "GroundTreasures"
+	_ground_treasure_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ground_treasure_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_ground_treasure_layer)
+
 	_fx_layer = Control.new()
 	_fx_layer.name = "TileEffects"
 	_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -208,6 +219,8 @@ func _ready() -> void:
 	_board_layout.setup(self)
 	_interaction = INTERACTION_SCRIPT.new()
 	_interaction.setup(self)
+	_ground_treasures = GROUND_TREASURES_SCRIPT.new()
+	_ground_treasures.setup(self)
 
 	_board_layout.build_tiles()
 	_units.build_heroes()
@@ -579,6 +592,19 @@ func sync_hero_cells(cells: Dictionary) -> void:
 ## 用权威状态覆盖棋盘上所有单位视图：新单位补视图，消失的单位移除。
 func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 	_units.sync_units(units, star_scaling)
+
+
+## 同步地面宝器（定海神针亡语）立绘：entries 为 Vector2i -> {treasure_id, enhancements}。
+func sync_ground_treasures(entries: Dictionary) -> void:
+	if _ground_treasures != null:
+		_ground_treasures.sync(entries)
+
+
+## 某格地面宝器视图（测试/调试用）。
+func ground_treasure_view(cell: Vector2i):
+	if _ground_treasures == null:
+		return null
+	return _ground_treasures.view_at(cell)
 
 
 ## 重赛时清空增益检测缓存，避免复用的单位 id 误飘字。

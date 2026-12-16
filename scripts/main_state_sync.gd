@@ -219,6 +219,7 @@ func sync_board_units() -> void:
 		return
 	_m._board.set_view_side(_m._board_view_side())
 	_m._board.sync_units(state.get_units(), state.star_scaling)
+	_m._board.sync_ground_treasures(state.board.ground_treasures())
 	var director = null
 	if is_instance_valid(_m._local_turn_flow) and _m._local_turn_flow.director != null:
 		director = _m._local_turn_flow.director

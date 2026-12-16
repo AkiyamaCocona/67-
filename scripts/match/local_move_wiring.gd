@@ -67,6 +67,7 @@ func _commit_move(unit_id: String, cell: Vector2i) -> bool:
 		_board.set_actionable_units(
 			_director.actionable_unit_ids(), _director.highlightable_unit_ids()
 		)
+		_board.sync_ground_treasures(_director.state.board.ground_treasures())
 	return true
 
 

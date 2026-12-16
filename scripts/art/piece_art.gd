@@ -19,6 +19,10 @@ const BORDER_ENEMY := Color("#b2382b")
 const BORDER_ACTIVE := Color("#57b568")
 ## 先攻当回合可行动：荧光绿（略压暗，避免过亮），与普通可行动绿色区分。
 const BORDER_FIRST_STRIKE := Color("#2bbf0f")
+## 中央外部插画的显示边长（相对令牌边长 s）：放大到 1.7 铺满描边以内区域，
+## 超出圆角内框的部分裁剪不显示；图片令牌不画内圈细金线与底纹，
+## 顶部星级/沙漏、底部稀有度星点与四角血攻徽记仍盖在最上层。
+const TOKEN_ART_RATIO := 1.70
 
 ## 隐身烟雾：全部是相对令牌边长的比例，静态绘制，不使用随机数。
 ## 整体浓度倍数：只调这里即可整体加浓/减淡（1.0 = 初始浓度）。
@@ -84,6 +88,8 @@ const STEALTH_WISPS := [
 ]
 
 const EMBLEMS := preload("res://scripts/art/piece_emblems.gd")
+const ART_ASSETS := preload("res://scripts/art/piece_art_assets.gd")
+const ART_CLIP := preload("res://scripts/art/piece_art_clip.gd")
 const MARKS := preload("res://scripts/art/piece_art_marks.gd")
 const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
 const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
@@ -143,6 +149,8 @@ static func draw_board_token(
 	opts := {}
 ) -> void:
 	var pal := palette(piece, faction_color)
+	# 可选令牌底色覆盖（如白底让外部插画与底色融为一体）；只影响棋盘/备战席令牌，不改商店宽卡。
+	pal["face"] = ART_ASSETS.token_bg_color(piece, pal["face"])
 	var s := minf(rect.size.x, rect.size.y)
 	if s < 6.0:
 		return
@@ -154,6 +162,7 @@ static func draw_board_token(
 	var star := clampi(int(opts.get("star", 1)), 1, 3)
 	var stealth := bool(opts.get("stealth", false))
 	var anim_time := float(opts.get("anim_time", 0.0))
+	var art_visible := bool(opts.get("art_visible", true))
 
 	var plaque := Rect2(rect.position + Vector2.ONE * s * 0.02, Vector2(s * 0.96, s * 0.96))
 	var radius := maxi(3, int(s * 0.145))
@@ -177,26 +186,34 @@ static func draw_board_token(
 				shadow
 			)
 
+	var art_texture := ART_ASSETS.token_texture(piece)
 	canvas.draw_style_box(_box(pal["face"], radius, border_color, int(round(border))), plaque)
-	canvas.draw_style_box(
-		_box(Color(0, 0, 0, 0), radius - 2, Color(border_color, 0.42), maxi(1, int(s * 0.012))),
-		plaque.grow(-s * 0.075)
-	)
+	# 外部插画令牌只保留外框与状态标记：去掉内圈细金线与底纹，给小尺寸画面留干净背景；矢量徽记保持原样。
+	if art_texture == null:
+		canvas.draw_style_box(
+			_box(Color(0, 0, 0, 0), radius - 2, Color(border_color, 0.42), maxi(1, int(s * 0.012))),
+			plaque.grow(-s * 0.075)
+		)
 	if active and not ghost:
 		ACTIVE_GLOW.draw_frame_fx(canvas, plaque, float(radius), border, anim_time, border_color)
 
 	var center := rect.position + rect.size * 0.5 + Vector2(0.0, -s * 0.015)
 	var r := s * 0.285
 
-	# 底纹：两笔淡墨 + 一枚淡环，让小尺寸也有层次。
-	canvas.draw_circle(center + Vector2(-r * 0.45, r * 0.30), r * 1.15, Color(pal["rim"], 0.055))
-	canvas.draw_circle(center + Vector2(r * 0.55, -r * 0.25), r * 0.95, Color(pal["rim"], 0.045))
-	canvas.draw_arc(
-		center, r * 1.42, PI * 1.06, PI * 1.94, 24,
-		Color(pal["gold"], 0.20 if not active else 0.40), maxf(1.0, s * 0.010), true
-	)
+	if art_texture == null:
+		# 底纹：两笔淡墨 + 一枚淡环，让小尺寸也有层次。
+		canvas.draw_circle(center + Vector2(-r * 0.45, r * 0.30), r * 1.15, Color(pal["rim"], 0.055))
+		canvas.draw_circle(center + Vector2(r * 0.55, -r * 0.25), r * 0.95, Color(pal["rim"], 0.045))
+		canvas.draw_arc(
+			center, r * 1.42, PI * 1.06, PI * 1.94, 24,
+			Color(pal["gold"], 0.20 if not active else 0.40), maxf(1.0, s * 0.010), true
+		)
 
-	_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0)
+	var art_clip := Rect2(plaque.position + Vector2.ONE * border, plaque.size - Vector2.ONE * border * 2.0)
+	if art_visible:
+		_draw_subject(
+			canvas, center, r, s, art_clip, maxf(0.0, float(radius) - border), piece, pal, art_texture
+		)
 	MARKS.draw_rarity(canvas, rect.position + Vector2(s * 0.5, s * 0.845), s, pal)
 	if star >= 2:
 		STAR_BADGE.draw(canvas, rect, s, pal, star)
@@ -478,27 +495,48 @@ static func draw_shop_banner(
 	if w < 20.0 or h < 16.0:
 		return
 	var radius := maxi(2, int(h * 0.16))
+	var bg_texture := ART_ASSETS.shop_bg_texture(piece)
+	var head_texture := ART_ASSETS.shop_head_texture(piece)
+	var border_w := maxi(1, int(1.0 * ui))
 
-	canvas.draw_style_box(
-		_box(Color(pal["paper"], 0.86), radius, Color(pal["gold"], 0.34), maxi(1, int(1.0 * ui))),
-		rect
-	)
-	# 右侧淡墨底：宽卡比棋盘令牌更疏朗。
-	canvas.draw_rect(
-		Rect2(rect.position + Vector2(w * 0.30, 0.0), Vector2(w * 0.70, h)),
-		Color(pal["face"], 0.05)
-	)
+	if bg_texture != null:
+		# 整卡背景图：铺满宽卡底层，圆牌/名称/价格/金线仍在上层；按圆角裁切并保留描金外框。
+		canvas.draw_style_box(_box(pal["paper"], radius), rect)
+		_draw_rounded_cover(canvas, bg_texture, rect, float(radius))
+		canvas.draw_style_box(
+			_box(Color(0.0, 0.0, 0.0, 0.0), radius, Color(pal["gold"], 0.55), border_w),
+			rect
+		)
+	else:
+		canvas.draw_style_box(
+			_box(Color(pal["paper"], 0.86), radius, Color(pal["gold"], 0.34), border_w),
+			rect
+		)
+		# 右侧淡墨底：宽卡比棋盘令牌更疏朗。
+		canvas.draw_rect(
+			Rect2(rect.position + Vector2(w * 0.30, 0.0), Vector2(w * 0.70, h)),
+			Color(pal["face"], 0.05)
+		)
 
 	var medallion := rect.position + Vector2(h * 0.56, h * 0.5)
 	var r := h * 0.34
 	canvas.draw_circle(medallion, r * 1.16, Color(pal["face"], 0.10))
 	canvas.draw_circle(medallion, r, pal["face"])
-	canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], maxf(1.0, h * 0.045), true)
-	canvas.draw_arc(
-		medallion, r * 0.84, 0.0, TAU, 32,
-		Color(pal["gold_light"], 0.60), maxf(1.0, h * 0.016), true
-	)
-	_draw_emblem(canvas, medallion, r * 0.72, _motif(piece), pal, 1.0)
+	if head_texture != null:
+		# 商店圆牌头像：头部特写按圆形裁切铺满圆牌内侧，外圈描金保留在上层。
+		_draw_circle_cover(canvas, head_texture, medallion, r * 0.86)
+		canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], maxf(1.0, h * 0.045), true)
+		canvas.draw_arc(
+			medallion, r * 0.86, 0.0, TAU, 32,
+			Color(pal["gold_light"], 0.60), maxf(1.0, h * 0.016), true
+		)
+	else:
+		canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], maxf(1.0, h * 0.045), true)
+		canvas.draw_arc(
+			medallion, r * 0.84, 0.0, TAU, 32,
+			Color(pal["gold_light"], 0.60), maxf(1.0, h * 0.016), true
+		)
+		_draw_emblem(canvas, medallion, r * 0.72, _motif(piece), pal, 1.0)
 
 	# 从圆牌向右扫出的两笔墨痕。
 	var sweep_y := rect.position.y + h * 0.5
@@ -531,6 +569,78 @@ static func draw_shop_banner(
 			Color(pal["seal"], 0.85), maxf(1.0, h * 0.03), true
 		)
 	MARKS.draw_corner_flourish(canvas, rect.grow(-h * 0.10), h * 1.4, pal, false)
+
+
+## 商店整卡背景：按 cover 裁切铺满圆角矩形（不拉伸变形，超出部分按卡片圆角裁掉）。
+static func _draw_rounded_cover(
+	canvas: CanvasItem, texture: Texture2D, rect: Rect2, radius: float
+) -> void:
+	var tex_size := texture.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		return
+	var fit := maxf(rect.size.x / tex_size.x, rect.size.y / tex_size.y)
+	var draw_size := tex_size * fit
+	var image_rect := Rect2(rect.position + (rect.size - draw_size) * 0.5, draw_size)
+	var clipped := ART_CLIP.clip_texture_rect(image_rect, rect, radius)
+	var points: PackedVector2Array = clipped["points"]
+	if points.size() >= 3:
+		canvas.draw_colored_polygon(points, Color.WHITE, clipped["uvs"], texture)
+
+
+## 商店圆牌头像：按 cover 裁切进圆形（圆形外接正方形内铺满，四角被圆裁掉）。
+static func _draw_circle_cover(
+	canvas: CanvasItem, texture: Texture2D, center: Vector2, radius: float
+) -> void:
+	var tex_size := texture.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0 or radius <= 0.0:
+		return
+	var diameter := radius * 2.0
+	var fit := maxf(diameter / tex_size.x, diameter / tex_size.y)
+	var draw_size := tex_size * fit
+	var origin := center - draw_size * 0.5
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	var segments := 40
+	for i in range(segments):
+		var angle := TAU * float(i) / float(segments)
+		var point := center + Vector2(cos(angle), sin(angle)) * radius
+		points.append(point)
+		uvs.append(Vector2(
+			(point.x - origin.x) / draw_size.x,
+			(point.y - origin.y) / draw_size.y
+		))
+	canvas.draw_colored_polygon(points, Color.WHITE, uvs, texture)
+
+
+## 中央主体（棋盘/备战席令牌）：数据带 visual.token（或回退 visual.icon）且资源存在时
+## 原样绘制外部图片（不染色、不叠暗角）；否则回退原有矢量徽记。
+## 图片按比例居中缩放（contain），不拉伸变形；超出令牌内框的部分按圆角矩形裁剪不显示。
+static func _draw_subject(
+	canvas: CanvasItem,
+	center: Vector2,
+	r: float,
+	s: float,
+	clip_rect: Rect2,
+	clip_radius: float,
+	piece: Dictionary,
+	pal: Dictionary,
+	texture: Texture2D
+) -> void:
+	if texture == null:
+		_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0)
+		return
+	var tex_size := texture.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
+		_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0)
+		return
+	var box := s * TOKEN_ART_RATIO
+	var fit := minf(box / tex_size.x, box / tex_size.y)
+	var draw_size := tex_size * fit
+	var dst := Rect2(center - draw_size * 0.5, draw_size)
+	var clipped := ART_CLIP.clip_texture_rect(dst, clip_rect, clip_radius)
+	var points: PackedVector2Array = clipped["points"]
+	if points.size() >= 3:
+		canvas.draw_colored_polygon(points, Color.WHITE, clipped["uvs"], texture)
 
 
 ## 独立徽记（拖拽影子、图鉴等复用）。

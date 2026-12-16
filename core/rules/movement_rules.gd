@@ -2,6 +2,7 @@ class_name MovementRules
 extends RefCounted
 
 ## BFS 移动。单位阻挡路径；不能停在已占用格。
+## 地面宝器视为占据格：普通单位阻挡；猴哥可把该格作为落点（拾取）但不能穿过。
 ## 方向由单位的 move_pattern 决定：
 ## - orthogonal（默认）：上下左右 4 方向；
 ## - diagonal：四个斜向；
@@ -12,6 +13,7 @@ extends RefCounted
 ## - 朝对手英雄初始位置移动：player 向上（row-1），enemy 向下（row+1）。
 ## - 只看落点：落点可进入即可，中间格完全无视。
 ## - 1★ 正前 1–2 格；2★ 正前 1–3 格；3★ 前方 3 行 × 3 列（不含自己所在行）。
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const AIRWALK := "airwalk"
 const AIRWALK_LINE_MAX_BY_STAR := [2, 3, 3]
 const AIRWALK_BOX_STAR := 3
@@ -80,6 +82,9 @@ static func reachable_cells(board, unit) -> Dictionary:
 			if distance.has(next_cell):
 				continue
 			if board.is_occupied(next_cell):
+				# 地面宝器：普通单位视为阻挡；猴哥可以走上去拾取，但不能穿过。
+				if _can_enter_ground_treasure(board, unit, next_cell):
+					result[next_cell] = true
 				continue
 
 			distance[next_cell] = current_distance + 1
@@ -94,7 +99,10 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if board == null or unit == null or not unit.is_alive():
 		return path
-	if not board.is_inside(target) or board.is_occupied(target):
+	if not board.is_inside(target):
+		return path
+	var target_ground := _can_enter_ground_treasure(board, unit, target)
+	if board.is_occupied(target) and not target_ground:
 		return path
 
 	var start: Vector2i = unit.pos
@@ -125,6 +133,13 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 			if distance.has(next_cell):
 				continue
 			if board.is_occupied(next_cell):
+				if next_cell == target and target_ground:
+					var ground_path: Array[Vector2i] = [target]
+					var ground_node: Vector2i = current
+					while ground_node != start:
+						ground_path.push_front(ground_node)
+						ground_node = came_from[ground_node]
+					return ground_path
 				continue
 
 			distance[next_cell] = current_distance + 1
@@ -157,29 +172,39 @@ static func _airwalk_cells(board, unit) -> Dictionary:
 	if star >= AIRWALK_BOX_STAR:
 		for depth in range(1, AIRWALK_BOX_DEPTH + 1):
 			for lateral in range(-AIRWALK_BOX_HALF_WIDTH, AIRWALK_BOX_HALF_WIDTH + 1):
-				_add_if_enterable(board, result, unit.pos + Vector2i(lateral, forward * depth))
+				_add_if_enterable(board, unit, result, unit.pos + Vector2i(lateral, forward * depth))
 	else:
 		var max_range: int = AIRWALK_LINE_MAX_BY_STAR[star - 1]
 		for step in range(1, max_range + 1):
-			_add_if_enterable(board, result, unit.pos + Vector2i(0, forward * step))
+			_add_if_enterable(board, unit, result, unit.pos + Vector2i(0, forward * step))
 	return result
 
 
-static func _add_if_enterable(board, result: Dictionary, cell: Vector2i) -> void:
+static func _add_if_enterable(board, unit, result: Dictionary, cell: Vector2i) -> void:
 	if not board.is_inside(cell):
 		return
-	if board.is_occupied(cell):
+	if board.is_occupied(cell) and not _can_enter_ground_treasure(board, unit, cell):
 		return
 	result[cell] = true
+
+
+static func _can_enter_ground_treasure(board, unit, cell: Vector2i) -> bool:
+	return board != null and board.has_ground_treasure(cell) \
+		and TreasureRulesScript.can_pick_up_ground(unit)
 
 
 static func can_move_to(board, unit, target: Vector2i) -> bool:
 	return reachable_cells(board, unit).has(target)
 
 
-static func move_unit(board, unit, target: Vector2i) -> bool:
+static func move_unit(board, unit, target: Vector2i, abilities: Dictionary = {}) -> bool:
 	if not can_move_to(board, unit, target):
 		return false
+	if board.has_ground_treasure(target):
+		var picked: Dictionary = TreasureRulesScript.pickup_ground_treasure(
+			board, unit, target, abilities
+		)
+		return bool(picked.get("ok", false))
 	if not board.move(unit.pos, target):
 		return false
 	unit.pos = target

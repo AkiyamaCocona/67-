@@ -116,7 +116,13 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 
 ## 执行技能。返回 ok / error_code / damage / target_hp / events。
 static func apply_ability(
-	state, caster_id: String, target_id: String, ability: Dictionary
+	state,
+	caster_id: String,
+	target_id: String,
+	ability: Dictionary,
+	treasures: Dictionary = {},
+	abilities: Dictionary = {},
+	rng = null
 ) -> Dictionary:
 	var cast := _check_cast(state, caster_id, target_id, ability)
 	if not bool(cast.get("ok", false)):
@@ -162,7 +168,7 @@ static func apply_ability(
 	}
 	state.ability_events = [event]
 	state.ability_seq = int(state.ability_seq) + 1
-	return _finish_event(state, event)
+	return _finish_event(state, event, abilities, treasures, rng)
 
 
 ## 施法前置校验；成功时返回 caster / target / player / gold_cost。
@@ -202,8 +208,14 @@ static func _check_cast(
 
 
 ## 事件入账后检查英雄胜负，并组装命令结果。
-static func _finish_event(state, event: Dictionary) -> Dictionary:
-	var winner: String = MatchFlowScript.check_match_end(state)
+static func _finish_event(
+	state,
+	event: Dictionary,
+	abilities: Dictionary = {},
+	treasures: Dictionary = {},
+	rng = null
+) -> Dictionary:
+	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	var events: Array = [event]
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})

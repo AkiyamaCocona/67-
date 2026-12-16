@@ -710,7 +710,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 18, "snapshot format 18")
+	assert_eq(int(snapshot.get("format", 0)), 19, "snapshot format 19")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -741,3 +741,40 @@ func test_treasure_state_is_copied_publicly() -> void:
 	var bad = snapshot.duplicate(true)
 	bad.get("units", [])[0]["treasure_id"] = 123
 	assert_false(SnapshotScript.is_valid(bad), "non-string treasure_id rejected")
+
+
+func test_ground_treasure_roundtrip_is_public_and_validated() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var pos := Vector2i(4, 4)
+	assert_true(state.board.place_ground_treasure(
+		"dinghai_shenzhen", pos, ["monkey_enhance_yinshen", "monkey_enhance_huoyan"]
+	), "place ground treasure")
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "ground treasure snapshot valid")
+	var grounds: Array = snapshot.get("ground_treasures", [])
+	assert_eq(grounds.size(), 1, "ground treasure captured")
+	var entry: Dictionary = grounds[0]
+	assert_eq(int(entry.get("col", -1)), pos.x, "ground col")
+	assert_eq(int(entry.get("row", -1)), pos.y, "ground row")
+	assert_eq(str(entry.get("treasure_id", "")), "dinghai_shenzhen", "ground treasure id")
+	assert_eq((entry.get("enhancements", []) as Array).size(), 2, "retained enhancements captured")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply ground treasure snapshot")
+	var restored: Dictionary = mirror.board.ground_treasure_at(pos)
+	assert_eq(str(restored.get("treasure_id", "")), "dinghai_shenzhen", "ground restored")
+	assert_eq((restored.get("enhancements", []) as Array).size(), 2, "enhancements restored")
+	assert_true(mirror.board.is_occupied(pos), "ground occupies cell on client")
+	assert_eq(mirror.board.unit_at(pos), "", "ground is not a unit on client")
+
+	var same_cell = snapshot.duplicate(true)
+	same_cell.get("ground_treasures", [])[0]["col"] = 3
+	same_cell.get("ground_treasures", [])[0]["row"] = 7
+	assert_false(SnapshotScript.is_valid(same_cell), "ground on unit cell rejected")
+	var dup = snapshot.duplicate(true)
+	dup["ground_treasures"].append((snapshot["ground_treasures"] as Array)[0].duplicate(true))
+	assert_false(SnapshotScript.is_valid(dup), "duplicate ground cell rejected")
+	var empty_id = snapshot.duplicate(true)
+	empty_id.get("ground_treasures", [])[0]["treasure_id"] = ""
+	assert_false(SnapshotScript.is_valid(empty_id), "empty ground treasure id rejected")

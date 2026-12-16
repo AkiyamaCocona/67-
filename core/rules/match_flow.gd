@@ -16,6 +16,7 @@ const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const PassiveRulesScript := preload("res://core/rules/passive_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -76,7 +77,8 @@ static func end_turn(
 	economy: Dictionary = {},
 	shop_pool: Dictionary = {},
 	abilities: Dictionary = {},
-	rng = null
+	rng = null,
+	treasures: Dictionary = {}
 ) -> Dictionary:
 	if state.winner != "" or state.phase == PHASE_MATCH_END:
 		return _fail("ERR_MATCH_OVER")
@@ -112,7 +114,7 @@ static func end_turn(
 		state.transform_seq = int(state.transform_seq) + 1
 
 	# T1 未确认：状态 tick 留空接口。
-	check_match_end(state)
+	check_match_end(state, abilities, treasures, rng)
 	if state.winner != "":
 		events.append({"type": "match_end", "winner": state.winner})
 		return _ok(state, events)
@@ -142,8 +144,11 @@ static func end_turn(
 
 
 ## 处理死亡：普通棋子永久移除；英雄标记 hero_dead。
-## T2 亡语/死亡触发未确认，这里不实现。
-static func resolve_deaths(state) -> Array[String]:
+## 宝器亡语（定海神针等）：在阵亡格留下中立地面宝器并保留随机强化；
+## 变身中阵亡仍按原身强化掉落（TreasureRules.deathrattle_drop）。
+static func resolve_deaths(
+	state, abilities: Dictionary = {}, treasures: Dictionary = {}, rng = null
+) -> Array[String]:
 	var removed: Array[String] = []
 	for side in SIDES:
 		var player = state.get_player(side)
@@ -163,20 +168,31 @@ static func resolve_deaths(state) -> Array[String]:
 				state.clear_marks_targeting(unit.battle_unit_id)
 				continue
 
+			var deathrattle: Dictionary = TreasureRulesScript.deathrattle_drop(
+				unit, abilities, treasures, rng
+			)
 			if state.board.unit_at(unit.pos) == unit.battle_unit_id:
 				state.board.remove_at(unit.pos)
 			player.remove_unit(unit.battle_unit_id)
 			unit.alive = false
 			unit.pending_death = false
 			state.clear_marks_targeting(unit.battle_unit_id)
+			if not deathrattle.is_empty():
+				state.board.place_ground_treasure(
+					str(deathrattle.get("treasure_id", "")),
+					deathrattle.get("cell", unit.pos),
+					deathrattle.get("enhancements", [])
+				)
 			removed.append(unit.battle_unit_id)
 
 	return removed
 
 
 ## 英雄检查；返回胜者（"" 表示未结束）。
-static func check_match_end(state) -> String:
-	resolve_deaths(state)
+static func check_match_end(
+	state, abilities: Dictionary = {}, treasures: Dictionary = {}, rng = null
+) -> String:
+	resolve_deaths(state, abilities, treasures, rng)
 	var winner: String = state.check_hero_winner()
 	if winner != "":
 		state.winner = winner

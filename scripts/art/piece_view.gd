@@ -45,6 +45,8 @@ var interactive := true
 var hoverable := false
 ## 是否绘制左下 ATK / 右下 HP；三合幽灵用干净令牌，不画数值。
 var badges_visible := true
+## 是否绘制令牌中央主体；介绍框用完整大图覆盖时只保留外框，隐藏内嵌裁剪版避免重影。
+var token_art_visible := true
 
 ## 悬停/按下交互组件；缩放与鼠标状态由它持有。
 var _input := INPUT.new()
@@ -96,6 +98,9 @@ func _init() -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 外部棋子插画从 512 缩到几十像素显示：用 mipmap 三线性过滤，避免点采样造成
+	# 锯齿/高频噪点（看起来像过度锐化、费眼）。无纹理绘制（矢量徽记）不受影响。
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_process(false)
 	mouse_entered.connect(_input.on_mouse_entered)
 	mouse_exited.connect(_input.on_mouse_exited)
@@ -221,6 +226,14 @@ func set_ghost(value: bool) -> void:
 
 func set_badges_visible(value: bool) -> void:
 	badges_visible = value
+	queue_redraw()
+
+
+## 隐藏/恢复令牌中央主体（外框与状态标记保留）；介绍框大图覆盖时用。
+func set_token_art_visible(value: bool) -> void:
+	if token_art_visible == value:
+		return
+	token_art_visible = value
 	queue_redraw()
 
 

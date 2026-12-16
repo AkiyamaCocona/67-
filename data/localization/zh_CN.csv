@@ -72,4 +72,4 @@ keyword.thorns.name,反伤,Thorns
 keyword.thorns.desc,受到普攻伤害后，对攻击者造成等于反伤值的伤害。,
 
 treasure.dinghai_shenzhen.name,定海神针,
-treasure.dinghai_shenzhen.desc,普通攻击无视嘲讽，无视一切减伤，攻击范围+1。,
+treasure.dinghai_shenzhen.desc,普通攻击无视嘲讽，无视一切减伤，攻击范围+1。持有者阵亡时留在原地，随机保留至多三个已习得强化；下一位来到该格的猴哥将其拾取并继承。,

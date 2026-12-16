@@ -255,7 +255,26 @@ func _validate_treasure(id: String, data: Dictionary) -> void:
 		_error("%s: unique must be bool" % label)
 	if data.has("effects"):
 		_validate_treasure_effects(data.get("effects"), label)
+	if data.has("deathrattle"):
+		_validate_treasure_deathrattle(data.get("deathrattle"), label)
 	_validate_treasure_visual(data.get("visual"), label)
+
+
+## 宝器亡语：ground_treasure 留在阵亡格；max_retained_enhancements 为 0..32 的整数。
+func _validate_treasure_deathrattle(raw, label: String) -> void:
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: deathrattle must be an object" % label)
+		return
+	var data: Dictionary = raw
+	var effect_type := str(data.get("type", ""))
+	if effect_type != "ground_treasure":
+		_error("%s: unknown treasure deathrattle '%s'" % [label, effect_type])
+	if data.has("max_retained_enhancements"):
+		var amount = data.get("max_retained_enhancements")
+		if typeof(amount) != TYPE_INT and typeof(amount) != TYPE_FLOAT:
+			_error("%s: deathrattle max_retained_enhancements must be numeric" % label)
+		elif float(amount) < 0.0 or float(amount) > 32.0:
+			_error("%s: deathrattle max_retained_enhancements must be 0..32" % label)
 
 
 ## 宝器 visual：可选对象；attack_fx 为可选非空字符串（普攻表现 id，纯表现）。
