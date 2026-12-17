@@ -190,15 +190,7 @@ var _hint_group: Control
 var _hint: Label
 var _gear_button: Button
 
-var _title_char_a: Label
-var _title_char_b: Label
-var _subtitle: Label
-var _poem: Label
 var _side_names: Control
-var _seal_panel: Panel
-var _seal_label: Label
-var _title_rule: ColorRect
-var _title_rule_dot: Panel
 
 var _kai_font: SystemFont
 

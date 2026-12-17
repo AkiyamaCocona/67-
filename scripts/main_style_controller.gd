@@ -17,7 +17,6 @@ func set_board_style(index: int, animate := true) -> void:
 		return
 	_m._style_index = index
 	_m._settings.update_style_buttons(_m._style_index)
-	update_theme_text()
 
 	if not animate:
 		_m._board.set_style(_m._style_index)
@@ -46,26 +45,6 @@ func apply_style_change() -> void:
 	_m._scale_tween = _m.create_tween()
 	_m._scale_tween.tween_property(_m._board, "scale", Vector2.ONE, 0.34) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func update_theme_text() -> void:
-	if not is_instance_valid(_m._subtitle):
-		return
-	if _m._style_index == 3:
-		_m._subtitle.text = "墨 莲 棋 局"
-		_m._subtitle.add_theme_color_override("font_color", Color("#6d4b2b"))
-	elif _m._style_index == 4:
-		_m._subtitle.text = "厚 涂 棋 局"
-		_m._subtitle.add_theme_color_override("font_color", Color("#6b3a2f"))
-	elif _m._style_index == 5:
-		_m._subtitle.text = "净 涂 棋 局"
-		_m._subtitle.add_theme_color_override("font_color", Color("#5a4a3a"))
-	elif _m._style_index == 2:
-		_m._subtitle.text = "敦 煌 棋 局"
-		_m._subtitle.add_theme_color_override("font_color", Color("#8c4b2b"))
-	else:
-		_m._subtitle.text = "墨 玉 棋 局"
-		_m._subtitle.add_theme_color_override("font_color", _m.INK_SOFT)
 
 
 func play_entrance() -> void:

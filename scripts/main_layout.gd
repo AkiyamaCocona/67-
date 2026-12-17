@@ -41,34 +41,9 @@ func layout() -> void:
 	# the calligraphy look smaller as the display grows.
 	var ui = clampf(board_size / _m.REFERENCE_BOARD_SIZE, 0.72, 2.8)
 
-	_m._title_char_a.position = Vector2(0, 0) * ui
-	_m._title_char_a.size = Vector2(86, 82) * ui
-	_m._set_label_size(_m._title_char_a, 66, ui)
+	# 商店放在棋盘右侧、背景书法块占位左侧；书法块文字/装饰已删，仅保留空占位与位置计算。
 
-	_m._title_char_b.position = Vector2(0, 65) * ui
-	_m._title_char_b.size = Vector2(86, 82) * ui
-	_m._set_label_size(_m._title_char_b, 66, ui)
-
-	_m._title_rule.position = Vector2(6, 151) * ui
-	_m._title_rule.size = Vector2(132 * ui, maxf(1.0, ui))
-	_m._title_rule_dot.position = Vector2(139, 147) * ui
-	_m._title_rule_dot.size = Vector2(8, 8) * ui
-
-	_m._subtitle.position = Vector2(4, 163) * ui
-	_m._subtitle.size = Vector2(220, 28) * ui
-	_m._set_label_size(_m._subtitle, 18, ui)
-
-	_m._seal_panel.position = Vector2(4, 207) * ui
-	_m._seal_panel.size = Vector2(43, 43) * ui
-	_m._seal_panel.pivot_offset = _m._seal_panel.size * 0.5
-	_m._set_label_size(_m._seal_label, 25, ui)
-
-	_m._poem.position = Vector2(74, 207) * ui
-	_m._poem.size = Vector2(28, 150) * ui
-	_m._set_label_size(_m._poem, 17, ui)
-	_m._poem.add_theme_constant_override("line_spacing", maxi(1, int(round(7.0 * ui))))
-
-	# 商店放在棋盘右侧、书法左侧；书法块整体移到最右侧。
+	# 背景书法块占位：保持原有右侧留白与布局，不再摆放任何文字节点。
 	var board_right := board_x + board_size
 	var free_space := s.x - board_right
 	var shop_gap := clampf(free_space * 0.08, 24.0, 90.0)
@@ -95,8 +70,8 @@ func layout() -> void:
 	var calligraphy_w: float = s.x - 28.0 * ui - calligraphy_x
 	_m._left_group.visible = calligraphy_w > 120.0 * ui
 	if _m._left_group.visible:
-		# 商店面板向上延伸到接近画面顶部；书法块仍停在原来的顶线，
-		# 避免「玉弈」标题顶到右上角的「结束回合」按钮。
+		# 商店面板向上延伸到接近画面顶部；背景书法块占位仍停在原来的顶线
+		# （区块本身已留白，不摆放文字/装饰）。
 		_m._left_group.position = Vector2(
 			calligraphy_x,
 			68.0 * _m.ShopLayoutScript.ui_for(s)
