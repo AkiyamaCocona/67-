@@ -119,25 +119,42 @@ func _run() -> void:
 		_fail("ground treasure view must stay inside one cell: %s vs %s"
 			% [str(view_rect), str(cell_rect)])
 		return
-	# 高耸感来自透视：顶端比底部更宽，但整体仍在令牌框内。
-	if view.staff_tip_half_width() <= view.staff_base_half_width():
-		_fail("ground treasure tip should be wider than base for height perspective")
-		return
 	var plaque: Rect2 = view.plaque_rect_local()
 	if plaque.position.x < 0.0 or plaque.position.y < 0.0 \
 		or plaque.end.x > view.size.x + 0.01 or plaque.end.y > view.size.y + 0.01:
 		_fail("ground treasure plaque should fit inside its view")
 		return
-	# 广角俯拍：宝盖略越出白框（左缘压过牌面），但仍收在视图/一格内。
-	var tip_center: Vector2 = view.staff_tip_local()
-	var tip_x0: float = tip_center.x - float(view.staff_tip_half_width())
-	var tip_x1: float = tip_center.x + float(view.staff_tip_half_width())
-	if tip_x0 >= plaque.position.x:
-		_fail("ground treasure cap should overhang the white plaque border")
-		return
-	if tip_x0 < 0.0 or tip_x1 > view.size.x:
-		_fail("ground treasure cap overhang must stay inside its view")
-		return
+	if view.uses_texture():
+		# 外部图片：cover 铺满牌面、居中，圆角裁切后仍收在牌面/一格内。
+		var image: Rect2 = view.cover_image_rect(view.ground_texture().get_size(), plaque)
+		if not image.grow(0.001).encloses(plaque):
+			_fail("ground treasure image should cover the plaque")
+			return
+		var clip_mod = load("res://scripts/art/piece_art_clip.gd")
+		var clipped: Dictionary = clip_mod.clip_texture_rect(image, plaque, 6.0)
+		var points: PackedVector2Array = clipped["points"]
+		if points.is_empty():
+			_fail("ground treasure image should draw inside the plaque")
+			return
+		for p in points:
+			if not plaque.grow(0.5).has_point(p):
+				_fail("ground treasure image must stay inside the plaque")
+				return
+	else:
+		# 高耸感来自透视：顶端比底部更宽，但整体仍在令牌框内。
+		if view.staff_tip_half_width() <= view.staff_base_half_width():
+			_fail("ground treasure tip should be wider than base for height perspective")
+			return
+		# 广角俯拍：宝盖略越出白框（左缘压过牌面），但仍收在视图/一格内。
+		var tip_center: Vector2 = view.staff_tip_local()
+		var tip_x0: float = tip_center.x - float(view.staff_tip_half_width())
+		var tip_x1: float = tip_center.x + float(view.staff_tip_half_width())
+		if tip_x0 >= plaque.position.x:
+			_fail("ground treasure cap should overhang the white plaque border")
+			return
+		if tip_x0 < 0.0 or tip_x1 > view.size.x:
+			_fail("ground treasure cap overhang must stay inside its view")
+			return
 	await create_timer(0.9).timeout
 	if board.ground_treasure_view(cell) == null:
 		_fail("ground treasure view should persist after attack visual")
