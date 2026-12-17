@@ -62,6 +62,9 @@ func _run() -> void:
 	if int(info.get("rarity", 0)) != 1:
 		_fail("shop piece rarity should come from data")
 		return
+	if str(info.get("skill_title", "")) != "隐锋":
+		_fail("ink_blade passive title should be 隐锋, got: " + str(info.get("skill_title", "")))
+		return
 	_assert_on_screen(main, "shop hover")
 	_assert_not_covering(main, main._shop.slot_global_rect(0), "shop hover")
 

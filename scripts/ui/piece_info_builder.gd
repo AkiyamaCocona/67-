@@ -218,7 +218,7 @@ static func build(
 		"mov": mov,
 		"rng": rng,
 		"stat_rows": rows,
-		"skill_title": str(skill.get("title", "技能")),
+		"skill_title": str(skill.get("title", "")),
 		"skill_desc": str(skill.get("desc", "暂无")),
 		"trait_rows": TEXT.trait_rows(config, piece, opts),
 		"keyword_stacks": keyword_stacks,

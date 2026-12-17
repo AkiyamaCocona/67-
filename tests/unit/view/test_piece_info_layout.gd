@@ -24,7 +24,7 @@ func _info() -> Dictionary:
 			{"label": "射程", "value": "1"},
 			{"label": "三合", "value": "★★☆", "gold": true},
 		],
-		"skill_title": "普攻",
+		"skill_title": "",
 		"skill_desc": "暂无",
 		"bonus_lines": [],
 	}

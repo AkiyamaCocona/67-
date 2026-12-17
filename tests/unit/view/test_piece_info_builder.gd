@@ -67,8 +67,32 @@ func test_bench_piece_reports_star_stats_and_rarity() -> void:
 	for row in info["stat_rows"]:
 		labels.append(str(row["label"]))
 	assert_eq(labels, ["生命", "攻击", "移动", "射程", "星级"], "stat rows have no speed")
+	assert_eq(str(info["skill_title"]), "", "basic-only piece has no skill title")
 	assert_eq(str(info["skill_desc"]), "暂无", "basic-only piece has no skill text")
 	assert_true((info["bonus_lines"] as Array).is_empty(), "no bonuses")
+
+
+func test_basic_only_piece_has_empty_skill_title() -> void:
+	var config := FakeConfig.new()
+	for piece_id in ["ink_blade", "mu_nie", "monkey_king"]:
+		var info: Dictionary = BUILDER.for_bench(config, piece_id, 1, {}, {})
+		assert_eq(str(info["skill_title"]), "", "%s basic-only title hidden" % piece_id)
+		assert_eq(str(info["skill_desc"]), "暂无", "%s desc fallback" % piece_id)
+	var no_skill: Dictionary = BUILDER.build(config, {}, "unknown", {})
+	assert_eq(str(no_skill["skill_title"]), "", "no abilities leaves title empty")
+	assert_eq(str(no_skill["skill_desc"]), "暂无", "no abilities desc fallback")
+
+
+func test_passive_skill_still_becomes_the_skill_section() -> void:
+	var config := FakeConfig.new()
+	var info: Dictionary = BUILDER.build(
+		config,
+		{"abilities": ["basic_attack", "involution"]},
+		"huge_root",
+		{"star": 1, "rarity": 3, "hp": 60, "max_hp": 60, "atk": 12}
+	)
+	assert_eq(str(info["skill_title"]), "involution", "passive skill name stays as title")
+	assert_eq(str(info["skill_desc"]), "暂无", "missing description falls back")
 
 
 func test_bonuses_and_ability_bonuses_become_lines() -> void:

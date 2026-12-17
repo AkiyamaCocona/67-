@@ -33,7 +33,8 @@ static func star_text(star: int) -> String:
 	return "★".repeat(safe) + "☆".repeat(3 - safe)
 
 
-## 技能摘要：有主动技能时取第一个主动技能名与描述；只有普攻时描述为「暂无」。
+## 技能摘要：有主动/被动技能时取第一个技能名与描述；只有普攻（或没有技能）时
+## 标题留空（介绍框只显示「技 能」+「暂 无」，不再拼「普攻」），描述为「暂无」。
 static func skill_summary(config, piece: Dictionary) -> Dictionary:
 	var ids: Array = []
 	for raw in piece.get("abilities", []):
@@ -45,7 +46,6 @@ static func skill_summary(config, piece: Dictionary) -> Dictionary:
 		if id != "" and not ids.has(id):
 			ids.append(id)
 
-	var basic_name := ""
 	var active_name := ""
 	var active_descs: Array = []
 	for id in ids:
@@ -58,8 +58,6 @@ static func skill_summary(config, piece: Dictionary) -> Dictionary:
 		var is_basic: bool = id == "basic_attack" \
 			or str(ability.get("type", "")) == "basic"
 		if is_basic:
-			if basic_name == "":
-				basic_name = display
 			continue
 		if active_name == "":
 			active_name = display
@@ -76,7 +74,7 @@ static func skill_summary(config, piece: Dictionary) -> Dictionary:
 			"title": active_name,
 			"desc": joined if joined != "" else "暂无",
 		}
-	return {"title": basic_name if basic_name != "" else "技能", "desc": "暂无"}
+	return {"title": "", "desc": "暂无"}
 
 
 static func trait_rows(config, piece: Dictionary, opts: Dictionary) -> Array:
