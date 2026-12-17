@@ -41,7 +41,6 @@ var _level_pips: Array[Panel] = []
 var _refresh_button: Button
 var _refresh_cost: Label
 var _lock_button: Button
-var _footer: Label
 var _slots: Array = []
 
 var _level := 1
@@ -76,8 +75,8 @@ func _build() -> void:
 	SHOP_BUILD.build(self)
 
 
-func layout_for(screen_size: Vector2, left_x := -1.0) -> void:
-	_layout.layout_for(screen_size, left_x)
+func layout_for(screen_size: Vector2, left_x := -1.0, button_left := -1.0) -> void:
+	_layout.layout_for(screen_size, left_x, button_left)
 
 
 func panel_rect() -> Rect2:

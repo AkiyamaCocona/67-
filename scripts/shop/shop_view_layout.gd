@@ -2,6 +2,7 @@ extends RefCounted
 
 ## 商店面板的布局：面板矩形、纸底/金框、升级/刷新/锁定行与 5 个货位。
 ## 由 shop_view.gd 的 layout_for() 转发；数值来自 shop_layout.gd。
+## 已移除底部提示行；货位高度/间距由 ShopLayout.slots_metrics() 统一分配。
 
 const ShopLayout := preload("res://scripts/shop/shop_layout.gd")
 
@@ -13,10 +14,10 @@ func setup(view) -> void:
 	_v = view
 
 
-func layout_for(screen_size: Vector2, left_x := -1.0) -> void:
+func layout_for(screen_size: Vector2, left_x := -1.0, button_left := -1.0) -> void:
 	if not _v._built:
 		return
-	var metrics := ShopLayout.metrics_for(screen_size, left_x)
+	var metrics := ShopLayout.metrics_for(screen_size, left_x, button_left)
 	_v._ui = float(metrics["ui"])
 	var panel_rect: Rect2 = metrics["panel"]
 	_v._panel.position = panel_rect.position
@@ -42,9 +43,9 @@ func _layout_controls() -> void:
 	var w = _v._panel.size.x
 	var margin = 16.0 * _v._ui
 	var avail: float = w - margin * 2.0
-	var gap = 8.0 * _v._ui
-	var row_h = 30.0 * _v._ui
-	var row_y = 80.0 * _v._ui
+	var gap = ShopLayout.CONTROLS_ROW_GAP * _v._ui
+	var row_h = ShopLayout.CONTROLS_ROW_HEIGHT * _v._ui
+	var row_y = ShopLayout.CONTROLS_TOP * _v._ui
 
 	# 星级显示与升级按钮同一行：左侧「星级 + 菱形 + 一星」，右侧升级按钮。
 	var caption_w = maxf(34.0 * _v._ui, 28.0)
@@ -81,7 +82,7 @@ func _layout_controls() -> void:
 	_layout_button_cost(_v._upgrade_cost, _v._upgrade_button, row_h)
 
 	var row2_y: float = row_y + row_h + gap
-	var row2_h = 30.0 * _v._ui
+	var row2_h = ShopLayout.CONTROLS_ROW_HEIGHT * _v._ui
 	var refresh_w: float = avail * 0.55
 	_v._refresh_button.position = Vector2(margin, row2_y)
 	_v._refresh_button.size = Vector2(refresh_w, row2_h)
@@ -105,28 +106,14 @@ func _layout_button_cost(label: Label, button: Button, row_h: float) -> void:
 
 func _layout_slots() -> void:
 	var w = _v._panel.size.x
-	var h = _v._panel.size.y
 	var margin = 16.0 * _v._ui
-	var footer_h = 16.0 * _v._ui
-	var footer_y: float = h - margin - footer_h
-	var divider_y = 156.0 * _v._ui
-	var slots_y = divider_y + 9.0 * _v._ui
-
 	var avail_w: float = w - margin * 2.0
-	var avail_h = maxf(1.0, footer_y - slots_y - 6.0 * _v._ui)
-	var row_gap = 5.0 * _v._ui
-	var row_h := maxf(
-		1.0,
-		(avail_h - row_gap * (ShopLayout.SLOT_COUNT - 1)) / float(ShopLayout.SLOT_COUNT)
-	)
+	var geometry := ShopLayout.slots_metrics(_v._panel.size, _v._ui)
+	var slots_y := float(geometry["slots_y"])
+	var row_gap := float(geometry["row_gap"])
+	var row_h := float(geometry["row_h"])
 
 	for i in _v._slots.size():
 		var slot: Control = _v._slots[i]
 		slot.position = Vector2(margin, slots_y + i * (row_h + row_gap))
 		slot.layout_for(Vector2(avail_w, row_h), _v._ui)
-
-	_v._footer.position = Vector2(0.0, footer_y)
-	_v._footer.size = Vector2(w, footer_h)
-	_v._footer.add_theme_font_size_override(
-		"font_size", maxi(9, int(round(10.0 * _v._ui)))
-	)

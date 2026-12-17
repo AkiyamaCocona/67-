@@ -41,16 +41,21 @@ func layout() -> void:
 	# the calligraphy look smaller as the display grows.
 	var ui = clampf(board_size / _m.REFERENCE_BOARD_SIZE, 0.72, 2.8)
 
-	# 商店放在棋盘右侧、背景书法块占位左侧；书法块文字/装饰已删，仅保留空占位与位置计算。
+	# 商店放在棋盘右侧、背景书法块占位左侧；右缘向右扩展到「结束回合」按钮左侧留出间距。
+
+	# 回合 HUD 几何（「结束回合」按钮 + 下方 ESC 设置行）先算好，商店右缘直接取按钮实际左缘。
+	var hud_metrics: Dictionary = _m.TURN_HUD_SCRIPT.metrics_for(s)
+	var end_turn_rect: Rect2 = hud_metrics["button"]
+	var end_turn_left := end_turn_rect.position.x
 
 	# 背景书法块占位：保持原有右侧留白与布局，不再摆放任何文字节点。
 	var board_right := board_x + board_size
 	var free_space := s.x - board_right
 	var shop_gap := clampf(free_space * 0.08, 24.0, 90.0)
 	var shop_x := board_right + shop_gap
-	var shop_rect: Rect2 = _m.ShopLayoutScript.metrics_for(s, shop_x)["panel"]
+	var shop_rect: Rect2 = _m.ShopLayoutScript.metrics_for(s, shop_x, end_turn_left)["panel"]
 	if is_instance_valid(_m._shop):
-		_m._shop.layout_for(s, shop_x)
+		_m._shop.layout_for(s, shop_x, end_turn_left)
 		shop_rect = _m._shop.panel_rect()
 		layout_bench(s, board_size, shop_rect, ui)
 		if is_instance_valid(_m._warehouse):
@@ -93,7 +98,6 @@ func layout() -> void:
 		)
 
 	# 「ESC 设置 + 齿轮」放在「结束回合」按钮下方，和 HUD 共用同一套缩放。
-	var hud_metrics: Dictionary = _m.TURN_HUD_SCRIPT.metrics_for(s)
 	var hud_ui: float = hud_metrics["ui"]
 	var hint_row: Rect2 = hud_metrics["hint_row"]
 	var gear_size := 18.0 * hud_ui

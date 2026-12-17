@@ -57,6 +57,27 @@ func test_falls_back_to_the_shop_right_when_the_gap_is_tight() -> void:
 	assert_lt(rect.end.x, 1600.0, "fallback must stay on screen")
 
 
+func test_fallback_shrinks_into_narrow_strip_beside_capped_shop() -> void:
+	# 商店面板封顶 364ui 后，墨框等紧贴盘面仍走后备位：
+	# 金币牌缩到面板右侧约 198px 窄条仍可见，不压面板/备战席/出屏。
+	var screen := Vector2(1600, 1000)
+	var ui := 1.2
+	var shop := Rect2(Vector2(1018.56, 16.0), Vector2(364.0, 638.0))
+	var bench := Rect2(Vector2(1018.56, 663.75), Vector2(434.98, 243.36))
+	var rect: Rect2 = GoldPurseLayout.rect_for(shop, bench, screen, ui)
+
+	assert_gt(rect.size.x, 0.0, "widened-shop fallback keeps the purse visible")
+	assert_gt(rect.position.x, shop.end.x, "fallback sits right of the widened shop")
+	assert_false(rect.intersects(shop), "fallback does not cover widened shop")
+	assert_false(rect.intersects(bench), "fallback does not cover bench")
+	assert_le(rect.end.x, screen.x - 8.0 * ui + 0.01, "fallback stays inside right margin")
+	assert_lt(rect.end.x, screen.x, "fallback stays on screen")
+	assert_lt(rect.end.y, bench.position.y, "fallback stays above the bench")
+	assert_lt(rect.size.x, 320.0 * ui, "fallback shrinks to the narrow strip")
+	assert_gt(rect.size.x, 190.0, "capped-shop fallback keeps about 198px")
+	assert_ge(rect.size.x, 140.0 * ui - 0.01, "fallback stays above minimum readable width")
+
+
 func test_hides_when_there_is_no_room_at_all() -> void:
 	var shop := Rect2(Vector2(1000.0, 100.0), Vector2(580.0, 500.0))
 	var bench := Rect2(Vector2(1000.0, 610.0), Vector2(400.0, 200.0))

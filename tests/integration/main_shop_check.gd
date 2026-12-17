@@ -1,7 +1,12 @@
 extends SceneTree
 
-## Headless check: main.tscn 右侧商店 UI 框架已接入。
+## Headless check: main.tscn 右侧商店 UI 框架已接入；面板向右加宽到「结束回合」按钮左侧并留间距，
+## 1366×768 / 1600×1000 / 1920×1080 下都不压按钮/金币牌/备战席。
 ## 用法：godot --headless --path . -s tests/integration/main_shop_check.gd
+
+const ShopLayout := preload("res://scripts/shop/shop_layout.gd")
+const ShopSlotScript := preload("res://scripts/shop/shop_slot_view.gd")
+
 
 func _init() -> void:
 	call_deferred("_run")
@@ -39,7 +44,7 @@ func _run() -> void:
 		return
 
 	if not (panel.position.x > 1000.0 and panel.position.x + panel.size.x < 1600.0):
-		_fail("shop is not between the board and the calligraphy: rect=%s" % str(panel_rect))
+		_fail("shop is not between the board and the right column: rect=%s" % str(panel_rect))
 		return
 
 	var board_right: float = main._board.position.x + main._board.size.x
@@ -47,16 +52,172 @@ func _run() -> void:
 		_fail("shop overlaps the board")
 		return
 
-	if main._left_group.position.x <= panel.position.x + panel.size.x:
-		_fail("calligraphy should be to the right of the shop")
+	# 面板向右加宽：右缘停在「结束回合」按钮左侧 END_TURN_GAP*ui，留白协调且不压按钮。
+	var shop_ui: float = shop._ui
+	var expected_right := button_rect.position.x - ShopLayout.END_TURN_GAP * shop_ui
+	if absf(panel_rect.end.x - expected_right) > 0.51:
+		_fail("shop right edge should stop %sui before the end-turn button: %.2f vs %.2f" % [
+			str(ShopLayout.END_TURN_GAP), panel_rect.end.x, expected_right,
+		])
+		return
+	if panel_rect.end.x > button_rect.position.x - 8.0 * shop_ui:
+		_fail("shop leaves too little gap before the end-turn button")
+		return
+	if panel_rect.size.x <= ShopLayout.PANEL_WIDTH * shop_ui + 1.0:
+		_fail("shop should expand right beyond the old 320ui width: %.2f" % panel_rect.size.x)
+		return
+	if panel_rect.size.x > ShopLayout.PANEL_MAX_WIDTH * shop_ui + 0.01:
+		_fail("shop width exceeds PANEL_MAX_WIDTH: %.2f > %.2f" % [
+			panel_rect.size.x, ShopLayout.PANEL_MAX_WIDTH * shop_ui,
+		])
+		return
+	var card_ratio := (panel_rect.size.x - 32.0 * shop_ui) / (ShopLayout.SLOT_HEIGHT * shop_ui)
+	if card_ratio < 3.8 or card_ratio > 4.2:
+		_fail("card width/height ratio should stay around 4h at 1600x1000: %.3f" % card_ratio)
 		return
 
-	if main._left_group.position.x + 80.0 >= 1600.0:
-		_fail("calligraphy is pushed off the right edge")
+	if main._left_group.get_child_count() != 0:
+		_fail("calligraphy block should be an empty placeholder after text removal")
+		return
+	if main._left_group.visible:
+		if main._left_group.position.x <= panel_rect.end.x:
+			_fail("visible calligraphy placeholder should sit to the right of the shop")
+			return
+		if main._left_group.position.x + 80.0 >= 1600.0:
+			_fail("calligraphy is pushed off the right edge")
+			return
+	if main.get("_title_char_a") != null or main.get("_subtitle") != null \
+		or main.get("_poem") != null or main.get("_seal_panel") != null \
+		or main.get("_title_rule") != null or main.get("_title_rule_dot") != null:
+		_fail("calligraphy text/seal/rule nodes should be removed")
+		return
+	if not is_instance_valid(main._hint) or not main._hint.text.contains("设 置"):
+		_fail("ESC settings hint should remain")
+		return
+	if not is_instance_valid(main._gear_button) or not main._gear_button.is_visible_in_tree():
+		_fail("settings gear button should remain visible")
 		return
 
 	if shop._slots.size() != 5:
 		_fail("expected 5 shop slots, got %d" % shop._slots.size())
+		return
+
+	# 2026-12-17: 行距定为 13ui（卡片矩形保留可见间隙），纵向重新分配：
+	# 控件行回 52ui（底 120ui）、首格 145.5ui、卡高 83ui、底部 25.5ui
+	# （145.5 + 5×83 + 4×13 + 25.5 = 638；首格圆牌距控件底 14.88ui，末格圆牌距面板底 14.88ui，留白对称）。
+	var shop_texts := _collect_label_texts(panel)
+	if shop_texts.has("按 住 拖 到 友 方 区 域"):
+		_fail("shop footer drag hint should be removed")
+		return
+	if shop_texts.has("私 店 · 奇 货 可 居"):
+		_fail("shop subtitle row should be removed")
+		return
+	var ui_scale: float = shop._ui
+	if shop._header.size.y > 50.0 * ui_scale + 0.01:
+		_fail("shop header should be compact after subtitle/rule removal: %s" % str(shop._header.size))
+		return
+	if absf(shop._slots[0].position.y - ShopLayout.SLOTS_TOP * ui_scale) > 0.5:
+		_fail("first slot should sit at %sui: %s vs %s" % [
+			str(ShopLayout.SLOTS_TOP), str(shop._slots[0].position.y), str(ShopLayout.SLOTS_TOP * ui_scale),
+		])
+		return
+	for i in shop._slots.size():
+		var slot = shop._slots[i]
+		if absf(slot.size.y - 83.0 * ui_scale) > 0.5:
+			_fail("slot %d height should stay at 83ui: %s vs %s" % [
+				i, str(slot.size.y), str(83.0 * ui_scale),
+			])
+			return
+		if absf(slot.size.x - (panel.size.x - 32.0 * ui_scale)) > 0.5:
+			_fail("slot %d width should follow the widened panel: %s vs %s" % [
+				i, str(slot.size.x), str(panel.size.x - 32.0 * ui_scale),
+			])
+			return
+		# 加宽后文字列仍留在圆牌/月牙与价格牌之间，不压价格牌也不溢出卡片。
+		var name_left: float = slot._name_label.position.x
+		var name_right: float = name_left + slot._name_label.size.x
+		var seal_left: float = slot._cost_seal.position.x
+		var seal_right: float = seal_left + slot._cost_seal.size.x
+		if name_right > seal_left + 0.01 and name_left < seal_right - 0.01:
+			_fail("slot %d text box overlaps the price seal: text=[%s,%s] seal=[%s,%s]" % [
+				i, str(name_left), str(name_right), str(seal_left), str(seal_right),
+			])
+			return
+		# 有棋子时：圆牌圆心 0.82h、文字列 1.63h；镜像第 2/4 格文字盒右缘 w - 1.63h，文字盒宽仍充足。
+		if slot._art.visible:
+			var expected_text_x: float = slot.size.y * ShopSlotScript.TEXT_X_RATIO
+			if i in [1, 3]:
+				if absf(name_right - (slot.size.x - expected_text_x)) > 0.51:
+					_fail("mirrored slot %d text box right edge mismatch: %.2f vs %.2f" % [
+						i, name_right, slot.size.x - expected_text_x,
+					])
+					return
+			elif absf(name_left - expected_text_x) > 0.51:
+				_fail("slot %d text column should start at 1.63h: %.2f vs %.2f" % [
+					i, name_left, expected_text_x,
+				])
+				return
+			if slot._name_label.size.x < 95.0:
+				_fail("slot %d text box too narrow after medallion shift: %.2f" % [
+					i, slot._name_label.size.x,
+				])
+				return
+		if i > 0:
+			var prev = shop._slots[i - 1]
+			var gap: float = slot.position.y - (prev.position.y + prev.size.y)
+			if absf(gap - ShopLayout.SLOT_ROW_GAP * ui_scale) > 0.5:
+				_fail("slot gap %d should be %sui: %s vs %s" % [
+					i, str(ShopLayout.SLOT_ROW_GAP), str(gap), str(ShopLayout.SLOT_ROW_GAP * ui_scale),
+				])
+				return
+	var last_slot = shop._slots[shop._slots.size() - 1]
+	var slots_bottom: float = last_slot.position.y + last_slot.size.y
+	if slots_bottom > panel.size.y - ShopLayout.SLOT_BOTTOM_MARGIN * ui_scale + 0.5:
+		_fail("shop slots overflow panel bottom padding: %s vs %s" % [
+			str(slots_bottom), str(panel.size.y - ShopLayout.SLOT_BOTTOM_MARGIN * ui_scale),
+		])
+		return
+	if absf(slots_bottom - (panel.size.y - ShopLayout.SLOT_BOTTOM_MARGIN * ui_scale)) > 0.5:
+		_fail("slot stack should end at panel bottom margin: %s vs %s" % [
+			str(slots_bottom), str(panel.size.y - ShopLayout.SLOT_BOTTOM_MARGIN * ui_scale),
+		])
+		return
+	# 1.24h 圆牌（外缘 0.628h，越卡 0.128h≈10.624ui）与 13ui 行距：
+	# 相邻行圆牌纵向越叠（中心行距 96ui < 外径 104.25ui，约叠 8.25ui）但一左一右水平错开；同侧隔行纵向相隔 192ui。
+	var overhang_ui: float = 0.128 * ShopLayout.SLOT_HEIGHT
+	var outer_diameter_ui: float = 2.0 * 0.628 * ShopLayout.SLOT_HEIGHT
+	var row_pitch_ui: float = ShopLayout.SLOT_HEIGHT + ShopLayout.SLOT_ROW_GAP
+	if row_pitch_ui <= 0.0:
+		_fail("slot row pitch must be positive")
+		return
+	if slots_bottom + overhang_ui * ui_scale > ShopLayout.PANEL_HEIGHT * ui_scale + 0.01:
+		_fail("last medallion outer edge exceeds panel bottom: %.2f vs %.2f" % [
+			slots_bottom + overhang_ui * ui_scale, ShopLayout.PANEL_HEIGHT * ui_scale,
+		])
+		return
+	var controls_bottom_ui: float = ShopLayout.CONTROLS_TOP \
+		+ ShopLayout.CONTROLS_ROW_HEIGHT * 2.0 \
+		+ ShopLayout.CONTROLS_ROW_GAP
+	var first_ring_top: float = ShopLayout.SLOTS_TOP - overhang_ui
+	if first_ring_top < controls_bottom_ui + 10.0:
+		_fail("first medallion should clear controls bottom with margin: top=%.2f controls_bottom=%.2f" % [
+			first_ring_top, controls_bottom_ui,
+		])
+		return
+	if row_pitch_ui >= outer_diameter_ui:
+		_fail("adjacent-row medallions should remain allowed to overlap vertically (pitch=%.2f outer=%.2f)" % [
+			row_pitch_ui, outer_diameter_ui,
+		])
+		return
+	if row_pitch_ui * 2.0 <= outer_diameter_ui:
+		_fail("same-side rows two apart must clear vertically: %.2f vs %.2f" % [
+			row_pitch_ui * 2.0, outer_diameter_ui,
+		])
+		return
+	var probe_slot = shop._slots[0]
+	var horiz_center_dist: float = probe_slot.size.x - 2.0 * 0.82 * probe_slot.size.y
+	if horiz_center_dist <= outer_diameter_ui / ShopLayout.SLOT_HEIGHT * probe_slot.size.y:
+		_fail("alternating-row medallions should stay horizontally separated: %.2f" % horiz_center_dist)
 		return
 
 	if absf(shop._level_caption.position.y - shop._upgrade_button.position.y) > 0.5:
@@ -218,8 +379,178 @@ func _run() -> void:
 		_fail("max-level shop should show 满 级, got %s" % shop._upgrade_cost.text)
 		return
 
+	# 小屏/大屏：面板右缘都停在「结束回合」按钮左侧留白处，卡高 83ui、5 格排满、金币牌/备战席不重叠。
+	for target in [Vector2(1366, 768), Vector2(1920, 1080)]:
+		host.size = target
+		main.size = target
+		await process_frame
+		await process_frame
+		if not _check_screen_layout(main, target):
+			return
+
 	print("main shop check: OK")
 	quit(0)
+
+
+func _check_screen_layout(main, screen_size: Vector2) -> bool:
+	var shop = main._shop
+	var panel: Panel = shop._panel
+	var panel_rect := Rect2(panel.position, panel.size)
+	var hud = main._local_turn_flow.hud
+	var button_rect: Rect2 = hud._button.get_global_rect()
+	var ui: float = shop._ui
+	if absf(ui - ShopLayout.ui_for(screen_size)) > 0.001:
+		_fail("shop ui did not follow screen resize %s: %s" % [str(screen_size), str(ui)])
+		return false
+	# 左缘仍钉在棋盘右侧 8% 空白后；宽度 = min(到按钮前 END_TURN_GAP 的可用宽, PANEL_MAX_WIDTH*ui)，
+	# 封顶后多余空档留在面板右侧与按钮之间。
+	var board_right: float = main._board.position.x + main._board.size.x
+	var expected_left := board_right + clampf((screen_size.x - board_right) * 0.08, 24.0, 90.0)
+	if absf(panel_rect.position.x - expected_left) > 0.5:
+		_fail("panel left anchor moved at %s: %.2f vs %.2f" % [
+			str(screen_size), panel_rect.position.x, expected_left,
+		])
+		return false
+	var button_edge := button_rect.position.x - ShopLayout.END_TURN_GAP * ui
+	var max_w := ShopLayout.PANEL_MAX_WIDTH * ui
+	var expected_w := minf(maxf(1.0, button_edge - panel_rect.position.x), max_w)
+	if absf(panel_rect.size.x - expected_w) > 0.51:
+		_fail("panel width should be min(available, max) at %s: %.2f vs %.2f" % [
+			str(screen_size), panel_rect.size.x, expected_w,
+		])
+		return false
+	if panel_rect.size.x > max_w + 0.01:
+		_fail("panel width exceeds max at %s: %.2f > %.2f" % [
+			str(screen_size), panel_rect.size.x, max_w,
+		])
+		return false
+	if panel_rect.end.x > button_edge + 0.01:
+		_fail("panel right edge crosses end-turn clearance at %s" % str(screen_size))
+		return false
+	var actual_gap := button_rect.position.x - panel_rect.end.x
+	if actual_gap < ShopLayout.END_TURN_GAP * ui - 0.51:
+		_fail("panel right edge keeps too little gap at %s: %.2f" % [
+			str(screen_size), actual_gap,
+		])
+		return false
+	if panel_rect.intersects(button_rect):
+		_fail("panel overlaps end-turn button at %s" % str(screen_size))
+		return false
+	if panel_rect.end.x > screen_size.x or panel_rect.end.y > screen_size.y:
+		_fail("panel overflows screen at %s: %s" % [str(screen_size), str(panel_rect)])
+		return false
+	if panel_rect.size.x <= ShopLayout.PANEL_WIDTH * ui + 1.0:
+		_fail("panel did not widen at %s: %.2f" % [str(screen_size), panel_rect.size.x])
+		return false
+	var card_ratio := (panel_rect.size.x - 32.0 * ui) / (ShopLayout.SLOT_HEIGHT * ui)
+	if card_ratio < 3.8 or card_ratio > 4.2:
+		_fail("card ratio out of 3.8-4.2h at %s: %.3f" % [str(screen_size), card_ratio])
+		return false
+	if absf(panel_rect.position.y - ShopLayout.TOP_OFFSET * ui) > 0.5:
+		_fail("panel top changed at %s" % str(screen_size))
+		return false
+	if absf(panel_rect.size.y - ShopLayout.PANEL_HEIGHT * ui) > 0.5:
+		_fail("panel height should stay 638ui at %s: %.2f" % [str(screen_size), panel_rect.size.y])
+		return false
+	if shop._slots.size() != 5:
+		_fail("expected 5 slots at %s" % str(screen_size))
+		return false
+	var expected_slot_w := panel_rect.size.x - 32.0 * ui
+	for i in shop._slots.size():
+		var slot = shop._slots[i]
+		if absf(slot.size.y - 83.0 * ui) > 0.5:
+			_fail("slot %d height broke at %s: %.2f" % [i, str(screen_size), slot.size.y])
+			return false
+		if absf(slot.size.x - expected_slot_w) > 0.5:
+			_fail("slot %d width should match widened panel at %s: %.2f vs %.2f" % [
+				i, str(screen_size), slot.size.x, expected_slot_w,
+			])
+			return false
+		if i > 0:
+			var prev_slot = shop._slots[i - 1]
+			var row_gap_px: float = slot.position.y - (prev_slot.position.y + prev_slot.size.y)
+			if absf(row_gap_px - ShopLayout.SLOT_ROW_GAP * ui) > 0.5:
+				_fail("row gap mismatch at %s slot %d: %.2f" % [str(screen_size), i, row_gap_px])
+				return false
+		var name_left: float = slot._name_label.position.x
+		var name_right: float = name_left + slot._name_label.size.x
+		var seal_left: float = slot._cost_seal.position.x
+		var seal_right: float = seal_left + slot._cost_seal.size.x
+		if name_right > seal_left + 0.01 and name_left < seal_right - 0.01:
+			_fail("slot %d text overlaps price seal at %s" % [i, str(screen_size)])
+			return false
+		if slot._art.visible:
+			var expected_text_x: float = slot.size.y * ShopSlotScript.TEXT_X_RATIO
+			if i in [1, 3]:
+				if absf(name_right - (slot.size.x - expected_text_x)) > 0.51:
+					_fail("mirrored slot %d text box edge mismatch at %s" % [i, str(screen_size)])
+					return false
+			elif absf(name_left - expected_text_x) > 0.51:
+				_fail("slot %d text column shifted wrongly at %s" % [i, str(screen_size)])
+				return false
+			if slot._name_label.size.x < 95.0:
+				_fail("slot %d text box too narrow at %s: %.2f" % [
+					i, str(screen_size), slot._name_label.size.x,
+				])
+				return false
+	var last_slot = shop._slots[4]
+	if absf(last_slot.position.y + last_slot.size.y - (panel_rect.size.y - ShopLayout.SLOT_BOTTOM_MARGIN * ui)) > 0.5:
+		_fail("five slots should end at panel bottom margin at %s" % str(screen_size))
+		return false
+	var overhang_ui: float = 0.128 * ShopLayout.SLOT_HEIGHT
+	var outer_diameter_ui: float = 2.0 * 0.628 * ShopLayout.SLOT_HEIGHT
+	if last_slot.position.y + last_slot.size.y + overhang_ui * ui > panel_rect.size.y + 0.01:
+		_fail("last medallion protrudes past panel bottom at %s" % str(screen_size))
+		return false
+	var controls_bottom_ui: float = ShopLayout.CONTROLS_TOP \
+		+ ShopLayout.CONTROLS_ROW_HEIGHT * 2.0 \
+		+ ShopLayout.CONTROLS_ROW_GAP
+	if ShopLayout.SLOTS_TOP - overhang_ui < controls_bottom_ui + 10.0:
+		_fail("first medallion clears controls bottom with margin failed at %s" % str(screen_size))
+		return false
+	# 相邻行圆牌：纵向越叠允许，但水平左右错开不相交；同侧隔行纵向分开。
+	var probe = shop._slots[0]
+	var row_pitch_px: float = (ShopLayout.SLOT_HEIGHT + ShopLayout.SLOT_ROW_GAP) * ui
+	var outer_diameter_px: float = outer_diameter_ui * ui
+	if row_pitch_px >= outer_diameter_px:
+		_fail("adjacent rows should overlap vertically at %s" % str(screen_size))
+		return false
+	if row_pitch_px * 2.0 <= outer_diameter_px:
+		_fail("same-side rows two apart collide at %s" % str(screen_size))
+		return false
+	var horiz_center_px: float = probe.size.x - 2.0 * 0.82 * probe.size.y
+	if horiz_center_px <= outer_diameter_px:
+		_fail("alternating-row medallions horizontally collide at %s: %.2f vs %.2f" % [
+			str(screen_size), horiz_center_px, outer_diameter_px,
+		])
+		return false
+	var bench_rect := Rect2(main._bench.position, main._bench.size * main._bench.scale)
+	if bench_rect.intersects(panel_rect):
+		_fail("bench overlaps widened panel at %s: bench=%s panel=%s" % [
+			str(screen_size), str(bench_rect), str(panel_rect),
+		])
+		return false
+	if main._gold_purse.visible:
+		var gold_rect := Rect2(main._gold_purse.position, main._gold_purse.size)
+		if gold_rect.intersects(panel_rect):
+			_fail("gold purse overlaps widened panel at %s" % str(screen_size))
+			return false
+		if gold_rect.intersects(bench_rect):
+			_fail("gold purse overlaps bench at %s" % str(screen_size))
+			return false
+		if gold_rect.end.x > screen_size.x or gold_rect.end.y > screen_size.y:
+			_fail("gold purse overflows screen at %s" % str(screen_size))
+			return false
+	return true
+
+
+func _collect_label_texts(node: Node) -> Array:
+	var out: Array = []
+	if node is Label:
+		out.append((node as Label).text)
+	for child in node.get_children():
+		out.append_array(_collect_label_texts(child))
+	return out
 
 
 ## 双方货位占用的份数 + 池剩余应等于初始份数（逐枚校验当前所有 1 星棋子）。

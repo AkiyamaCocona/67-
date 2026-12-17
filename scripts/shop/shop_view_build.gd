@@ -97,17 +97,15 @@ static func _build_controls(view) -> void:
 	view._lock_button.pressed.connect(view._on_lock_pressed)
 	view._panel.add_child(view._lock_button)
 
-	view._footer = LobbyTheme.make_label(
-		view._font, "按 住 拖 到 友 方 区 域", 9, ShopStyle.ink(0.34)
-	)
-	view._footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	view._footer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	view._panel.add_child(view._footer)
-
 	view._update_level_visual()
 	view._update_lock_visual()
 	view._update_upgrade_visual()
 	view._update_refresh_visual()
+
+
+## 按货位索引应用镜像规则（仅第 2/4 格 = 索引 1/3）；测试可直接调用校验接线。
+static func apply_slot_mirror(slot, index: int) -> void:
+	slot.set_banner_mirror(ShopLayout.is_mirrored_slot(index))
 
 
 static func _build_slots(view) -> void:
@@ -115,6 +113,7 @@ static func _build_slots(view) -> void:
 		var slot := SLOT_SCRIPT.new()
 		slot.name = "Slot%d" % i
 		slot.setup(i, view._font)
+		apply_slot_mirror(slot, i)
 		slot.pressed.connect(func(index: int) -> void: view.slot_pressed.emit(index))
 		slot.drag_started.connect(func(index: int) -> void: view.slot_drag_started.emit(index))
 		slot.hovered.connect(func(index: int) -> void: view.slot_hovered.emit(index))

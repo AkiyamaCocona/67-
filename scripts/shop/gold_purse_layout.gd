@@ -31,11 +31,13 @@ static func rect_for(
 		return Rect2(Vector2(x, y), Vector2(width, height))
 
 	# 后备位置：商店右下方，牌底与商店下沿留一点缝。
+	# 商店面板加宽到「结束回合」按钮左侧后，右侧只剩约 180–200ui 的窄条；
+	# 金币牌缩到可用到位宽继续可见（不再要求 190ui 固定宽），过窄才隐藏。
 	var gap := 8.0 * ui
 	var right := screen_size.x - gap
 	var x2 := shop_rect.end.x + gap
 	var width2 := minf(320.0 * ui, right - x2)
-	if width2 < 190.0 * ui:
+	if width2 < 140.0 * ui:
 		return Rect2()
 	var y2 := shop_rect.end.y - height - gap
 	return Rect2(Vector2(x2, y2), Vector2(width2, height))
