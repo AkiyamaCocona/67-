@@ -18,7 +18,9 @@ static func draw(view: Control, banner: bool) -> void:
 		return
 	var rect := Rect2(Vector2.ZERO, view.size)
 	if banner:
-		ART.draw_shop_banner(view, rect, view.piece, view.faction_color, 1.0)
+		ART.draw_shop_banner(
+			view, rect, view.piece, view.faction_color, 1.0, view.banner_mirrored
+		)
 	else:
 		ART.draw_board_token(view, rect, view.piece, view.faction_color, {
 			"active": view.active or view.highlighted,

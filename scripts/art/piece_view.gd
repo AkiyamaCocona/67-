@@ -21,6 +21,8 @@ var unit_id := ""
 var mode := Mode.TOKEN
 var piece: Dictionary = {}
 var faction_color := Color("#3f493f")
+## 商店宽卡镜像（仅第 2/4 格）：只翻转金线/月牙/墨扫/文字区等几何，头像与整卡背景图不翻转。
+var banner_mirrored := false
 var active := false
 ## 免费技能仍可用：保持绿框与呼吸光，但不接收左键（active 才管点击）。
 var highlighted := false
@@ -131,6 +133,14 @@ func set_piece(p_piece: Dictionary, p_color: Color) -> void:
 	piece = p_piece
 	faction_color = p_color
 	_read_badges_from_piece()
+	queue_redraw()
+
+
+## 商店宽卡是否左右镜像（仅影响宽卡绘制；棋盘令牌不使用）。
+func set_banner_mirrored(value: bool) -> void:
+	if banner_mirrored == value:
+		return
+	banner_mirrored = value
 	queue_redraw()
 
 

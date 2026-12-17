@@ -22,12 +22,15 @@ const COST_FONT_SIZE := 14.0
 const DISC_FONT_SIZE := 16.0
 ## FontVariation 描边加粗量：让楷体/雅黑在大字号下也保持清晰笔画。
 const BOLD_EMBOLDEN := 0.75
-## 宽卡右侧文字起点 / 卡高（与 PieceArt.SHOP_TEXT_X 保持一致，避开圆牌与月牙框）。
-const TEXT_X_RATIO := 1.41
-## 右侧文字列预留的右内边距 / ui（给朱砂价格牌留位，避开其右侧 4ui 边距）。
-const TEXT_RIGHT_PAD := 46.0
-## 朱砂价格牌距卡片右缘的边距 / ui（2026-12-17 由 6 → 4，随右侧内容微微右移）。
-const SEAL_RIGHT_MARGIN := 4.0
+## 宽卡文字起点 / 卡高（与 PieceArt.SHOP_TEXT_X 保持一致，避开圆牌与月牙框；
+## 2026-12-17 圆牌半径 0.62h、圆心 0.82h、轮廓 0.678h / 分隔线 1.558h 后，文字列保持 1.63h）。
+const TEXT_X_RATIO := 1.63
+## 文字列预留的右内边距 / ui（给朱砂价格牌留位，避开价格牌 + 右侧 3ui 边距；46 → 43）。
+const TEXT_RIGHT_PAD := 43.0
+## 朱砂价格牌距卡片左右缘的边距 / ui（6 → 4 → 3）。
+const SEAL_RIGHT_MARGIN := 3.0
+## 朱砂价格牌最大边长 / ui（38 → 36，腾出文字列宽度且保持 3ui 以上间距）。
+const SEAL_MAX_SIZE := 36.0
 
 var _index := 0
 var _ui := 1.0
@@ -50,6 +53,8 @@ var _hover_only := false
 var _hovering := false
 ## 货位上是否有真实棋子；有棋子时关掉原生 tooltip，改由介绍框显示详情。
 var _has_piece := false
+## 该货位是否左右镜像（仅第 2/4 格；空位/售罄与宝箱候选卡不镜像）。
+var _banner_mirror := false
 
 const CHEST_LOCK_TOOLTIP := "请先选择宝箱中的奖励"
 
@@ -102,12 +107,16 @@ func _build() -> void:
 		_bold_font, "虚 位", int(NAME_FONT_SIZE), ShopStyle.ink(0.92)
 	)
 	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 裁到标签盒宽，避免 Label 最小尺寸按旧字号钳宽后向右溢出（镜像格右对齐时尤其
+	# 会越过文字盒右缘压到分隔线/月牙），盒宽本身已按 13px/11px 保底字号算足。
+	_name_label.clip_text = true
 	_card.add_child(_name_label)
 
 	_sub_label = LobbyTheme.make_label(
 		_bold_font, "待 刷 新", int(SUB_FONT_SIZE), ShopStyle.ink(0.72)
 	)
 	_sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_sub_label.clip_text = true
 	_card.add_child(_sub_label)
 
 	_cost_seal = Panel.new()
@@ -122,6 +131,7 @@ func _build() -> void:
 	)
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_index_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_index_label.clip_text = true
 	_card.add_child(_index_label)
 
 	# 透明点击层：hover 给一点金色纸光，不改变货位内容。
@@ -204,6 +214,8 @@ func set_piece_full(
 		"font_color",
 		Color(0.96, 0.90, 0.76, 0.98) if not piece.is_empty() else ShopStyle.gold(0.72)
 	)
+	_sync_banner_mirror()
+	_relayout_if_ready()
 	_update_hit_state()
 
 
@@ -222,6 +234,8 @@ func set_empty(label := "虚 位", subtitle := "待 刷 新", disc := "虚") -> 
 	_cost_seal.visible = false
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_index_label.add_theme_color_override("font_color", ShopStyle.gold(0.72))
+	_sync_banner_mirror()
+	_relayout_if_ready()
 	_update_hit_state()
 
 
@@ -270,6 +284,32 @@ func _update_hit_state() -> void:
 		_hover.visible = true
 
 
+## 货位是否左右镜像（仅第 2/4 格）；空位/售罄与宝箱候选卡保持原向。
+func set_banner_mirror(value: bool) -> void:
+	if _banner_mirror == value:
+		return
+	_banner_mirror = value
+	_sync_banner_mirror()
+	_relayout_if_ready()
+
+
+## 只有镜像格且有棋子时，宽卡几何才镜像；空位/售罄一律恢复原向。
+func _is_mirrored_layout() -> bool:
+	return _banner_mirror and _has_piece
+
+
+func _sync_banner_mirror() -> void:
+	if is_instance_valid(_art):
+		_art.set_banner_mirrored(_is_mirrored_layout())
+
+
+## 真实主场景里 set_slots 刷新内容时不重跑面板 layout；已有尺寸时随状态重排一次，
+## 避免镜像格从有棋子切到空位/售罄后残留右对齐与贴左价格牌位置。
+func _relayout_if_ready() -> void:
+	if size.x > 0.0 and size.y > 0.0:
+		layout_for(size, _ui)
+
+
 ## 有棋子的宽卡用月牙描边，底板/hover 不再画直边框；空位保留原有圆角金框。
 func _apply_card_chrome(show_border: bool) -> void:
 	if not is_instance_valid(_card):
@@ -300,36 +340,55 @@ func layout_for(rect_size: Vector2, ui: float) -> void:
 	# 有棋子时底板与 hover 的直边框交给月牙描边，只在空位保留底板金框。
 	_apply_card_chrome(not _has_piece)
 
+	var mirrored := _is_mirrored_layout()
+	_sync_banner_mirror()
+
 	var text_x := _disc.position.x + disc_size + 10.0 * ui
 	if _art.visible:
 		# 宽卡左侧是徽记圆牌 + 金线，文字从金线右侧开始。
 		text_x = maxf(text_x, h * TEXT_X_RATIO)
 	var text_w := rect_size.x - text_x - TEXT_RIGHT_PAD * ui
-	_name_label.position = Vector2(text_x, h * 0.13)
-	_name_label.size = Vector2(text_w, h * 0.44)
+	# 镜像格：文字盒宽不变、整体移到卡片左侧（左缘 TEXT_RIGHT_PAD*ui，右缘 w - 1.63h），
+	# 名称/副题右对齐贴向圆牌一侧；空位/售罄每次显式恢复左对齐与原位置。
+	var text_box_x := rect_size.x - text_x - text_w if mirrored else text_x
+	var text_align := (
+		HORIZONTAL_ALIGNMENT_RIGHT if mirrored else HORIZONTAL_ALIGNMENT_LEFT
+	)
+	# 先应用字号再设置盒宽：避免 Label 最小尺寸按旧字号钳宽，挤到镜像/价格牌一侧。
 	_name_label.add_theme_font_size_override(
 		"font_size", maxi(13, int(round(NAME_FONT_SIZE * ui)))
 	)
+	_name_label.position = Vector2(text_box_x, h * 0.13)
+	_name_label.size = Vector2(text_w, h * 0.44)
+	_name_label.horizontal_alignment = text_align
 
-	_sub_label.position = Vector2(text_x, h * 0.56)
-	_sub_label.size = Vector2(text_w, h * 0.34)
 	_sub_label.add_theme_font_size_override(
 		"font_size", maxi(11, int(round(SUB_FONT_SIZE * ui)))
 	)
+	_sub_label.position = Vector2(text_box_x, h * 0.56)
+	_sub_label.size = Vector2(text_w, h * 0.34)
+	_sub_label.horizontal_alignment = text_align
 
-	_index_label.position = Vector2(rect_size.x - 48.0 * ui, 0.0)
-	_index_label.size = Vector2(40.0 * ui, h)
 	_index_label.add_theme_font_size_override(
 		"font_size", maxi(11, int(round(COST_FONT_SIZE * ui)))
 	)
+	_index_label.position = Vector2(rect_size.x - 48.0 * ui, 0.0)
+	_index_label.size = Vector2(40.0 * ui, h)
+	_index_label.horizontal_alignment = (
+		HORIZONTAL_ALIGNMENT_CENTER
+		if (is_instance_valid(_cost_seal) and _cost_seal.visible)
+		else HORIZONTAL_ALIGNMENT_RIGHT
+	)
 
 	if is_instance_valid(_cost_seal):
-		var seal_size := minf(h * 0.62, 38.0 * ui)
+		var seal_size := minf(h * 0.62, SEAL_MAX_SIZE * ui)
 		_cost_seal.size = Vector2(seal_size, seal_size)
-		_cost_seal.position = Vector2(
-			rect_size.x - seal_size - SEAL_RIGHT_MARGIN * ui,
-			(h - seal_size) * 0.5
+		# 镜像格朱砂价格牌贴卡片左侧 SEAL_RIGHT_MARGIN*ui（y/尺寸不变）。
+		var seal_x := (
+			SEAL_RIGHT_MARGIN * ui if mirrored
+			else rect_size.x - seal_size - SEAL_RIGHT_MARGIN * ui
 		)
+		_cost_seal.position = Vector2(seal_x, (h - seal_size) * 0.5)
 		if _cost_seal.visible:
 			_index_label.position = _cost_seal.position
 			_index_label.size = _cost_seal.size

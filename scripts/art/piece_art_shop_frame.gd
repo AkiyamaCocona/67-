@@ -80,10 +80,11 @@ static func _append_arc(
 		points.append(center + Vector2(cos(angle), sin(angle)) * radius)
 
 
-## 月牙与圆环之间的间隔区填充多边形（[左半, 右半]）：沿圆牌外沿的同心环带，
-## 内径 = 圆环外缘 ring_outer、外径 = ring_outer + gap；被月牙轮廓和卡片上下边截断，
-## 并在 x = center.x 处分成左右两片简单多边形，天然不含圆牌圆盘与文字列。
-## 正常尺寸下 ring_outer < 半卡高、轮廓圆半径 > 半卡高，上下边处的环带由卡片上下边封口。
+## 月牙与圆环之间的间隔区填充多边形（[左片, 右片]）：沿圆牌外沿的同心环带，
+## 内径 = 圆环外缘 ring_outer、外径 = ring_outer + gap；被月牙轮廓和卡片上下边截断。
+## 圆牌再放大后 ring_outer 可能超过半卡高（内圆会切到卡片上下边），此时环带分成左右两片
+## 独立月牙带（外弧 + 内弧 + 卡片上下边封口）；旧尺寸（ring_outer ≤ 半卡高）保留按中心
+## 竖线分左右两半的构造。两种情况多边形都天然不含圆牌圆盘与文字列。
 static func gap_fill_polygons(
 	rect: Rect2,
 	medallion_center: Vector2,
@@ -94,6 +95,29 @@ static func gap_fill_polygons(
 	var top := rect.position.y
 	var bottom := rect.end.y
 	var half_h := minf(medallion_center.y - top, bottom - medallion_center.y)
+	if ring_outer > half_h + 0.001:
+		# 内圆也切出卡片上下边：环带只剩左右两片，不再跨过中心竖线。
+		var inner_dx := sqrt(maxf(0.0, ring_outer * ring_outer - half_h * half_h))
+		var outer_dx := sqrt(maxf(0.0, contour * contour - half_h * half_h))
+		var left := PackedVector2Array()
+		left.append(Vector2(medallion_center.x - outer_dx, top))
+		var outer_top := atan2(-half_h, -outer_dx)
+		var outer_bottom := atan2(half_h, -outer_dx)
+		# 沿轮廓圆左弧从左上交点向下（经最左点）到左下交点。
+		_append_arc(left, medallion_center, contour, outer_top, outer_bottom - TAU)
+		left.append(Vector2(medallion_center.x - inner_dx, bottom))
+		# 沿圆环外缘左弧从下交点向上（经最左点）回到上交点。
+		var inner_bottom := atan2(half_h, -inner_dx)
+		var inner_top := atan2(-half_h, -inner_dx)
+		if inner_top < inner_bottom:
+			inner_top += TAU
+		_append_arc(left, medallion_center, ring_outer, inner_bottom, inner_top)
+		var right := PackedVector2Array()
+		for point in left:
+			var p: Vector2 = point
+			right.append(Vector2(medallion_center.x * 2.0 - p.x, p.y))
+		return [left, right]
+
 	var dx := sqrt(maxf(0.0, contour * contour - half_h * half_h))
 	var outer_start := atan2(-half_h, dx)
 	var outer_end := atan2(half_h, dx)

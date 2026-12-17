@@ -29,14 +29,16 @@ static func draw_rarity(canvas: CanvasItem, center: Vector2, scale_ref: float, p
 			)
 
 
-## right_only=true 时只画右上/右下角饰（商店宽卡左侧被圆牌占满时用）。
+## right_only=true 时只画右上/右下角饰（商店宽卡左侧被圆牌占满时用）；
+## left_only=true 时只画左上/左下角饰（镜像货位圆牌在右侧、角饰移到价格牌一侧）。
 static func draw_corner_flourish(
 	canvas: CanvasItem,
 	rect: Rect2,
 	s: float,
 	pal: Dictionary,
 	muted: bool,
-	right_only := false
+	right_only := false,
+	left_only := false
 ) -> void:
 	var alpha := 0.34 if muted else 0.66
 	var color := Color(pal["gold"], alpha)
@@ -51,6 +53,8 @@ static func draw_corner_flourish(
 	]
 	if right_only:
 		corners = [corners[1], corners[2]]
+	elif left_only:
+		corners = [corners[0], corners[3]]
 	for corner in corners:
 		var origin: Vector2 = corner[0]
 		canvas.draw_line(origin, origin + corner[1] * length, color, width, true)
