@@ -39,7 +39,7 @@ func _run() -> void:
 
 	var fx = HUOYAN_FX.new()
 	layer.add_child(fx)
-	fx.play(layer, center, center + Vector2(330, -150), token_size, true)
+	fx.play(layer, center, center + Vector2(330, -150), token_size, true, piece)
 	await create_timer(0.16).timeout
 	var path2 := ProjectSettings.globalize_path("user://huoyan_glow.png")
 	root.get_texture().get_image().save_png(path2)

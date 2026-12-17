@@ -23,6 +23,8 @@ const BORDER_FIRST_STRIKE := Color("#2bbf0f")
 ## 超出圆角内框的部分裁剪不显示；图片令牌不画内圈细金线与底纹，
 ## 顶部星级/沙漏、底部稀有度星点与四角血攻徽记仍盖在最上层。
 const TOKEN_ART_RATIO := 1.70
+## 外部插画中心相对令牌视图中心的竖直偏移（单位：令牌边长 s）。
+const TOKEN_ART_Y_SHIFT := -0.015
 
 ## 隐身烟雾：全部是相对令牌边长的比例，静态绘制，不使用随机数。
 ## 整体浓度倍数：只调这里即可整体加浓/减淡（1.0 = 初始浓度）。
@@ -197,7 +199,7 @@ static func draw_board_token(
 	if active and not ghost:
 		ACTIVE_GLOW.draw_frame_fx(canvas, plaque, float(radius), border, anim_time, border_color)
 
-	var center := rect.position + rect.size * 0.5 + Vector2(0.0, -s * 0.015)
+	var center := rect.position + rect.size * 0.5 + Vector2(0.0, s * TOKEN_ART_Y_SHIFT)
 	var r := s * 0.285
 
 	if art_texture == null:

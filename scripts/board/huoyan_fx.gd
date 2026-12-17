@@ -4,6 +4,7 @@ extends Control
 ## 纯视图：不读规则、不改状态；不画常驻标记。
 
 const EYE_GLOW_SCRIPT := preload("res://scripts/board/huoyan_eye_glow.gd")
+const EYE_GEOMETRY := preload("res://scripts/board/huoyan_eye_geometry.gd")
 const GOLD := Color("#e8c878")
 const GOLD_LIGHT := Color("#f7e6ad")
 const INK := Color(0.10, 0.08, 0.04, 0.90)
@@ -28,7 +29,8 @@ func play(
 	from_global: Vector2,
 	to_global: Vector2,
 	cell_size: float,
-	revealed: bool
+	revealed: bool,
+	piece := {}
 ) -> void:
 	var inv := get_global_transform().affine_inverse()
 	_from = inv * from_global
@@ -36,9 +38,10 @@ func play(
 	_cell = maxf(28.0, cell_size)
 	_revealed = revealed
 	_time = 0.0
+	var eyes: Dictionary = EYE_GEOMETRY.view_offsets(piece)
 	_eye_glow = EYE_GLOW_SCRIPT.new()
 	add_child(_eye_glow)
-	_eye_glow.play(_from, _cell, DURATION)
+	_eye_glow.play(_from, _cell, DURATION, eyes)
 	set_process(true)
 	queue_redraw()
 

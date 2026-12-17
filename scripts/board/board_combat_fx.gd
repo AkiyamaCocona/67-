@@ -117,9 +117,15 @@ func play_huoyan(caster_id: String, target_id: String, revealed: bool) -> float:
 		return 0.0
 	var cell_rect: Rect2 = _b.cell_global_rect(_b.unit_cell(target_id))
 	var cell_size := cell_rect.size.x if cell_rect.size.x > 0.0 else 64.0
+	var caster_view = _b.unit_view(caster_id)
+	var piece: Dictionary = {}
+	if is_instance_valid(caster_view):
+		var raw_piece: Variant = caster_view.get("piece")
+		if typeof(raw_piece) == TYPE_DICTIONARY:
+			piece = raw_piece
 	var fx = HUOYAN_FX_SCRIPT.new()
 	_b.add_fx(fx)
-	fx.play(_b, caster_global, target_global, cell_size, revealed)
+	fx.play(_b, caster_global, target_global, cell_size, revealed, piece)
 	return float(fx.duration())
 
 

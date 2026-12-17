@@ -8,12 +8,13 @@ const GOLD := Color("#f0c96a")
 const GOLD_LIGHT := Color("#ffe9a8")
 const HOT := Color("#fffdf2")
 
-## 眼位来自猴哥徽记：令牌边长 0.96 格、徽记半径 = 令牌 × 0.285，
-## 面部放大 1.5 倍后双眼位于 ±0.19r / -0.14r；爆光时横向再乘 FLARE_SPREAD 略作夸张。
-const TOKEN_RATIO := 0.285
-const FACE_SCALE := 1.5
-const EYE_X := 0.19
-const EYE_Y := -0.14
+## 双眼位置由 huoyan_fx 从当前棋子令牌图片自动识别后传入（相对棋子中心、以令牌边长
+## 为单位）；未传入时回退到当前猴哥 token.png 的实测双眼位置。两者都含中间偏移，
+## 不再假设脸在令牌正中。爆光时横向间距再乘 FLARE_SPREAD 略作夸张。
+const DEFAULT_EYES := {
+	"left": Vector2(-0.0019, -0.1270),
+	"right": Vector2(0.0911, -0.1281),
+}
 
 ## 12 条放射光线的长度权重（从正上方开始每 30° 一条）：
 ## 上方与水平方向更长，斜下与正下方更短。
@@ -27,8 +28,8 @@ const FLARE_SPREAD := 1.3
 
 var _origin := Vector2.ZERO
 var _cell := 64.0
-var _eye_dx := 0.0
-var _eye_dy := 0.0
+var _eye_left := DEFAULT_EYES["left"]
+var _eye_right := DEFAULT_EYES["right"]
 var _time := 0.0
 var _duration := 0.66
 
@@ -43,13 +44,18 @@ func _ready() -> void:
 
 
 ## origin 为施法者中心的本地坐标；cell 为棋盘格边长；duration 与主特效一致。
-func play(origin: Vector2, cell: float, duration: float) -> void:
+## eyes 可传 {left, right} 双眼偏移（单位=令牌边长）；缺省用 DEFAULT_EYES。
+func play(origin: Vector2, cell: float, duration: float, eyes := {}) -> void:
 	_origin = origin
 	_cell = maxf(28.0, cell)
 	_duration = maxf(0.1, duration)
-	var emblem := _cell * 0.96 * TOKEN_RATIO
-	_eye_dx = emblem * EYE_X * FACE_SCALE * FLARE_SPREAD
-	_eye_dy = emblem * EYE_Y * FACE_SCALE
+	var left: Vector2 = eyes.get("left", DEFAULT_EYES["left"])
+	var right: Vector2 = eyes.get("right", DEFAULT_EYES["right"])
+	var mid := (left + right) * 0.5
+	var half := (right - left) * 0.5
+	half.x *= FLARE_SPREAD
+	_eye_left = mid - half
+	_eye_right = mid + half
 	_time = 0.0
 	set_process(true)
 	queue_redraw()
@@ -68,10 +74,11 @@ func _draw() -> void:
 	if env <= 0.0:
 		return
 	var k := _cell * 0.095
-	_draw_shared_halo(k, t, env)
-	for side in [-1.0, 1.0]:
-		var eye := Vector2(_origin.x + float(side) * _eye_dx, _origin.y + _eye_dy)
-		_draw_eye(eye, k, t, env, float(side))
+	var left := _origin + _eye_left * _cell
+	var right := _origin + _eye_right * _cell
+	_draw_shared_halo(k, t, env, (left + right) * 0.5)
+	_draw_eye(left, k, t, env, -1.0)
+	_draw_eye(right, k, t, env, 1.0)
 
 
 ## 亮度包络：前 10% 快速点亮，中段保持，后段余晖衰减。
@@ -157,8 +164,7 @@ func _draw_eye(c: Vector2, k: float, t: float, env: float, side: float) -> void:
 
 
 ## 双眼共享的逆光与起手冲击环，让整枚令牌被金光罩住。
-func _draw_shared_halo(k: float, t: float, env: float) -> void:
-	var mid := Vector2(_origin.x, _origin.y + _eye_dy)
+func _draw_shared_halo(k: float, t: float, env: float, mid: Vector2) -> void:
 	var breathe := 0.9 + 0.1 * sin(t * 20.0)
 	draw_circle(mid, k * 4.4 * breathe, Color(GOLD, 0.035 * env))
 	draw_circle(mid, k * 3.0 * breathe, Color(GOLD, 0.050 * env))
