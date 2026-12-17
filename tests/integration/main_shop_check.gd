@@ -6,6 +6,7 @@ extends SceneTree
 
 const ShopLayout := preload("res://scripts/shop/shop_layout.gd")
 const ShopSlotScript := preload("res://scripts/shop/shop_slot_view.gd")
+const ShopLockIcon := preload("res://scripts/art/shop_lock_icon.gd")
 
 
 func _init() -> void:
@@ -454,6 +455,41 @@ func _check_screen_layout(main, screen_size: Vector2) -> bool:
 		return false
 	if shop._slots.size() != 5:
 		_fail("expected 5 slots at %s" % str(screen_size))
+		return false
+	# 锁定按钮：金色小锁图标在「锁 定」文字右侧、文字+图标整体居中且在按钮内，不压「刷新」按钮。
+	if not shop._lock_button.has_method("lock_metrics"):
+		_fail("lock button should expose lock icon metrics at %s" % str(screen_size))
+		return false
+	var lock_metrics: Dictionary = shop._lock_button.lock_metrics()
+	var lock_text_rect: Rect2 = lock_metrics["text_rect"]
+	var lock_icon_rect: Rect2 = lock_metrics["icon_rect"]
+	var lock_rect := Rect2(shop._lock_button.position, shop._lock_button.size)
+	var refresh_rect := Rect2(shop._refresh_button.position, shop._refresh_button.size)
+	var lock_icon_view_rect := Rect2(lock_rect.position + lock_icon_rect.position, lock_icon_rect.size)
+	if not bool(lock_metrics["fits"]):
+		_fail("lock button text + icon overflows at %s" % str(screen_size))
+		return false
+	if absf(float(lock_metrics["center_offset"])) > 0.51:
+		_fail("lock text + icon group not centered at %s: %.2f" % [
+			str(screen_size), float(lock_metrics["center_offset"]),
+		])
+		return false
+	if lock_icon_rect.position.x <= lock_text_rect.end.x:
+		_fail("lock icon should sit right of lock text at %s" % str(screen_size))
+		return false
+	if lock_icon_rect.position.x < -0.01 or lock_icon_rect.position.y < -0.01:
+		_fail("lock icon escapes lock button top/left at %s" % str(screen_size))
+		return false
+	if lock_icon_rect.end.x > shop._lock_button.size.x + 0.01 \
+			or lock_icon_rect.end.y > shop._lock_button.size.y + 0.01:
+		_fail("lock icon escapes lock button bottom/right at %s" % str(screen_size))
+		return false
+	if lock_icon_view_rect.intersects(refresh_rect) or lock_rect.intersects(refresh_rect):
+		_fail("lock button / icon overlaps refresh button at %s" % str(screen_size))
+		return false
+	var lock_icon_color: Color = ShopLockIcon.icon_color(false, false, false)
+	if lock_icon_color.r <= lock_icon_color.g or lock_icon_color.g <= lock_icon_color.b:
+		_fail("lock icon should stay in warm gold family at %s" % str(screen_size))
 		return false
 	var expected_slot_w := panel_rect.size.x - 32.0 * ui
 	for i in shop._slots.size():

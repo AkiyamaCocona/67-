@@ -8,6 +8,7 @@ const SLOT_SCRIPT := preload("res://scripts/shop/shop_slot_view.gd")
 const HEADER_SCRIPT := preload("res://scripts/shop/shop_header_view.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const ShopLayout := preload("res://scripts/shop/shop_layout.gd")
+const LOCK_BUTTON_SCRIPT := preload("res://scripts/shop/shop_lock_button.gd")
 
 
 ## view 是 shop_view.gd 实例；面板与控件都挂在它身上。
@@ -90,7 +91,7 @@ static func _build_controls(view) -> void:
 	view._refresh_cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	view._refresh_button.add_child(view._refresh_cost)
 
-	view._lock_button = _make_shop_button(view, "锁 定")
+	view._lock_button = _make_lock_button(view, "锁 定")
 	view._lock_button.name = "LockButton"
 	view._lock_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	view._lock_button.tooltip_text = "锁定商店，防止被下回合开始自动刷新；手动刷新会清锁"
@@ -128,4 +129,19 @@ static func _make_shop_button(view, text_value: String) -> Button:
 	button.focus_mode = Control.FOCUS_NONE
 	button.clip_text = true
 	LobbyTheme.apply_action_style(button)
+	return button
+
+
+## 锁定按钮：文案右侧追加金色小锁图标（自绘控件，文字 + 图标整体居中）。
+static func _make_lock_button(view, text_value: String) -> Button:
+	var button := LOCK_BUTTON_SCRIPT.new()
+	button.flat = true
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", view._font)
+	button.text = text_value
+	button.focus_mode = Control.FOCUS_NONE
+	button.clip_text = true
+	LobbyTheme.apply_action_style(button)
+	button.hide_builtin_text()
 	return button

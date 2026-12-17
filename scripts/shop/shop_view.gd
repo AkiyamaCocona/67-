@@ -40,7 +40,8 @@ var _level_value: Label
 var _level_pips: Array[Panel] = []
 var _refresh_button: Button
 var _refresh_cost: Label
-var _lock_button: Button
+# 实际为 scripts/shop/shop_lock_button.gd（Button 子类，自绘文字 + 金色小锁图标）。
+var _lock_button
 var _slots: Array = []
 
 var _level := 1
@@ -168,6 +169,7 @@ func set_lock_enabled(enabled: bool) -> void:
 		_lock_button.text = "不 可 锁 定"
 	else:
 		_update_lock_visual()
+	_lock_button.queue_redraw()
 
 
 func set_locked(locked: bool) -> void:
@@ -267,10 +269,4 @@ func _update_lock_visual() -> void:
 	if not is_instance_valid(_lock_button):
 		return
 	_lock_button.text = "已 锁 定" if _locked else "锁 定"
-	var color := LobbyTheme.SEAL_RED if _locked else LobbyTheme.INK
-	_lock_button.add_theme_color_override("font_color", color)
-	_lock_button.add_theme_color_override(
-		"font_hover_color",
-		LobbyTheme.SEAL_RED if _locked else LobbyTheme.GOLD.darkened(0.15)
-	)
-	_lock_button.add_theme_color_override("font_pressed_color", color)
+	_lock_button.set_locked_state(_locked)
