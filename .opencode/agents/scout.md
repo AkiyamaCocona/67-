@@ -1,7 +1,7 @@
 ---
 description: 只读侦察子代理：快速定位相关代码、配置、测试和文档现状，给出处理建议
 mode: subagent
-model: opencode-go/subq-savant-1.4-free#max
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#6b8e9e"
 permissions:
   - action: edit

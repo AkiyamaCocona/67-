@@ -1,7 +1,7 @@
 ---
 description: 只读审查子代理：对照硬规则、decisions 与回归清单审查改动，按严重度列出问题
 mode: subagent
-model: opencode-go/subq-savant-1.4-free#max
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#a65e2e"
 permissions:
   - action: edit

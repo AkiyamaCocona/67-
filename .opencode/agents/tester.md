@@ -1,7 +1,7 @@
 ---
 description: 独立测试子代理：按改动范围跑单测、场景冒烟、集成检查、LAN 双进程测试，汇报失败与最小复现
 mode: subagent
-model: opencode-go/subq-savant-1.4-free#max
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#d4a017"
 permissions:
   - action: edit

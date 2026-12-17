@@ -1,7 +1,7 @@
 ---
 description: 主场景/UI/美术写码子代理：负责 main.tscn、scripts/ 视图、交互、美术表现与冒烟测试
 mode: subagent
-model: opencode-go/subq-savant-1.4-free#max
+model: opencode-go/deepseek-v4.1-flash#high
 color: "#b07aa1"
 permissions:
   - action: subagent
