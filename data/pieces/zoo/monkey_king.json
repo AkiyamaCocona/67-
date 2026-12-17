@@ -24,6 +24,8 @@
     "theme": "wukong",
     "token": "res://assets/art/pieces/zoo/monkey_king/token.png",
     "token_bg": "#f5f1e6",
+    "shop_head_zoom": 1.45,
+    "shop_head_focus": [0.52, 0.55],
     "icon": "res://assets/art/pieces/zoo/monkey_king/icon.png",
     "portrait": "res://assets/art/pieces/zoo/monkey_king/portrait.png"
   },

@@ -26,6 +26,33 @@ const TOKEN_ART_RATIO := 1.70
 ## 外部插画中心相对令牌视图中心的竖直偏移（单位：令牌边长 s）。
 const TOKEN_ART_Y_SHIFT := -0.015
 
+## 商店宽卡圆牌几何（全部相对卡高 h）。圆牌直径在 0.408*2 基础上再放大 20% 到 0.4896*2
+## （几乎占满卡片高度，2026-12-17 第二次调整后保持不变）；中心 2026-12-17 先右移到 0.64h、
+## 再微移到 0.66h 以给左侧和月牙留白留出空间；描金环收细让圆环外缘收在卡片内
+## （0.4896 + 0.009 = 0.4986h ≤ 0.5h）；所有金线/装饰锚点都从这里派生。
+const SHOP_MEDALLION_X := 0.66
+const SHOP_MEDALLION_R := 0.4896
+const SHOP_MEDALLION_HALO := 1.08
+## 头像填充半径 / 圆牌半径（旧 0.86 → 0.90）。
+## 头像特写放大/焦点是棋子单独配置（visual.shop_head_zoom / shop_head_focus），全局无默认放大。
+const SHOP_HEAD_FILL := 0.90
+## 外圈描金宽度 / 卡高（旧 0.045 → 0.024 → 0.018，再收细以容纳贴近卡片上下边的圆牌）。
+const SHOP_RING_WIDTH := 0.018
+## 内圈细金线宽度 / 卡高（旧 0.016 → 0.009）。
+const SHOP_RING_INNER_WIDTH := 0.009
+## 竖向分隔金线与月牙轮廓（圆环外缘 + 月牙留白）之间的留白 / 卡高。
+## 0.66 + 0.4986 + 0.06 + 0.09 = 1.3086h，分隔线落在右月牙凹弧与右侧文字列 1.41h 之间，
+## 不落进月牙到圆牌的留白间隔区。
+const SHOP_DIVIDER_GAP := 0.09
+## 5 星朱砂弧半径倍数（圆牌贴近卡片上下边后改画在描金环内侧带，避免溢出卡片）。
+const SHOP_ARC_RADIUS := 0.94
+## 月牙边框轮廓与圆环外缘之间的留白 / 卡高（2026-12-17 由 0.024 → 0.06 拉大，
+## 间隔区只保留宣纸底色/整卡背景图，不画分隔线、朱砂弧或其他装饰）。
+const SHOP_CRESCENT_GAP := 0.06
+## 右侧文字起点 / 卡高（2026-12-17 随圆牌/月牙右移由 1.34 → 1.41；与
+## shop_slot_view.TEXT_X_RATIO 保持一致，卡片整体仍在原面板尺寸内）。
+const SHOP_TEXT_X := 1.41
+
 ## 隐身烟雾：全部是相对令牌边长的比例，静态绘制，不使用随机数。
 ## 整体浓度倍数：只调这里即可整体加浓/减淡（1.0 = 初始浓度）。
 const STEALTH_DENSITY := 1.8
@@ -96,6 +123,8 @@ const MARKS := preload("res://scripts/art/piece_art_marks.gd")
 const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
 const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
 const KEYWORD_STAMPS := preload("res://scripts/art/keyword_stamps.gd")
+const SHOP_FRAME := preload("res://scripts/art/piece_art_shop_frame.gd")
+const SHOP_STYLE := preload("res://scripts/shop/shop_style.gd")
 
 
 static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
@@ -482,6 +511,67 @@ static func stealth_wisp_alpha(head_alpha: float, t: float) -> float:
 	return head_alpha * pow(maxf(0.0, 1.0 - clampf(t, 0.0, 1.0)), 0.45)
 
 
+## 商店宽卡圆牌/金线几何（相对卡高 h，原点为卡片左上角）：
+## 圆牌中心与半径、描金环宽、外缘半径、竖向分隔金线 x、月牙轮廓半径。
+## 金线全部从这里派生，避免放大圆牌后错位；圆牌含描金环外缘始终收在卡片高度内。
+static func shop_banner_metrics(h: float) -> Dictionary:
+	var r := h * SHOP_MEDALLION_R
+	# 极矮卡片时由卡片余量限制描金环宽，保证 ring_outer 不超过卡片半高。
+	var max_ring_w := maxf(0.5, h - 2.0 * r)
+	var ring_w := minf(maxf(1.0, h * SHOP_RING_WIDTH), max_ring_w)
+	var ring_outer := r + ring_w * 0.5
+	var center := Vector2(h * SHOP_MEDALLION_X, h * 0.5)
+	var crescent_gap := h * SHOP_CRESCENT_GAP
+	var crescent_radius := ring_outer + crescent_gap
+	return {
+		"center": center,
+		"radius": r,
+		"ring_width": ring_w,
+		"ring_outer": ring_outer,
+		# 光晕钳制在描金环外缘以内，不进入月牙到圆牌的留白间隔区。
+		"halo_radius": minf(r * SHOP_MEDALLION_HALO, ring_outer),
+		"inner_width": maxf(1.0, h * SHOP_RING_INNER_WIDTH),
+		"crescent_gap": crescent_gap,
+		"crescent_radius": crescent_radius,
+		"divider_x": center.x + crescent_radius + h * SHOP_DIVIDER_GAP,
+		"arc_radius": r * SHOP_ARC_RADIUS,
+		"arc_width": maxf(1.0, h * 0.03),
+		"text_x": h * SHOP_TEXT_X,
+	}
+
+
+## 商店宽卡月牙边框折线（供绘制与单测复用）：[左短月牙, 右长月牙]。
+static func shop_crescent_paths(rect: Rect2, corner_radius: float, border_w := 1.0) -> Array:
+	var metrics := shop_banner_metrics(rect.size.y)
+	var center := rect.position + (metrics["center"] as Vector2)
+	return SHOP_FRAME.crescent_paths(
+		rect,
+		corner_radius,
+		center,
+		float(metrics["ring_outer"]),
+		float(metrics["crescent_gap"]),
+		border_w
+	)
+
+
+## 月牙到圆环间隔区的填充色：直接取自商店栏（面板）底色常量，不另写色值。
+static func shop_gap_fill_color() -> Color:
+	return SHOP_STYLE.PANEL_BG
+
+
+## 月牙到圆环间隔区的填充多边形 [左半, 右半]（供绘制与单测复用）：
+## 沿圆牌外沿的同心环带，被月牙轮廓与卡片上下边截断，不含圆牌圆盘与右侧文字列。
+static func shop_gap_fill_polygons(rect: Rect2) -> Array:
+	var metrics := shop_banner_metrics(rect.size.y)
+	var center := rect.position + (metrics["center"] as Vector2)
+	return SHOP_FRAME.gap_fill_polygons(
+		rect,
+		center,
+		float(metrics["ring_outer"]),
+		float(metrics["crescent_gap"])
+	)
+
+
 ## 商店宽卡：横向构图——左侧徽记圆牌、中间墨扫、右侧留白给名称与价格。
 ## 只画背景装饰；名称/费用文字仍由货位标签叠在上面。
 static func draw_shop_banner(
@@ -501,47 +591,69 @@ static func draw_shop_banner(
 	var head_texture := ART_ASSETS.shop_head_texture(piece)
 	var border_w := maxi(1, int(1.0 * ui))
 
+	var metrics := shop_banner_metrics(h)
+	var medallion_center := metrics["center"] as Vector2
+	var crescent_reach_x := medallion_center.x + float(metrics["crescent_radius"])
+	# 单层月牙描边沿用原先「底板细框 + 宽卡细框」两层叠加后的可见金线强度。
+	var frame_alpha := 0.68
 	if bg_texture != null:
-		# 整卡背景图：铺满宽卡底层，圆牌/名称/价格/金线仍在上层；按圆角裁切并保留描金外框。
+		# 整卡背景图：铺满宽卡底层，圆牌/名称/价格/金线仍在上层；按圆角裁切。
 		canvas.draw_style_box(_box(pal["paper"], radius), rect)
 		_draw_rounded_cover(canvas, bg_texture, rect, float(radius))
-		canvas.draw_style_box(
-			_box(Color(0.0, 0.0, 0.0, 0.0), radius, Color(pal["gold"], 0.55), border_w),
-			rect
-		)
 	else:
-		canvas.draw_style_box(
-			_box(Color(pal["paper"], 0.86), radius, Color(pal["gold"], 0.34), border_w),
-			rect
-		)
-		# 右侧淡墨底：宽卡比棋盘令牌更疏朗。
+		canvas.draw_style_box(_box(Color(pal["paper"], 0.86), radius), rect)
+		# 右侧淡墨底：从月牙轮廓右侧开始，不穿过月牙到圆牌的留白间隔区。
+		var wash_left := rect.position.x + maxf(w * 0.30, crescent_reach_x)
 		canvas.draw_rect(
-			Rect2(rect.position + Vector2(w * 0.30, 0.0), Vector2(w * 0.70, h)),
+			Rect2(Vector2(wash_left, rect.position.y), Vector2(rect.end.x - wash_left, h)),
 			Color(pal["face"], 0.05)
 		)
+		frame_alpha = 0.55
 
-	var medallion := rect.position + Vector2(h * 0.56, h * 0.5)
-	var r := h * 0.34
-	canvas.draw_circle(medallion, r * 1.16, Color(pal["face"], 0.10))
+	var medallion := rect.position + medallion_center
+	var r := float(metrics["radius"])
+	var ring_w := float(metrics["ring_width"])
+	var inner_w := float(metrics["inner_width"])
+	# 月牙与圆环之间填入不透明商店栏底色：在卡片底色/整卡背景图之后、月牙描边与圆牌之前，
+	# 让栏位被商店底色切成「左月牙段 | 圆牌段 | 右月牙段」，带 shop_bg 时同样盖住背景图。
+	SHOP_FRAME.draw_gap_fill(
+		canvas,
+		rect,
+		medallion,
+		float(metrics["ring_outer"]),
+		float(metrics["crescent_gap"]),
+		shop_gap_fill_color()
+	)
+	# 细金线圆角边框在圆牌处断开，左右两段沿圆牌外沿收成两枚月牙。
+	SHOP_FRAME.draw_crescent_border(
+		canvas,
+		rect,
+		float(radius),
+		medallion,
+		float(metrics["ring_outer"]),
+		float(metrics["crescent_gap"]),
+		Color(pal["gold"], frame_alpha),
+		float(border_w)
+	)
+	canvas.draw_circle(medallion, float(metrics["halo_radius"]), Color(pal["face"], 0.10))
 	canvas.draw_circle(medallion, r, pal["face"])
 	if head_texture != null:
 		# 商店圆牌头像：头部特写按圆形裁切铺满圆牌内侧，外圈描金保留在上层。
-		_draw_circle_cover(canvas, head_texture, medallion, r * 0.86)
-		canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], maxf(1.0, h * 0.045), true)
+		_draw_circle_cover(canvas, head_texture, medallion, r * SHOP_HEAD_FILL, piece)
+		canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], ring_w, true)
 		canvas.draw_arc(
-			medallion, r * 0.86, 0.0, TAU, 32,
-			Color(pal["gold_light"], 0.60), maxf(1.0, h * 0.016), true
+			medallion, r * SHOP_HEAD_FILL, 0.0, TAU, 32,
+			Color(pal["gold_light"], 0.60), inner_w, true
 		)
 	else:
-		canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], maxf(1.0, h * 0.045), true)
+		canvas.draw_arc(medallion, r, 0.0, TAU, 40, pal["gold"], ring_w, true)
 		canvas.draw_arc(
-			medallion, r * 0.84, 0.0, TAU, 32,
-			Color(pal["gold_light"], 0.60), maxf(1.0, h * 0.016), true
+			medallion, r * SHOP_HEAD_FILL, 0.0, TAU, 32,
+			Color(pal["gold_light"], 0.60), inner_w, true
 		)
-		_draw_emblem(canvas, medallion, r * 0.72, _motif(piece), pal, 1.0)
+		_draw_emblem(canvas, medallion, r * 0.77, _motif(piece), pal, 1.0)
 
 	# 从圆牌向右扫出的两笔墨痕。
-	var sweep_y := rect.position.y + h * 0.5
 	for i in range(2):
 		var offset := float(i) * h * 0.20
 		canvas.draw_arc(
@@ -552,25 +664,21 @@ static func draw_shop_banner(
 			Color(pal["rim"], 0.10 - float(i) * 0.03),
 			maxf(1.0, h * 0.10), true
 		)
+	# 竖向分隔金线锚在圆环外缘之外（不再写死绝对 x），圆牌放大后仍保持呼吸间距。
+	var divider_x := rect.position.x + float(metrics["divider_x"])
 	canvas.draw_line(
-		Vector2(rect.position.x + h * 1.24, rect.position.y + h * 0.16),
-		Vector2(rect.position.x + h * 1.24, rect.position.y + h * 0.84),
+		Vector2(divider_x, rect.position.y + h * 0.16),
+		Vector2(divider_x, rect.position.y + h * 0.84),
 		Color(pal["gold"], 0.36), maxf(1.0, ui), true
 	)
 
-	# 右下角星级点；5 星多一道金环暗示。
-	MARKS.draw_rarity(
-		canvas,
-		Vector2(rect.position.x + h * 0.56, rect.position.y + h * 0.89),
-		h * 0.82,
-		pal
-	)
 	if int(pal["rarity"]) >= 5:
 		canvas.draw_arc(
-			medallion, r * 1.05, PI * 1.10, PI * 1.90, 24,
-			Color(pal["seal"], 0.85), maxf(1.0, h * 0.03), true
+			medallion, float(metrics["arc_radius"]), PI * 1.10, PI * 1.90, 24,
+			Color(pal["seal"], 0.85), float(metrics["arc_width"]), true
 		)
-	MARKS.draw_corner_flourish(canvas, rect.grow(-h * 0.10), h * 1.4, pal, false)
+	# 圆牌放大后占满左侧上下高度：只保留右侧角饰，左侧不再画会与圆环相交的金线。
+	MARKS.draw_corner_flourish(canvas, rect.grow(-h * 0.10), h * 1.4, pal, false, true)
 
 
 ## 商店整卡背景：按 cover 裁切铺满圆角矩形（不拉伸变形，超出部分按卡片圆角裁掉）。
@@ -589,9 +697,10 @@ static func _draw_rounded_cover(
 		canvas.draw_colored_polygon(points, Color.WHITE, clipped["uvs"], texture)
 
 
-## 商店圆牌头像：按 cover 裁切进圆形（圆形外接正方形内铺满，四角被圆裁掉）。
+## 商店圆牌头像：按 cover 裁切进圆形（圆形外接正方形内铺满，四角被圆裁掉）；
+## 仅当该棋子配置了 visual.shop_head_zoom / shop_head_focus 时才向焦点推进特写，其他棋子保持原 cover。
 static func _draw_circle_cover(
-	canvas: CanvasItem, texture: Texture2D, center: Vector2, radius: float
+	canvas: CanvasItem, texture: Texture2D, center: Vector2, radius: float, piece: Dictionary
 ) -> void:
 	var tex_size := texture.get_size()
 	if tex_size.x <= 0.0 or tex_size.y <= 0.0 or radius <= 0.0:
@@ -607,10 +716,11 @@ static func _draw_circle_cover(
 		var angle := TAU * float(i) / float(segments)
 		var point := center + Vector2(cos(angle), sin(angle)) * radius
 		points.append(point)
-		uvs.append(Vector2(
+		var uv_full := Vector2(
 			(point.x - origin.x) / draw_size.x,
 			(point.y - origin.y) / draw_size.y
-		))
+		)
+		uvs.append(ART_ASSETS.shop_head_uv(piece, uv_full))
 	canvas.draw_colored_polygon(points, Color.WHITE, uvs, texture)
 
 

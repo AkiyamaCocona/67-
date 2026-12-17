@@ -15,9 +15,24 @@ const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 
 const SLOT_INDEX_CHARS := ["壹", "贰", "叁", "肆", "伍"]
 
+## 货位文字放大加粗（相对 ui 的逻辑字号；旧值：名称 14 / 副标题 10 / 价格 10）。
+const NAME_FONT_SIZE := 18.0
+const SUB_FONT_SIZE := 13.0
+const COST_FONT_SIZE := 14.0
+const DISC_FONT_SIZE := 16.0
+## FontVariation 描边加粗量：让楷体/雅黑在大字号下也保持清晰笔画。
+const BOLD_EMBOLDEN := 0.75
+## 宽卡右侧文字起点 / 卡高（与 PieceArt.SHOP_TEXT_X 保持一致，避开圆牌与月牙框）。
+const TEXT_X_RATIO := 1.41
+## 右侧文字列预留的右内边距 / ui（给朱砂价格牌留位，避开其右侧 4ui 边距）。
+const TEXT_RIGHT_PAD := 46.0
+## 朱砂价格牌距卡片右缘的边距 / ui（2026-12-17 由 6 → 4，随右侧内容微微右移）。
+const SEAL_RIGHT_MARGIN := 4.0
+
 var _index := 0
 var _ui := 1.0
 var _font: Font
+var _bold_font: Font
 var _built := false
 
 var _card: Panel
@@ -42,7 +57,15 @@ const CHEST_LOCK_TOOLTIP := "请先选择宝箱中的奖励"
 func setup(index: int, font: Font) -> void:
 	_index = index
 	_font = font
+	_bold_font = _make_bold_font(font)
 	_build()
+
+
+func _make_bold_font(base: Font) -> Font:
+	var bold := FontVariation.new()
+	bold.base_font = base
+	bold.variation_embolden = BOLD_EMBOLDEN
+	return bold
 
 
 func _build() -> void:
@@ -70,16 +93,20 @@ func _build() -> void:
 	_disc.add_theme_stylebox_override("panel", ShopStyle.make_disc_style())
 	_card.add_child(_disc)
 
-	_disc_label = LobbyTheme.make_label(_font, "虚", 14, ShopStyle.ink(0.40))
+	_disc_label = LobbyTheme.make_label(_bold_font, "虚", int(DISC_FONT_SIZE), ShopStyle.ink(0.56))
 	_disc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_disc_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_disc.add_child(_disc_label)
 
-	_name_label = LobbyTheme.make_label(_font, "虚 位", 14, ShopStyle.ink(0.72))
+	_name_label = LobbyTheme.make_label(
+		_bold_font, "虚 位", int(NAME_FONT_SIZE), ShopStyle.ink(0.92)
+	)
 	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_card.add_child(_name_label)
 
-	_sub_label = LobbyTheme.make_label(_font, "待 刷 新", 10, ShopStyle.ink(0.34))
+	_sub_label = LobbyTheme.make_label(
+		_bold_font, "待 刷 新", int(SUB_FONT_SIZE), ShopStyle.ink(0.72)
+	)
 	_sub_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_card.add_child(_sub_label)
 
@@ -90,7 +117,9 @@ func _build() -> void:
 	_cost_seal.add_theme_stylebox_override("panel", ShopStyle.make_seal_style())
 	_card.add_child(_cost_seal)
 
-	_index_label = LobbyTheme.make_label(_font, _slot_char(), 10, ShopStyle.gold(0.72))
+	_index_label = LobbyTheme.make_label(
+		_bold_font, _slot_char(), int(COST_FONT_SIZE), ShopStyle.gold(0.82)
+	)
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_index_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_card.add_child(_index_label)
@@ -167,6 +196,7 @@ func set_piece_full(
 	_has_piece = not piece.is_empty()
 	_art.setup(piece, faction_color, "", PIECE_VIEW_SCRIPT.Mode.BANNER)
 	_art.visible = not piece.is_empty()
+	_apply_card_chrome(piece.is_empty())
 	_disc.visible = piece.is_empty()
 	_cost_seal.visible = not piece.is_empty()
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if not piece.is_empty() else HORIZONTAL_ALIGNMENT_RIGHT
@@ -187,6 +217,7 @@ func set_empty(label := "虚 位", subtitle := "待 刷 新", disc := "虚") -> 
 	_disc_label.text = disc
 	_art.setup({}, Color("#3f493f"), "", PIECE_VIEW_SCRIPT.Mode.BANNER)
 	_art.visible = false
+	_apply_card_chrome(true)
 	_disc.visible = true
 	_cost_seal.visible = false
 	_index_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -239,6 +270,15 @@ func _update_hit_state() -> void:
 		_hover.visible = true
 
 
+## 有棋子的宽卡用月牙描边，底板/hover 不再画直边框；空位保留原有圆角金框。
+func _apply_card_chrome(show_border: bool) -> void:
+	if not is_instance_valid(_card):
+		return
+	_card.add_theme_stylebox_override("panel", ShopStyle.make_card_style(show_border))
+	if is_instance_valid(_hover):
+		_hover.add_theme_stylebox_override("panel", ShopStyle.make_hover_style(0.10, show_border))
+
+
 func layout_for(rect_size: Vector2, ui: float) -> void:
 	_ui = ui
 	size = rect_size
@@ -250,33 +290,44 @@ func layout_for(rect_size: Vector2, ui: float) -> void:
 	var disc_size := clampf(minf(h - pad * 2.0, 34.0 * ui), 20.0 * ui, 42.0 * ui)
 	_disc.position = Vector2(pad, (h - disc_size) * 0.5)
 	_disc.size = Vector2(disc_size, disc_size)
-	_disc_label.add_theme_font_size_override("font_size", maxi(12, int(round(14.0 * ui))))
+	_disc_label.add_theme_font_size_override(
+		"font_size", maxi(12, int(round(DISC_FONT_SIZE * ui)))
+	)
 
 	_art.position = Vector2.ZERO
 	_art.size = rect_size
 
+	# 有棋子时底板与 hover 的直边框交给月牙描边，只在空位保留底板金框。
+	_apply_card_chrome(not _has_piece)
+
 	var text_x := _disc.position.x + disc_size + 10.0 * ui
 	if _art.visible:
 		# 宽卡左侧是徽记圆牌 + 金线，文字从金线右侧开始。
-		text_x = maxf(text_x, h * 1.34)
-	var text_w := rect_size.x - text_x - 50.0 * ui
-	_name_label.position = Vector2(text_x, h * 0.14)
+		text_x = maxf(text_x, h * TEXT_X_RATIO)
+	var text_w := rect_size.x - text_x - TEXT_RIGHT_PAD * ui
+	_name_label.position = Vector2(text_x, h * 0.13)
 	_name_label.size = Vector2(text_w, h * 0.44)
-	_name_label.add_theme_font_size_override("font_size", maxi(12, int(round(14.0 * ui))))
+	_name_label.add_theme_font_size_override(
+		"font_size", maxi(13, int(round(NAME_FONT_SIZE * ui)))
+	)
 
-	_sub_label.position = Vector2(text_x, h * 0.55)
+	_sub_label.position = Vector2(text_x, h * 0.56)
 	_sub_label.size = Vector2(text_w, h * 0.34)
-	_sub_label.add_theme_font_size_override("font_size", maxi(9, int(round(10.0 * ui))))
+	_sub_label.add_theme_font_size_override(
+		"font_size", maxi(11, int(round(SUB_FONT_SIZE * ui)))
+	)
 
 	_index_label.position = Vector2(rect_size.x - 48.0 * ui, 0.0)
 	_index_label.size = Vector2(40.0 * ui, h)
-	_index_label.add_theme_font_size_override("font_size", maxi(9, int(round(10.0 * ui))))
+	_index_label.add_theme_font_size_override(
+		"font_size", maxi(11, int(round(COST_FONT_SIZE * ui)))
+	)
 
 	if is_instance_valid(_cost_seal):
-		var seal_size := minf(h * 0.62, 34.0 * ui)
+		var seal_size := minf(h * 0.62, 38.0 * ui)
 		_cost_seal.size = Vector2(seal_size, seal_size)
 		_cost_seal.position = Vector2(
-			rect_size.x - seal_size - 6.0 * ui,
+			rect_size.x - seal_size - SEAL_RIGHT_MARGIN * ui,
 			(h - seal_size) * 0.5
 		)
 		if _cost_seal.visible:

@@ -171,6 +171,45 @@ static func token_bg_color(piece: Dictionary, fallback: Color) -> Color:
 	return Color.from_string(text, fallback)
 
 
+## 商店圆牌头像特写放大倍数（visual.shop_head_zoom，仅该棋子生效；默认 1.0 = 原圆形 cover）。
+static func shop_head_zoom(piece: Dictionary) -> float:
+	var raw_visual: Variant = piece.get("visual", {})
+	if typeof(raw_visual) != TYPE_DICTIONARY:
+		return 1.0
+	var raw: Variant = (raw_visual as Dictionary).get("shop_head_zoom", 1.0)
+	if typeof(raw) != TYPE_INT and typeof(raw) != TYPE_FLOAT:
+		return 1.0
+	return clampf(float(raw), 1.0, 4.0)
+
+
+## 商店圆牌头像特写焦点（visual.shop_head_focus = [x, y] UV，仅该棋子生效；默认正中）。
+static func shop_head_focus(piece: Dictionary) -> Vector2:
+	var center := Vector2(0.5, 0.5)
+	var raw_visual: Variant = piece.get("visual", {})
+	if typeof(raw_visual) != TYPE_DICTIONARY:
+		return center
+	var raw: Variant = (raw_visual as Dictionary).get("shop_head_focus", null)
+	if typeof(raw) != TYPE_ARRAY:
+		return center
+	var arr: Array = raw
+	if arr.size() < 2:
+		return center
+	if typeof(arr[0]) != TYPE_INT and typeof(arr[0]) != TYPE_FLOAT:
+		return center
+	if typeof(arr[1]) != TYPE_INT and typeof(arr[1]) != TYPE_FLOAT:
+		return center
+	return Vector2(clampf(float(arr[0]), 0.0, 1.0), clampf(float(arr[1]), 0.0, 1.0))
+
+
+## 商店圆牌头像最终采样 UV：该棋子未配置特写参数时保持原 cover UV 不变。
+static func shop_head_uv(piece: Dictionary, uv_full: Vector2) -> Vector2:
+	var focus := shop_head_focus(piece)
+	var zoom := shop_head_zoom(piece)
+	if zoom <= 1.0 and focus.is_equal_approx(Vector2(0.5, 0.5)):
+		return uv_full
+	return (focus + (uv_full - Vector2(0.5, 0.5)) / zoom).clamp(Vector2.ZERO, Vector2.ONE)
+
+
 ## 测试或资源热更时清空缓存。
 static func clear_cache() -> void:
 	_cache.clear()

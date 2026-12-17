@@ -26,8 +26,8 @@ static func build(view) -> void:
 	view._paper.name = "ShopPaper"
 	var paper_material := view._paper.material as ShaderMaterial
 	if paper_material != null:
-		paper_material.set_shader_parameter("paper_color", Color("#efe5cc"))
-		paper_material.set_shader_parameter("paper_shadow", Color("#dbcca9"))
+		paper_material.set_shader_parameter("paper_color", ShopStyle.PANEL_BG)
+		paper_material.set_shader_parameter("paper_shadow", ShopStyle.PANEL_SHADOW)
 		paper_material.set_shader_parameter("wash_strength", 0.55)
 	view._panel.add_child(view._paper)
 

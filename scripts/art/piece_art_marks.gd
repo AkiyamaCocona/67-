@@ -29,7 +29,15 @@ static func draw_rarity(canvas: CanvasItem, center: Vector2, scale_ref: float, p
 			)
 
 
-static func draw_corner_flourish(canvas: CanvasItem, rect: Rect2, s: float, pal: Dictionary, muted: bool) -> void:
+## right_only=true 时只画右上/右下角饰（商店宽卡左侧被圆牌占满时用）。
+static func draw_corner_flourish(
+	canvas: CanvasItem,
+	rect: Rect2,
+	s: float,
+	pal: Dictionary,
+	muted: bool,
+	right_only := false
+) -> void:
 	var alpha := 0.34 if muted else 0.66
 	var color := Color(pal["gold"], alpha)
 	var length := maxf(2.0, s * 0.16)
@@ -41,6 +49,8 @@ static func draw_corner_flourish(canvas: CanvasItem, rect: Rect2, s: float, pal:
 		[rect.end - Vector2(inset, inset), Vector2(-1, 0), Vector2(0, -1)],
 		[rect.position + Vector2(inset, rect.size.y - inset), Vector2(1, 0), Vector2(0, -1)],
 	]
+	if right_only:
+		corners = [corners[1], corners[2]]
 	for corner in corners:
 		var origin: Vector2 = corner[0]
 		canvas.draw_line(origin, origin + corner[1] * length, color, width, true)
