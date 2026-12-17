@@ -181,8 +181,67 @@ func _run() -> void:
 	main._bench._hits[0].mouse_exited.emit()
 	await create_timer(0.2).timeout
 
+	# --- 目涅：商店 1★ / 备战席 2★ / 备战席 3★ 分别显示 减伤 2 / 4 / 6 ---
+	player.shop_slots = [{"piece_id": "mu_nie", "star": 1}]
+	player.set_bench_piece(4, "mu_nie", 2)
+	player.set_bench_piece(5, "mu_nie", 3)
+	main._sync_all()
+	await process_frame
+
+	main._shop._slots[0]._hit.mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering shop mu_nie should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	if str(info.get("name", "")) != "目涅":
+		_fail("mu_nie name should be localized, got: " + str(info.get("name", "")))
+		return
+	if int(info.get("rarity", 0)) != 2:
+		_fail("mu_nie rarity should be 2")
+		return
+	if str(info.get("skill_title", "x")) != "":
+		_fail("basic-only mu_nie should have no skill title, got: " + str(info.get("skill_title", "")))
+		return
+	if str(info.get("skill_desc", "")) != "暂无":
+		_fail("basic-only mu_nie desc should be 暂无, got: " + str(info.get("skill_desc", "")))
+		return
+	_assert_trait_name(info, "减伤 2", "shop 1★ mu_nie")
+	main._shop._slots[0]._hit.mouse_exited.emit()
+
+	main._bench._hits[4].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering bench 2★ mu_nie should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	_assert_trait_name(info, "减伤 4", "bench 2★ mu_nie")
+	if str(info.get("stat_rows")[0]["value"]) != "18":
+		_fail("bench 2★ mu_nie HP should be 18, got %s" % str(info.get("stat_rows")[0]["value"]))
+		return
+	main._bench._hits[4].mouse_exited.emit()
+
+	main._bench._hits[5].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering bench 3★ mu_nie should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	_assert_trait_name(info, "减伤 6", "bench 3★ mu_nie")
+	main._bench._hits[5].mouse_exited.emit()
+	await create_timer(0.2).timeout
+
 	print("main piece info check: OK")
 	quit(0)
+
+
+func _assert_trait_name(info: Dictionary, expected: String, label: String) -> void:
+	var rows: Array = info.get("trait_rows", [])
+	if rows.is_empty():
+		_fail("%s: missing trait rows" % label)
+		return
+	if str(rows[0].get("name", "")) != expected:
+		_fail("%s: expected trait '%s', got '%s'" % [label, expected, str(rows[0].get("name", ""))])
 
 
 func _assert_on_screen(main, label: String) -> void:

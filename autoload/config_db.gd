@@ -239,6 +239,46 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 	for trait_id in trait_list:
 		if not keywords.has(str(trait_id)):
 			_error("%s: unknown trait '%s'" % [label, str(trait_id)])
+	_validate_keyword_values_by_star(data, label)
+
+
+## 可选字段：按星级覆盖固有词条数值，键 "1"/"2"/"3"，值为 {keyword_id: N}（N >= 1）。
+func _validate_keyword_values_by_star(data: Dictionary, label: String) -> void:
+	if not data.has("keyword_values_by_star"):
+		return
+	var raw_table = data.get("keyword_values_by_star")
+	if typeof(raw_table) != TYPE_DICTIONARY:
+		_error("%s: keyword_values_by_star must be an object" % label)
+		return
+	var table: Dictionary = raw_table
+	for key in table:
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: keyword_values_by_star key '%s' must be 1/2/3" % [label, star_text])
+			continue
+		var entry = table[key]
+		if typeof(entry) != TYPE_DICTIONARY:
+			_error("%s: keyword_values_by_star.%s must be an object" % [label, star_text])
+			continue
+		for keyword_id in entry:
+			var keyword_text := str(keyword_id)
+			if keyword_text == "" or not keywords.has(keyword_text):
+				_error(
+					"%s: keyword_values_by_star.%s unknown keyword '%s'"
+					% [label, star_text, keyword_text]
+				)
+				continue
+			var value = entry[keyword_id]
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				_error(
+					"%s: keyword_values_by_star.%s.%s must be numeric"
+					% [label, star_text, keyword_text]
+				)
+			elif int(value) < 1:
+				_error(
+					"%s: keyword_values_by_star.%s.%s must be >= 1"
+					% [label, star_text, keyword_text]
+				)
 
 
 func _validate_keyword(id: String, data: Dictionary) -> void:

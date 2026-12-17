@@ -35,6 +35,21 @@ class FakeConfig:
 			"traits": ["first_strike"],
 			"abilities": ["basic_attack"],
 		},
+		"mu_nie": {
+			"id": "mu_nie",
+			"rarity": 2,
+			"cost": 3,
+			"faction": "ink_court",
+			"stats": {"hp": 9, "atk": 3, "mov": 3, "rng": 1},
+			"traits": ["damage_cut"],
+			"keyword_values": {"damage_cut": 2},
+			"keyword_values_by_star": {
+				"1": {"damage_cut": 2},
+				"2": {"damage_cut": 4},
+				"3": {"damage_cut": 6},
+			},
+			"abilities": ["basic_attack"],
+		},
 	}
 	var abilities := {
 		"basic_attack": {"id": "basic_attack", "type": "basic"},
@@ -42,6 +57,11 @@ class FakeConfig:
 	}
 	var keywords := {
 		"first_strike": {"id": "first_strike", "name_key": "", "description_key": ""},
+		"damage_cut": {
+			"id": "damage_cut",
+			"name_key": "keyword.damage_cut.name",
+			"description_key": "keyword.damage_cut.desc",
+		},
 	}
 
 	func get_piece(id: String) -> Dictionary:
@@ -183,3 +203,48 @@ func test_keyword_rows_include_thorns_value() -> void:
 	for row in info["trait_rows"]:
 		names.append(str(row["name"]))
 	assert_eq(names, ["taunt", "thorns 2", "divine_shield"], "one line of keyword names")
+
+
+func test_mu_nie_damage_cut_row_follows_star() -> void:
+	var config := FakeConfig.new()
+	for star in [1, 2, 3]:
+		var bench: Dictionary = BUILDER.for_bench(config, "mu_nie", star, {}, {})
+		var rows: Array = bench["trait_rows"]
+		assert_eq(rows.size(), 1, "%d★ has one keyword row" % star)
+		assert_eq(
+			str(rows[0]["name"]), "减伤 %d" % (2 * star),
+			"%d★ trait row shows its star damage_cut value" % star
+		)
+		assert_eq(
+			int((bench["keyword_stacks"] as Dictionary).get("damage_cut", 0)),
+			2 * star,
+			"%d★ stamp data carries the star value" % star
+		)
+	var shop: Dictionary = BUILDER.for_shop(config, "mu_nie", 1, {})
+	assert_eq(str(shop["trait_rows"][0]["name"]), "减伤 2", "shop card always 1★")
+
+
+func test_damage_cut_row_prefers_runtime_stacks_then_star_fallback() -> void:
+	var config := FakeConfig.new()
+	var stored: Dictionary = BUILDER.for_bench(
+		config, "mu_nie", 2, {}, {}, {"damage_cut": 4}
+	)
+	assert_eq(str(stored["trait_rows"][0]["name"]), "减伤 4", "stored bench value")
+	var runtime: Dictionary = BUILDER.build(
+		config, config.get_piece("mu_nie"), "mu_nie",
+		{"star": 2, "traits": ["damage_cut"], "keyword_stacks": {"damage_cut": 4}}
+	)
+	assert_eq(str(runtime["trait_rows"][0]["name"]), "减伤 4", "runtime unit stacks win")
+	# 没有运行时 stacks 时按当前星级取 keyword_values_by_star，而不是固定读 1★ 的 2。
+	var fallback_two: Dictionary = BUILDER.build(
+		config, config.get_piece("mu_nie"), "mu_nie",
+		{"star": 2, "traits": ["damage_cut"]}
+	)
+	assert_eq(str(fallback_two["trait_rows"][0]["name"]), "减伤 4", "2★ star fallback")
+	var fallback_three: Dictionary = BUILDER.build(
+		config, config.get_piece("mu_nie"), "mu_nie",
+		{"star": 3, "traits": ["damage_cut"]}
+	)
+	assert_eq(str(fallback_three["trait_rows"][0]["name"]), "减伤 6", "3★ star fallback")
+	var desc := str(fallback_three["trait_rows"][0]["desc"])
+	assert_true(desc != "", "damage_cut description is localized")

@@ -4,6 +4,8 @@ extends RefCounted
 ## 战斗单位的运行时模型。纯数据，不依赖场景树。
 ## 英雄的 hp/max_hp 是点数（默认 30）；普通单位是普通 HP。
 
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+
 var battle_unit_id := ""
 var def_id := ""
 var side := ""
@@ -112,10 +114,10 @@ func setup_from_data(
 	move_then_attack = bool(data.get("move_then_attack", false))
 
 	keyword_stacks.clear()
-	var keyword_values: Dictionary = data.get("keyword_values", {}) \
-		if typeof(data.get("keyword_values", {})) == TYPE_DICTIONARY else {}
+	# 固有词条数值：keyword_values 打底，keyword_values_by_star 按当前星级覆盖（如减伤 2/4/6）。
+	var resolved_keywords: Dictionary = KeywordRulesScript.innate_keywords(data, star)
 	for trait_id in traits:
-		keyword_stacks[trait_id] = maxi(1, int(keyword_values.get(trait_id, 1)))
+		keyword_stacks[trait_id] = maxi(1, int(resolved_keywords.get(trait_id, 1)))
 
 	alive = true
 	has_acted_this_turn = false

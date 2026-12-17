@@ -6,7 +6,10 @@ extends TestCase
 const MatchStateScript = preload("res://core/model/match_state.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
+const AttackRulesScript = preload("res://core/rules/attack_rules.gd")
+const KeywordRulesScript = preload("res://core/rules/keyword_rules.gd")
 const SnapshotScript := preload("res://scripts/match/online_turn_snapshot.gd")
+const CombatVisualsScript := preload("res://scripts/main_combat_visuals.gd")
 
 const TREASURE_ID := "dinghai_shenzhen"
 
@@ -17,6 +20,72 @@ class FakeDirector:
 
 class FakeFlow:
 	var director = FakeDirector.new()
+
+
+class FakeBoard:
+	var holds: Array = []
+	var attacks: Array = []
+
+	func hold_unit(unit_id: String) -> void:
+		holds.append(unit_id)
+
+	func release_unit(_unit_id: String) -> void:
+		pass
+
+	func mark_hero_dying(_unit_id: String) -> bool:
+		return false
+
+	func unit_view(_unit_id: String):
+		return null
+
+	func play_attack(
+		attacker_id: String,
+		target_id: String,
+		damage: int,
+		ranged: bool,
+		target_hp: int,
+		bonus: int,
+		true_damage: bool,
+		attack_fx: String
+	) -> float:
+		attacks.append({
+			"attacker": attacker_id,
+			"target": target_id,
+			"damage": damage,
+			"ranged": ranged,
+			"target_hp": target_hp,
+			"bonus": bonus,
+			"true_damage": true_damage,
+			"attack_fx": attack_fx,
+		})
+		return 1.0
+
+
+class FakeQueue:
+	var entries: Array = []
+
+	func enqueue(kind: String, play: Callable, estimate: float) -> void:
+		entries.append({"kind": kind, "play": play, "estimate": estimate})
+
+	func remaining_estimate() -> float:
+		return 0.0
+
+
+class FakeMain:
+	var _board = FakeBoard.new()
+	var _last_attack_duration := 0.0
+	var canceled := 0
+	var synced := 0
+
+	func _cancel_result_wait() -> void:
+		canceled += 1
+
+	func _sync_all() -> void:
+		synced += 1
+
+	## 旧实现会从这里回查攻击者宝器；返回 null 证明 on_unit_attacked 不再回查。
+	func _current_match_state():
+		return null
 
 
 func _hero_def() -> Dictionary:
@@ -183,3 +252,214 @@ func test_attack_fx_falls_back_to_before_snapshot_treasure() -> void:
 		"dinghai_strike", "before-state treasure still resolves fx")
 	assert_eq(snap._inferred_attack_fx(null, "p_monkey", {"p_monkey": {"treasure_id": ""}}, _treasures()),
 		"", "no treasure anywhere -> no fx")
+
+
+func _visuals_for_test() -> Dictionary:
+	var main = FakeMain.new()
+	var visuals = CombatVisualsScript.new()
+	visuals._m = main
+	var queue = FakeQueue.new()
+	visuals._queue = queue
+	return {"main": main, "visuals": visuals, "queue": queue}
+
+
+func test_attacker_killed_by_thorns_result_keeps_true_damage() -> void:
+	var state = _state()
+	var monkey = _add_unit(state, "player", "p_monkey", "monkey_king", _monkey_def(), Vector2i(3, 5))
+	monkey.equip_treasure(TREASURE_ID)
+	monkey.hp = 2
+	var target = _add_unit(state, "enemy", "e_target", "ink_blade", _target_def(), Vector2i(3, 3))
+	KeywordRulesScript.add_keyword(target, "thorns", 5)
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "p_monkey", "e_target", _treasures()
+	)
+	assert_true(bool(result.get("ok", false)), "attack ok")
+	assert_true(bool(result.get("true_damage", false)), "true damage flag survives thorns death")
+	assert_eq(int(result.get("damage_cut", -1)), 0, "no cut on true damage")
+	assert_eq(int(result.get("damage", 0)), 3, "full ATK damage before attacker removal")
+	assert_eq(state.find_unit("p_monkey"), null, "attacker removed by thorns death check")
+	assert_eq(target.hp, 67, "target took full ATK 3")
+
+
+func test_on_unit_attacked_uses_signal_payload_when_attacker_missing() -> void:
+	var parts := _visuals_for_test()
+	var main = parts["main"]
+	var visuals = parts["visuals"]
+	var queue = parts["queue"]
+	visuals.on_unit_attacked(
+		"gone_monkey", "e_target", 3, 6, true, 0, true, 0, "dinghai_strike"
+	)
+	assert_eq(queue.entries.size(), 1, "attack queued")
+	assert_eq(main._board.holds, ["e_target"], "target held until hit frame")
+	queue.entries[0]["play"].call()
+	assert_eq(main._board.attacks.size(), 1, "queued play starts board attack")
+	var attack: Dictionary = main._board.attacks[0]
+	assert_true(bool(attack.get("true_damage", false)),
+		"white true-damage flag comes from signal even if attacker left state")
+	assert_eq(str(attack.get("attack_fx", "")), "dinghai_strike",
+		"dinghai strike fx comes from signal even if attacker left state")
+	assert_eq(int(attack.get("damage", 0)), 3, "damage forwarded")
+	assert_eq(int(attack.get("target_hp", -1)), 6, "target hp forwarded")
+
+
+func test_on_unit_attacked_without_treasure_keeps_plain_visual() -> void:
+	var parts := _visuals_for_test()
+	var main = parts["main"]
+	var visuals = parts["visuals"]
+	var queue = parts["queue"]
+	visuals.on_unit_attacked("p_plain", "e_target", 1, 8, false, 0, false, 2, "")
+	queue.entries[0]["play"].call()
+	var attack: Dictionary = main._board.attacks[0]
+	assert_false(bool(attack.get("true_damage", true)), "plain attack stays non-white")
+	assert_eq(str(attack.get("attack_fx", "x")), "", "plain attack has no strike fx")
+
+
+func test_on_client_attack_visual_keeps_fx_and_defaults_true_damage() -> void:
+	var parts := _visuals_for_test()
+	var main = parts["main"]
+	var visuals = parts["visuals"]
+	var queue = parts["queue"]
+	visuals.on_client_attack_visual(
+		"c_monkey", "e_target", 3, false, 0, "dinghai_strike"
+	)
+	queue.entries[0]["play"].call()
+	var attack: Dictionary = main._board.attacks[0]
+	assert_eq(str(attack.get("attack_fx", "")), "dinghai_strike",
+		"client attack_fx argument is still forwarded")
+	assert_false(bool(attack.get("true_damage", true)),
+		"client true_damage fallback unchanged when state is unavailable")
+
+
+func test_inferred_true_damage_flags_live_equipped_and_plain() -> void:
+	assert_true(bool(_infer_with_treasure(true).get("true_damage", false)),
+		"equipped dinghai infers true damage")
+	var state = _state()
+	var monkey = _add_unit(
+		state, "player", "p_monkey", "monkey_king", _monkey_def(), Vector2i(3, 4)
+	)
+	var target = _add_unit(
+		state, "enemy", "e_target", "ink_blade", _target_def(), Vector2i(3, 3)
+	)
+	monkey.has_acted_this_turn = true
+	target.hp = 67
+	var before := {
+		"p_monkey": {
+			"side": "player", "is_hero": false, "pos": Vector2i(3, 4), "hp": 3,
+			"mark_target": "", "mark_turns": 0, "treasure_id": "",
+			"attack_pattern": "forward_arc", "rng": 1, "transformed": false,
+		},
+		"e_target": {
+			"side": "enemy", "is_hero": false, "pos": Vector2i(3, 3), "hp": 70,
+			"mark_target": "", "mark_turns": 0, "treasure_id": "",
+		},
+	}
+	var flow = FakeFlow.new()
+	flow.director.treasures = _treasures()
+	var snap = SnapshotScript.new()
+	snap.setup(flow)
+	var inferred: Dictionary = snap._infer_attack_visual(
+		state, before, {"p_monkey": false, "e_target": false}
+	)
+	assert_eq(str(inferred.get("attacker", "")), "p_monkey", "plain attack inferred")
+	assert_false(bool(inferred.get("true_damage", true)),
+		"plain monkey attack is not true damage")
+
+
+func test_inferred_true_damage_suspended_while_transformed() -> void:
+	var state = _state()
+	var monkey = _add_unit(
+		state, "player", "p_monkey", "monkey_king", _monkey_def(), Vector2i(3, 5)
+	)
+	var target = _add_unit(
+		state, "enemy", "e_target", "ink_blade", _target_def(), Vector2i(3, 4)
+	)
+	monkey.treasure_id = TREASURE_ID
+	monkey.add_timed_effect("transform", "player", 2)
+	monkey.has_acted_this_turn = true
+	target.hp = 67
+	var before := {
+		"p_monkey": {
+			"side": "player", "is_hero": false, "pos": Vector2i(3, 5), "hp": 3,
+			"mark_target": "", "mark_turns": 0,
+			"treasure_id": str(monkey.active_treasure_id()),
+			"attack_pattern": "forward_arc", "rng": 1, "transformed": true,
+		},
+		"e_target": {
+			"side": "enemy", "is_hero": false, "pos": Vector2i(3, 4), "hp": 70,
+			"mark_target": "", "mark_turns": 0, "treasure_id": "",
+		},
+	}
+	var flow = FakeFlow.new()
+	flow.director.treasures = _treasures()
+	var snap = SnapshotScript.new()
+	snap.setup(flow)
+	var inferred: Dictionary = snap._infer_attack_visual(
+		state, before, {"p_monkey": false, "e_target": false}
+	)
+	assert_eq(str(inferred.get("attacker", "")), "p_monkey", "transformed attack inferred")
+	assert_false(bool(inferred.get("true_damage", true)),
+		"transform suspends true damage inference")
+	assert_eq(str(inferred.get("attack_fx", "x")), "", "transform suspends strike fx")
+	assert_false(snap._inferred_true_damage(monkey, "p_monkey", before, _treasures()),
+		"transformed monkey is not true damage")
+
+
+func test_removed_attacker_inference_uses_before_snapshot_for_true_damage() -> void:
+	var state = _state()
+	var target = _add_unit(
+		state, "enemy", "e_target", "mu_nie", _target_def(), Vector2i(3, 3)
+	)
+	target.hp = 6
+	var before := {
+		"p_monkey": {
+			"side": "player", "is_hero": false, "pos": Vector2i(3, 5), "hp": 1,
+			"mark_target": "", "mark_turns": 0, "treasure_id": TREASURE_ID,
+			"attack_pattern": "forward_arc", "rng": 1, "transformed": false,
+		},
+		"e_target": {
+			"side": "enemy", "is_hero": false, "pos": Vector2i(3, 3), "hp": 9,
+			"mark_target": "", "mark_turns": 0, "treasure_id": "",
+		},
+	}
+	var flow = FakeFlow.new()
+	flow.director.treasures = _treasures()
+	var snap = SnapshotScript.new()
+	snap.setup(flow)
+	var inferred: Dictionary = snap._infer_attack_visual(
+		state, before, {"p_monkey": false, "e_target": false}
+	)
+	assert_eq(str(inferred.get("attacker", "")), "p_monkey", "removed attacker inferred")
+	assert_eq(int(inferred.get("damage", 0)), 3, "hp delta damage inferred")
+	assert_true(bool(inferred.get("ranged", false)), "treasure range bonus applied")
+	assert_eq(str(inferred.get("attack_fx", "")), "dinghai_strike",
+		"removed attacker keeps strike fx")
+	assert_true(bool(inferred.get("true_damage", false)),
+		"removed attacker keeps true damage flag")
+
+
+func test_inferred_true_damage_before_snapshot_fallback() -> void:
+	var flow = FakeFlow.new()
+	flow.director.treasures = _treasures()
+	var snap = SnapshotScript.new()
+	snap.setup(flow)
+	assert_true(snap._inferred_true_damage(
+		null, "p_monkey", {"p_monkey": {"treasure_id": TREASURE_ID}}, _treasures()
+	), "before-state treasure still resolves true damage")
+	assert_false(snap._inferred_true_damage(
+		null, "p_monkey", {"p_monkey": {"treasure_id": ""}}, _treasures()
+	), "no treasure anywhere -> not true damage")
+
+
+func test_on_client_attack_visual_forwards_explicit_true_damage() -> void:
+	var parts := _visuals_for_test()
+	var main = parts["main"]
+	var visuals = parts["visuals"]
+	var queue = parts["queue"]
+	visuals.on_client_attack_visual(
+		"c_monkey", "e_target", 3, true, 0, "dinghai_strike", true
+	)
+	queue.entries[0]["play"].call()
+	var attack: Dictionary = main._board.attacks[0]
+	assert_true(bool(attack.get("true_damage", false)),
+		"client true_damage signal payload is forwarded to the board")
+	assert_eq(str(attack.get("attack_fx", "")), "dinghai_strike", "strike fx kept")

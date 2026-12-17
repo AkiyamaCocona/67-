@@ -22,6 +22,7 @@ const LABELS := {
 	"windfury": "风怒",
 	"lifesteal": "吸血",
 	"thorns": "反伤",
+	"damage_cut": "减伤",
 	"first_strike": "先攻",
 }
 const TOKEN_X := 330.0
@@ -30,6 +31,7 @@ const GALLERY_Y := 430.0
 
 var _acquired: Array = []
 var _thorns := 2
+var _damage_cut := 2
 var _star := 2
 var _sick := true
 var _stealth := false
@@ -42,7 +44,7 @@ func _ready() -> void:
 	# 默认全员拥有；先攻作为固有词条最旧，所以 6 个都在时它先被挤出。
 	_acquired = [
 		"first_strike", "divine_shield", "taunt",
-		"windfury", "lifesteal", "thorns",
+		"windfury", "lifesteal", "thorns", "damage_cut",
 	]
 	_apply_ui_font()
 	_build_background()
@@ -87,7 +89,7 @@ func _build_background() -> void:
 	add_child(title)
 
 	var hint := Label.new()
-	hint.text = "勾选关键词，实时查看令牌左/右两列的朱砂小印（最多 6 枚）。"
+	hint.text = "勾选关键词，实时查看令牌左/右两列的朱砂小印（最多 5 枚）。"
 	hint.position = Vector2(40, 58)
 	hint.add_theme_color_override("font_color", Color(0.78, 0.74, 0.64))
 	add_child(hint)
@@ -127,6 +129,21 @@ func _build_controls() -> void:
 	)
 	thorns_row.add_child(thorns_spin)
 	box.add_child(thorns_row)
+
+	var cut_row := HBoxContainer.new()
+	var cut_label := Label.new()
+	cut_label.text = "减伤数值"
+	cut_row.add_child(cut_label)
+	var cut_spin := SpinBox.new()
+	cut_spin.min_value = 1
+	cut_spin.max_value = 99
+	cut_spin.value = _damage_cut
+	cut_spin.value_changed.connect(func(value: float) -> void:
+		_damage_cut = int(value)
+		_refresh()
+	)
+	cut_row.add_child(cut_spin)
+	box.add_child(cut_row)
 
 	var star_row := HBoxContainer.new()
 	var star_label := Label.new()
@@ -223,7 +240,12 @@ func _build_gallery() -> void:
 func _keywords() -> Dictionary:
 	var result: Dictionary = {}
 	for keyword_id in _acquired:
-		result[keyword_id] = _thorns if keyword_id == "thorns" else 1
+		if keyword_id == "thorns":
+			result[keyword_id] = _thorns
+		elif keyword_id == "damage_cut":
+			result[keyword_id] = _damage_cut
+		else:
+			result[keyword_id] = 1
 	return result
 
 

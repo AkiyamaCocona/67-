@@ -187,3 +187,45 @@ func test_stamp_centers_scale_with_the_token() -> void:
 	var large := Stamps.stamp_center(Rect2(Vector2.ZERO, Vector2(100, 100)), 100.0, 1)
 	assert_almost_eq(large.x, small.x * 2.0, 0.0001, "x scales linearly")
 	assert_almost_eq(large.y, small.y * 2.0, 0.0001, "y scales linearly")
+
+
+func test_damage_cut_uses_its_own_glyph_and_slot() -> void:
+	assert_eq(str(Stamps.GLYPHS.get("damage_cut", "")), "减", "damage_cut seal glyph")
+	assert_true(Stamps.ORDER.has("damage_cut"), "damage_cut is in the fixed order")
+	assert_lt(
+		Stamps.ORDER.find("damage_cut"), Stamps.ORDER.find("first_strike"),
+		"damage_cut sits before the first_strike trait"
+	)
+	assert_eq(
+		Stamps.visible_keywords({"damage_cut": 2, "taunt": 1}),
+		["taunt", "damage_cut"],
+		"damage_cut follows the fixed order"
+	)
+
+
+func test_damage_cut_shows_its_value_like_thorns() -> void:
+	assert_true(Stamps.shows_value("damage_cut", 2), "1★ damage_cut 2 shows the value")
+	assert_true(Stamps.shows_value("damage_cut", 4), "2★ damage_cut 4 shows the value")
+	assert_true(Stamps.shows_value("damage_cut", 6), "3★ damage_cut 6 shows the value")
+	assert_false(Stamps.shows_value("damage_cut", 1), "value 1 stays a single glyph")
+	assert_true(Stamps.shows_value("thorns", 2), "thorns keeps its numeric suffix")
+	assert_false(Stamps.shows_value("thorns", 1), "thorns 1 has no suffix")
+	assert_false(Stamps.shows_value("taunt", 5), "other keywords never show a number")
+
+
+func test_seven_keywords_keep_the_most_recent_four_and_overflow() -> void:
+	var keywords := {}
+	for keyword_id in Stamps.ORDER:
+		keywords[keyword_id] = 2 if keyword_id == "damage_cut" else 1
+	assert_true(Stamps.has_overflow(keywords), "seven keywords trigger the ellipsis")
+	var shown := Stamps.visible_keywords(keywords)
+	assert_eq(shown.size(), Stamps.MAX_STAMPS - 1, "overflow keeps four stamps")
+	assert_false(shown.has("divine_shield"), "oldest dropped")
+	assert_false(shown.has("taunt"), "second oldest dropped")
+	assert_false(shown.has("windfury"), "third oldest dropped")
+	assert_true(shown.has("damage_cut"), "damage_cut stays among the recent keywords")
+	assert_eq(
+		shown,
+		["lifesteal", "thorns", "damage_cut", "first_strike"],
+		"recent keywords keep the fixed order"
+	)

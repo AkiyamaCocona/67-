@@ -7,6 +7,27 @@ const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
+## 快照前单位的轻量只读代理：攻击者在同一批次被反伤打死并从快照移除后，
+## 仍可用公开的射程/宝器信息做表现反推（不执行规则、不改 state）。
+class BeforeUnit:
+	var battle_unit_id := ""
+	var side := ""
+	var is_hero := false
+	var pos := Vector2i.ZERO
+	var attack_pattern := "orthogonal"
+	var rng := 1
+	var treasure_id := ""
+	var transformed := false
+
+	func active_treasure_id() -> String:
+		if transformed:
+			return ""
+		return treasure_id
+
+	func is_transformed() -> bool:
+		return transformed
+
+
 var _f = null
 
 
@@ -35,6 +56,9 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"mark_target": str(unit.mark_target_id()),
 			"mark_turns": int(unit.mark_remaining_turns()),
 			"treasure_id": str(unit.active_treasure_id()),
+			"attack_pattern": str(unit.attack_pattern),
+			"rng": int(unit.rng),
+			"transformed": bool(unit.is_transformed()),
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
@@ -89,50 +113,99 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 				int(inferred.get("damage", 0)),
 				bool(inferred.get("ranged", false)),
 				int(inferred.get("huoyan_bonus", 0)),
-				str(inferred.get("attack_fx", ""))
+				str(inferred.get("attack_fx", "")),
+				bool(inferred.get("true_damage", false))
 			)
 	_f._refresh()
 
 
 func _infer_attack_visual(state, units_before: Dictionary, acted_before: Dictionary) -> Dictionary:
 	var treasures: Dictionary = _f.director.treasures if _f != null and _f.director != null else {}
+	var live_ids: Dictionary = {}
 	for attacker in state.get_units():
-		if attacker == null or not attacker.has_acted_this_turn:
+		if attacker == null:
 			continue
-		var attacker_id := str(attacker.battle_unit_id)
-		if bool(acted_before.get(attacker_id, false)):
+		var live_id := str(attacker.battle_unit_id)
+		live_ids[live_id] = true
+		if not attacker.has_acted_this_turn or bool(acted_before.get(live_id, false)):
 			continue
-		for target_id in units_before:
-			var target_info: Dictionary = units_before[target_id]
-			if str(target_info.get("side", "")) == attacker.side:
-				continue
-			var after = state.find_unit(str(target_id))
-			var before_hp := int(target_info.get("hp", 0))
-			var after_hp := int(after.hp) if after != null else 0
-			if after != null and after_hp >= before_hp:
-				continue
-			var target_pos: Vector2i = target_info.get("pos", Vector2i.ZERO)
-			if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos, treasures):
-				continue
-			var damage := maxi(0, before_hp - maxi(0, after_hp))
-			if damage <= 0:
-				continue
-			var attacker_info: Dictionary = units_before.get(attacker_id, {})
-			var bonus := 0
-			if not bool(attacker.is_hero) and not bool(target_info.get("is_hero", false)) \
-				and int(attacker_info.get("mark_turns", 0)) > 0 \
-				and str(attacker_info.get("mark_target", "")) == str(target_id):
-				bonus = 2
-			var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
-			return {
-				"attacker": attacker_id,
-				"target": str(target_id),
-				"damage": damage,
-				"ranged": int(profile.get("rng", attacker.rng)) > 1,
-				"huoyan_bonus": bonus,
-				"attack_fx": _inferred_attack_fx(attacker, attacker_id, units_before, treasures),
-			}
+		var inferred := _infer_attack_from(
+			attacker, live_id, state, units_before, treasures, false
+		)
+		if not inferred.is_empty():
+			return inferred
+	# 攻击者被反伤等同一批次效果打死并被快照移除：退回快照前记录的公开信息反推。
+	for before_id in units_before:
+		var before_info = units_before[before_id]
+		if typeof(before_info) != TYPE_DICTIONARY:
+			continue
+		var attacker_id := str(before_id)
+		if live_ids.has(attacker_id) or bool(acted_before.get(attacker_id, false)):
+			continue
+		var proxy = _before_unit(attacker_id, before_info)
+		var inferred := _infer_attack_from(
+			proxy, attacker_id, state, units_before, treasures, true
+		)
+		if not inferred.is_empty():
+			return inferred
 	return {}
+
+
+## 单个候选攻击者找本次掉血的敌方目标；require_live_target=true 只用于已移除攻击者兜底，
+## 避免把同时消失的目标误当初攻击者反向配对。
+func _infer_attack_from(
+	attacker, attacker_id: String, state, units_before: Dictionary, treasures: Dictionary,
+	require_live_target: bool
+) -> Dictionary:
+	var attacker_info: Dictionary = units_before.get(attacker_id, {})
+	for target_id in units_before:
+		var target_info = units_before[target_id]
+		if typeof(target_info) != TYPE_DICTIONARY:
+			continue
+		if str(target_info.get("side", "")) == str(attacker.side):
+			continue
+		var after = state.find_unit(str(target_id))
+		if require_live_target and after == null:
+			continue
+		var before_hp := int(target_info.get("hp", 0))
+		var after_hp := int(after.hp) if after != null else 0
+		if after != null and after_hp >= before_hp:
+			continue
+		var target_pos: Vector2i = target_info.get("pos", Vector2i.ZERO)
+		if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos, treasures):
+			continue
+		var damage := maxi(0, before_hp - maxi(0, after_hp))
+		if damage <= 0:
+			continue
+		var bonus := 0
+		if not bool(attacker.is_hero) and not bool(target_info.get("is_hero", false)) \
+			and int(attacker_info.get("mark_turns", 0)) > 0 \
+			and str(attacker_info.get("mark_target", "")) == str(target_id):
+			bonus = 2
+		var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
+		return {
+			"attacker": attacker_id,
+			"target": str(target_id),
+			"damage": damage,
+			"ranged": int(profile.get("rng", attacker.rng)) > 1,
+			"huoyan_bonus": bonus,
+			"attack_fx": _inferred_attack_fx(attacker, attacker_id, units_before, treasures),
+			"true_damage": _inferred_true_damage(attacker, attacker_id, units_before, treasures),
+		}
+	return {}
+
+
+func _before_unit(unit_id: String, info: Dictionary) -> BeforeUnit:
+	var proxy := BeforeUnit.new()
+	proxy.battle_unit_id = unit_id
+	proxy.side = str(info.get("side", ""))
+	proxy.is_hero = bool(info.get("is_hero", false))
+	proxy.pos = info.get("pos", Vector2i.ZERO)
+	proxy.attack_pattern = str(info.get("attack_pattern", "orthogonal"))
+	proxy.rng = maxi(1, int(info.get("rng", 1)))
+	proxy.treasure_id = str(info.get("treasure_id", ""))
+	proxy.transformed = bool(info.get("transformed", false))
+	return proxy
 
 
 ## 客机攻击反推的宝器普攻表现：优先读攻击后状态；攻击者被反伤打死移出状态时，
@@ -147,3 +220,30 @@ func _inferred_attack_fx(
 	return TreasureRulesScript.attack_fx_for_treasure(
 		str(before_info.get("treasure_id", "")), treasures
 	)
+
+
+## 客机攻击反推的真伤标记（只做数字白字高亮）：存活攻击者按当前公开宝器/变身挂起判定；
+## 攻击者已被移除时退回快照前记录的公开 treasure_id。英雄/无宝器/挂起一律 false。
+func _inferred_true_damage(
+	attacker, attacker_id: String, units_before: Dictionary, treasures: Dictionary
+) -> bool:
+	if TreasureRulesScript.attack_has_true_damage(attacker, treasures):
+		return true
+	var before_info: Dictionary = units_before.get(attacker_id, {})
+	return _treasure_has_true_damage(str(before_info.get("treasure_id", "")), treasures)
+
+
+func _treasure_has_true_damage(treasure_id: String, treasures: Dictionary) -> bool:
+	if treasure_id == "":
+		return false
+	var data: Dictionary = TreasureRulesScript.treasure_def(treasures, treasure_id)
+	var effects = data.get("effects", [])
+	if typeof(effects) != TYPE_ARRAY:
+		return false
+	for effect in effects:
+		if typeof(effect) != TYPE_DICTIONARY:
+			continue
+		if str(effect.get("type", "")) != TreasureRulesScript.EFFECT_ATTACK_MODIFIER:
+			continue
+		return str(effect.get("damage_type", "physical")) == "true"
+	return false

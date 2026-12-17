@@ -1,0 +1,6 @@
+{
+  "id": "damage_cut",
+  "schema_version": 1,
+  "name_key": "keyword.damage_cut.name",
+  "description_key": "keyword.damage_cut.desc"
+}

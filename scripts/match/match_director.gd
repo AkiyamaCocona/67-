@@ -13,13 +13,18 @@ signal unit_moved(unit_id: String, from_cell: Vector2i, to_cell: Vector2i)
 ## 三合事件：供视图播放动画；不参与规则。
 signal units_merged(events: Array)
 ## 单位攻击命中：供视图播放前冲/弹道/受击动画，不参与规则。
+## true_damage / damage_cut 来自 apply_attack 本地结果；attack_fx 在结算前从攻击者宝器解析。
+## 三者都作为信号参数带出，避免攻击者被反伤打死移出 state 后回查失败丢表现。
 signal unit_attacked(
 	attacker_id: String,
 	target_id: String,
 	damage: int,
 	target_hp: int,
 	ranged: bool,
-	huoyan_bonus: int
+	huoyan_bonus: int,
+	true_damage: bool,
+	damage_cut: int,
+	attack_fx: String
 )
 ## 主动技能命中：供视图播放技能表现，不参与规则。
 signal unit_skill_used(

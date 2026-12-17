@@ -4,6 +4,8 @@ extends Node
 ##   godot --headless --path . res://tests/net/lan_attack_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_attack_pair.tscn -- --role=client --delay=1.0
 ## 期望：房主把双方英雄摆到相邻格 → 攻击敌方英雄 → 客机收到 HP 快照；
+##       定海神针猴哥普攻带减伤关键词的目涅 → 真伤 3（而非减伤后 1）与砸击/白字标记同步；
+##       攻击者被反伤打死并从快照移除 → 客机仍能从快照前公开信息反推真伤/砸击表现；
 ##       换到客机回合后，客机发 attack_unit 命令 → 房主执行并广播。
 ## 打印 LAN_ATTACK_OK。
 
@@ -12,6 +14,8 @@ const TIMEOUT := 30.0
 const FLOW_SCRIPT := preload("res://scripts/match/online_turn_flow.gd")
 const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const TREASURE_ID := "dinghai_shenzhen"
 
 var _role := "host"
 var _elapsed := 0.0
@@ -24,12 +28,15 @@ var _board = null
 var _host_setup := false
 var _host_attacked := false
 var _host_normal_attacked := false
+var _host_true_attacked := false
+var _host_thorns_attacked := false
 var _host_ended := false
 var _host_finish_wait := 0.0
 var _client_saw_setup := false
 var _client_attacked := false
 var _client_normal_attacked := false
 var _client_attack_visuals := 0
+var _client_visual_events: Array = []
 
 
 func _ready() -> void:
@@ -79,6 +86,21 @@ func _host_tick(state, delta: float) -> void:
 		_move_hero(state, "enemy", Vector2i(4, 4))
 		_add_piece(state, "player", "p_blade", "ink_blade", Vector2i(3, 4))
 		_add_piece(state, "enemy", "e_blade", "ink_blade", Vector2i(2, 3))
+		var monkey = _add_piece(state, "player", "p_monkey", "monkey_king", Vector2i(5, 5))
+		var thorns_monkey = _add_piece(
+			state, "player", "p_monkey_thorns", "monkey_king", Vector2i(6, 5)
+		)
+		_add_piece(state, "enemy", "e_munie", "mu_nie", Vector2i(5, 4))
+		var thorns_munie = _add_piece(
+			state, "enemy", "e_munie_thorns", "mu_nie", Vector2i(6, 4)
+		)
+		if monkey != null:
+			monkey.equip_treasure(TREASURE_ID)
+		if thorns_monkey != null:
+			thorns_monkey.equip_treasure(TREASURE_ID)
+			thorns_monkey.hp = 1
+		if thorns_munie != null:
+			KeywordRulesScript.add_keyword(thorns_munie, "thorns", 2)
 		state.get_player("player").shop_level = 2
 		_flow._broadcast_snapshot()
 		_flow._refresh()
@@ -112,7 +134,37 @@ func _host_tick(state, delta: float) -> void:
 		print("LAN_ATTACK_HOST_NORMAL_ATTACKED enemy_hp=%d" % state.get_hero("enemy").hp)
 		return
 
-	if _host_normal_attacked and not _host_ended and _since_start > 3.2:
+	if _host_normal_attacked and not _host_true_attacked and _since_start > 2.8:
+		_host_true_attacked = true
+		if not _flow.request_attack_unit("p_monkey", "e_munie"):
+			_fail("host true-damage attack request failed")
+			return
+		var mu = state.find_unit("e_munie")
+		# 目涅 1★ 9 HP、减伤 2：真伤应打满 ATK 3 → 6（不减伤则为 8）。
+		if mu == null or mu.hp != 6:
+			_fail("host true damage should leave mu_nie at 6 hp (9 - ATK 3), got %s"
+				% ("missing" if mu == null else str(mu.hp)))
+			return
+		print("LAN_ATTACK_HOST_TRUE_ATTACKED mu_hp=%d" % mu.hp)
+		return
+
+	if _host_true_attacked and not _host_thorns_attacked and _since_start > 3.2:
+		_host_thorns_attacked = true
+		if not _flow.request_attack_unit("p_monkey_thorns", "e_munie_thorns"):
+			_fail("host thorns-death attack request failed")
+			return
+		if state.find_unit("p_monkey_thorns") != null:
+			_fail("host expected low-hp attacker to die from thorns in the same batch")
+			return
+		var mu = state.find_unit("e_munie_thorns")
+		if mu == null or mu.hp != 6:
+			_fail("host thorns target should still take full ATK 3 (hp 6), got %s"
+				% ("missing" if mu == null else str(mu.hp)))
+			return
+		print("LAN_ATTACK_HOST_THORNS_ATTACKED mu_hp=%d attacker_removed=true" % mu.hp)
+		return
+
+	if _host_thorns_attacked and not _host_ended and _since_start > 3.6:
 		_host_ended = true
 		_flow._on_end_turn_pressed()
 		print("LAN_ATTACK_HOST_END_TURN")
@@ -172,9 +224,11 @@ func _client_tick(state) -> void:
 		if _board.hero_cell("enemy") != Vector2i(4, 4) or _board.hero_cell("player") != Vector2i(3, 3):
 			_fail("client board lost hero positions")
 			return
-		# 房主英雄/普通攻击 + 客机英雄/普通攻击共 4 次本地动画。
-		if _client_attack_visuals < 4:
-			_fail("client should see four attack visuals, got %d" % _client_attack_visuals)
+		# 房主英雄/普通/真伤/反伤致死 + 客机英雄/普通攻击共 6 次本地动画。
+		if _client_attack_visuals < 6:
+			_fail("client should see six attack visuals, got %d" % _client_attack_visuals)
+			return
+		if not _assert_true_damage_visuals():
 			return
 		_ok(state, "client")
 
@@ -206,12 +260,73 @@ func _start_flow() -> void:
 
 func _on_attack_visual(
 	attacker_id: String, target_id: String, damage: int, ranged: bool, _bonus: int,
-	_attack_fx: String
+	attack_fx: String, true_damage: bool
 ) -> void:
 	_client_attack_visuals += 1
-	print("LAN_ATTACK_CLIENT_VISUAL attacker=%s target=%s damage=%d ranged=%s" % [
-		attacker_id, target_id, damage, str(ranged)
+	_client_visual_events.append({
+		"attacker": attacker_id,
+		"target": target_id,
+		"damage": damage,
+		"ranged": ranged,
+		"attack_fx": attack_fx,
+		"true_damage": true_damage,
+	})
+	print("LAN_ATTACK_CLIENT_VISUAL attacker=%s target=%s damage=%d ranged=%s true_damage=%s attack_fx=%s" % [
+		attacker_id, target_id, damage, str(ranged), str(true_damage), attack_fx
 	])
+
+
+func _find_visual(attacker_id: String, target_id: String) -> Dictionary:
+	for event in _client_visual_events:
+		if str(event.get("attacker", "")) == attacker_id \
+			and str(event.get("target", "")) == target_id:
+			return event
+	return {}
+
+
+## 真伤表现断言：伤害 = ATK（未减伤）；活体攻击者与反伤致死攻击者都带 true_damage + 砸击。
+func _assert_true_damage_visuals() -> bool:
+	var true_visual := _find_visual("p_monkey", "e_munie")
+	if true_visual.is_empty():
+		_fail("client missing true-damage attack visual p_monkey→e_munie")
+		return false
+	if int(true_visual.get("damage", 0)) != 3:
+		_fail("client true-damage visual should deal full ATK 3, got %d"
+			% int(true_visual.get("damage", 0)))
+		return false
+	if not bool(true_visual.get("true_damage", false)):
+		_fail("client true-damage visual should flag true_damage=true")
+		return false
+	if str(true_visual.get("attack_fx", "")) != "dinghai_strike":
+		_fail("client true-damage visual should carry dinghai_strike, got '%s'"
+			% str(true_visual.get("attack_fx", "")))
+		return false
+	var thorns_visual := _find_visual("p_monkey_thorns", "e_munie_thorns")
+	if thorns_visual.is_empty():
+		_fail("client missing thorns-death visual p_monkey_thorns→e_munie_thorns")
+		return false
+	if int(thorns_visual.get("damage", 0)) != 3:
+		_fail("client thorns-death visual should deal full ATK 3, got %d"
+			% int(thorns_visual.get("damage", 0)))
+		return false
+	if not bool(thorns_visual.get("true_damage", false)):
+		_fail("client removed attacker should still infer true_damage=true")
+		return false
+	if str(thorns_visual.get("attack_fx", "")) != "dinghai_strike":
+		_fail("client removed attacker should still infer dinghai_strike, got '%s'"
+			% str(thorns_visual.get("attack_fx", "")))
+		return false
+	var plain_visual := _find_visual("p_blade", "enemy_hero")
+	if plain_visual.is_empty():
+		_fail("client missing plain attack visual p_blade→enemy_hero")
+		return false
+	if bool(plain_visual.get("true_damage", true)):
+		_fail("client plain attack must not flag true_damage")
+		return false
+	if str(plain_visual.get("attack_fx", "x")) != "":
+		_fail("client plain attack must not carry dinghai_strike")
+		return false
+	return true
 
 
 func _move_hero(state, side: String, cell: Vector2i) -> void:
@@ -221,15 +336,16 @@ func _move_hero(state, side: String, cell: Vector2i) -> void:
 	state.board.place(hero.battle_unit_id, cell)
 
 
-func _add_piece(state, side: String, unit_id: String, piece_id: String, cell: Vector2i) -> void:
+func _add_piece(state, side: String, unit_id: String, piece_id: String, cell: Vector2i):
 	var config = get_node_or_null("/root/ConfigDB")
 	if config == null:
 		_fail("ConfigDB missing for piece setup")
-		return
+		return null
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, config.get_piece(piece_id), side, cell)
 	state.get_player(side).add_unit(unit)
 	state.board.place(unit_id, cell)
+	return unit
 
 
 func _ok(state, role: String) -> void:
@@ -254,12 +370,19 @@ func _on_net_error(_code: int, message: String) -> void:
 
 
 func _attack_state_complete(state) -> bool:
+	var mu = state.find_unit("e_munie")
+	var thorns_mu = state.find_unit("e_munie_thorns")
 	return state.get_hero("enemy").hp == 27 \
 		and state.get_hero("player").hp == 29 \
 		and state.find_unit("e_blade") != null \
 		and state.find_unit("e_blade").hp == 70 \
 		and state.find_unit("p_blade") != null \
-		and state.find_unit("p_blade").hp == 58
+		and state.find_unit("p_blade").hp == 58 \
+		and state.find_unit("p_monkey") != null \
+		and state.find_unit("p_monkey").hp == 3 \
+		and state.find_unit("p_monkey_thorns") == null \
+		and mu != null and mu.hp == 6 \
+		and thorns_mu != null and thorns_mu.hp == 6
 
 
 func _on_peer_left(reason: String) -> void:

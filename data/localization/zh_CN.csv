@@ -56,6 +56,8 @@ faction.zoo.name,动物园,Zoo
 faction.zoo.desc,来自动物园的兽群。,
 piece.huge_root.name,硕根,Huge Root
 piece.huge_root.desc,卷王阵营的扎根基石。,
+piece.mu_nie.name,目涅,
+piece.mu_nie.desc,墨庭的守御者；受到普通攻击时按星级使伤害减少 2/4/6 点（最低为 1），圣盾先全额抵挡时不触发。,
 ability.involution.name,内卷,Involution
 ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2 并有 20% 概率从五个关键词中随机获得一个（等概率；反伤可叠加，其余不可重复），3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
 faction.juan_wang.name,卷王,Juan Wang
@@ -70,6 +72,8 @@ keyword.lifesteal.name,吸血,Lifesteal
 keyword.lifesteal.desc,普攻造成伤害后回复生命；攻击英雄时改为回复己方英雄。,
 keyword.thorns.name,反伤,Thorns
 keyword.thorns.desc,受到普攻伤害后，对攻击者造成等于反伤值的伤害。,
+keyword.damage_cut.name,减伤,
+keyword.damage_cut.desc,即将受到普通攻击伤害时，使该次伤害减少 N 点（最低为 1）；圣盾优先全额抵挡，此时不触发减伤。,
 
 treasure.dinghai_shenzhen.name,定海神针,
 treasure.dinghai_shenzhen.desc,普通攻击无视嘲讽，无视一切减伤，攻击范围+1。持有者阵亡时留在原地，随机保留至多三个已习得强化；下一位来到该格的猴哥将其拾取并继承。,

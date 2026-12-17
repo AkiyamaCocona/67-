@@ -168,31 +168,37 @@ func merge_animation_center(points: Array) -> Vector2:
 
 
 ## 本地/热座/房主：攻击表现入队；HP/死亡等目标数值等命中帧再更新。
+## true_damage / attack_fx 直接用 signal 带出的结算时结果，不再事后回查 state：
+## 攻击者被反伤打死移出 state 时，白字与砸击表现仍能正常播放。
 func on_unit_attacked(
 	attacker_id: String,
 	target_id: String,
 	damage: int,
 	_target_hp: int,
 	ranged: bool,
-	huoyan_bonus := 0
+	huoyan_bonus := 0,
+	true_damage := false,
+	_damage_cut := 0,
+	attack_fx := ""
 ) -> void:
 	_m._cancel_result_wait()
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus,
-		_attacker_has_true_damage(attacker_id),
-		_attacker_attack_fx_id(attacker_id)
+		true_damage, attack_fx
 	)
 	_m._sync_all()
 
 
 ## 客机：快照确认后先播攻击动画，再同步 HP/死亡/可行动状态。
+## true_damage 由客机快照攻击反推经本地信号带出（攻击者被反伤打死移出 state 时仍有效）。
 func on_client_attack_visual(
 	attacker_id: String,
 	target_id: String,
 	damage: int,
 	ranged: bool,
 	huoyan_bonus := 0,
-	attack_fx := ""
+	attack_fx := "",
+	true_damage := false
 ) -> void:
 	_m._cancel_result_wait()
 	var target_hp := -1
@@ -204,7 +210,7 @@ func on_client_attack_visual(
 				target_hp = maxi(0, int(before_hp) - damage)
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
-		_attacker_has_true_damage(attacker_id), attack_fx
+		true_damage, attack_fx
 	)
 	_m._sync_all()
 

@@ -4,7 +4,9 @@ extends RefCounted
 ## 全单位攻击规则（2026-12-08 用户确认）：
 ## - 英雄 → 敌方英雄：伤害 = 攻击方左上角星级（当前商店等级）。
 ## - 英雄 → 敌方普通棋子：伤害 = 攻击方左上角星级（当前商店等级）。
-## - 普通棋子 → 敌方普通棋子：伤害 = 普通伤害管线（以自身 ATK 为基础）。
+## - 普通棋子 → 敌方普通棋子：伤害 = 普通伤害管线（以自身 ATK 为基础）；
+##   持有定海神针（宝器 attack_modifier.damage_type=true）时按真实伤害结算：
+##   跳过 damage_cut 关键词减伤与通用 damage_reduction，仍受易伤影响、不绕圣盾。
 ## - 普通棋子 → 英雄：伤害 = 普通棋子 rarity 点数，直接扣英雄 HP。
 ## - 攻击距离沿用单位数据的 rng + attack_pattern（可被宝器 TreasureRules.effective_attack 加 range_bonus）；本阶段不做视线阻挡。
 ## - 攻击消耗本回合四选一行动；英雄死亡立即结束对局；普通棋子死亡永久移除。
@@ -147,14 +149,17 @@ static func _apply_taunt(state, attacker, targets: Dictionary, treasures := {}) 
 
 
 ## 本次攻击造成的伤害（不含死亡结算）。
-static func damage_for(state, attacker, target) -> int:
+## 普通棋子→普通棋子：伤害类型取宝器 attack_modifier.damage_type（定海神针 = "true"）；
+## 英雄攻击与普通棋子→英雄伤害规则不变（不受宝器影响）。
+static func damage_for(state, attacker, target, treasures := {}) -> int:
 	if attacker == null or target == null:
 		return 0
 	if attacker.is_hero:
 		return hero_damage_for(state, attacker)
 	if target.is_hero:
 		return maxi(0, int(attacker.rarity))
-	return DamagePipelineScript.compute_damage(attacker, target, 1.0) \
+	var damage_type: String = TreasureRulesScript.attack_damage_type(attacker, treasures)
+	return DamagePipelineScript.compute_damage(attacker, target, 1.0, 0, damage_type) \
 		+ HuoyanRulesScript.bonus_for(attacker, target)
 
 
@@ -204,20 +209,22 @@ static func apply_attack(
 	if not allowed.values().has(target.battle_unit_id):
 		return _fail(ERR_TAUNT)
 
+	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
+	# 真伤：持有定海神针的普通棋子普通攻击（七十二变挂起时为 false）；
+	# 只影响普通攻击数值管线与伤害数字高亮，不绕圣盾，打英雄仍按 rarity。
+	var true_damage: bool = str(profile.get("damage_type", "physical")) == "true"
 	var huoyan_bonus := HuoyanRulesScript.bonus_for(attacker, target)
-	var damage := damage_for(state, attacker, target)
-	# 战斗批次：伤害 → 反伤 → 吸血；死亡检查在批次末尾统一做。
+	var damage := damage_for(state, attacker, target, treasures)
+	# 战斗批次：伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 反伤 → 吸血；
+	# 死亡检查在批次末尾统一做。
 	var resolution: Dictionary = CombatResolutionScript.resolve_basic_attack(
-		state, attacker, target, damage
+		state, attacker, target, damage, true_damage
 	)
 	var hp_lost := int(resolution.get("damage", 0))
 	var blocked := bool(resolution.get("blocked", false))
-	var reported := 0 if blocked else damage
-
-	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
+	var reported := int(resolution.get("reported_damage", 0))
+	var damage_cut := int(resolution.get("damage_cut", 0))
 	var ranged: bool = int(profile.get("rng", attacker.rng)) > 1
-	# 真伤标记：当前只供伤害数字白色高亮，实际伤害仍走原管线（按用户 2026-12-16 确认）。
-	var true_damage: bool = str(profile.get("damage_type", "physical")) == "true"
 	var events: Array[Dictionary] = [{
 		"type": "unit_attack",
 		"attacker_id": attacker_id,
@@ -225,6 +232,7 @@ static func apply_attack(
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,
+		"damage_cut": damage_cut,
 		"reflected": int(resolution.get("reflected", 0)),
 		"healed": int(resolution.get("healed", 0)),
 		"target_hp": maxi(0, int(target.hp)),
@@ -253,6 +261,7 @@ static func apply_attack(
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,
+		"damage_cut": damage_cut,
 		"reflected": int(resolution.get("reflected", 0)),
 		"healed": int(resolution.get("healed", 0)),
 		"target_hp": maxi(0, int(target.hp)),

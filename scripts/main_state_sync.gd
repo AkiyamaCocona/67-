@@ -190,7 +190,7 @@ func sync_bench_from_state() -> void:
 			piece, star, state.star_scaling
 		)
 		# 固有词条 + 备战席保存的完整关键词状态；用于令牌印章。
-		var keywords: Dictionary = KeywordRulesScript.innate_keywords(piece)
+		var keywords: Dictionary = KeywordRulesScript.innate_keywords(piece, star)
 		var stored_keywords: Dictionary = player.bench_keywords(i)
 		for key in stored_keywords:
 			keywords[str(key)] = int(stored_keywords[key])

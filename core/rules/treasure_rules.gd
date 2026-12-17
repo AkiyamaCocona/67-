@@ -3,7 +3,8 @@ extends RefCounted
 
 ## 宝器规则（2026-12-15 用户确认接口；2026-12-16 起接入效果）。
 ## 定海神针 effect（attack_modifier）：range_bonus 攻击范围+1、ignore_taunt 普攻无视嘲讽、
-## damage_type=true 真伤标记（仅伤害数字白色高亮；真实伤害管线暂不改实际伤害）。
+## damage_type=true 真实伤害（2026-12-17 接入数值管线：仅持有者普通攻击走真伤，
+## 跳过 damage_cut 关键词减伤与通用 damage_reduction，仍受易伤影响、不绕圣盾）。
 ##
 ## - 普通棋子 1 个宝器槽（BattleUnit.treasure_id）；英雄不可装备。
 ## - 唯一同名宝器（treasure.unique=true）：全场（双方棋盘单位、备战席、待放置三合）
@@ -32,7 +33,7 @@ static func treasure_def(treasures: Dictionary, treasure_id: String) -> Dictiona
 ## 当前生效的普攻修正（effects 里 type=attack_modifier 的那条）。
 ## 七十二变期间 active_treasure_id() 为空，自动返回空字典（效果挂起）。
 static func attack_modifier(unit, treasures: Dictionary) -> Dictionary:
-	if unit == null:
+	if unit == null or bool(unit.is_hero):
 		return {}
 	var data := treasure_def(treasures, unit.active_treasure_id())
 	if data.is_empty():
@@ -50,7 +51,7 @@ static func attack_modifier(unit, treasures: Dictionary) -> Dictionary:
 
 
 ## 当前有效普攻参数：attack_pattern 不变，rng = 基础 rng + 宝器 range_bonus。
-## 另带 ignore_taunt / damage_type 供普攻过滤与真伤视觉使用。
+## 另带 ignore_taunt / damage_type 供普攻过滤、真伤数值管线与伤害数字高亮使用。
 ## 未装备 / 变身挂起 / 无修正时返回单位基础值。
 static func effective_attack(unit, treasures: Dictionary) -> Dictionary:
 	var pattern := "orthogonal"
@@ -78,10 +79,16 @@ static func attack_ignores_taunt(unit, treasures: Dictionary) -> bool:
 	return bool(effective_attack(unit, treasures).get("ignore_taunt", false))
 
 
-## 普通攻击是否带真伤标记（宝器 attack_modifier.damage_type == "true"）。
-## 目前只用于伤害数字白色高亮，不改真实伤害数值管线。
+## 普通攻击的伤害类型（宝器 attack_modifier.damage_type；缺省 "physical"）。
+## 七十二变挂起 / 无宝器 / 英雄返回 "physical"。
+static func attack_damage_type(unit, treasures: Dictionary) -> String:
+	return str(effective_attack(unit, treasures).get("damage_type", "physical"))
+
+
+## 普通攻击是否按真实伤害结算（宝器 attack_modifier.damage_type == "true"）。
+## 用于普通攻击数值管线（DamagePipeline / CombatResolution）与伤害数字白色高亮。
 static func attack_has_true_damage(unit, treasures: Dictionary) -> bool:
-	return str(effective_attack(unit, treasures).get("damage_type", "physical")) == "true"
+	return attack_damage_type(unit, treasures) == "true"
 
 
 ## 指定宝器的普攻表现 id（visual.attack_fx）；无此字段返回空字符串。

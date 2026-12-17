@@ -227,11 +227,13 @@ func _run() -> void:
 		return
 
 	# 选 1 张 → 宝箱格变成 1★ 玉灵，状态解除。
+	# 稀有度 2 现在有玉灵与目涅两枚，候选应包含且仅包含这两枚。
 	var choices: Array = player.bench_chest_choices(0)
-	if choices.size() != 1 or str(choices[0]) != "jade_spirit":
-		_fail("expected one jade_spirit candidate")
+	if choices.size() != 2 or not choices.has("jade_spirit") or not choices.has("mu_nie"):
+		_fail("expected jade_spirit and mu_nie candidates, got %s" % str(choices))
 		return
-	main._chest_wiring.on_choice_pressed(0)
+	var jade_choice := choices.find("jade_spirit")
+	main._chest_wiring.on_choice_pressed(jade_choice)
 	await process_frame
 	if state.is_pending_chest():
 		_fail("choosing should clear pending_chest")

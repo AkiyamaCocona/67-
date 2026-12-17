@@ -89,6 +89,7 @@ static func trait_rows(config, piece: Dictionary, opts: Dictionary) -> Array:
 	var raw_stacks = opts.get("keyword_stacks", {})
 	if typeof(raw_stacks) == TYPE_DICTIONARY:
 		stacks = raw_stacks
+	var star := clampi(int(opts.get("star", 1)), 1, 3)
 	var rows: Array = []
 	for id in ids:
 		var keyword: Dictionary = config.get_keyword(id) if config != null else {}
@@ -98,14 +99,18 @@ static func trait_rows(config, piece: Dictionary, opts: Dictionary) -> Array:
 		if desc_key != "":
 			var translated := str(TranslationServer.translate(desc_key))
 			desc = translated if translated != desc_key else ""
-		# 词条一行简写：反伤这类带数值的词条把数值缀在名字后（反伤 2）。
-		# 运行时没有层数时（商店/备战席旧条目）回退棋子数据的 keyword_values。
+		# 词条一行简写：反伤 / 减伤这类带数值的词条把数值缀在名字后（反伤 2、减伤 4）。
+		# 运行时没有层数时先按星级取 keyword_values_by_star，再回退棋子数据的 keyword_values。
 		var value := maxi(0, int(stacks.get(id, 0)))
 		if value <= 0:
-			var raw_values = piece.get("keyword_values", {})
-			value = maxi(1, int(raw_values.get(id, 1))) \
-				if typeof(raw_values) == TYPE_DICTIONARY else 1
-		if id == KeywordRulesScript.THORNS:
+			var star_values: Dictionary = KeywordRulesScript.star_keyword_values(piece, star)
+			if star_values.has(id):
+				value = maxi(1, int(star_values[id]))
+			else:
+				var raw_values = piece.get("keyword_values", {})
+				value = maxi(1, int(raw_values.get(id, 1))) \
+					if typeof(raw_values) == TYPE_DICTIONARY else 1
+		if id == KeywordRulesScript.THORNS or id == KeywordRulesScript.DAMAGE_CUT:
 			name = "%s %d" % [name, maxi(1, value)]
 		rows.append({"name": name, "desc": desc})
 	return rows

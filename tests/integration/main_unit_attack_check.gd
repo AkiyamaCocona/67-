@@ -52,7 +52,7 @@ func _run() -> void:
 
 	var seen_ranged := {"value": false}
 	flow.director.unit_attacked.connect(
-		func(_a: String, _t: String, _d: int, _hp: int, ranged: bool, _bonus: int) -> void:
+		func(_a: String, _t: String, _d: int, _hp: int, ranged: bool, _bonus: int, _true: bool, _cut: int, _fx: String) -> void:
 			seen_ranged["value"] = ranged
 	)
 

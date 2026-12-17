@@ -209,7 +209,12 @@ func test_treasure_range_bonus_allows_attack_at_distance_2() -> void:
 	)
 	assert_true(bool(result.get("ok", false)), "attack at distance 2 succeeds")
 	assert_true(bool(result.get("ranged", false)), "effective rng 2 is marked ranged")
-	assert_true(bool(result.get("true_damage", false)), "treasure attack carries true-damage visual flag")
+	assert_true(bool(result.get("true_damage", false)), "treasure attack carries true-damage flag")
+	assert_eq(int(result.get("damage_cut", -1)), 0, "true-damage attack has no damage cut")
+	assert_eq(
+		int((result.events[0] as Dictionary).get("damage_cut", -1)), 0,
+		"attack event records zero cut"
+	)
 	assert_eq(int(result.get("damage", 0)), 12, "normal damage is ATK")
 	assert_eq(int(target.hp), 58, "target loses ATK damage")
 
@@ -239,7 +244,8 @@ func test_treasure_attack_ignores_taunt() -> void:
 		state, "player_monkey", "enemy_squishy", treasures
 	)
 	assert_true(bool(result.get("ok", false)), "armed attack bypasses taunt")
-	assert_true(bool(result.get("true_damage", false)), "true-damage visual flag")
+	assert_true(bool(result.get("true_damage", false)), "true-damage flag")
+	assert_eq(int(result.get("damage_cut", -1)), 0, "true-damage attack has no cut")
 
 
 func test_out_of_range_and_off_turn_and_acted_are_rejected() -> void:

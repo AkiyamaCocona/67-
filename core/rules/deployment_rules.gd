@@ -256,6 +256,7 @@ static func _make_unit(
 	# 完整关键词状态覆盖；空表示沿用棋子固有词条。
 	if not keywords.is_empty():
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
+	KeywordRulesScript.apply_innate_star_values(unit, piece)
 	unit.set_enhancements(enhancements)
 	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
 	unit.equip_treasure(str(treasure_id))

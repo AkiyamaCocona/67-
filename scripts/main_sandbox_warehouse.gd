@@ -110,7 +110,7 @@ func on_drag_requested(piece_id: String, star: int) -> void:
 	_m._begin_piece_drag(
 		"sandbox", -1, piece_id, piece, star,
 		int(stats.get("hp", 0)), int(stats.get("atk", 0)),
-		KeywordRulesScript.innate_keywords(piece)
+		KeywordRulesScript.innate_keywords(piece, star)
 	)
 
 

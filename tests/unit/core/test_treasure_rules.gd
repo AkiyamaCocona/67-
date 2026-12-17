@@ -292,6 +292,35 @@ func test_transform_suspends_treasure_and_does_not_copy_target_treasure() -> voi
 		"treasure range bonus restored after transform")
 
 
+func test_attack_damage_type_true_and_suspended_by_transform() -> void:
+	var state = _state()
+	var monkey = _add_monkey(state, Vector2i(3, 6), 1, "player", "p_dmg_type")
+	assert_eq(TreasureRulesScript.attack_damage_type(monkey, _treasures()), "physical",
+		"no treasure defaults to physical")
+	assert_false(TreasureRulesScript.attack_has_true_damage(monkey, _treasures()),
+		"no treasure has no true damage")
+	monkey.equip_treasure(TREASURE_ID)
+	assert_eq(TreasureRulesScript.attack_damage_type(monkey, _treasures()), "true",
+		"equipped dinghai deals true damage")
+	assert_true(TreasureRulesScript.attack_has_true_damage(monkey, _treasures()),
+		"equipped dinghai has true damage")
+	monkey.add_timed_effect("transform", "player", 1, {"base_snapshot": monkey.snapshot_form()})
+	assert_eq(TreasureRulesScript.attack_damage_type(monkey, _treasures()), "physical",
+		"true damage suspended while transformed")
+	assert_false(TreasureRulesScript.attack_has_true_damage(monkey, _treasures()),
+		"transform suspends true damage")
+	monkey.remove_timed_effects("transform")
+	assert_eq(TreasureRulesScript.attack_damage_type(monkey, _treasures()), "true",
+		"true damage restored after transform")
+	# 英雄不可装备宝器，即使强制写入也不获得宝器普攻修正。
+	var hero = state.get_hero("player")
+	hero.equip_treasure(TREASURE_ID)
+	assert_eq(TreasureRulesScript.attack_damage_type(hero, _treasures()), "physical",
+		"hero attacks never gain treasure true damage")
+	assert_false(TreasureRulesScript.attack_has_true_damage(hero, _treasures()),
+		"hero true-damage flag stays false")
+
+
 func test_hero_cannot_equip_treasure() -> void:
 	var state = _state()
 	var hero = state.get_hero("player")

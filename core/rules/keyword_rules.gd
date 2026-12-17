@@ -11,6 +11,12 @@ extends RefCounted
 ## - 风怒 windfury：每回合最多普攻两次。
 ## - 吸血 lifesteal：普攻造成伤害后回复；打普通棋子回自己，打英雄回己方英雄。
 ## - 反伤 thorns：受到普攻伤害后对攻击者反伤；数值可叠加，上限 99。
+##
+## 2026-12-17 新增通用关键词：
+## - 减伤 damage_cut：即将受到普通攻击伤害时使伤害减 N，最低到 1（圣盾先挡时不触发）。
+##   只对普通棋子自身生效；技能、反伤、百分比伤害暂不减。
+##   数值按棋子星级由棋子数据 keyword_values_by_star 给出（目涅 1/2/3 星 = 2/4/6）；
+##   不纳入内卷关键词随机池（保持已确认的五词条等概率不变）。
 
 const FIRST_STRIKE := "first_strike"
 const DIVINE_SHIELD := "divine_shield"
@@ -18,6 +24,7 @@ const TAUNT := "taunt"
 const WINDFURY := "windfury"
 const LIFESTEAL := "lifesteal"
 const THORNS := "thorns"
+const DAMAGE_CUT := "damage_cut"
 const TAUNT_IMMUNE := "taunt_immune"
 
 const MAX_THORNS := 99
@@ -76,18 +83,68 @@ static func add_keyword_set(unit, values: Dictionary) -> void:
 		add_keyword(unit, str(key), int(values[key]))
 
 
+## 棋子数据里 `keyword_values_by_star[star]` 的覆盖值（键 "1"/"2"/"3"，兼容 int 键）。
+## 用于按星级给固有词条数值（如减伤 2/4/6）；缺失返回空字典。
+static func star_keyword_values(data: Dictionary, star := 1) -> Dictionary:
+	var result: Dictionary = {}
+	if typeof(data) != TYPE_DICTIONARY:
+		return result
+	var raw_table = data.get("keyword_values_by_star", {})
+	if typeof(raw_table) != TYPE_DICTIONARY:
+		return result
+	var table: Dictionary = raw_table
+	var star_index := clampi(int(star), 1, 3)
+	var entry: Variant = null
+	if table.has(str(star_index)):
+		entry = table[str(star_index)]
+	elif table.has(star_index):
+		entry = table[star_index]
+	if typeof(entry) != TYPE_DICTIONARY:
+		return result
+	for key in entry:
+		var keyword_id := str(key)
+		if keyword_id != "":
+			result[keyword_id] = maxi(1, int(entry[key]))
+	return result
+
+
 ## 棋子数据里的固有词条：traits + 可选 keyword_values（反伤数值等）。
-static func innate_keywords(data: Dictionary) -> Dictionary:
+## 传入 star 时优先用 keyword_values_by_star 的星级覆盖值。
+static func innate_keywords(data: Dictionary, star := 1) -> Dictionary:
 	var result: Dictionary = {}
 	if typeof(data) != TYPE_DICTIONARY:
 		return result
 	var raw_values = data.get("keyword_values", {})
 	var values: Dictionary = raw_values if typeof(raw_values) == TYPE_DICTIONARY else {}
+	var star_values := star_keyword_values(data, star)
 	for value in data.get("traits", []):
 		var keyword_id := str(value)
 		if keyword_id != "":
-			result[keyword_id] = maxi(1, int(values.get(keyword_id, 1)))
+			var amount := maxi(1, int(values.get(keyword_id, 1)))
+			if star_values.has(keyword_id):
+				amount = maxi(1, int(star_values[keyword_id]))
+			result[keyword_id] = amount
 	return result
+
+
+## 三合/备战席字典版：如果棋子在该星级有固有词条覆盖值且字典里带着该词条，改写为星级值。
+static func apply_star_keyword_values(values: Dictionary, data: Dictionary, star: int) -> Dictionary:
+	var result: Dictionary = values.duplicate(true) if typeof(values) == TYPE_DICTIONARY else {}
+	var star_values := star_keyword_values(data, star)
+	for keyword_id in star_values:
+		if result.has(keyword_id) and int(result[keyword_id]) > 0:
+			result[keyword_id] = maxi(1, int(star_values[keyword_id]))
+	return result
+
+
+## 单位版：部署/三合生成单位时，把该棋子该星级的固有词条值同步到已有词条上。
+static func apply_innate_star_values(unit, data: Dictionary) -> void:
+	if unit == null:
+		return
+	var star_values := star_keyword_values(data, int(unit.star))
+	for keyword_id in star_values:
+		if unit.has_trait(keyword_id):
+			unit.set_keyword(keyword_id, maxi(1, int(star_values[keyword_id])))
 
 
 ## 用完整关键词状态覆盖单位（三合/部署恢复）。
@@ -133,6 +190,32 @@ static func has_lifesteal(unit) -> bool:
 ## 反伤数值（层数）；没有为 0。
 static func thorns_value(unit) -> int:
 	return mini(MAX_THORNS, stacks(unit, THORNS))
+
+
+static func has_damage_cut(unit) -> bool:
+	return has_keyword(unit, DAMAGE_CUT)
+
+
+## 减伤数值；只对普通棋子自身生效（英雄没有该减伤，返回 0）。
+## 目涅 1/2/3 星分别为 2/4/6，由棋子数据 keyword_values_by_star 给出。
+static func damage_cut_value(unit) -> int:
+	if unit == null or bool(unit.is_hero):
+		return 0
+	if not has_keyword(unit, DAMAGE_CUT):
+		return 0
+	return maxi(0, stacks(unit, DAMAGE_CUT))
+
+
+## 普通攻击的减伤入口：把即将造成的普攻伤害减 N，最低到 1；原始伤害 <= 0 保持 0。
+## 仅用于普攻；技能伤害、反伤、百分比伤害不走这里。圣盾判断在调用方先行处理。
+static func reduce_basic_attack_damage(target, amount: int) -> int:
+	var raw := maxi(0, int(amount))
+	if raw <= 0:
+		return 0
+	var cut := damage_cut_value(target)
+	if cut <= 0:
+		return raw
+	return maxi(1, raw - cut)
 
 
 ## 嘲讽是否正在生效：拥有且存活、未隐身。

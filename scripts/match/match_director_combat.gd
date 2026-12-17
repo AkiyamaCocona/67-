@@ -15,6 +15,7 @@ const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
 var _d = null
 
@@ -88,11 +89,18 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
+	# 攻击者可能在 apply_attack 的同一批次里被反伤打死并移出 state；
+	# 宝器普攻表现 id 在结算前解析，避免事后回查拿不到。
+	var attacker = state.find_unit(attacker_id)
+	var attack_fx := ""
+	if attacker != null:
+		attack_fx = TreasureRulesScript.attack_fx_id(attacker, _d.treasures)
 	var result: Dictionary = AttackRulesScript.apply_attack(
 		state, attacker_id, target_id, _d.treasures, _d.abilities, _d.effect_rng
 	)
 	if not bool(result.get("ok", false)):
 		return result
+	result["attack_fx"] = attack_fx
 
 	_d.unit_attacked.emit(
 		attacker_id,
@@ -100,7 +108,10 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 		int(result.get("damage", 0)),
 		int(result.get("target_hp", 0)),
 		bool(result.get("ranged", false)),
-		int(result.get("huoyan_bonus", 0))
+		int(result.get("huoyan_bonus", 0)),
+		bool(result.get("true_damage", false)),
+		int(result.get("damage_cut", 0)),
+		attack_fx
 	)
 	for event in result.get("events", []):
 		if str(event.get("type", "")) == "match_end":

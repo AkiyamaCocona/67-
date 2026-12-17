@@ -135,7 +135,7 @@ static func for_bench(
 		if keyword_id != "" and not trait_ids.has(keyword_id):
 			trait_ids.append(keyword_id)
 	# 令牌印章需要层数：固有词条打底，备战席保存的完整状态覆盖。
-	var stacks: Dictionary = KeywordRulesScript.innate_keywords(piece)
+	var stacks: Dictionary = KeywordRulesScript.innate_keywords(piece, star)
 	for key in keywords:
 		stacks[str(key)] = int(keywords[key])
 	return build(config, piece, piece_id, {

@@ -60,6 +60,9 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 		var enhancements := _merge_enhancements(selected)
 		var stealth := _merge_stealth(selected)
 		var keywords := _merge_keywords(selected)
+		var next_star := current_star + 1
+		# 星级固有词条值（如减伤 2/4/6）：按合成后的星级覆盖关键词数值。
+		keywords = KeywordRulesScript.apply_star_keyword_values(keywords, piece, next_star)
 		var treasure_id := _merge_treasure(selected)
 		var sources: Array = []
 		for copy in selected:
@@ -71,7 +74,6 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 				"star": current_star,
 			})
 			_remove_copy(state, player, copy)
-		var next_star := current_star + 1
 		var placement := _place_merged(
 			state, side, player, piece_id, next_star, bonuses, enhancements, stealth, keywords,
 			treasure_id
@@ -213,7 +215,7 @@ static func _collect_copies(
 		# 旧备战席条目没有 keywords 时按棋子固有词条补全，保证合并结果是完整状态。
 		var bench_keywords: Dictionary = player.bench_keywords(i)
 		if bench_keywords.is_empty():
-			bench_keywords = KeywordRulesScript.innate_keywords(pieces.get(piece_id, {}))
+			bench_keywords = KeywordRulesScript.innate_keywords(pieces.get(piece_id, {}), star)
 		copies.append({
 			"kind": "bench",
 			"index": i,
@@ -327,6 +329,7 @@ static func _make_unit(
 	# 完整关键词状态覆盖；空表示沿用棋子固有词条。
 	if not keywords.is_empty():
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
+	KeywordRulesScript.apply_innate_star_values(unit, piece)
 	unit.set_enhancements(enhancements)
 	EnhancementRulesScript.apply_traits(unit, enhancements, abilities)
 	unit.equip_treasure(str(treasure_id))

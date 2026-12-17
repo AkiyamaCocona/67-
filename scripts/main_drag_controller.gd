@@ -42,7 +42,7 @@ func on_shop_drag_started(index: int) -> void:
 	begin_piece_drag(
 		"shop", index, piece_id, piece, star,
 		int(stats.get("hp", 0)), int(stats.get("atk", 0)),
-		KeywordRulesScript.innate_keywords(piece)
+		KeywordRulesScript.innate_keywords(piece, star)
 	)
 
 
@@ -117,7 +117,7 @@ func on_bench_drag_started(index: int, piece_id: String) -> void:
 	var stats := StarRulesScript.stats_for(
 		piece, star, state.star_scaling, bonuses
 	)
-	var keywords: Dictionary = KeywordRulesScript.innate_keywords(piece)
+	var keywords: Dictionary = KeywordRulesScript.innate_keywords(piece, star)
 	var stored_keywords: Dictionary = player.bench_keywords(index)
 	for key in stored_keywords:
 		keywords[str(key)] = int(stored_keywords[key])

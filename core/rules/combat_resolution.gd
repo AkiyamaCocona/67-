@@ -1,12 +1,17 @@
 class_name CombatResolution
 extends RefCounted
 
-## 一次普攻的战斗批次（2026-12-14 用户确认）：
-##   伤害 → 反伤 → 吸血 → （调用方）死亡检查。
+## 一次普攻的战斗批次（2026-12-14 用户确认；2026-12-17 接入减伤关键词与真伤管线）：
+##   伤害（圣盾判定 / 减伤或真伤跳过减伤） → 反伤 → 吸血 → （调用方）死亡检查。
 ##
+## - 圣盾优先：目标有圣盾时先全额挡掉并破盾（最终伤害 0），不进入减伤；真伤也不绕圣盾。
+## - 真伤 true_damage：跳过 damage_cut 关键词减伤（effective = raw，damage_cut = 0）；
+##   通用 damage_reduction 已在 DamagePipeline 里按 damage_type="true" 跳过，易伤照常生效。
+## - 减伤 damage_cut：无圣盾且非真伤时，目标普通棋子的减伤关键词使本次普攻伤害减 N，最低到 1；
+##   只减普通攻击，反伤/吸血随之按减伤后的链路结算。
 ## - 反伤只在「实际掉血 > 0」且伤害来源是普攻时触发；防守者被这一击打死也照样触发。
-## - 反伤对英雄 = min(反伤棋子稀有度 M, 反伤值 N)；普通攻击者按 N。
-## - 吸血按实际掉血回复：打普通棋子回攻击者，打英雄回己方英雄。
+##   反伤本身是固定数值，不走减伤；反伤对英雄 = min(反伤棋子稀有度 M, 反伤值 N)；普通攻击者按 N。
+## - 吸血按实际掉血（减伤/真伤后的 hp_lost）回复：打普通棋子回攻击者，打英雄回己方英雄。
 ## - 反伤不再是普攻，所以不会连锁；反伤伤害不触发吸血。
 ## - 吸血在死亡检查之前结算，因此可以把攻击者从致死反伤里救回来（用户选 A）。
 ##
@@ -16,10 +21,24 @@ const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const UnitDamageScript := preload("res://core/rules/unit_damage.gd")
 
 
-static func resolve_basic_attack(state, attacker, target, raw_damage: int) -> Dictionary:
+static func resolve_basic_attack(
+	state, attacker, target, raw_damage: int, true_damage := false
+) -> Dictionary:
 	var events: Array = []
-	var hit: Dictionary = UnitDamageScript.apply(target, raw_damage)
+	var raw := maxi(0, int(raw_damage))
+	var damage_cut := 0
+	var effective_damage := raw
+	# 圣盾优先：有圣盾时直接交给 UnitDamage 全额挡掉，不触发减伤。
+	if target != null and raw > 0 and not KeywordRulesScript.has_divine_shield(target):
+		# 真伤（定海神针持有者的普攻）跳过关键词减伤；非真伤按目标减伤值减 N。
+		if not true_damage:
+			effective_damage = KeywordRulesScript.reduce_basic_attack_damage(target, raw)
+			damage_cut = raw - effective_damage
+	var hit: Dictionary = UnitDamageScript.apply(target, effective_damage)
+	var blocked := bool(hit.get("blocked", false))
 	var hp_lost := int(hit.get("hp_lost", 0))
+	# 实际展示/结算的伤害值：圣盾完全挡住为 0，否则为减伤/真伤后的最终伤害。
+	var reported := 0 if blocked else effective_damage
 	var reflected_value := 0
 	var reflected := 0
 	var healed := 0
@@ -63,7 +82,11 @@ static func resolve_basic_attack(state, attacker, target, raw_damage: int) -> Di
 
 	return {
 		"damage": hp_lost,
-		"blocked": bool(hit.get("blocked", false)),
+		"reported_damage": reported,
+		"raw_damage": raw,
+		"damage_cut": damage_cut,
+		"true_damage": true_damage,
+		"blocked": blocked,
 		"shield_broken": bool(hit.get("shield_broken", false)),
 		"reflected": reflected,
 		"reflected_value": reflected_value,

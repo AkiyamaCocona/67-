@@ -44,6 +44,15 @@ func test_true_damage() -> void:
 	assert_eq(DamagePipelineScript.compute_damage(source, target, 1.0, 0, "true"), 20)
 
 
+func test_true_damage_ignores_generic_reduction_but_keeps_vulnerability() -> void:
+	var source = _unit("s", "player", 70, 20)
+	var target = _unit("t", "enemy", 70, 0)
+	target.damage_reduction = 0.5
+	target.damage_taken_multiplier = 1.5
+	assert_eq(DamagePipelineScript.compute_damage(source, target, 1.0, 0, "physical"), 15)
+	assert_eq(DamagePipelineScript.compute_damage(source, target, 1.0, 0, "true"), 30)
+
+
 func test_minimum_one() -> void:
 	var source = _unit("s", "player", 70, 1)
 	var target = _unit("t", "enemy", 70, 0)

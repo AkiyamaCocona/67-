@@ -4,12 +4,13 @@ extends RefCounted
 ## 只负责排布与绘制，不读规则、不读配置、不处理输入。
 ##
 ## 关键词 id → 单字的映射属于表现层（与 piece_emblems.gd 的 motif 映射同层）：
-## 未知关键词不画，层数为 0 的不画，反伤在印面下方缀数值。
+## 未知关键词不画，层数为 0 的不画，带数值词条（反伤 / 减伤）在印面下方缀数值。
 ## 商店宽卡、英雄圆牌、三合动画暂不画印章（后续再做）。
 
 ## 固定顺序：左列最多 3 枚、右列最多 2 枚，共 5 枚；再多交给介绍框。
 const ORDER := [
-	"divine_shield", "taunt", "windfury", "lifesteal", "thorns", "first_strike",
+	"divine_shield", "taunt", "windfury", "lifesteal", "thorns", "damage_cut",
+	"first_strike",
 ]
 const GLYPHS := {
 	"divine_shield": "盾",
@@ -17,8 +18,11 @@ const GLYPHS := {
 	"windfury": "怒",
 	"lifesteal": "吸",
 	"thorns": "反",
+	"damage_cut": "减",
 	"first_strike": "先",
 }
+## 带数值的词条：数值 > 1 时在印面下方缀数字（反伤 = 层数，减伤 = 星级数值 2/4/6）。
+const VALUE_KEYWORDS := ["thorns", "damage_cut"]
 ## 每列容量：左列 3、右列 2（右列下缘避开 HP/ATK 徽记）。
 const COLUMN_CAPACITY := [3, 2]
 const MAX_STAMPS := 5
@@ -121,12 +125,17 @@ static func stamp_tilt(index: int) -> float:
 	return float(TILTS[index % TILTS.size()])
 
 
-## 单字印章放大 10%；框内文字多于 1 个（反伤带数值）保持原字号。
+## 单字印章放大 10%；框内文字多于 1 个（反伤 / 减伤带数值）保持原字号。
 static func glyph_scale(has_value: bool) -> float:
 	return 1.0 if has_value else SINGLE_GLYPH_SCALE
 
 
-## 在令牌上画关键词印章。keywords 是 id → 层数/数值（反伤 = 数值）。
+## 该关键词在给定层数/数值下是否在印面下方缀数字。
+static func shows_value(keyword_id: String, stacks: int) -> bool:
+	return VALUE_KEYWORDS.has(keyword_id) and stacks > 1
+
+
+## 在令牌上画关键词印章。keywords 是 id → 层数/数值（反伤 = 层数，减伤 = 数值）。
 static func draw(
 	canvas: CanvasItem,
 	rect: Rect2,
@@ -168,7 +177,7 @@ static func _draw_stamp(
 	_draw_seal_face(canvas, side, pal)
 
 	var glyph := str(GLYPHS.get(keyword_id, "印"))
-	var value_shown := keyword_id == "thorns" and stacks > 1
+	var value_shown := shows_value(keyword_id, stacks)
 	var scale := glyph_scale(value_shown)
 	var glyph_size := maxi(7, int(round(side * (0.68 if value_shown else 0.78) * scale)))
 	var glyph_offset := -side * 0.11 if value_shown else 0.0

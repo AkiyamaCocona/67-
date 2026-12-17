@@ -170,3 +170,15 @@ func test_stage_reserves_overflow_and_pushes_stats_below_the_art() -> void:
 		_font(), hero_info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
 	)
 	assert_eq(Rect2(hero["stage"]), Rect2(hero["preview"]), "heroes keep compact preview")
+
+
+func test_damage_cut_trait_section_renders_its_value() -> void:
+	var info := _info()
+	info["trait_rows"] = [{"name": "减伤 6", "desc": "减伤描述"}]
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_true(bool(layout["has_traits"]), "trait section flagged")
+	assert_eq(str(layout["trait_text"]), "减伤 6", "trait line includes the star value")
+	assert_gt(float(layout["trait_size"].y), 0.0, "trait text gets a measured height")
+	assert_gt(float(layout["box"].y), 220.0, "panel grows to hold the trait section")
