@@ -20,7 +20,7 @@
   ],
   "enhancement_pools": {
     "1": ["monkey_enhance_yinshen", "monkey_enhance_huoyan", "monkey_enhance_qishier"],
-    "2": ["monkey_enhance_santou", "monkey_enhance_dingshen"],
+    "2": ["monkey_enhance_santou", "monkey_enhance_dingshen", "monkey_enhance_huadi"],
     "3": ["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao"]
   },
   "treasure_grants": [

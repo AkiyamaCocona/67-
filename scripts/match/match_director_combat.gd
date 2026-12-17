@@ -13,6 +13,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
@@ -49,7 +50,7 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 	var from_cell: Vector2i = unit.pos
 	var ground_before: Dictionary = state.board.ground_treasure_at(target)
 	var enhancements_before: Array = unit.enhancements.duplicate()
-	if not MovementRulesScript.move_unit(state.board, unit, target, _d.abilities):
+	if not MovementRulesScript.move_unit(state.board, unit, target, _d.abilities, state):
 		return _fail("ERR_INVALID_MOVE")
 
 	unit.mark_moved()
@@ -101,6 +102,11 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if not bool(result.get("ok", false)):
 		return result
 	result["attack_fx"] = attack_fx
+	# 表现层用：本次普攻中保护罩免疫了哪些伤害（如反伤打到罩内攻击者）；
+	# 核心结果已带 events/blocked/immune，脚本层只做只读提取，不改规则结果。
+	_d.last_attack_immune_units = _shield_immune_units_from_attack_result(
+		result, attacker_id, state
+	)
 
 	_d.unit_attacked.emit(
 		attacker_id,
@@ -249,6 +255,10 @@ func use_enhancement(
 	if not unit.has_enhancement(enhancement_id):
 		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
 
+	# 画地为牢等通用保护罩强化：带 target（友方单位 id）；扣金/耗行动/合法性与事件由核心负责。
+	if ProtectionShieldRulesScript.is_shield_ability(ability):
+		return ProtectionShieldRulesScript.apply(state, unit_id, target_id, ability)
+
 	if HuoyanRulesScript.is_mark_ability(ability):
 		var result: Dictionary = HuoyanRulesScript.apply(
 			state, unit_id, target_id, ability
@@ -266,6 +276,33 @@ func use_enhancement(
 		return StealthRulesScript.apply(state, unit_id, ability)
 
 	return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
+
+
+## 本次普攻被保护罩免疫伤害的单位（纯表现提取）：
+## - 反伤事件 blocked 且受击攻击者此刻在护罩内 → 攻击者；
+## - 目标本身 immune（规则层通常已拒绝选中，兜底）→ 目标。
+static func _shield_immune_units_from_attack_result(
+	result: Dictionary, attacker_id: String, state
+) -> Array:
+	var out: Array = []
+	if bool(result.get("immune", false)):
+		var target_id := str(result.get("target_id", ""))
+		if target_id != "":
+			out.append(target_id)
+	var attacker = state.find_unit(attacker_id) if state != null else null
+	var attacker_shielded: bool = attacker != null and attacker.has_protection_shield()
+	for raw_event in result.get("events", []):
+		if typeof(raw_event) != TYPE_DICTIONARY:
+			continue
+		var event: Dictionary = raw_event
+		if str(event.get("type", "")) != "thorns_triggered":
+			continue
+		if not bool(event.get("blocked", false)) or not attacker_shielded:
+			continue
+		var victim_id := str(event.get("target_id", attacker_id))
+		if victim_id != "" and not out.has(victim_id):
+			out.append(victim_id)
+	return out
 
 
 ## 单位自带技能里第一个 cloud_move 技能；没有返回空字典。

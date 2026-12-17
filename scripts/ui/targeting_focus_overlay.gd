@@ -10,6 +10,7 @@ extends Control
 const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const PROMPT_TEXT := "请选择一个目标"
+const PROMPT_ALLY_TEXT := "请选择一个友方目标"
 ## 轻压暗：只收拢注意力，不盖住棋子与棋盘细节。
 const DIM := Color(0.012, 0.016, 0.012, 0.35)
 const GOLD := Color("#e3c47c")
@@ -17,6 +18,8 @@ const GOLD_OUTLINE := Color(0.12, 0.08, 0.02, 0.96)
 const GOLD_SHADOW := Color(0.02, 0.02, 0.01, 0.88)
 const SKILL_BORDER := Color(1.0, 0.40, 0.26, 1.0)
 const MOVE_BORDER := Color(0.68, 1.0, 0.80, 1.0)
+## 画地为牢等友方目标：暖金/月白金框 + 四角短云纹/菱形端点（区别于技能红 / 腾云绿）。
+const ALLY_BORDER := Color("#f2dfa0")
 ## 目标框画在格子外侧，避开棋子本体与 HP/ATK 徽记。
 const FRAME_GROW := 3.0
 ## 提示字呼吸一个来回的时长（秒）。
@@ -35,6 +38,7 @@ var _raised_view = null
 var _raised_relative := true
 var _raised_z := 0
 var _border := SKILL_BORDER
+var _kind := "skill"
 ## 瞄准箭头是聚焦层的兄弟节点：激活期间临时提到暗层之上，结束时还原。
 var _arrow = null
 var _time := 0.0
@@ -202,7 +206,17 @@ func _hide_prompt() -> void:
 
 
 func _set_kind(kind: String) -> void:
-	_border = MOVE_BORDER if kind == "move" else SKILL_BORDER
+	_kind = kind
+	if kind == "move":
+		_border = MOVE_BORDER
+	elif kind == "ally":
+		_border = ALLY_BORDER
+	else:
+		_border = SKILL_BORDER
+
+
+func highlight_kind() -> String:
+	return _kind
 
 
 func _draw() -> void:
@@ -228,7 +242,47 @@ func _draw() -> void:
 		var line_width := 4.0 if hovered else 2.5
 		draw_rect(rect.grow(4.0), Color(_border, glow_alpha), false, glow_width)
 		draw_rect(rect, _border, false, line_width)
-		_draw_corner_marks(rect, 5.0 if hovered else 4.0)
+		if _kind == "ally":
+			_draw_ally_marks(rect, hovered, line_width)
+		else:
+			_draw_corner_marks(rect, 5.0 if hovered else 4.0)
+
+
+## 友方可选目标：暖金/月白金四角短云纹 + 菱形端点（与技能红框/腾云绿框区分）。
+func _draw_ally_marks(rect: Rect2, hovered: bool, line_width: float) -> void:
+	var width := line_width
+	var q := minf(rect.size.x, rect.size.y) * 0.105
+	var d := 4.4 if hovered else 3.5
+	var corners := [
+		[rect.position, Vector2(1.0, 1.0)],
+		[Vector2(rect.end.x, rect.position.y), Vector2(-1.0, 1.0)],
+		[Vector2(rect.position.x, rect.end.y), Vector2(1.0, -1.0)],
+		[rect.end, Vector2(-1.0, -1.0)],
+	]
+	for item in corners:
+		var p: Vector2 = item[0]
+		var inward: Vector2 = item[1]
+		# 短云纹：贴角小卷 + 淡墨描边。
+		var center := p + Vector2(inward.x * q * 0.62, inward.y * q * 0.62)
+		draw_arc(
+			center, q * 0.56, PI * 0.55, PI * 0.55 + PI * 1.30, 12,
+			Color(GOLD_OUTLINE.r, GOLD_OUTLINE.g, GOLD_OUTLINE.b, 0.60 * (1.0 if hovered else 0.72)),
+			width + 1.4, true
+		)
+		draw_arc(
+			center, q * 0.56, PI * 0.55, PI * 0.55 + PI * 1.30, 12,
+			Color(_border, 0.95 if hovered else 0.78),
+			width * 0.72, true
+		)
+		# 菱形端点。
+		var diamond := PackedVector2Array([
+			p + Vector2(0.0, -d), p + Vector2(d, 0.0),
+			p + Vector2(0.0, d), p + Vector2(-d, 0.0),
+		])
+		draw_colored_polygon(diamond, _border)
+		var outline := PackedVector2Array(diamond)
+		outline.append(diamond[0])
+		draw_polyline(outline, GOLD_OUTLINE, maxf(1.0, width * 0.5), true)
 
 
 ## 四角短准星，沿用攻击瞄准的「锁定」语言；线段落在格子外侧。

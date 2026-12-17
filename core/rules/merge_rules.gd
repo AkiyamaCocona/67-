@@ -20,6 +20,7 @@ const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const MERGE_COUNT := 3
 const MAX_STAR := 3
@@ -233,6 +234,9 @@ static func _remove_copy(state, player, copy: Dictionary) -> void:
 		var unit = copy.get("unit", null)
 		if unit == null:
 			return
+		# 罩内棋子参与三合：读取 payload.ends_on_merge（缺省 true），为 true 时立即结束
+		# （合成结果即使放回原格也不恢复）。
+		ProtectionShieldRulesScript.end_on_merge(state, unit)
 		if state.board.unit_at(unit.pos) == unit.battle_unit_id:
 			state.board.remove_at(unit.pos)
 		player.remove_unit(unit.battle_unit_id)

@@ -206,6 +206,8 @@ func _validate() -> void:
 		if _contains_revive(abilities[id]):
 			_error("ability '%s': revive is disabled in v0.5" % id)
 		_validate_treasure_grants(abilities[id], "ability '%s'" % id)
+		_validate_protection_shield_effects(abilities[id], "ability '%s'" % id)
+		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
 		_validate_keyword(id, keywords[id])
@@ -382,6 +384,68 @@ func _validate_treasure_grants(data: Dictionary, label: String) -> void:
 				_error("%s: treasure grant chance must be numeric" % label)
 			elif float(chance) < 0.0 or float(chance) > 1.0:
 				_error("%s: treasure grant chance must be 0..1" % label)
+
+
+## 通用保护罩效果（画地为牢等）：effects 中 type=protection_shield 的字段校验。
+func _validate_protection_shield_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != "protection_shield":
+			continue
+		for field in ["duration_turns", "hero_duration_turns", "max_per_side", "casts_per_turn"]:
+			if not effect.has(field):
+				continue
+			var value = effect.get(field)
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				_error("%s: protection_shield.%s must be numeric" % [label, field])
+			elif int(value) < 1:
+				_error("%s: protection_shield.%s must be >= 1" % [label, field])
+		for field in [
+			"blocks_targeting", "immune_to_damage", "nullifies_taunt",
+			"ends_on_leave_cell", "ends_on_merge",
+		]:
+			if effect.has(field) and typeof(effect.get(field)) != TYPE_BOOL:
+				_error("%s: protection_shield.%s must be bool" % [label, field])
+
+
+## 筋斗云强化池：enhancement_pools 的星级键 1/2/3，条目必须是已定义的强化。
+func _validate_enhancement_pools(data: Dictionary, label: String) -> void:
+	if not data.has("enhancement_pools"):
+		return
+	var raw = data.get("enhancement_pools")
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: enhancement_pools must be an object" % label)
+		return
+	var pools: Dictionary = raw
+	for key in pools:
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: enhancement_pools key '%s' must be 1/2/3" % [label, star_text])
+			continue
+		var entries = pools[key]
+		if typeof(entries) != TYPE_ARRAY:
+			_error("%s: enhancement_pools.%s must be an array" % [label, star_text])
+			continue
+		for value in entries:
+			var ability_id := str(value)
+			if ability_id == "" or not abilities.has(ability_id):
+				_error(
+					"%s: enhancement_pools.%s unknown ability '%s'"
+					% [label, star_text, ability_id]
+				)
+				continue
+			var referenced = abilities.get(ability_id, {})
+			if typeof(referenced) == TYPE_DICTIONARY \
+				and str((referenced as Dictionary).get("type", "")) != "enhancement":
+				_error(
+					"%s: enhancement_pools.%s '%s' is not an enhancement"
+					% [label, star_text, ability_id]
+				)
 
 
 func _validate_hero(id: String, data: Dictionary) -> void:

@@ -65,6 +65,16 @@ static func draw(
 			Color(DECOR.SEAL_RED.darkened(0.08), 0.92)
 		)
 
+	if bool(layout.get("has_shield", false)):
+		var shield_body := LAYOUT.body_font_size(s)
+		canvas.draw_multiline_string(
+			font,
+			Vector2(pad, float(layout["shield_pos"].y) + font.get_ascent(shield_body)),
+			str(layout.get("shield_text", "")),
+			HORIZONTAL_ALIGNMENT_LEFT, float(layout["inner_w"]), shield_body, -1,
+			Color(DECOR.GOLD.darkened(0.34), 0.96)
+		)
+
 	for chip in layout["chips"]:
 		_draw_chip(canvas, font, chip, s)
 

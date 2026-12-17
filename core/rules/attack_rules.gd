@@ -22,6 +22,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -80,6 +81,9 @@ static func _legal_attack_targets(state, attacker, treasures := {}) -> Dictionar
 			continue
 		var target = state.find_unit(target_id)
 		if not _is_enemy_alive(attacker, target):
+			continue
+		# 画地为牢等保护罩：罩内单位不能被任何普攻/技能选中（真视/无视嘲讽不穿透）。
+		if ProtectionShieldRulesScript.blocks_targeting(target):
 			continue
 		# 隐身法：不能被敌方直接指向；火眼金睛 truesight 例外。
 		if StealthRulesScript.blocks_targeting(attacker.side, target, attacker):
@@ -202,6 +206,8 @@ static func apply_attack(
 		return _fail(ERR_INVALID_TARGET)
 	if attacker.side == target.side:
 		return _fail(ERR_WRONG_SIDE)
+	if ProtectionShieldRulesScript.blocks_targeting(target):
+		return _fail(ERR_INVALID_TARGET)
 	if not TargetingRulesScript.can_attack_unit(attacker, target, treasures):
 		return _fail(ERR_OUT_OF_RANGE)
 	# 嘲讽：射程内有可攻击的嘲讽者时不能打别人。
@@ -222,6 +228,7 @@ static func apply_attack(
 	)
 	var hp_lost := int(resolution.get("damage", 0))
 	var blocked := bool(resolution.get("blocked", false))
+	var immune := bool(resolution.get("immune", false))
 	var reported := int(resolution.get("reported_damage", 0))
 	var damage_cut := int(resolution.get("damage_cut", 0))
 	var ranged: bool = int(profile.get("rng", attacker.rng)) > 1
@@ -232,6 +239,7 @@ static func apply_attack(
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,
+		"immune": immune,
 		"damage_cut": damage_cut,
 		"reflected": int(resolution.get("reflected", 0)),
 		"healed": int(resolution.get("healed", 0)),
@@ -261,6 +269,7 @@ static func apply_attack(
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,
+		"immune": immune,
 		"damage_cut": damage_cut,
 		"reflected": int(resolution.get("reflected", 0)),
 		"healed": int(resolution.get("healed", 0)),

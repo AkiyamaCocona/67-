@@ -55,6 +55,8 @@ static func ready(view) -> void:
 	view._sandbox_wiring.setup(view)
 	view._combat_visuals = view.COMBAT_VISUALS_SCRIPT.new()
 	view._combat_visuals.setup(view)
+	view._shield_visuals = view.PROTECTION_SHIELD_VISUALS_SCRIPT.new()
+	view._shield_visuals.setup(view)
 	view._state_sync = view.STATE_SYNC_SCRIPT.new()
 	view._state_sync.setup(view)
 	view._guards = view.GUARDS_SCRIPT.new()

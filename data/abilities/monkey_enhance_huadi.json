@@ -1,0 +1,29 @@
+{
+  "id": "monkey_enhance_huadi",
+  "schema_version": 3,
+  "name_key": "ability.monkey_enhance_huadi.name",
+  "description_key": "ability.monkey_enhance_huadi.desc",
+  "type": "enhancement",
+  "gold_cost": 5,
+  "action_cost": "action",
+  "target": {
+    "selector": "friendly_board_any",
+    "global": true,
+    "exclude_self": true
+  },
+  "effects": [
+    {
+      "type": "protection_shield",
+      "duration_turns": 5,
+      "hero_duration_turns": 2,
+      "max_per_side": 1,
+      "casts_per_turn": 1,
+      "blocks_targeting": true,
+      "immune_to_damage": true,
+      "nullifies_taunt": true,
+      "ends_on_leave_cell": true,
+      "ends_on_merge": true
+    }
+  ],
+  "visual": { "skill": "huadi" }
+}

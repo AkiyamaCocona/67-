@@ -32,6 +32,18 @@ func test_required_data_exists() -> void:
 	assert_true(db.factions.has("juan_wang"), "juan_wang faction missing")
 	assert_true(db.abilities.has("involution"), "involution ability missing")
 	assert_true(db.abilities.has("ink_veil"), "ink_veil ability missing")
+	assert_true(db.abilities.has("monkey_enhance_huadi"), "monkey_enhance_huadi missing")
+	var huadi: Dictionary = db.abilities.get("monkey_enhance_huadi", {})
+	var huadi_effects: Array = huadi.get("effects", [])
+	assert_true(
+		not huadi_effects.is_empty()
+			and str((huadi_effects[0] as Dictionary).get("type", "")) == "protection_shield",
+		"huadi declares generic protection_shield effect"
+	)
+	var cloud_pool2: Array = db.abilities.get("monkey_somersault_cloud", {}) \
+		.get("enhancement_pools", {}).get("2", [])
+	assert_eq(cloud_pool2.size(), 3, "2-star enhancement pool has three entries")
+	assert_true(cloud_pool2.has("monkey_enhance_huadi"), "huadi listed in 2-star pool")
 	assert_true(
 		(db.pieces.get("ink_blade", {}).get("abilities", []) as Array).has("ink_veil"),
 		"ink_blade should have ink_veil"

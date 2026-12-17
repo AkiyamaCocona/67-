@@ -15,6 +15,7 @@ extends RefCounted
 
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
 
 ## 3 回合（拥有者相对，完整回合数；含施放当回合）。
@@ -108,6 +109,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 	if caster.side == target.side:
 		return false
 	if state.board == null or state.board.unit_at(target.pos) != target.battle_unit_id:
+		return false
+	# 画地为牢等保护罩：罩内单位不能被任何技能选中（含火眼金睛/truesight）。
+	if ProtectionShieldRulesScript.blocks_targeting(target):
 		return false
 	if StealthRulesScript.blocks_targeting(caster.side, target, caster):
 		return false

@@ -76,6 +76,28 @@ static func resolve(
 	return {}
 
 
+## 保护罩（画地为牢）介绍框一行：罩内单位显示 「画地为牢 · 剩 N 回合（无法被选中 · 免疫伤害）」；
+## 没有护罩返回空串。只读单位自身 timed_effects，不读隐藏信息。
+static func shield_remaining(unit) -> int:
+	if unit == null or not unit.has_method("has_protection_shield"):
+		return 0
+	if not bool(unit.has_protection_shield()):
+		return 0
+	if not unit.has_method("protection_shield_effect"):
+		return 0
+	var effect = unit.protection_shield_effect()
+	if typeof(effect) != TYPE_DICTIONARY:
+		return 0
+	return maxi(0, int((effect as Dictionary).get("remaining_turns", 0)))
+
+
+static func shield_line_for(unit) -> String:
+	var remaining := shield_remaining(unit)
+	if remaining <= 0:
+		return ""
+	return "画地为牢 · 剩 %d 回合（无法被选中 · 免疫伤害）" % remaining
+
+
 static func for_unit(config, unit) -> Dictionary:
 	var piece: Dictionary = {}
 	if config != null:
@@ -112,6 +134,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"traits": unit.traits,
 		"keyword_stacks": unit.keyword_stacks,
 		"transform_line": transform_line,
+		"shield_line": shield_line_for(unit),
 	})
 
 
@@ -224,6 +247,7 @@ static func build(
 		"keyword_stacks": keyword_stacks,
 		"bonus_lines": TEXT.bonus_lines(config, bonuses, ability_bonuses),
 		"transform_line": str(opts.get("transform_line", "")),
+		"shield_line": str(opts.get("shield_line", "")),
 	}
 
 

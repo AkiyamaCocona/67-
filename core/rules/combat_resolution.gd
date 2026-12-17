@@ -19,6 +19,7 @@ extends RefCounted
 
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const UnitDamageScript := preload("res://core/rules/unit_damage.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 
 static func resolve_basic_attack(
@@ -28,8 +29,11 @@ static func resolve_basic_attack(
 	var raw := maxi(0, int(raw_damage))
 	var damage_cut := 0
 	var effective_damage := raw
-	# 圣盾优先：有圣盾时直接交给 UnitDamage 全额挡掉，不触发减伤。
-	if target != null and raw > 0 and not KeywordRulesScript.has_divine_shield(target):
+	var target_immune: bool = target != null \
+		and ProtectionShieldRulesScript.blocks_damage(target)
+	# 圣盾/保护罩优先：直接交给 UnitDamage 全额挡掉，不触发减伤。
+	if target != null and raw > 0 and not target_immune \
+		and not KeywordRulesScript.has_divine_shield(target):
 		# 真伤（定海神针持有者的普攻）跳过关键词减伤；非真伤按目标减伤值减 N。
 		if not true_damage:
 			effective_damage = KeywordRulesScript.reduce_basic_attack_damage(target, raw)
@@ -87,6 +91,7 @@ static func resolve_basic_attack(
 		"damage_cut": damage_cut,
 		"true_damage": true_damage,
 		"blocked": blocked,
+		"immune": bool(hit.get("immune", false)),
 		"shield_broken": bool(hit.get("shield_broken", false)),
 		"reflected": reflected,
 		"reflected_value": reflected_value,

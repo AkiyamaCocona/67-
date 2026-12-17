@@ -33,7 +33,8 @@ static func play(
 	target_hp := -1,
 	bonus_damage := 0,
 	true_damage := false,
-	attack_fx := ""
+	attack_fx := "",
+	shield_immune: Array = []
 ) -> float:
 	if board == null:
 		return 0.0
@@ -62,7 +63,7 @@ static func play(
 		return _play_dinghai_strike(
 			board, attacker_id, attacker, target_id, target_global, target_local,
 			damage, target_size, direction, target_hp, death, death_duration,
-			bonus_damage, true_damage
+			bonus_damage, true_damage, shield_immune
 		)
 	if ranged:
 		return _play_projectile(
@@ -77,7 +78,8 @@ static func play(
 			death,
 			death_duration,
 			bonus_damage,
-			true_damage
+			true_damage,
+			shield_immune
 		)
 	return _play_melee(
 		board,
@@ -93,7 +95,8 @@ static func play(
 		death,
 		death_duration,
 		bonus_damage,
-		true_damage
+		true_damage,
+		shield_immune
 	)
 
 
@@ -113,7 +116,8 @@ static func _play_dinghai_strike(
 	death: bool,
 	death_duration: float,
 	bonus_damage: int,
-	true_damage: bool
+	true_damage: bool,
+	shield_immune: Array = []
 ) -> float:
 	var token := minf(attacker.size.x, attacker.size.y)
 	if token <= 1.0:
@@ -123,7 +127,7 @@ static func _play_dinghai_strike(
 	var impact_cb := func() -> void:
 		_impact(
 			board, target_id, target_global, damage, target_size,
-			target_hp, death, bonus_damage, true_damage
+			target_hp, death, bonus_damage, true_damage, shield_immune
 		)
 	var fx = DINGHAI_STRIKE_FX_SCRIPT.new()
 	fx.name = "DinghaiStrikeFX"
@@ -152,7 +156,8 @@ static func _play_melee(
 	death: bool,
 	death_duration: float,
 	bonus_damage: int,
-	true_damage: bool
+	true_damage: bool,
+	shield_immune: Array = []
 ) -> float:
 	board.begin_unit_animation(attacker_id)
 	var base_position: Vector2 = attacker.position
@@ -180,7 +185,7 @@ static func _play_melee(
 	impact.tween_callback(func() -> void:
 		_impact(
 			board, target_id, target_global, damage, target_size,
-			target_hp, death, bonus_damage, true_damage
+			target_hp, death, bonus_damage, true_damage, shield_immune
 		)
 	)
 	var total := LUNGE_TIME + RETURN_TIME
@@ -201,7 +206,8 @@ static func _play_projectile(
 	death: bool,
 	death_duration: float,
 	bonus_damage: int,
-	true_damage: bool
+	true_damage: bool,
+	shield_immune: Array = []
 ) -> float:
 	var attacker_center: Vector2 = board.unit_global_center(attacker_id)
 	var direction_global := (target_global - attacker_center).normalized()
@@ -238,7 +244,7 @@ static func _play_projectile(
 	tween.tween_callback(func() -> void:
 		_impact(
 			board, target_id, target_global, damage, target_size,
-			target_hp, death, bonus_damage, true_damage
+			target_hp, death, bonus_damage, true_damage, shield_immune
 		)
 	)
 	tween.tween_callback(projectile.queue_free)
@@ -254,8 +260,13 @@ static func _impact(
 	target_hp: int,
 	death: bool,
 	bonus_damage: int,
-	true_damage := false
+	true_damage := false,
+	shield_immune: Array = []
 ) -> void:
+	# 命中帧先给罩内免疫伤害的单位播淡金涟漪（不产生伤害数字/受击）。
+	for immune_id in shield_immune:
+		if board.has_method("pulse_shield_immune"):
+			board.pulse_shield_immune(str(immune_id))
 	# 命中帧才更新 HP 徽记：与红闪/伤害数字同帧，避免松手瞬间先掉血。
 	if target_id != "" and target_hp >= 0:
 		board.apply_unit_hp(target_id, target_hp)

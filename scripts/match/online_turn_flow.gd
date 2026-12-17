@@ -23,6 +23,9 @@ signal cloud_visual_requested(events: Array)
 signal huoyan_visual_requested(events: Array)
 ## 客机收到新快照时，如果房主的七十二变到期，请求本地播放变回动画。
 signal transform_visual_requested(events: Array)
+## 客机收到新快照时，如果房主施放或结束了保护罩（画地为牢），请求本地播放护罩表现。
+## 事件与 state.shield_events 一致：shield_cast / shield_ended（公开信息）。
+signal shield_visual_requested(events: Array)
 ## 重赛意愿变化，main 用它刷新结算层按钮/状态。
 signal rematch_status_changed(status: Dictionary)
 ## 新局已经开始（房主重建完成 / 客机收到 start），main 隐藏结算层并同步。
@@ -66,6 +69,8 @@ const COMMAND_UNLOCK_BENCH := "unlock_bench_slot"
 
 var director = null
 var hud = null
+## 客机最近一次反推攻击里「保护罩免疫伤害」的单位 id（在 attack_visual_requested 前写入）。
+var last_client_attack_immune_units: Array = []
 var _board: Control = null
 var _net = null
 var _host := false

@@ -17,6 +17,7 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const SOURCE_BOARD := "board"
 const SOURCE_BENCH := "bench"
@@ -66,6 +67,8 @@ static func sell_unit(
 
 	var star: int = clampi(int(unit.original_star()), 1, 3)
 	var cell: Vector2i = unit.pos
+	# 被出售的棋子若在护罩内，护罩立即结束。
+	ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "sold")
 	if state.board.unit_at(cell) == unit.battle_unit_id:
 		state.board.remove_at(cell)
 	player.remove_unit(unit.battle_unit_id)

@@ -6,6 +6,7 @@ extends RefCounted
 const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 ## 快照前单位的轻量只读代理：攻击者在同一批次被反伤打死并从快照移除后，
 ## 仍可用公开的射程/宝器信息做表现反推（不执行规则、不改 state）。
@@ -60,6 +61,9 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"rng": int(unit.rng),
 			"transformed": bool(unit.is_transformed()),
 			"attacks_made": int(unit.attacks_made_this_turn),
+			# 公开状态（用于反推保护罩免疫反伤的表现；不新增命令/隐藏信息）。
+			"shielded": bool(unit.has_protection_shield()),
+			"thorns": int(KeywordRulesScript.thorns_value(unit)),
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
@@ -68,6 +72,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var cloud_seq_before := int(state.cloud_seq)
 	var huoyan_seq_before := int(state.huoyan_seq)
 	var transform_seq_before := int(state.transform_seq)
+	var shield_seq_before := int(state.shield_seq)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
@@ -103,11 +108,18 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		and not state.transform_events.is_empty():
 		_f.transform_visual_requested.emit(state.transform_events.duplicate(true))
 
+	if not suppress_visual \
+		and int(state.shield_seq) > shield_seq_before \
+		and not state.shield_events.is_empty():
+		_f.shield_visual_requested.emit(state.shield_events.duplicate(true))
+
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。
 	if not suppress_visual and not ability_played:
 		var inferred := _infer_attack_visual(state, units_before, acted_before)
 		if not inferred.is_empty():
+			_f.last_client_attack_immune_units = \
+				(inferred.get("shield_immune", []) as Array).duplicate()
 			_f.attack_visual_requested.emit(
 				str(inferred.get("attacker", "")),
 				str(inferred.get("target", "")),
@@ -197,6 +209,10 @@ func _infer_attack_from(
 			and str(attacker_info.get("mark_target", "")) == str(target_id):
 			bonus = 2
 		var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
+		var shield_immune: Array = []
+		if bool(attacker_info.get("shielded", false)) \
+			and int(target_info.get("thorns", 0)) > 0:
+			shield_immune.append(attacker_id)
 		return {
 			"attacker": attacker_id,
 			"target": str(target_id),
@@ -205,6 +221,7 @@ func _infer_attack_from(
 			"huoyan_bonus": bonus,
 			"attack_fx": _inferred_attack_fx(attacker, attacker_id, units_before, treasures),
 			"true_damage": _inferred_true_damage(attacker, attacker_id, units_before, treasures),
+			"shield_immune": shield_immune,
 		}
 	return {}
 

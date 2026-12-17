@@ -17,6 +17,7 @@ extends RefCounted
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -172,6 +173,8 @@ static func apply(
 		if not state.board.move(from_cell, cell):
 			return fail(ERR_OCCUPIED)
 		caster.pos = cell
+	# 筋斗云算移动：离开原格时若在护罩内，移动完成后护罩提前结束。
+	ProtectionShieldRulesScript.end_on_leave_cell(state, caster, from_cell, "moved")
 	caster.cloud_used_this_turn = true
 	# 隐身法：使用筋斗云立即破隐（移动本体照常结算）。
 	caster.break_stealth()

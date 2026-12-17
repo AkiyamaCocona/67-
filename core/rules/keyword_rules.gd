@@ -18,6 +18,8 @@ extends RefCounted
 ##   数值按棋子星级由棋子数据 keyword_values_by_star 给出（目涅 1/2/3 星 = 2/4/6）；
 ##   不纳入内卷关键词随机池（保持已确认的五词条等概率不变）。
 
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+
 const FIRST_STRIKE := "first_strike"
 const DIVINE_SHIELD := "divine_shield"
 const TAUNT := "taunt"
@@ -218,11 +220,14 @@ static func reduce_basic_attack_damage(target, amount: int) -> int:
 	return maxi(1, raw - cut)
 
 
-## 嘲讽是否正在生效：拥有且存活、未隐身。
+## 嘲讽是否正在生效：拥有且存活、未隐身、且未被保护罩压制
+## （画地为牢罩内嘲讽失效；读取 payload.nullifies_taunt，缺省 true）。
 static func taunt_active(unit) -> bool:
 	if unit == null or not unit.is_alive():
 		return false
 	if not has_keyword(unit, TAUNT):
+		return false
+	if ProtectionShieldRulesScript.nullifies_taunt(unit):
 		return false
 	return not unit.is_stealthed()
 

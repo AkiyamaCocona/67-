@@ -350,6 +350,10 @@ func test_config_db_loads_treasure_and_cloud_pool_changed() -> void:
 	assert_almost_eq(float((grants[0] as Dictionary).get("chance", 0.0)), 1.0, 0.0001,
 		"test chance is 100%")
 	var pool2: Array = cloud.get("enhancement_pools", {}).get("2", [])
+	assert_eq(pool2.size(), 3, "2-star pool has three entries after huadi")
+	assert_true(pool2.has("monkey_enhance_huadi"), "huadi is the third 2-star enhancement")
+	assert_true(pool2.has("monkey_enhance_santou"), "santou stays in 2-star pool")
+	assert_true(pool2.has("monkey_enhance_dingshen"), "dingshen stays in 2-star pool")
 	assert_false(pool2.has("monkey_enhance_ruyi"), "ruyi removed from 2-star pool")
 	assert_eq(str((treasure.get("visual", {}) as Dictionary).get("attack_fx", "")),
 		"dinghai_strike", "treasure visual carries attack_fx")

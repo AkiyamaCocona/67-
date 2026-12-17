@@ -20,6 +20,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const EFFECT_TRANSFORM := "transform"
 const DEFAULT_TURNS := 3
@@ -114,6 +115,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 	if bool(target.is_hero) or target.is_transformed():
 		return false
 	if state.board == null or state.board.unit_at(target.pos) != target.battle_unit_id:
+		return false
+	# 画地为牢等保护罩：罩内单位不能被任何技能选中（敌我双方均不可选）。
+	if ProtectionShieldRulesScript.blocks_targeting(target):
 		return false
 	if StealthRulesScript.blocks_targeting(caster.side, target, caster):
 		return false

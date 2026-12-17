@@ -9,6 +9,9 @@ const BENCH_SIZE := 8
 var side := ""
 var gold := 0
 var own_turn_index := 0  # 该方自己的第几个回合，从 1 开始；用于经济曲线
+## 本回合该方已施放「画地为牢」类护罩的次数（按阵营计；己方回合开始重置）。
+## 由 ProtectionShieldRules 读写；联机快照可公开/恢复。
+var protection_shield_casts_this_turn := 0
 var shop_level := 1       # 商店星级 1–5
 var shop_upgrade_discount := 0  # 当前星级升级价折扣，升星后清零
 var shop_locked := false  # 整店锁定；回合开始保留一次后自动解锁
@@ -38,6 +41,7 @@ func setup(p_side: String, p_hero_id: String, p_hero_unit_id: String) -> void:
 	hero_id = p_hero_id
 	hero_unit_id = p_hero_unit_id
 	own_turn_index = 0
+	protection_shield_casts_this_turn = 0
 	shop_level = 1
 	shop_upgrade_discount = 0
 	shop_locked = false

@@ -8,6 +8,7 @@ const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 var _m = null
 
@@ -134,13 +135,35 @@ func piece_skill_entries(unit) -> Array:
 		if unit.is_transformed() and QishierRulesScript.is_transform_ability(ability):
 			continue
 		var desc_key := str(ability.get("description_key", ""))
+		var desc := tr(desc_key) if desc_key != "" else ""
 		var cost := 0
 		var detail := "未接入"
 		var subtext := ""
 		var available := true
 		var kind := "enhancement"
 		# 隐身法 / 火眼金睛 / 七十二变等已接入的强化显示费用、状态与标记对象。
-		if StealthRulesScript.has_stealth_effect(ability):
+		if ProtectionShieldRulesScript.is_shield_ability(ability):
+			# 画地为牢（数据驱动：任何 protection_shield 主动强化；绝不显示「未接入」）。
+			# 己方已有罩时禁用并显示「罩剩N」；完整状态放在悬停描述末尾；敌方罩不写进己方栏。
+			cost = maxi(0, int(ability.get("gold_cost", 0)))
+			kind = "shield"
+			var own_shield: Dictionary = ProtectionShieldRulesScript.active_shield(
+				state, str(unit.side)
+			)
+			var shield_code := ""
+			if not own_shield.is_empty():
+				shield_code = ProtectionShieldRulesScript.ERR_SHIELD_EXISTS
+				detail = "罩剩%d" % maxi(0, int(own_shield.get("remaining_turns", 0)))
+				var status_line := shield_status_text(state, own_shield)
+				desc = desc + ("\n" + status_line) if desc != "" else status_line
+			else:
+				shield_code = ProtectionShieldRulesScript.check(state, unit, ability)
+				if shield_code == "" \
+					and ProtectionShieldRulesScript.targets(state, unit, ability).is_empty():
+					shield_code = ProtectionShieldRulesScript.ERR_NO_TARGET
+				detail = shield_detail(shield_code)
+			available = shield_code == ""
+		elif StealthRulesScript.has_stealth_effect(ability):
 			cost = maxi(0, int(ability.get("gold_cost", 0)))
 			if unit.is_stealthed():
 				detail = "隐 %d 回合" % unit.stealth_remaining_turns()
@@ -170,7 +193,7 @@ func piece_skill_entries(unit) -> Array:
 			"id": str(enhancement_id),
 			"name": _m._piece_display_name(ability, str(enhancement_id)),
 			"cost": cost,
-			"desc": tr(desc_key) if desc_key != "" else "",
+			"desc": desc,
 			"detail": detail,
 			"subtext": subtext,
 			"kind": kind,
@@ -228,6 +251,48 @@ func qishier_detail(code: String) -> String:
 			return ""
 		_:
 			return "不可用"
+
+
+## 画地为牢禁用的短状态（罩存在时单独显示「罩剩N」）。
+func shield_detail(code: String) -> String:
+	match code:
+		ProtectionShieldRulesScript.ERR_SHIELD_EXISTS:
+			return "罩仍在场"
+		ProtectionShieldRulesScript.ERR_ALREADY_USED:
+			return "已用"
+		ProtectionShieldRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金币不足"
+		ProtectionShieldRulesScript.ERR_CANNOT_ACT:
+			return "已行动"
+		ProtectionShieldRulesScript.ERR_NO_TARGET, ProtectionShieldRulesScript.ERR_INVALID_TARGET:
+			return "无目标"
+		ProtectionShieldRulesScript.ERR_PENDING_MERGE, ProtectionShieldRulesScript.ERR_PENDING_CHEST:
+			return "请先处理当前选择"
+		ProtectionShieldRulesScript.ERR_NOT_YOUR_TURN, ProtectionShieldRulesScript.ERR_PHASE:
+			return "非我方回合"
+		ProtectionShieldRulesScript.ERR_NO_CASTER, ProtectionShieldRulesScript.ERR_NO_EFFECT:
+			return "不可用"
+		"":
+			return ""
+		_:
+			return "不可用"
+
+
+## 技能栏悬停描述末尾的完整护罩状态：我方护罩 · 剩 N 回合（目标：XX）。
+func shield_status_text(state, shield_info: Dictionary) -> String:
+	var remaining := maxi(0, int(shield_info.get("remaining_turns", 0)))
+	var target_id := str(shield_info.get("target_id", ""))
+	var target_name := target_id
+	if state != null and target_id != "":
+		var target = state.find_unit(target_id)
+		if target != null:
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var data: Dictionary = {}
+			if config != null:
+				data = config.get_hero(str(target.def_id)) if bool(target.is_hero) \
+					else config.get_piece(str(target.def_id))
+			target_name = _m._piece_display_name(data, str(target.def_id))
+	return "我方护罩 · 剩 %d 回合（目标：%s）" % [remaining, target_name]
 
 
 func enhancement_detail(code: String) -> String:

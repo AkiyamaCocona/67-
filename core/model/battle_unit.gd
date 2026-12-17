@@ -160,7 +160,11 @@ func active_treasure_id() -> String:
 
 ## 扣血但不在本批次立即判定死亡：HP≤0 只标记 pending_death，
 ## 由批次结束的死亡检查统一移除；期间吸血仍可回复（可救回）。
+## 护罩内（protection_shield）免疫一切伤害：最终扣血恒为 0。
+## 读取护罩 payload.immune_to_damage（缺省 true，旧数据/恢复默认免疫）。
 func take_damage(amount: int) -> int:
+	if has_protection_shield() and protection_shield_flag("immune_to_damage", true):
+		return 0
 	var applied := maxi(0, amount)
 	hp -= applied
 	if hp <= 0:
@@ -255,6 +259,36 @@ func get_timed_effect(kind: String, active_only := true) -> Dictionary:
 
 func has_timed_effect(kind: String) -> bool:
 	return not get_timed_effect(kind).is_empty()
+
+
+## 通用保护罩（ProtectionShieldRules.EFFECT_KIND = "protection_shield"）：
+## 护罩内免疫一切伤害、不能被普攻/技能选中、嘲讽失效。
+func has_protection_shield() -> bool:
+	return not get_timed_effect("protection_shield").is_empty()
+
+
+func protection_shield_effect() -> Dictionary:
+	return get_timed_effect("protection_shield")
+
+
+## 读取护罩 payload 的布尔字段（不读取规则模块，避免模型层依赖规则层）；
+## 无护罩/无字段时返回 default_value（旧数据/恢复默认 true）。
+func protection_shield_flag(key: String, default_value := true) -> bool:
+	var effect := get_timed_effect("protection_shield")
+	if effect.is_empty():
+		return false
+	var payload_raw = effect.get("payload", {})
+	if typeof(payload_raw) != TYPE_DICTIONARY:
+		return default_value
+	var payload: Dictionary = payload_raw
+	if not payload.has(key):
+		return default_value
+	var value = payload[key]
+	if typeof(value) == TYPE_BOOL:
+		return bool(value)
+	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
+		return int(value) != 0
+	return default_value
 
 
 func remove_timed_effect_by_id(effect_id: int) -> void:

@@ -120,7 +120,19 @@ static func compute(
 		)
 		transform_h = maxf(float(body) + 2.0 * s, transform_measured.y)
 		transform_extra = transform_h + SECTION_GAP * s
-	var chip_top := divider + transform_extra + SECTION_GAP * s
+	# 保护罩（画地为牢）：与七十二变行同一级文本区，可同时出现并自动换行。
+	var shield_line := str(info.get("shield_line", ""))
+	var has_shield := shield_line != ""
+	var shield_top := divider + transform_extra + SECTION_GAP * s
+	var shield_h := 0.0
+	var shield_extra := 0.0
+	if has_shield:
+		var shield_measured := font.get_multiline_string_size(
+			shield_line, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+		)
+		shield_h = maxf(float(body) + 2.0 * s, shield_measured.y)
+		shield_extra = shield_h + SECTION_GAP * s
+	var chip_top := divider + transform_extra + shield_extra + SECTION_GAP * s
 	var col_gap := CHIP_GAP * s
 	var col_w := maxf(1.0, (width - pad * 2.0 - col_gap) * 0.5)
 	var rows_data: Array = info.get("stat_rows", [])
@@ -221,6 +233,10 @@ static func compute(
 		"transform_pos": Vector2(pad, transform_top),
 		"transform_size": Vector2(inner_w, transform_h),
 		"transform_text": transform_line,
+		"has_shield": has_shield,
+		"shield_pos": Vector2(pad, shield_top),
+		"shield_size": Vector2(inner_w, shield_h),
+		"shield_text": shield_line,
 		"chips": chips,
 		"skill_divider": skill_divider,
 		"skill_title_pos": Vector2(pad, skill_title_y),

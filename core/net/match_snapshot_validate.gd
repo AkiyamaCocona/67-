@@ -5,6 +5,7 @@ extends RefCounted
 
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 
 static func is_valid(snapshot: Dictionary) -> bool:
@@ -60,6 +61,11 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		if player_info.has("bench") and not _is_valid_bench(player_info.get("bench")):
 			return false
+		if player_info.has("protection_shield_casts_this_turn"):
+			var shield_casts = player_info.get("protection_shield_casts_this_turn")
+			if not _is_number(shield_casts) \
+				or int(shield_casts) < 0 or int(shield_casts) > 99:
+				return false
 
 	var pending_merge = snapshot.get("pending_merge", {})
 	if typeof(pending_merge) != TYPE_DICTIONARY:
@@ -110,6 +116,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		return false
 	if typeof(snapshot.get("transform_events", [])) != TYPE_ARRAY:
 		return false
+	if not _is_number(snapshot.get("shield_seq", 0)):
+		return false
+	if typeof(snapshot.get("shield_events", [])) != TYPE_ARRAY:
+		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -131,6 +141,7 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		return false
 	var seen_ids: Dictionary = {}
 	var seen_cells: Dictionary = {}
+	var unit_entries: Dictionary = {}
 	for entry in units:
 		if not _is_valid_unit(entry):
 			return false
@@ -138,6 +149,7 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if seen_ids.has(unit_id):
 			return false
 		seen_ids[unit_id] = true
+		unit_entries[unit_id] = entry
 		var pos: Dictionary = entry.get("pos", {})
 		var cell_key := "%d,%d" % [int(pos.get("col", 0)), int(pos.get("row", 0))]
 		if seen_cells.has(cell_key):
@@ -148,7 +160,86 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		snapshot.get("ground_treasures", []), seen_cells
 	):
 		return false
+	if not _is_valid_protection_shields(
+		snapshot.get("protection_shields", []), unit_entries
+	):
+		return false
 
+	return true
+
+
+## 保护罩公开条目：{caster_id, side, owner_side, target_id, target_side, col, row,
+## remaining_turns, max_turns, is_hero_shield, enhancement_id, effect_id}；
+## 目标必须存在于 units 且存活、坐标一致、每目标最多 1 个。
+static func _is_valid_protection_shields(value: Variant, unit_entries: Dictionary) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	var seen_targets: Dictionary = {}
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		var target_id = info.get("target_id", null)
+		if typeof(target_id) != TYPE_STRING or str(target_id) == "" \
+			or str(target_id).length() > 64:
+			return false
+		if seen_targets.has(str(target_id)) or not unit_entries.has(str(target_id)):
+			return false
+		seen_targets[str(target_id)] = true
+		var unit_info: Dictionary = unit_entries[str(target_id)]
+		if not bool(unit_info.get("alive", false)):
+			return false
+		var target_side = info.get("target_side", null)
+		if typeof(target_side) != TYPE_STRING \
+			or not FORMAT.SIDES.has(str(target_side)):
+			return false
+		var unit_side := str(unit_info.get("side", ""))
+		if str(target_side) != unit_side:
+			return false
+		var side = info.get("side", null)
+		if typeof(side) != TYPE_STRING or not FORMAT.SIDES.has(str(side)):
+			return false
+		if str(side) != unit_side:
+			return false
+		var owner_side = info.get("owner_side", null)
+		if typeof(owner_side) != TYPE_STRING \
+			or not FORMAT.SIDES.has(str(owner_side)) \
+			or str(owner_side) != str(side):
+			return false
+		var caster_id = info.get("caster_id", null)
+		if typeof(caster_id) != TYPE_STRING or str(caster_id) == "" \
+			or str(caster_id).length() > 64:
+			return false
+		var col = info.get("col", null)
+		var row = info.get("row", null)
+		if not _is_number(col) or not _is_number(row):
+			return false
+		if int(col) < 0 or int(row) < 0 or int(col) > 255 or int(row) > 255:
+			return false
+		var pos: Dictionary = unit_info.get("pos", {})
+		if int(col) != int(pos.get("col", -1)) or int(row) != int(pos.get("row", -1)):
+			return false
+		var remaining = info.get("remaining_turns", null)
+		var max_turns = info.get("max_turns", null)
+		if not _is_number(remaining) or not _is_number(max_turns):
+			return false
+		var remaining_turns := int(remaining)
+		var max_turns_value := int(max_turns)
+		if remaining_turns < 1 or max_turns_value < remaining_turns \
+			or max_turns_value > ProtectionShieldRulesScript.MAX_TURNS:
+			return false
+		if typeof(info.get("is_hero_shield", null)) != TYPE_BOOL:
+			return false
+		if bool(info.get("is_hero_shield", false)) != bool(unit_info.get("is_hero", false)):
+			return false
+		var enhancement_id = info.get("enhancement_id", null)
+		if typeof(enhancement_id) != TYPE_STRING or str(enhancement_id) == "" \
+			or str(enhancement_id).length() > 64:
+			return false
+		if not _is_number(info.get("effect_id", null)):
+			return false
 	return true
 
 

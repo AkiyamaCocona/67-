@@ -10,9 +10,13 @@ const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_qu
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
 const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
 const TAUNT_HINT_COOLDOWN_MS := 3000
+## 保护罩拦截提示：玩家试图选中被罩棋子 → 罩框亮一下 + 目标旁小字「无法被选中」；3 秒冷却。
+const SHIELD_BLOCKED_TEXT := "无 法 被 选 中"
+const SHIELD_HINT_COOLDOWN_MS := 3000
 
 var _m = null
 var _last_taunt_hint_msec := -TAUNT_HINT_COOLDOWN_MS
+var _last_shield_hint_msec := -SHIELD_HINT_COOLDOWN_MS
 ## 战斗表现队列：攻击/技能/火眼金睛串行播放，避免动画重叠与数值乱序。
 var _queue = null
 
@@ -34,6 +38,10 @@ func is_busy() -> bool:
 func reset() -> void:
 	if is_instance_valid(_m._board):
 		_m._board.clear_transform_reverts()
+	var shield_visuals = _m.get("_shield_visuals")
+	if shield_visuals != null:
+		shield_visuals.reset()
+	_last_shield_hint_msec = -SHIELD_HINT_COOLDOWN_MS
 	if _queue != null:
 		_queue.clear()
 	if is_instance_valid(_m._board):
@@ -182,11 +190,32 @@ func on_unit_attacked(
 	attack_fx := ""
 ) -> void:
 	_m._cancel_result_wait()
+	var immune_units: Array = _current_immune_units()
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus,
-		true_damage, attack_fx
+		true_damage, attack_fx, immune_units
 	)
 	_m._sync_all()
+
+
+## 本地/房主刚发出的普攻：从导演脚本层读取本次被保护罩免疫伤害的单位（只做表现）。
+func _current_immune_units() -> Array:
+	var director = null
+	var local_flow = _m.get("_local_turn_flow")
+	if is_instance_valid(local_flow) and local_flow.director != null:
+		director = local_flow.director
+	else:
+		var online_flow = _m.get("_online_turn_flow")
+		if is_instance_valid(online_flow) and online_flow.director != null:
+			director = online_flow.director
+	if director == null:
+		return []
+	var raw = director.get("last_attack_immune_units")
+	var out: Array = (raw as Array).duplicate() if typeof(raw) == TYPE_ARRAY else []
+	if typeof(raw) == TYPE_ARRAY:
+		# 消费后清零：避免下一次非反伤/失败攻击读到上一次的残留。
+		director.set("last_attack_immune_units", [])
+	return out
 
 
 ## 客机：快照确认后先播攻击动画，再同步 HP/死亡/可行动状态。
@@ -208,9 +237,16 @@ func on_client_attack_visual(
 			var before_hp = target_view.get("hp")
 			if typeof(before_hp) == TYPE_INT or typeof(before_hp) == TYPE_FLOAT:
 				target_hp = maxi(0, int(before_hp) - damage)
+	var immune_units: Array = []
+	var online_flow = _m.get("_online_turn_flow")
+	if is_instance_valid(online_flow):
+		var raw = online_flow.get("last_client_attack_immune_units")
+		if typeof(raw) == TYPE_ARRAY:
+			immune_units = (raw as Array).duplicate()
+		online_flow.last_client_attack_immune_units = []
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
-		true_damage, attack_fx
+		true_damage, attack_fx, immune_units
 	)
 	_m._sync_all()
 
@@ -242,6 +278,7 @@ func _attacker_attack_fx_id(attacker_id: String) -> String:
 
 
 ## 入队一次攻击表现；目标先上数值锁，命中帧由 unit_attack_fx 解锁。
+## shield_immune：命中帧要播保护罩淡金涟漪的单位（反伤被罩免疫等）。
 func _enqueue_attack(
 	attacker_id: String,
 	target_id: String,
@@ -250,7 +287,8 @@ func _enqueue_attack(
 	target_hp: int,
 	huoyan_bonus: int,
 	true_damage := false,
-	attack_fx := ""
+	attack_fx := "",
+	shield_immune: Array = []
 ) -> void:
 	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
 	if hold:
@@ -258,13 +296,22 @@ func _enqueue_attack(
 		# 致命一击即使排在队列后面，也先锁住英雄视图，避免同步提前移除。
 		if target_hp == 0:
 			_m._board.mark_hero_dying(target_id)
+	var immune := shield_immune.duplicate()
 	var play := func() -> float:
 		if not is_instance_valid(_m._board):
 			return 0.0
-		var duration: float = _m._board.play_attack(
-			attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
-			true_damage, attack_fx
-		)
+		var duration: float = 0.0
+		# 兼容旧测试假棋盘：无免疫时保持原 8 参调用。
+		if immune.is_empty():
+			duration = _m._board.play_attack(
+				attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
+				true_damage, attack_fx
+			)
+		else:
+			duration = _m._board.play_attack(
+				attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
+				true_damage, attack_fx, immune
+			)
 		if duration <= 0.0 and hold:
 			_m._board.release_unit(target_id)
 		return duration
@@ -420,6 +467,7 @@ func setup_attack_gesture() -> void:
 	)
 	_m._attack_gesture.attack_requested.connect(on_attack_requested)
 	_m._attack_gesture.attack_blocked_by_taunt.connect(on_attack_blocked_by_taunt)
+	_m._attack_gesture.attack_blocked_by_shield.connect(on_attack_blocked_by_shield)
 
 
 func can_attack_now() -> bool:
@@ -459,6 +507,32 @@ func on_attack_blocked_by_taunt(attacker_id: String, target_id: String) -> void:
 	var center: Vector2 = _m._board.cell_global_center(target.pos)
 	var local: Vector2 = _m.get_global_transform().affine_inverse() * center
 	_m._show_toast_at(TAUNT_HINT_TEXT, local)
+
+
+## 攻击松手落在被保护罩包裹的单位上：不提交攻击；罩框亮一下 + 目标旁小字（3 秒冷却）。
+func on_attack_blocked_by_shield(_attacker_id: String, target_id: String) -> void:
+	on_target_blocked_by_shield(target_id)
+
+
+## 技能松手落在被保护罩包裹的单位上（敌我技能同一反馈）：不提交技能/不扣金。
+func on_target_blocked_by_shield(target_id: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_shield_hint_msec < SHIELD_HINT_COOLDOWN_MS:
+		return
+	var state = _m._current_match_state()
+	if state == null or not is_instance_valid(_m._board):
+		return
+	var target = state.find_unit(target_id)
+	var cell: Vector2i = target.pos if target != null else _m._board.unit_cell(target_id)
+	if cell == Vector2i(-1, -1):
+		return
+	_last_shield_hint_msec = now
+	var shield_visuals = _m.get("_shield_visuals")
+	if shield_visuals != null:
+		shield_visuals.flash_blocked(target_id)
+	var center: Vector2 = _m._board.cell_global_center(cell)
+	var local: Vector2 = _m.get_global_transform().affine_inverse() * center
+	_m._show_toast_at(SHIELD_BLOCKED_TEXT, local)
 
 
 func commit_unit_attack(attacker_id: String, target_id: String) -> bool:

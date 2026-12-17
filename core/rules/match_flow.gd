@@ -17,6 +17,7 @@ const PassiveRulesScript := preload("res://core/rules/passive_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -40,6 +41,7 @@ static func start_match(state, economy: Dictionary = {}) -> void:
 		var player = state.get_player(side)
 		if player != null:
 			player.own_turn_index = 0
+			player.protection_shield_casts_this_turn = 0
 
 	begin_turn(state, economy)
 
@@ -52,6 +54,8 @@ static func begin_turn(state, economy: Dictionary = {}) -> void:
 	if player == null:
 		return
 
+	# 每方每回合护罩施放次数在己方回合开始重置（防护罩提前结束也不返还本回合次数）。
+	player.protection_shield_casts_this_turn = 0
 	for unit in state.units_by_entry(state.active_side):
 		unit.begin_turn()
 
@@ -100,6 +104,7 @@ static func end_turn(
 	# 位于回合结束被动之后、死亡检查之前。
 	var duration_events: Array = DurationRulesScript.tick_turn_end(state, side)
 	var transform_events_this_turn: Array = []
+	var shield_events_this_turn: Array = []
 
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
@@ -107,11 +112,16 @@ static func end_turn(
 		events.append(event)
 	for event in duration_events:
 		events.append(event)
-		if str(event.get("type", "")) == "transform_ended":
+		var duration_type := str(event.get("type", ""))
+		if duration_type == "transform_ended":
 			transform_events_this_turn.append(event)
+		elif duration_type == "shield_ended":
+			shield_events_this_turn.append(event)
 	if not transform_events_this_turn.is_empty():
 		state.transform_events = transform_events_this_turn.duplicate(true)
 		state.transform_seq = int(state.transform_seq) + 1
+	if not shield_events_this_turn.is_empty():
+		ProtectionShieldRulesScript.record_events(state, shield_events_this_turn)
 
 	# T1 未确认：状态 tick 留空接口。
 	check_match_end(state, abilities, treasures, rng)
@@ -162,12 +172,14 @@ static func resolve_deaths(
 				continue
 
 			if unit.is_hero:
+				ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "target_died")
 				unit.alive = false
 				unit.pending_death = false
 				state.set_hero_dead(side)
 				state.clear_marks_targeting(unit.battle_unit_id)
 				continue
 
+			ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "target_died")
 			var deathrattle: Dictionary = TreasureRulesScript.deathrattle_drop(
 				unit, abilities, treasures, rng
 			)

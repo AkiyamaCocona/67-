@@ -8,8 +8,13 @@ extends Control
 
 signal ability_targeted(caster_id: String, ability_id: String, target_id: String)
 signal ability_cancelled
+## 松手落在被保护罩（画地为牢）包裹的单位上（敌我技能同一反馈）：不提交技能。
+signal target_blocked_by_shield(unit_id: String)
+## 画地为牢等需要友方目标的技能点到自己：不提交，可选轻提示。
+signal self_target_attempted(caster_id: String)
 
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 var _board = null
 var _arrow = null
@@ -23,8 +28,10 @@ var _pressed := false
 var _caster_id := ""
 var _ability: Dictionary = {}
 var _targets: Dictionary = {}
-## 可选的目标复核：由调用方按技能类型注入（英雄技能 / 火眼金睛）。
+## 可选的目标复核：由调用方按技能类型注入（英雄技能 / 火眼金睛 / 保护笼等）。
 var _validator: Callable = Callable()
+var _prompt_text := "请选择一个目标"
+var _focus_kind := "skill"
 
 
 func setup(board, arrow, get_state: Callable, can_interact: Callable, focus = null) -> void:
@@ -44,13 +51,16 @@ func is_active() -> bool:
 
 ## targets：cell -> unit_id，由 main 用 AbilityRules.targets() 预先算好。
 ## carry_press：技能按钮上的左键还按着时进入瞄准，直接拉箭并沿用手上这次按压。
+## prompt_text / focus_kind：聚焦层中央提示与高亮语言（画地为牢 = 友方目标暖金框）。
 func begin(
 	caster_id: String,
 	ability: Dictionary,
 	targets: Dictionary,
 	carry_press := false,
 	global_pos := Vector2.ZERO,
-	validator: Callable = Callable()
+	validator: Callable = Callable(),
+	prompt_text := "请选择一个目标",
+	focus_kind := "skill"
 ) -> bool:
 	if _active:
 		cancel()
@@ -62,11 +72,15 @@ func begin(
 	_ability = ability.duplicate(true)
 	_targets = targets.duplicate(true)
 	_validator = validator
+	_prompt_text = prompt_text if prompt_text != "" else "请选择一个目标"
+	_focus_kind = focus_kind if focus_kind != "" else "skill"
 	_active = true
 	_pressed = false
 	_board.set_skill_targets(_targets.keys(), not is_instance_valid(_focus))
 	if is_instance_valid(_focus):
-		_focus.begin("请选择一个目标", _board, _targets.keys(), "skill", _arrow, _targets)
+		_focus.begin(
+			_prompt_text, _board, _targets.keys(), _focus_kind, _arrow, _targets
+		)
 	set_process_input(true)
 	if carry_press:
 		press_at(global_pos)
@@ -106,8 +120,26 @@ func release_at(global_pos: Vector2) -> bool:
 		return false
 	var cell: Vector2i = _board.cell_at_global(global_pos)
 	var target_id := _valid_target_at(cell)
+	if target_id == "":
+		_report_blocked_attempt(cell)
 	_finish_with(target_id)
 	return target_id != ""
+
+
+## 松手在非法目标上：若落在被罩单位上给拦截反馈；画地为牢点到自己在主场景轻提示。
+func _report_blocked_attempt(cell: Vector2i) -> void:
+	var state = _get_state.call()
+	if state == null or not is_instance_valid(_board) or state.board == null:
+		return
+	var unit_id := str(state.board.unit_at(cell))
+	if unit_id != "":
+		var unit = state.find_unit(unit_id)
+		if unit != null and ProtectionShieldRulesScript.blocks_targeting(unit):
+			target_blocked_by_shield.emit(unit_id)
+			return
+	if ProtectionShieldRulesScript.is_shield_ability(_ability):
+		if _board.unit_cell(_caster_id) == cell:
+			self_target_attempted.emit(_caster_id)
 
 
 func _notification(what: int) -> void:

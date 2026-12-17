@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 match_snapshot.gd 的 capture() 调用；不碰节点/RPC/文件。
 
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 
 ## viewer_side 非空时，只带该方自己的商店格/锁定状态（私有信息）。
@@ -39,6 +40,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 			"shop_upgrade_discount": player.shop_upgrade_discount,
 			# 备战席解锁进度与棋盘普通棋子上限是公开信息。
 			"bench_unlocked": player.bench_unlocked_count,
+			# 保护罩（画地为牢）本回合已施放次数：公开规则状态，便于客机校验/显示。
+			"protection_shield_casts_this_turn": int(player.protection_shield_casts_this_turn),
 			# 备战席是公开信息（docs/11）：双方都能看到对方买了什么。
 			# 宝箱本体公开，候选只给宝箱主人（2026-12-10）。
 			"bench": _capture_bench(
@@ -66,6 +69,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"players": players,
 		"units": units,
 		"ground_treasures": _capture_ground_treasures(state.board),
+		# 保护罩（画地为牢等）：公开状态（绑格、剩余完整回合、是否英雄罩）。
+		"protection_shields": _capture_protection_shields(state),
 		"shop_sold_out": sold_out,
 		"pending_merge": state.pending_merge.duplicate(true),
 		"pending_chest": state.pending_chest.duplicate(true),
@@ -79,6 +84,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"huoyan_events": state.huoyan_events.duplicate(true),
 		"transform_seq": state.transform_seq,
 		"transform_events": state.transform_events.duplicate(true),
+		"shield_seq": state.shield_seq,
+		"shield_events": state.shield_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -148,6 +155,32 @@ static func _capture_ground_treasures(board) -> Array:
 			"row": cell.y,
 			"treasure_id": str((entry as Dictionary).get("treasure_id", "")),
 			"enhancements": FORMAT.string_array((entry as Dictionary).get("enhancements", [])),
+		})
+	return out
+
+
+## 活跃保护罩：公开字段 + 绑格坐标（col/row，与 units/ground_treasures 风格一致）。
+static func _capture_protection_shields(state) -> Array:
+	var out: Array = []
+	for raw in ProtectionShieldRulesScript.all_active_shields(state):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var cell_raw = info.get("cell", Vector2i.ZERO)
+		var cell: Vector2i = cell_raw if typeof(cell_raw) == TYPE_VECTOR2I else Vector2i.ZERO
+		out.append({
+			"caster_id": str(info.get("caster_id", "")),
+			"side": str(info.get("side", info.get("owner_side", ""))),
+			"owner_side": str(info.get("owner_side", info.get("side", ""))),
+			"target_id": str(info.get("target_id", "")),
+			"target_side": str(info.get("target_side", "")),
+			"col": cell.x,
+			"row": cell.y,
+			"remaining_turns": int(info.get("remaining_turns", 0)),
+			"max_turns": int(info.get("max_turns", 0)),
+			"is_hero_shield": bool(info.get("is_hero_shield", false)),
+			"enhancement_id": str(info.get("enhancement_id", "")),
+			"effect_id": int(info.get("effect_id", -1)),
 		})
 	return out
 

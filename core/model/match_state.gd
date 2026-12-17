@@ -46,6 +46,9 @@ var huoyan_seq := 0
 ## 最近一次七十二变事件（公开信息；变身 / 变回表现）。
 var transform_events: Array = []
 var transform_seq := 0
+## 最近一次保护罩事件（公开信息：shield_cast / shield_ended；供表现与联机快照）。
+var shield_events: Array = []
+var shield_seq := 0
 ## 全局入场序号分配器（炉石式回合结束 / 持续效果结算顺序）。
 var entry_seq_counter := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
@@ -85,6 +88,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	huoyan_seq = 0
 	transform_events = []
 	transform_seq = 0
+	shield_events = []
+	shield_seq = 0
 	entry_seq_counter = 0
 	deployment = _deployment_from_data(board_data)
 

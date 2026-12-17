@@ -24,6 +24,8 @@ func sync_all() -> void:
 	sync_shop_from_state()
 	sync_bench_from_state()
 	sync_board_units()
+	if _m.get("_shield_visuals") != null:
+		_m._shield_visuals.sync(_m._current_match_state())
 	sync_hero_stars()
 	sync_pending_merge()
 	_m._sync_chest_overlay()

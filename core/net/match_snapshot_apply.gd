@@ -7,6 +7,7 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 
 ## 把快照写进本地镜像状态；失败返回 false，状态保持不变。
@@ -51,6 +52,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 			0,
 			player.bench_unlock_order.size()
 		)
+		player.protection_shield_casts_this_turn = clampi(
+			int(player_info.get("protection_shield_casts_this_turn", 0)), 0, 99
+		)
 		if player_info.has("bench"):
 			_apply_bench(player, player_info.get("bench"))
 		else:
@@ -85,6 +89,10 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var transform_events = snapshot.get("transform_events", [])
 	state.transform_events = transform_events.duplicate(true) \
 		if typeof(transform_events) == TYPE_ARRAY else []
+	state.shield_seq = maxi(0, int(snapshot.get("shield_seq", 0)))
+	var shield_events = snapshot.get("shield_events", [])
+	state.shield_events = shield_events.duplicate(true) \
+		if typeof(shield_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -112,6 +120,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 
 	_rebuild_board(state)
 	_apply_ground_treasures(state, snapshot.get("ground_treasures", []))
+	# 保护罩在单位重建之后再挂回（目标已存活、镜像单位 timed_effects 已清空）。
+	if not _apply_protection_shields(state, snapshot.get("protection_shields", [])):
+		return false
 
 	for side in FORMAT.SIDES:
 		var hero = state.get_hero(side)
@@ -260,6 +271,29 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 			},
 			"damage_taken": 0,
 		})
+
+
+## 恢复公开保护罩列表；任意条目恢复失败返回 false。
+static func _apply_protection_shields(state, values: Variant) -> bool:
+	if typeof(values) != TYPE_ARRAY:
+		return false
+	for raw in values:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var restore := {
+			"caster_id": str(info.get("caster_id", "")),
+			"side": str(info.get("side", info.get("owner_side", ""))),
+			"target_id": str(info.get("target_id", "")),
+			"cell": Vector2i(int(info.get("col", 0)), int(info.get("row", 0))),
+			"remaining_turns": maxi(1, int(info.get("remaining_turns", 1))),
+			"max_turns": maxi(1, int(info.get("max_turns", info.get("remaining_turns", 1)))),
+			"is_hero_shield": bool(info.get("is_hero_shield", false)),
+			"enhancement_id": str(info.get("enhancement_id", "")),
+		}
+		if not ProtectionShieldRulesScript.restore_shield(state, restore):
+			return false
+	return true
 
 
 ## 按快照里的坐标重建占用表；死掉的英雄仍保留在棋盘上。

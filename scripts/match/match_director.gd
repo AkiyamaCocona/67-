@@ -88,6 +88,8 @@ var shop_rng = null
 ## 非商店随机（筋斗云强化等）：与商店抽卡分离，但仍由同一局种子确定。
 var effect_rng = null
 var _last_merge_seq := 0
+## 最近一次普攻中「伤害被保护罩免疫」的单位 id 列表（表现层用；脚本层派生，不进核心/快照）。
+var last_attack_immune_units: Array = []
 
 var _shop = null
 var _roster = null
@@ -149,6 +151,7 @@ func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
 		_shop.setup_shop_pool()
 		_shop.refresh_turn_start(state.active_side)
 	_last_merge_seq = int(state.merge_seq)
+	last_attack_immune_units = []
 	return true
 
 

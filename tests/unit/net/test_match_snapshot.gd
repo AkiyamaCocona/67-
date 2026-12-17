@@ -5,6 +5,53 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")
 const SnapshotScript = preload("res://core/net/match_snapshot.gd")
 const QishierRulesScript = preload("res://core/rules/qishier_rules.gd")
+const ProtectionShieldRulesScript = preload("res://core/rules/protection_shield_rules.gd")
+const MovementRulesScript = preload("res://core/rules/movement_rules.gd")
+
+const HUADI_ID := "monkey_enhance_huadi"
+
+
+func _huadi_ability() -> Dictionary:
+	return {
+		"id": HUADI_ID,
+		"type": "enhancement",
+		"gold_cost": 5,
+		"action_cost": "action",
+		"effects": [{
+			"type": "protection_shield",
+			"duration_turns": 5,
+			"hero_duration_turns": 2,
+			"max_per_side": 1,
+			"casts_per_turn": 1,
+		}],
+	}
+
+
+func _add_shield_fixture(state) -> Dictionary:
+	# 施法猴哥 + 友方普通棋子（4,5）；返回 {monkey, ally}
+	var player = state.get_player("player")
+	player.gold = 100
+	var monkey = BattleUnitScript.new()
+	monkey.setup_from_data("p_huadi", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 2,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
+	}, "player", Vector2i(3, 6), 1)
+	monkey.entry_seq = state.next_entry_seq()
+	monkey.set_enhancements([HUADI_ID])
+	player.add_unit(monkey)
+	assert_true(state.board.place(monkey.battle_unit_id, monkey.pos), "place huadi caster")
+	var ally = BattleUnitScript.new()
+	ally.setup_from_data("p_ally", "ink_blade", {
+		"stats": {"hp": 20, "atk": 4, "mov": 3, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack"],
+	}, "player", Vector2i(4, 5), 1)
+	ally.entry_seq = state.next_entry_seq()
+	player.add_unit(ally)
+	assert_true(state.board.place(ally.battle_unit_id, ally.pos), "place huadi ally")
+	return {"monkey": monkey, "ally": ally}
 
 
 func _hero_def() -> Dictionary:
@@ -710,7 +757,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 19, "snapshot format 19")
+	assert_eq(int(snapshot.get("format", 0)), 20, "snapshot format 20")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -778,3 +825,251 @@ func test_ground_treasure_roundtrip_is_public_and_validated() -> void:
 	var empty_id = snapshot.duplicate(true)
 	empty_id.get("ground_treasures", [])[0]["treasure_id"] = ""
 	assert_false(SnapshotScript.is_valid(empty_id), "empty ground treasure id rejected")
+
+
+func test_protection_shield_state_and_events_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_shield_fixture(state)
+	var monkey = fixture["monkey"]
+	var ally = fixture["ally"]
+	var result: Dictionary = ProtectionShieldRulesScript.apply(
+		state, monkey.battle_unit_id, ally.battle_unit_id, _huadi_ability()
+	)
+	assert_true(bool(result.get("ok", false)), "host shield cast ok")
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("format", 0)), 20, "shield snapshot format 20")
+	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
+	var shields: Array = snapshot.get("protection_shields", [])
+	assert_eq(shields.size(), 1, "one active shield captured")
+	var entry: Dictionary = shields[0]
+	assert_eq(str(entry.get("caster_id", "")), "p_huadi", "caster captured")
+	assert_eq(str(entry.get("side", "")), "player", "owner side captured")
+	assert_eq(str(entry.get("owner_side", "")), "player", "owner_side captured")
+	assert_eq(str(entry.get("target_id", "")), "p_ally", "target captured")
+	assert_eq(str(entry.get("target_side", "")), "player", "target side captured")
+	assert_eq(int(entry.get("col", -1)), 4, "shield col captured")
+	assert_eq(int(entry.get("row", -1)), 5, "shield row captured")
+	assert_eq(int(entry.get("remaining_turns", 0)), 5, "remaining turns captured")
+	assert_eq(int(entry.get("max_turns", 0)), 5, "max turns captured")
+	assert_false(bool(entry.get("is_hero_shield", true)), "normal shield flag captured")
+	assert_eq(str(entry.get("enhancement_id", "")), HUADI_ID, "enhancement id captured")
+	var player_info: Dictionary = snapshot.get("players", {}).get("player", {})
+	assert_eq(int(player_info.get("protection_shield_casts_this_turn", -1)), 1,
+		"casts this turn captured")
+	assert_eq(int(snapshot.get("shield_seq", 0)), 1, "shield seq captured")
+	var shield_events: Array = snapshot.get("shield_events", [])
+	assert_eq(shield_events.size(), 1, "shield events captured")
+	var cast_event: Dictionary = shield_events[0]
+	assert_eq(str(cast_event.get("type", "")), "shield_cast", "cast event type")
+	assert_eq(str(cast_event.get("target_id", "")), "p_ally", "cast event target")
+	assert_eq(cast_event.get("target_cell", Vector2i.ZERO), Vector2i(4, 5),
+		"cast event cell")
+	assert_eq(int(cast_event.get("remaining_turns", 0)), 5, "cast event remaining")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply shield snapshot")
+	var copied_ally = mirror.find_unit("p_ally")
+	assert_true(copied_ally != null and ProtectionShieldRulesScript.is_shielded(copied_ally),
+		"mirror target shielded")
+	assert_true(ProtectionShieldRulesScript.blocks_targeting(copied_ally),
+		"mirror target blocks targeting")
+	var mirror_info: Dictionary = ProtectionShieldRulesScript.active_shield(mirror, "player")
+	assert_eq(str(mirror_info.get("target_id", "")), "p_ally", "mirror active shield target")
+	assert_eq(mirror_info.get("cell", Vector2i.ZERO), Vector2i(4, 5), "mirror shield cell")
+	assert_eq(int(mirror_info.get("remaining_turns", 0)), 5, "mirror shield remaining")
+	assert_false(bool(mirror_info.get("is_hero_shield", true)), "mirror hero flag")
+	assert_eq(str(mirror_info.get("enhancement_id", "")), HUADI_ID, "mirror enhancement")
+	assert_eq(int(mirror.get_player("player").protection_shield_casts_this_turn), 1,
+		"mirror casts copied")
+	assert_eq(int(mirror.shield_seq), 1, "mirror shield seq copied")
+	assert_eq(str((mirror.shield_events[0] as Dictionary).get("type", "")), "shield_cast",
+		"mirror shield event copied")
+
+	# 目标走出罩格（普通移动）：罩提前结束，事件同步；施放次数保持已用。
+	var destination := Vector2i(4, 4)
+	assert_true(MovementRulesScript.move_unit(
+		state.board, ally, destination, {}, state
+	), "host ally moves out of shield cell")
+	assert_eq(ProtectionShieldRulesScript.all_active_shields(state).size(), 0,
+		"host shield ended on move")
+	assert_eq(int(state.shield_seq), 2, "move increments shield seq")
+	var ended_event: Dictionary = state.shield_events[0]
+	assert_eq(str(ended_event.get("type", "")), "shield_ended", "ended event type")
+	assert_eq(str(ended_event.get("reason", "")), "moved", "ended event reason")
+	assert_eq(str(ended_event.get("target_id", "")), "p_ally", "ended event target")
+	assert_eq(int(state.get_player("player").protection_shield_casts_this_turn), 1,
+		"cast count stays consumed after shield ends")
+
+	var after_move := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(after_move), "after-move snapshot valid")
+	assert_eq((after_move.get("protection_shields", []) as Array).size(), 0,
+		"no shields after move")
+	assert_eq(int(after_move.get("shield_seq", 0)), 2, "after-move shield seq")
+	assert_eq(
+		str((((after_move.get("shield_events", []) as Array)[0]) as Dictionary).get("reason", "")),
+		"moved", "after-move ended reason captured"
+	)
+	assert_true(SnapshotScript.apply(after_move, mirror), "apply after-move snapshot")
+	var mirror_after = mirror.find_unit("p_ally")
+	assert_false(ProtectionShieldRulesScript.is_shielded(mirror_after),
+		"mirror stale shield cleared")
+	assert_eq(int(mirror.shield_seq), 2, "mirror after-move seq")
+	assert_eq(int(mirror.get_player("player").protection_shield_casts_this_turn), 1,
+		"mirror cast count stays consumed")
+	assert_eq(
+		str((mirror.shield_events[0] as Dictionary).get("reason", "")),
+		"moved", "mirror ended event reason"
+	)
+
+
+func test_hero_protection_shield_copies_two_turn_duration() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_shield_fixture(state)
+	var monkey = fixture["monkey"]
+	var hero_id := str(state.get_hero("player").battle_unit_id)
+	var result: Dictionary = ProtectionShieldRulesScript.apply(
+		state, monkey.battle_unit_id, hero_id, _huadi_ability()
+	)
+	assert_true(bool(result.get("ok", false)), "hero shield cast ok")
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "hero shield snapshot valid")
+	var entry: Dictionary = (snapshot.get("protection_shields", []) as Array)[0]
+	assert_true(bool(entry.get("is_hero_shield", false)), "hero shield flag captured")
+	assert_eq(int(entry.get("remaining_turns", 0)), 2, "hero shield 2 turns captured")
+	assert_eq(int(entry.get("max_turns", 0)), 2, "hero shield max 2 captured")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply hero shield snapshot")
+	var mirror_hero = mirror.get_hero("player")
+	assert_true(ProtectionShieldRulesScript.is_shielded(mirror_hero), "mirror hero shielded")
+	var mirror_info: Dictionary = ProtectionShieldRulesScript.active_shield_on(mirror, mirror_hero)
+	assert_eq(int(mirror_info.get("remaining_turns", 0)), 2, "mirror hero remaining")
+	assert_true(bool(mirror_info.get("is_hero_shield", false)), "mirror hero flag")
+
+
+func test_invalid_protection_shields_are_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_shield_fixture(state)
+	var monkey = fixture["monkey"]
+	var ally = fixture["ally"]
+	assert_true(bool(ProtectionShieldRulesScript.apply(
+		state, monkey.battle_unit_id, ally.battle_unit_id, _huadi_ability()
+	).get("ok", false)), "shield fixture cast ok")
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "base shield snapshot valid")
+
+	var bad_target = snapshot.duplicate(true)
+	bad_target["protection_shields"][0]["target_id"] = "nobody"
+	assert_false(SnapshotScript.is_valid(bad_target), "unknown shield target rejected")
+
+	var dead_target = snapshot.duplicate(true)
+	for info in dead_target["units"]:
+		if str(info.get("id", "")) == "p_ally":
+			info["alive"] = false
+			info["hp"] = 0
+	assert_false(SnapshotScript.is_valid(dead_target), "dead shield target rejected")
+
+	var bad_side = snapshot.duplicate(true)
+	bad_side["protection_shields"][0]["side"] = "nobody"
+	assert_false(SnapshotScript.is_valid(bad_side), "unknown shield side rejected")
+
+	var bad_owner = snapshot.duplicate(true)
+	bad_owner["protection_shields"][0]["owner_side"] = "enemy"
+	assert_false(SnapshotScript.is_valid(bad_owner), "mismatched owner_side rejected")
+
+	var bad_target_side = snapshot.duplicate(true)
+	bad_target_side["protection_shields"][0]["target_side"] = "enemy"
+	assert_false(SnapshotScript.is_valid(bad_target_side), "mismatched target_side rejected")
+
+	var bad_cell = snapshot.duplicate(true)
+	bad_cell["protection_shields"][0]["col"] = 0
+	assert_false(SnapshotScript.is_valid(bad_cell), "shield cell mismatch rejected")
+
+	var bad_remaining = snapshot.duplicate(true)
+	bad_remaining["protection_shields"][0]["remaining_turns"] = 0
+	assert_false(SnapshotScript.is_valid(bad_remaining), "zero remaining turns rejected")
+
+	var bad_max = snapshot.duplicate(true)
+	bad_max["protection_shields"][0]["max_turns"] = 4
+	assert_false(SnapshotScript.is_valid(bad_max), "max_turns below remaining rejected")
+
+	var too_many = snapshot.duplicate(true)
+	too_many["protection_shields"][0]["remaining_turns"] = 13
+	too_many["protection_shields"][0]["max_turns"] = 13
+	assert_false(SnapshotScript.is_valid(too_many), "remaining over max turns rejected")
+
+	var bad_hero_flag = snapshot.duplicate(true)
+	bad_hero_flag["protection_shields"][0]["is_hero_shield"] = true
+	assert_false(SnapshotScript.is_valid(bad_hero_flag), "normal unit marked hero shield rejected")
+
+	var bad_hero_type = snapshot.duplicate(true)
+	bad_hero_type["protection_shields"][0]["is_hero_shield"] = 1
+	assert_false(SnapshotScript.is_valid(bad_hero_type), "non-bool hero flag rejected")
+
+	var bad_enhancement = snapshot.duplicate(true)
+	bad_enhancement["protection_shields"][0]["enhancement_id"] = ""
+	assert_false(SnapshotScript.is_valid(bad_enhancement), "empty enhancement id rejected")
+
+	var bad_caster = snapshot.duplicate(true)
+	bad_caster["protection_shields"][0]["caster_id"] = 7
+	assert_false(SnapshotScript.is_valid(bad_caster), "non-string caster rejected")
+
+	var bad_effect = snapshot.duplicate(true)
+	bad_effect["protection_shields"][0]["effect_id"] = "x"
+	assert_false(SnapshotScript.is_valid(bad_effect), "non-numeric effect id rejected")
+
+	var missing_field = snapshot.duplicate(true)
+	missing_field["protection_shields"][0].erase("owner_side")
+	assert_false(SnapshotScript.is_valid(missing_field), "missing owner_side rejected")
+
+	var duplicate = snapshot.duplicate(true)
+	duplicate["protection_shields"].append(
+		(snapshot["protection_shields"] as Array)[0].duplicate(true)
+	)
+	assert_false(SnapshotScript.is_valid(duplicate), "duplicate shield target rejected")
+
+	var bad_list = snapshot.duplicate(true)
+	bad_list["protection_shields"] = {}
+	assert_false(SnapshotScript.is_valid(bad_list), "non-array shields rejected")
+
+	var bad_casts = snapshot.duplicate(true)
+	bad_casts["players"]["player"]["protection_shield_casts_this_turn"] = -1
+	assert_false(SnapshotScript.is_valid(bad_casts), "negative shield casts rejected")
+
+	var bad_casts_type = snapshot.duplicate(true)
+	bad_casts_type["players"]["player"]["protection_shield_casts_this_turn"] = "one"
+	assert_false(SnapshotScript.is_valid(bad_casts_type), "non-numeric shield casts rejected")
+
+	var bad_seq = snapshot.duplicate(true)
+	bad_seq["shield_seq"] = "x"
+	assert_false(SnapshotScript.is_valid(bad_seq), "non-numeric shield seq rejected")
+
+	var bad_events = snapshot.duplicate(true)
+	bad_events["shield_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array shield events rejected")
+
+
+func test_stale_shield_is_cleared_when_snapshot_has_none() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var initial := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(initial), "initial snapshot valid")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(initial, mirror), "apply initial snapshot")
+
+	var fixture := _add_shield_fixture(state)
+	assert_true(bool(ProtectionShieldRulesScript.apply(
+		state, fixture["monkey"].battle_unit_id, fixture["ally"].battle_unit_id, _huadi_ability()
+	).get("ok", false)), "cast shield")
+	var shielded := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.apply(shielded, mirror), "apply shielded snapshot")
+	assert_eq(ProtectionShieldRulesScript.all_active_shields(mirror).size(), 1,
+		"mirror has shield before reset")
+	assert_true(SnapshotScript.apply(initial, mirror), "apply older snapshot without shields")
+	assert_eq(ProtectionShieldRulesScript.all_active_shields(mirror).size(), 0,
+		"mirror stale shield cleared")
+	assert_eq(int(mirror.shield_seq), 0, "mirror shield seq reset")
+	assert_eq(mirror.shield_events.size(), 0, "mirror shield events reset")

@@ -19,6 +19,7 @@ const UnitDamageScript := preload("res://core/rules/unit_damage.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -104,6 +105,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 	if not _can_act_now(state, caster):
 		return false
 	if not target.is_alive() or caster.side == target.side:
+		return false
+	# 画地为牢等保护罩：罩内单位不能被任何技能选中（真视等不穿透）。
+	if ProtectionShieldRulesScript.blocks_targeting(target):
 		return false
 	# 隐身法：不能被敌方技能直接指向；己方技能、火眼金睛 truesight 例外。
 	if StealthRulesScript.blocks_targeting(caster.side, target, caster):

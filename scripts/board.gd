@@ -12,6 +12,8 @@ signal selection_cancelled()
 ## 指针进入/离开有棋子的格子（含棋子本体）：只用于介绍框等被动提示层。
 signal unit_hovered(unit_id: String)
 signal unit_hover_ended(unit_id: String)
+## 保护罩免疫伤害表现（反伤打到罩内攻击者等）：只做罩面涟漪，不产生数值/受击。
+signal shield_immune_pulse(unit_id: String)
 
 const BoardStyle := preload("res://scripts/board/board_style.gd")
 const BoardCoordinates := preload("res://scripts/board/board_coordinates.gd")
@@ -458,12 +460,19 @@ func play_attack(
 	target_hp := -1,
 	bonus_damage := 0,
 	true_damage := false,
-	attack_fx := ""
+	attack_fx := "",
+	shield_immune: Array = []
 ) -> float:
 	return _combat_fx.play_attack(
 		attacker_id, target_id, damage, ranged, target_hp, bonus_damage,
-		true_damage, attack_fx
+		true_damage, attack_fx, shield_immune
 	)
+
+
+## 命中帧：给罩内被免疫伤害的单位播淡金涟漪（不飘 -0、不播红闪/横向轻震）。
+func pulse_shield_immune(unit_id: String) -> void:
+	if unit_id != "":
+		shield_immune_pulse.emit(unit_id)
 
 
 ## 火眼金睛表现：眼睛金光 + 金色视线 + 目标金环；返回时长。

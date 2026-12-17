@@ -14,6 +14,7 @@ extends RefCounted
 ## - 只看落点：落点可进入即可，中间格完全无视。
 ## - 1★ 正前 1–2 格；2★ 正前 1–3 格；3★ 前方 3 行 × 3 列（不含自己所在行）。
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const AIRWALK := "airwalk"
 const AIRWALK_LINE_MAX_BY_STAR := [2, 3, 3]
 const AIRWALK_BOX_STAR := 3
@@ -197,15 +198,24 @@ static func can_move_to(board, unit, target: Vector2i) -> bool:
 	return reachable_cells(board, unit).has(target)
 
 
-static func move_unit(board, unit, target: Vector2i, abilities: Dictionary = {}) -> bool:
+## 成功移动后（普通移动 / 凌空）若单位在护罩内则提前结束护罩（移动完成后整座消失）。
+## state 可选：传入时记录公开 shield_events，不传也照常结束单位自身的护罩效果。
+static func move_unit(
+	board, unit, target: Vector2i, abilities: Dictionary = {}, state = null
+) -> bool:
 	if not can_move_to(board, unit, target):
 		return false
+	var from_cell: Vector2i = unit.pos
 	if board.has_ground_treasure(target):
 		var picked: Dictionary = TreasureRulesScript.pickup_ground_treasure(
 			board, unit, target, abilities
 		)
-		return bool(picked.get("ok", false))
+		if not bool(picked.get("ok", false)):
+			return false
+		ProtectionShieldRulesScript.end_on_leave_cell(state, unit, from_cell, "moved")
+		return true
 	if not board.move(unit.pos, target):
 		return false
 	unit.pos = target
+	ProtectionShieldRulesScript.end_on_leave_cell(state, unit, from_cell, "moved")
 	return true

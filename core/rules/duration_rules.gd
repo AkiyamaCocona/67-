@@ -13,6 +13,7 @@ extends RefCounted
 ## - 不碰场景树、输入、网络、文件 IO。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const MAX_TURNS := 12
 
@@ -37,7 +38,7 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 	if state == null:
 		return events
 	for unit in state.units_by_entry():
-		if unit == null or unit.is_hero:
+		if unit == null:
 			continue
 		var expired: Array = []
 		for effect in unit.timed_effects:
@@ -49,6 +50,14 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 			if kind == "mark" and not _mark_target_valid(state, unit, effect):
 				expired.append({"effect": effect, "reason": "invalid_target"})
 				continue
+			# 保护罩：目标死亡 / 离开原格 / 移除时立即结束（含英雄罩）。
+			if kind == ProtectionShieldRulesScript.EFFECT_KIND:
+				var invalid_reason := ProtectionShieldRulesScript.shield_invalid_reason(
+					state, unit, effect
+				)
+				if invalid_reason != "":
+					expired.append({"effect": effect, "reason": invalid_reason})
+					continue
 			if owner_side == ending_side:
 				continue
 			effect["remaining_turns"] = int(effect.get("remaining_turns", 0)) - 1
@@ -80,7 +89,9 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 				})
 				continue
 			unit.remove_timed_effect_by_id(effect_id)
-			if kind == "stealth":
+			if kind == ProtectionShieldRulesScript.EFFECT_KIND:
+				events.append(ProtectionShieldRulesScript.end_event(unit, effect, reason))
+			elif kind == "stealth":
 				events.append({
 					"type": "stealth_expired",
 					"unit_id": str(unit.battle_unit_id),

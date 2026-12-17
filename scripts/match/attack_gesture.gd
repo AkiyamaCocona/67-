@@ -9,10 +9,13 @@ extends Control
 signal attack_requested(attacker_id: String, target_id: String)
 ## 松手的目标本来合法，但射程内有生效嘲讽：给 UI 解释原因，不发起攻击。
 signal attack_blocked_by_taunt(attacker_id: String, target_id: String)
+## 松手落在被保护罩（画地为牢）包裹的单位上：不发起攻击，罩框亮一下 + 小字提示。
+signal attack_blocked_by_shield(attacker_id: String, target_id: String)
 signal attack_cancelled
 
 const HOLD_DELAY := 0.2
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 var _board = null
 var _state = null
@@ -73,13 +76,21 @@ func finish_aim_at(global_pos: Vector2) -> bool:
 	var info := _target_info(global_pos)
 	var target_id := ""
 	var taunt_blocked := false
+	var shield_blocked := false
 	if bool(info.get("valid", false)):
+		target_id = str(info.get("target_id", ""))
+	elif bool(info.get("shield_blocked", false)):
+		shield_blocked = true
 		target_id = str(info.get("target_id", ""))
 	elif bool(info.get("taunt_blocked", false)):
 		taunt_blocked = true
 		target_id = str(info.get("target_id", ""))
 	_stop_aim()
 	if attacker_id != "" and target_id != "":
+		if shield_blocked:
+			attack_blocked_by_shield.emit(attacker_id, target_id)
+			attack_cancelled.emit()
+			return false
 		if taunt_blocked:
 			attack_blocked_by_taunt.emit(attacker_id, target_id)
 			attack_cancelled.emit()
@@ -172,14 +183,17 @@ func _target_info(global_pos: Vector2) -> Dictionary:
 		return {}
 	var attacker = _state.find_unit(_candidate_id)
 	var target = _state.find_unit(target_id)
-	var valid := AttackRulesScript.can_attack(_state, attacker, target, _treasures)
+	var shield_blocked := target != null and ProtectionShieldRulesScript.blocks_targeting(target)
+	var valid := not shield_blocked \
+		and AttackRulesScript.can_attack(_state, attacker, target, _treasures)
 	var taunt_blocked := false
-	if not valid:
+	if not valid and not shield_blocked:
 		taunt_blocked = AttackRulesScript.blocked_by_taunt(_state, attacker, target, _treasures)
 	return {
 		"cell": cell,
 		"target_id": target_id,
 		"valid": valid,
+		"shield_blocked": shield_blocked,
 		"taunt_blocked": taunt_blocked,
 		"center": _board.cell_global_center(cell),
 		"rect": _board.cell_global_rect(cell),

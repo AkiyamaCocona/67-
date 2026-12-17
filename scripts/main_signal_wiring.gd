@@ -27,6 +27,7 @@ func wire_state_updates() -> void:
 		local_director.turn_started.connect(on_turn_started)
 		local_director.match_ended.connect(on_match_ended)
 		local_director.unit_attacked.connect(_m._combat_visuals.on_unit_attacked)
+		local_director.unit_moved.connect(_m._shield_visuals.on_unit_moved)
 		local_director.unit_skill_used.connect(_m._combat_visuals.on_unit_skill_used)
 		local_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		local_director.cloud_used.connect(_m._cloud_wiring.on_used)
@@ -38,6 +39,7 @@ func wire_state_updates() -> void:
 		online_director.turn_started.connect(on_turn_started)
 		online_director.match_ended.connect(on_match_ended)
 		online_director.unit_attacked.connect(_m._combat_visuals.on_unit_attacked)
+		online_director.unit_moved.connect(_m._shield_visuals.on_unit_moved)
 		online_director.unit_skill_used.connect(_m._combat_visuals.on_unit_skill_used)
 		online_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		online_director.cloud_used.connect(_m._cloud_wiring.on_used)
@@ -50,10 +52,14 @@ func wire_state_updates() -> void:
 		_m._online_turn_flow.cloud_visual_requested.connect(_m._cloud_wiring.on_client_visual)
 		_m._online_turn_flow.huoyan_visual_requested.connect(_m._combat_visuals.on_client_huoyan_visual)
 		_m._online_turn_flow.transform_visual_requested.connect(_m._combat_visuals.on_client_transform_events)
+		_m._online_turn_flow.shield_visual_requested.connect(_m._shield_visuals.on_client_visual)
 		_m._online_turn_flow.rematch_status_changed.connect(_m._result_flow.on_rematch_status_changed)
 		_m._online_turn_flow.rematch_started.connect(_m._result_flow.on_rematch_started)
 		if _m._net != null and not bool(_m._net.is_host()):
 			_m._net.match_snapshot_received.connect(on_snapshot)
+	if is_instance_valid(_m._board) and _m._shield_visuals != null:
+		if not _m._board.shield_immune_pulse.is_connected(_m._shield_visuals.play_immune):
+			_m._board.shield_immune_pulse.connect(_m._shield_visuals.play_immune)
 	_m._combat_visuals.setup_attack_gesture()
 	_m._skill_targeting.setup_skill_target_gesture()
 	_m._sync_all()

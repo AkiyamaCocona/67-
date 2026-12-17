@@ -37,6 +37,12 @@ func refresh(announce := true) -> void:
 		_f._board.set_actionable_units(
 			_f.director.actionable_unit_ids(), _f.director.highlightable_unit_ids()
 		)
+	# 房主收到客机命令或本地操作后刷新：按公开护罩状态/事件同步护罩表现
+	# （客机走 shield_visual_requested → 同一个控制器；不新增命令/快照字段）。
+	var owner = _f.get_parent()
+	if owner != null and owner.has_method("_sync_all") \
+		and owner.get("_shield_visuals") != null:
+		owner._shield_visuals.sync(state)
 
 	if over:
 		_f.hud.show_result(state.winner)
