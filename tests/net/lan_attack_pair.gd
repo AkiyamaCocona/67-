@@ -6,6 +6,7 @@ extends Node
 ## 期望：房主把双方英雄摆到相邻格 → 攻击敌方英雄 → 客机收到 HP 快照；
 ##       定海神针猴哥普攻带减伤关键词的目涅 → 真伤 3（而非减伤后 1）与砸击/白字标记同步；
 ##       攻击者被反伤打死并从快照移除 → 客机仍能从快照前公开信息反推真伤/砸击表现；
+##       风怒猴哥带定海神针连续两次普攻 → 客机两击都推断（第二击 acted 已为 true）且均带真伤/砸击；
 ##       换到客机回合后，客机发 attack_unit 命令 → 房主执行并广播。
 ## 打印 LAN_ATTACK_OK。
 
@@ -30,6 +31,8 @@ var _host_attacked := false
 var _host_normal_attacked := false
 var _host_true_attacked := false
 var _host_thorns_attacked := false
+var _host_wind_first_attacked := false
+var _host_wind_second_attacked := false
 var _host_ended := false
 var _host_finish_wait := 0.0
 var _client_saw_setup := false
@@ -94,6 +97,10 @@ func _host_tick(state, delta: float) -> void:
 		var thorns_munie = _add_piece(
 			state, "enemy", "e_munie_thorns", "mu_nie", Vector2i(6, 4)
 		)
+		var wind_monkey = _add_piece(
+			state, "player", "p_monkey_wind", "monkey_king", Vector2i(0, 5)
+		)
+		_add_piece(state, "enemy", "e_munie_wind", "mu_nie", Vector2i(0, 4))
 		if monkey != null:
 			monkey.equip_treasure(TREASURE_ID)
 		if thorns_monkey != null:
@@ -101,6 +108,9 @@ func _host_tick(state, delta: float) -> void:
 			thorns_monkey.hp = 1
 		if thorns_munie != null:
 			KeywordRulesScript.add_keyword(thorns_munie, "thorns", 2)
+		if wind_monkey != null:
+			wind_monkey.equip_treasure(TREASURE_ID)
+			KeywordRulesScript.add_keyword(wind_monkey, "windfury", 1)
 		state.get_player("player").shop_level = 2
 		_flow._broadcast_snapshot()
 		_flow._refresh()
@@ -164,7 +174,47 @@ func _host_tick(state, delta: float) -> void:
 		print("LAN_ATTACK_HOST_THORNS_ATTACKED mu_hp=%d attacker_removed=true" % mu.hp)
 		return
 
-	if _host_thorns_attacked and not _host_ended and _since_start > 3.6:
+	if _host_thorns_attacked and not _host_wind_first_attacked and _since_start > 3.6:
+		_host_wind_first_attacked = true
+		if not _flow.request_attack_unit("p_monkey_wind", "e_munie_wind"):
+			_fail("host windfury first attack request failed")
+			return
+		var mu = state.find_unit("e_munie_wind")
+		var wind_monkey = state.find_unit("p_monkey_wind")
+		if mu == null or mu.hp != 6:
+			_fail("host windfury first hit should leave mu_nie at 6 hp, got %s"
+				% ("missing" if mu == null else str(mu.hp)))
+			return
+		if wind_monkey == null or wind_monkey.attacks_made_this_turn != 1 \
+			or not wind_monkey.has_acted_this_turn:
+			_fail("host windfury first hit should record attacks_made=1 and acted=true")
+			return
+		print("LAN_ATTACK_HOST_WIND_FIRST mu_hp=%d attacks_made=%d" % [
+			mu.hp, wind_monkey.attacks_made_this_turn
+		])
+		return
+
+	if _host_wind_first_attacked and not _host_wind_second_attacked \
+		and _since_start > 4.0:
+		_host_wind_second_attacked = true
+		if not _flow.request_attack_unit("p_monkey_wind", "e_munie_wind"):
+			_fail("host windfury second attack request failed")
+			return
+		var mu = state.find_unit("e_munie_wind")
+		var wind_monkey = state.find_unit("p_monkey_wind")
+		if mu == null or mu.hp != 3:
+			_fail("host windfury second hit should leave mu_nie at 3 hp, got %s"
+				% ("missing" if mu == null else str(mu.hp)))
+			return
+		if wind_monkey == null or wind_monkey.attacks_made_this_turn != 2:
+			_fail("host windfury second hit should record attacks_made=2")
+			return
+		print("LAN_ATTACK_HOST_WIND_SECOND mu_hp=%d attacks_made=%d" % [
+			mu.hp, wind_monkey.attacks_made_this_turn
+		])
+		return
+
+	if _host_wind_second_attacked and not _host_ended and _since_start > 4.4:
 		_host_ended = true
 		_flow._on_end_turn_pressed()
 		print("LAN_ATTACK_HOST_END_TURN")
@@ -224,9 +274,10 @@ func _client_tick(state) -> void:
 		if _board.hero_cell("enemy") != Vector2i(4, 4) or _board.hero_cell("player") != Vector2i(3, 3):
 			_fail("client board lost hero positions")
 			return
-		# 房主英雄/普通/真伤/反伤致死 + 客机英雄/普通攻击共 6 次本地动画。
-		if _client_attack_visuals < 6:
-			_fail("client should see six attack visuals, got %d" % _client_attack_visuals)
+		# 房主英雄/普通/真伤/反伤致死/风怒两击 + 客机英雄/普通攻击共 8 次本地动画。
+		if _client_attack_visuals != 8:
+			_fail("client should see exactly eight attack visuals, got %d"
+				% _client_attack_visuals)
 			return
 		if not _assert_true_damage_visuals():
 			return
@@ -284,6 +335,15 @@ func _find_visual(attacker_id: String, target_id: String) -> Dictionary:
 	return {}
 
 
+func _find_visuals(attacker_id: String, target_id: String) -> Array:
+	var result: Array = []
+	for event in _client_visual_events:
+		if str(event.get("attacker", "")) == attacker_id \
+			and str(event.get("target", "")) == target_id:
+			result.append(event)
+	return result
+
+
 ## 真伤表现断言：伤害 = ATK（未减伤）；活体攻击者与反伤致死攻击者都带 true_damage + 砸击。
 func _assert_true_damage_visuals() -> bool:
 	var true_visual := _find_visual("p_monkey", "e_munie")
@@ -316,6 +376,24 @@ func _assert_true_damage_visuals() -> bool:
 		_fail("client removed attacker should still infer dinghai_strike, got '%s'"
 			% str(thorns_visual.get("attack_fx", "")))
 		return false
+	var wind_visuals := _find_visuals("p_monkey_wind", "e_munie_wind")
+	if wind_visuals.size() != 2:
+		_fail("client should record both windfury attacks (second hit leaked?), got %d"
+			% wind_visuals.size())
+		return false
+	for index in wind_visuals.size():
+		var wind_visual: Dictionary = wind_visuals[index]
+		if int(wind_visual.get("damage", 0)) != 3:
+			_fail("client windfury hit %d should deal full ATK 3, got %d"
+				% [index + 1, int(wind_visual.get("damage", 0))])
+			return false
+		if not bool(wind_visual.get("true_damage", false)):
+			_fail("client windfury hit %d should flag true_damage=true" % (index + 1))
+			return false
+		if str(wind_visual.get("attack_fx", "")) != "dinghai_strike":
+			_fail("client windfury hit %d should carry dinghai_strike, got '%s'"
+				% [index + 1, str(wind_visual.get("attack_fx", ""))])
+			return false
 	var plain_visual := _find_visual("p_blade", "enemy_hero")
 	if plain_visual.is_empty():
 		_fail("client missing plain attack visual p_blade→enemy_hero")
@@ -372,6 +450,8 @@ func _on_net_error(_code: int, message: String) -> void:
 func _attack_state_complete(state) -> bool:
 	var mu = state.find_unit("e_munie")
 	var thorns_mu = state.find_unit("e_munie_thorns")
+	var wind_mu = state.find_unit("e_munie_wind")
+	var wind_monkey = state.find_unit("p_monkey_wind")
 	return state.get_hero("enemy").hp == 27 \
 		and state.get_hero("player").hp == 29 \
 		and state.find_unit("e_blade") != null \
@@ -382,7 +462,9 @@ func _attack_state_complete(state) -> bool:
 		and state.find_unit("p_monkey").hp == 3 \
 		and state.find_unit("p_monkey_thorns") == null \
 		and mu != null and mu.hp == 6 \
-		and thorns_mu != null and thorns_mu.hp == 6
+		and thorns_mu != null and thorns_mu.hp == 6 \
+		and wind_mu != null and wind_mu.hp == 3 \
+		and wind_monkey != null and wind_monkey.attacks_made_this_turn == 2
 
 
 func _on_peer_left(reason: String) -> void:

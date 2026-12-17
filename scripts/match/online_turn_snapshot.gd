@@ -59,6 +59,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"attack_pattern": str(unit.attack_pattern),
 			"rng": int(unit.rng),
 			"transformed": bool(unit.is_transformed()),
+			"attacks_made": int(unit.attacks_made_this_turn),
 		}
 		acted_before[unit.battle_unit_id] = bool(unit.has_acted_this_turn)
 
@@ -127,7 +128,7 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 			continue
 		var live_id := str(attacker.battle_unit_id)
 		live_ids[live_id] = true
-		if not attacker.has_acted_this_turn or bool(acted_before.get(live_id, false)):
+		if not _attacked_this_snapshot(attacker, live_id, units_before, acted_before):
 			continue
 		var inferred := _infer_attack_from(
 			attacker, live_id, state, units_before, treasures, false
@@ -135,12 +136,13 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 		if not inferred.is_empty():
 			return inferred
 	# 攻击者被反伤等同一批次效果打死并被快照移除：退回快照前记录的公开信息反推。
+	# 此时拿不到移除后的 attacks_made，不再按 acted 过滤（风怒第二击前 acted 已是 true）。
 	for before_id in units_before:
 		var before_info = units_before[before_id]
 		if typeof(before_info) != TYPE_DICTIONARY:
 			continue
 		var attacker_id := str(before_id)
-		if live_ids.has(attacker_id) or bool(acted_before.get(attacker_id, false)):
+		if live_ids.has(attacker_id):
 			continue
 		var proxy = _before_unit(attacker_id, before_info)
 		var inferred := _infer_attack_from(
@@ -149,6 +151,18 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 		if not inferred.is_empty():
 			return inferred
 	return {}
+
+
+## 本快照是否发生了一次新的普通攻击：优先按公开 attacks_made 的前后变化判断，
+## 风怒第二击时 has_acted_this_turn 早已是 true，只看 acted 变化会漏掉；
+## 缺少 attacks_made 的旧调用/旧数据退回 acted 变化。
+func _attacked_this_snapshot(
+	attacker, attacker_id: String, units_before: Dictionary, acted_before: Dictionary
+) -> bool:
+	var before_info: Dictionary = units_before.get(attacker_id, {})
+	if before_info.has("attacks_made"):
+		return int(attacker.attacks_made_this_turn) > int(before_info.get("attacks_made", 0))
+	return bool(attacker.has_acted_this_turn) and not bool(acted_before.get(attacker_id, false))
 
 
 ## 单个候选攻击者找本次掉血的敌方目标；require_live_target=true 只用于已移除攻击者兜底，

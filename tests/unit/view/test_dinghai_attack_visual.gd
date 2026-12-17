@@ -463,3 +463,100 @@ func test_on_client_attack_visual_forwards_explicit_true_damage() -> void:
 	assert_true(bool(attack.get("true_damage", false)),
 		"client true_damage signal payload is forwarded to the board")
 	assert_eq(str(attack.get("attack_fx", "")), "dinghai_strike", "strike fx kept")
+
+
+func _windfury_infer(
+	attacks_before: int, attacks_after: int, acted_before: bool,
+	target_before: int, target_after: int
+) -> Dictionary:
+	var state = _state()
+	var monkey = _add_unit(
+		state, "player", "p_monkey", "monkey_king", _monkey_def(), Vector2i(3, 5)
+	)
+	var target = _add_unit(
+		state, "enemy", "e_target", "mu_nie", _target_def(), Vector2i(3, 3)
+	)
+	monkey.treasure_id = TREASURE_ID
+	KeywordRulesScript.add_keyword(monkey, "windfury", 1)
+	monkey.has_acted_this_turn = true
+	monkey.attacks_made_this_turn = attacks_after
+	target.hp = target_after
+	var before := {
+		"p_monkey": {
+			"side": "player", "is_hero": false, "pos": Vector2i(3, 5), "hp": 3,
+			"mark_target": "", "mark_turns": 0, "treasure_id": TREASURE_ID,
+			"attack_pattern": "forward_arc", "rng": 1, "transformed": false,
+			"attacks_made": attacks_before,
+		},
+		"e_target": {
+			"side": "enemy", "is_hero": false, "pos": Vector2i(3, 3), "hp": target_before,
+			"mark_target": "", "mark_turns": 0, "treasure_id": "",
+			"attacks_made": 0,
+		},
+	}
+	var flow = FakeFlow.new()
+	flow.director.treasures = _treasures()
+	var snap = SnapshotScript.new()
+	snap.setup(flow)
+	return snap._infer_attack_visual(
+		state, before, {"p_monkey": acted_before, "e_target": false}
+	)
+
+
+func test_windfury_first_and_second_attacks_both_inferred() -> void:
+	var first := _windfury_infer(0, 1, false, 9, 6)
+	assert_eq(str(first.get("attacker", "")), "p_monkey", "first windfury attack inferred")
+	assert_eq(int(first.get("damage", 0)), 3, "first attack damage from hp delta")
+	assert_true(bool(first.get("true_damage", false)), "first attack infers true damage")
+	assert_eq(str(first.get("attack_fx", "")), "dinghai_strike", "first attack keeps strike fx")
+	var second := _windfury_infer(1, 2, true, 6, 3)
+	assert_eq(str(second.get("attacker", "")), "p_monkey",
+		"second windfury attack inferred even when acted_before is true")
+	assert_eq(int(second.get("damage", 0)), 3, "second attack damage from hp delta")
+	assert_true(bool(second.get("true_damage", false)), "second attack keeps true damage")
+	assert_eq(str(second.get("attack_fx", "")), "dinghai_strike",
+		"second attack keeps strike fx")
+
+
+func test_no_new_attack_count_does_not_reinfer() -> void:
+	var unchanged := _windfury_infer(1, 1, true, 9, 6)
+	assert_true(unchanged.is_empty(),
+		"attacks_made unchanged -> no duplicate attack visual")
+	var moved := _windfury_infer(0, 0, false, 9, 6)
+	assert_true(moved.is_empty(),
+		"acted-only change with attacks_made unchanged is not an attack")
+
+
+func test_removed_windfury_second_attacker_still_inferred() -> void:
+	var state = _state()
+	var target = _add_unit(
+		state, "enemy", "e_target", "mu_nie", _target_def(), Vector2i(3, 3)
+	)
+	target.hp = 3
+	var before := {
+		"p_monkey": {
+			"side": "player", "is_hero": false, "pos": Vector2i(3, 5), "hp": 1,
+			"mark_target": "", "mark_turns": 0, "treasure_id": TREASURE_ID,
+			"attack_pattern": "forward_arc", "rng": 1, "transformed": false,
+			"attacks_made": 1,
+		},
+		"e_target": {
+			"side": "enemy", "is_hero": false, "pos": Vector2i(3, 3), "hp": 6,
+			"mark_target": "", "mark_turns": 0, "treasure_id": "",
+			"attacks_made": 0,
+		},
+	}
+	var flow = FakeFlow.new()
+	flow.director.treasures = _treasures()
+	var snap = SnapshotScript.new()
+	snap.setup(flow)
+	var inferred: Dictionary = snap._infer_attack_visual(
+		state, before, {"p_monkey": true, "e_target": false}
+	)
+	assert_eq(str(inferred.get("attacker", "")), "p_monkey",
+		"removed windfury second attacker inferred")
+	assert_eq(int(inferred.get("damage", 0)), 3, "removed second attack hp delta")
+	assert_true(bool(inferred.get("true_damage", false)),
+		"removed second attacker keeps true damage")
+	assert_eq(str(inferred.get("attack_fx", "")), "dinghai_strike",
+		"removed second attacker keeps strike fx")
