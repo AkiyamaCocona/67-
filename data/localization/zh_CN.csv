@@ -46,7 +46,7 @@ ability.monkey_enhance_fatiang.desc,效果尚未接入。,
 ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body
 ability.monkey_enhance_jingang.desc,效果尚未接入。,
 ability.monkey_enhance_haomao.name,救命毫毛,Life-Saving Hair
-ability.monkey_enhance_haomao.desc,效果尚未接入。,
+ability.monkey_enhance_haomao.desc,被动：一次性免死。只有猴哥本人且是该技能原持有者时生效；受到会使生命降为 0 的伤害时，本次伤害完全抹掉、生命回满（含加成），并立即移到己方备战席空格（下排从左到右、上排从左到右，跳过锁格/占用格），不消耗金币或行动、不触发三合/宝箱，再上阵带召唤失调。圣盾优先挡下时不触发；反伤致死同样触发。触发后本局永久「已失效」；备战席无空格时正常死亡（含亡语）。七十二变复制来的该技能从获得起「无效果」，不触发也不消耗。救下不触发定海神针亡语、不结束其此前施加给别人的护罩；隐身/火眼标记/变身/定身/护罩清空，行动记录重置。激活时若为变身形态，救回的是原身猴哥（原身加成/强化/关键词，复制体变化丢弃）。,
 
 status.burn.name,灼烧,Burn
 status.burn.desc,每回合结束受到法术伤害。,

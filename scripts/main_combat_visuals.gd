@@ -27,6 +27,9 @@ var _last_immobilize_hint_msec := -IMMOBILIZE_HINT_COOLDOWN_MS
 var _last_immobilize_cast_key := ""
 var _last_immobilize_end_unit := ""
 var _last_immobilize_end_msec := -1000
+## 救命毫毛：按公开 haomao_seq 增长只回放一次公开 haomao_events（无新命令/隐藏信息）。
+var _last_haomao_seq := 0
+var _last_haomao_key := ""
 ## 战斗表现队列：攻击/技能/火眼金睛串行播放，避免动画重叠与数值乱序。
 var _queue = null
 
@@ -57,6 +60,10 @@ func reset() -> void:
 	_last_immobilize_cast_key = ""
 	_last_immobilize_end_unit = ""
 	_last_immobilize_end_msec = -1000
+	_last_haomao_seq = 0
+	_last_haomao_key = ""
+	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
+		_m._board.clear_haomao_suppressed()
 	if _queue != null:
 		_queue.clear()
 	if is_instance_valid(_m._board):
@@ -402,6 +409,80 @@ func on_transform_ended(event: Dictionary) -> void:
 		return _m._board.play_transform_revert(unit_id)
 	, estimate)
 	_m._sync_all()
+
+
+## 救命毫毛：由公开 haomao_seq / haomao_events 驱动（房主/单机核心写入，客机随快照到达）。
+## 只读公开状态、不判定致命伤害、不预测；每次状态同步调用，seq 未增长即返回。
+func check_haomao(state) -> void:
+	if state == null:
+		return
+	var raw_seq = state.get("haomao_seq")
+	var seq := int(raw_seq) if raw_seq != null else 0
+	if seq <= _last_haomao_seq:
+		# 重赛/新局把 seq 归零：同步回退计数，下一局的事件才不会被吞。
+		if seq < _last_haomao_seq:
+			_last_haomao_seq = seq
+		return
+	_last_haomao_seq = seq
+	var raw_events = state.get("haomao_events")
+	var events: Array = raw_events if typeof(raw_events) == TYPE_ARRAY else []
+	for event in events:
+		if typeof(event) == TYPE_DICTIONARY:
+			on_haomao_rescue(event, seq)
+
+
+## 单条公开救回事件 → 入队播放救回动画；反伤致死时自然排在该次攻击表现之后。
+## 去重键含 seq + unit_id + from_cell + bench_index，连续不同事件不会被同一 key 吞掉。
+func on_haomao_rescue(event: Dictionary, seq: int) -> void:
+	var kind := str(event.get("type", ""))
+	if kind != "" and kind != "haomao_rescue":
+		return
+	var unit_id := str(event.get("unit_id", ""))
+	if unit_id == "":
+		return
+	var from_cell := _haomao_cell(event.get("from_cell"))
+	if from_cell == Vector2i(-1, -1):
+		return
+	var bench_index := int(event.get("bench_index", -1))
+	var full_hp := maxi(1, int(event.get("full_hp", 1)))
+	var key := "%d|%s|%s|%d" % [seq, unit_id, str(from_cell), bench_index]
+	if key == _last_haomao_key:
+		return
+	_last_haomao_key = key
+	if not is_instance_valid(_m._board) or from_cell == Vector2i(-1, -1):
+		return
+
+	# 命中帧抑制 + 数值锁：等落席帧统一对账，不出现 HP=0 闪帧。
+	if _m._board.has_method("mark_haomao_suppressed"):
+		_m._board.mark_haomao_suppressed(unit_id)
+	if _m._board.has_method("hold_unit"):
+		_m._board.hold_unit(unit_id)
+	var bench_center := _rescue_bench_center(bench_index)
+	_m._cancel_result_wait()
+	_enqueue("haomao", func() -> float:
+		if not is_instance_valid(_m._board) or not _m._board.has_method("play_haomao_rescue"):
+			return 0.0
+		return _m._board.play_haomao_rescue(unit_id, from_cell, full_hp, bench_center)
+	, 1.0)
+
+
+## 公开事件的 from_cell：本地为 Vector2i，快照往返后可能是 [col,row] 或 {col,row}。
+func _haomao_cell(raw) -> Vector2i:
+	if typeof(raw) == TYPE_VECTOR2I:
+		return raw
+	if raw is Array and (raw as Array).size() >= 2:
+		return Vector2i(int(raw[0]), int(raw[1]))
+	if typeof(raw) == TYPE_DICTIONARY:
+		return Vector2i(int(raw.get("col", -1)), int(raw.get("row", -1)))
+	return Vector2i(-1, -1)
+
+
+func _rescue_bench_center(bench_index: int) -> Vector2:
+	var bench = _m.get("_bench")
+	if is_instance_valid(bench) and bench.has_method("slot_global_center"):
+		return bench.slot_global_center(bench_index)
+	var xform: Transform2D = _m.get_global_transform()
+	return xform * (_m.size * 0.5)
 
 
 ## 客机：快照里的公开七十二变事件 → 本地回放同一套变回表现。

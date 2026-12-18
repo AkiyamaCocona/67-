@@ -7,6 +7,7 @@ const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -108,6 +109,19 @@ static func immobilize_line_for(unit) -> String:
 	return "定身术 · 下回合无法行动"
 
 
+## 救命毫毛介绍框一行：无效 / 已失效三态文案，有效或无技能时不显示。
+## 只读公开状态（原主绑定 + spent），不读隐藏信息、不判定致命伤害。
+static func haomao_line_for(unit) -> String:
+	var state := HaomaoRulesScript.state_of(unit)
+	match state:
+		"invalid":
+			return "该技能非原持有者持有，无效果"
+		"spent":
+			return "已失效：本局不再触发"
+		_:
+			return ""
+
+
 ## 纯被动强化（action_quota，如三头六臂）介绍框一行；
 ## 数据驱动按强化声明的类别生成，无此类强化返回空串。
 static func action_quota_line_for(config, unit) -> String:
@@ -188,6 +202,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"shield_line": shield_line_for(unit),
 		"passive_line": action_quota_line_for(config, unit),
 		"immobilize_line": immobilize_line_for(unit),
+		"haomao_line": haomao_line_for(unit),
 	})
 
 
@@ -303,6 +318,7 @@ static func build(
 		"shield_line": str(opts.get("shield_line", "")),
 		"passive_line": str(opts.get("passive_line", "")),
 		"immobilize_line": str(opts.get("immobilize_line", "")),
+		"haomao_line": str(opts.get("haomao_line", "")),
 	}
 
 

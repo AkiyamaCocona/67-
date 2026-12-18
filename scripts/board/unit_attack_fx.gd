@@ -267,28 +267,32 @@ static func _impact(
 	for immune_id in shield_immune:
 		if board.has_method("pulse_shield_immune"):
 			board.pulse_shield_immune(str(immune_id))
+	# 救命毫毛致命拦截：本次伤害被抹掉，命中帧不出伤害数字、不红闪、不写 HP=0。
+	var rescued: bool = board.has_method("is_haomao_suppressed") \
+		and board.is_haomao_suppressed(target_id)
 	# 命中帧才更新 HP 徽记：与红闪/伤害数字同帧，避免松手瞬间先掉血。
-	if target_id != "" and target_hp >= 0:
+	if target_id != "" and target_hp >= 0 and not rescued:
 		board.apply_unit_hp(target_id, target_hp)
 	var intensity := 1.0
-	if target_id != "":
+	if target_id != "" and not rescued:
 		intensity = board.hit_intensity(target_id, damage, target_hp == 0)
 		var target = board.unit_view(target_id)
 		if death and is_instance_valid(target) and target.has_method("play_death"):
 			board.play_hero_death(target_id, target_global, target_hp, target_size)
 		elif is_instance_valid(target) and target.has_method("play_hit"):
 			target.play_hit(intensity)
-	if true_damage:
-		board.spawn_damage_number_at(
-			target_global, damage, target_size, intensity,
-			TRUE_DAMAGE_WHITE, TRUE_DAMAGE_OUTLINE
-		)
-	elif bonus_damage > 0:
-		board.spawn_damage_number_at(
-			target_global, damage, target_size, intensity,
-			HUOYAN_GOLD, HUOYAN_OUTLINE
-		)
-	else:
-		board.spawn_damage_number_at(target_global, damage, target_size, intensity)
+	if not rescued:
+		if true_damage:
+			board.spawn_damage_number_at(
+				target_global, damage, target_size, intensity,
+				TRUE_DAMAGE_WHITE, TRUE_DAMAGE_OUTLINE
+			)
+		elif bonus_damage > 0:
+			board.spawn_damage_number_at(
+				target_global, damage, target_size, intensity,
+				HUOYAN_GOLD, HUOYAN_OUTLINE
+			)
+		else:
+			board.spawn_damage_number_at(target_global, damage, target_size, intensity)
 	if target_id != "":
 		board.release_unit(target_id)

@@ -4,7 +4,15 @@
   "name_key": "ability.monkey_enhance_haomao.name",
   "description_key": "ability.monkey_enhance_haomao.desc",
   "type": "enhancement",
-  "placeholder": true,
   "gold_cost": 0,
+  "action_cost": "none",
+  "effects": [
+    {
+      "type": "bind_origin",
+      "one_shot": true,
+      "full_heal": true,
+      "rescue_to_bench": true
+    }
+  ],
   "visual": { "skill": "somersault_cloud" }
 }

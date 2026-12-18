@@ -6,6 +6,7 @@ extends RefCounted
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 
 
 ## viewer_side 非空时，只带该方自己的商店格/锁定状态（私有信息）。
@@ -93,6 +94,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 定身术（猴哥 2★）：公开状态与事件（目标黄框、连续限制记录均公开，无隐藏信息）。
 		"immobilize_seq": int(state.immobilize_seq),
 		"immobilize_events": state.immobilize_events.duplicate(true),
+		# 救命毫毛（3★）：公开救回事件；状态/绑定随 units 公开，无隐藏信息。
+		"haomao_seq": int(state.haomao_seq),
+		"haomao_events": state.haomao_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -134,6 +138,19 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 			var bench_treasure := str(entry.get("treasure_id", ""))
 			if bench_treasure != "":
 				piece_entry["treasure_id"] = bench_treasure
+			# 救命毫毛救回保管的身份/绑定字段（公开）；普通商店棋子不带。
+			var bench_unit_id := str(entry.get("unit_id", ""))
+			if bench_unit_id != "":
+				piece_entry["unit_id"] = bench_unit_id
+			var bench_entry_seq := int(entry.get("entry_seq", 0))
+			if bench_entry_seq > 0:
+				piece_entry["entry_seq"] = bench_entry_seq
+			var bench_origins = entry.get("enhancement_origins", {})
+			if typeof(bench_origins) == TYPE_DICTIONARY \
+				and not (bench_origins as Dictionary).is_empty():
+				piece_entry["enhancement_origins"] = (bench_origins as Dictionary).duplicate(true)
+			if bool(entry.get("haomao_spent", false)):
+				piece_entry["haomao_spent"] = true
 			out.append(piece_entry)
 		else:
 			out.append({})
@@ -253,6 +270,9 @@ static func _capture_unit(unit) -> Dictionary:
 		"action_skill_used": bool(unit.action_skill_used_this_turn),
 		# 定身术剩余完整回合数（公开；0 = 未被定身）。只做镜像显示，不本地执行规则。
 		"immobilized_turns": ImmobilizeRulesScript.immobilized_turns(unit),
+		# 救命毫毛：绑定原持有者的技能 origin + 三态（公开，客机直接显示）。
+		"enhancement_origins": unit.enhancement_origins.duplicate(true),
+		"haomao_state": HaomaoRulesScript.state_of(unit),
 	}
 	if unit.is_transformed():
 		info["transform"] = unit.transform_info()

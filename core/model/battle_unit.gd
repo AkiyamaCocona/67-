@@ -5,6 +5,8 @@ extends RefCounted
 ## 英雄的 hp/max_hp 是点数（默认 30）；普通单位是普通 HP。
 
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+## 救命毫毛的纯数据判定（unit_id 绑定 / 三态 / 致命拦截标记）；模型层只存数据、不依赖规则层。
+const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
 
 var battle_unit_id := ""
 var def_id := ""
@@ -59,6 +61,14 @@ var enhancements: Array[String] = []
 ## 已装备宝器 id（宝器数据见 data/treasures/）；空字符串 = 未装备。
 ## 七十二变变身期间原宝器挂起、不复制目标宝器（snapshot_form 不含此字段）。
 var treasure_id := ""
+## 需要绑定原持有者的强化：技能 id -> origin unit_id（救命毫毛用）。
+## 原持有者绑定按 unit_id；救回备战席保留原 unit_id，绑定不断。
+var enhancement_origins: Dictionary = {}
+## 救命毫毛是否已触发过（一次性、永久已失效）。
+var haomao_spent := false
+## 本批次致命伤害已被救命毫毛抹掉、等待 MatchFlow.resolve_deaths 前的救回处理。
+var haomao_rescue_pending := false
+var haomao_rescue_from_cell := Vector2i.ZERO
 
 var alive := true
 var has_acted_this_turn := false
@@ -99,6 +109,10 @@ func setup_from_data(
 	ability_bonuses = {}
 	enhancements = []
 	treasure_id = ""
+	enhancement_origins = {}
+	haomao_spent = false
+	haomao_rescue_pending = false
+	haomao_rescue_from_cell = Vector2i.ZERO
 	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
 	move_pattern = str(data.get("move_pattern", "orthogonal"))
 	damage_bonus = float(data.get("damage_bonus", 0.0))
@@ -174,6 +188,14 @@ func take_damage(amount: int) -> int:
 	if has_protection_shield() and protection_shield_flag("immune_to_damage", true):
 		return 0
 	var applied := maxi(0, amount)
+	# 救命毫毛：致命伤害拦截（H1e「致命伤害时」，在 HP 归零前抹掉并回满）。
+	# 只在有效三态（是猴哥本人 + 是原持有者 + 未用过）时触发；圣盾已在 UnitDamage
+	# 层先全额挡掉、保护罩已在上面早退，因此不会走到这里。
+	# 抹掉伤害后返回 0，使 UnitDamage 的 hp_lost = 0（吸血按实际掉血结算为 0）。
+	if applied > 0 and hp > 0 and hp - applied <= 0 \
+		and HaomaoRulesDataScript.can_save(self):
+		HaomaoRulesDataScript.intercept(self)
+		return 0
 	hp -= applied
 	if hp <= 0:
 		pending_death = true
@@ -436,6 +458,8 @@ func snapshot_form() -> Dictionary:
 		"keyword_stacks": keyword_stacks.duplicate(true),
 		"abilities": abilities.duplicate(),
 		"enhancements": enhancements.duplicate(),
+		"enhancement_origins": enhancement_origins.duplicate(true),
+		"haomao_spent": bool(haomao_spent),
 		"move_then_attack": move_then_attack,
 		"action_quotas": action_quotas.duplicate(true),
 	}
@@ -470,10 +494,27 @@ func apply_form_snapshot(snap: Dictionary) -> void:
 	keyword_stacks = raw_stacks.duplicate(true) if typeof(raw_stacks) == TYPE_DICTIONARY else {}
 	abilities = _to_string_array(snap.get("abilities", abilities))
 	set_enhancements(snap.get("enhancements", enhancements))
+	var raw_origins = snap.get("enhancement_origins", enhancement_origins)
+	enhancement_origins = raw_origins.duplicate(true) \
+		if typeof(raw_origins) == TYPE_DICTIONARY else {}
+	haomao_spent = bool(snap.get("haomao_spent", haomao_spent))
 	move_then_attack = bool(snap.get("move_then_attack", move_then_attack))
 	var raw_quotas = snap.get("action_quotas", action_quotas)
 	action_quotas = raw_quotas.duplicate(true) \
 		if typeof(raw_quotas) == TYPE_DICTIONARY else {}
+
+
+## 变身原身的完整形态快照（救命毫毛判定「原身自己的」强化/origin/spent 用）。
+## 不是变身中返回空字典。
+func transform_base_snapshot() -> Dictionary:
+	var effect := get_timed_effect("transform")
+	if effect.is_empty():
+		return {}
+	var payload = effect.get("payload", {})
+	if typeof(payload) != TYPE_DICTIONARY:
+		return {}
+	var base = (payload as Dictionary).get("base_snapshot", {})
+	return base if typeof(base) == TYPE_DICTIONARY else {}
 
 
 func is_transformed() -> bool:

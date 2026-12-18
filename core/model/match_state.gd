@@ -50,9 +50,13 @@ var transform_seq := 0
 var shield_events: Array = []
 var shield_seq := 0
 ## 最近一次定身事件（公开信息：immobilize_cast / immobilize_expired / immobilize_cleared）。
-## 由 ImmobilizeRules 写入；联机 format 22 快照携带，无隐藏信息（契约要求字段）。
+## 由 ImmobilizeRules 写入；联机快照携带（format 23 及以后），无隐藏信息（契约要求字段）。
 var immobilize_events: Array = []
 var immobilize_seq := 0
+## 最近一次救命毫毛救回事件（公开信息：致命拦截 → 移到备战席 → 满血；
+## 由 HaomaoRules 写入；联机 format 23 快照携带，无隐藏信息）。
+var haomao_events: Array = []
+var haomao_seq := 0
 ## 全局入场序号分配器（炉石式回合结束 / 持续效果结算顺序）。
 var entry_seq_counter := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
@@ -96,6 +100,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shield_seq = 0
 	immobilize_events = []
 	immobilize_seq = 0
+	haomao_events = []
+	haomao_seq = 0
 	entry_seq_counter = 0
 	deployment = _deployment_from_data(board_data)
 

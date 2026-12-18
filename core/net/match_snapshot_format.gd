@@ -3,7 +3,7 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 22
+const FORMAT_VERSION := 23
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -13,6 +13,10 @@ const ACTION_QUOTA_CATEGORIES := ["move", "attack", "action_skill"]
 const IMMOBILIZE_EVENT_TYPES := [
 	"immobilize_cast", "immobilize_expired", "immobilize_cleared"
 ]
+## 救命毫毛三态（公开；无技能 = none）。格式 23 新增，均非隐藏信息。
+const HAOMAO_STATES := ["none", "valid", "invalid", "spent"]
+## 救命毫毛公开事件类型（救回 = 致命拦截 → 移到备战席 → 满血）。
+const HAOMAO_EVENT_TYPES := ["haomao_rescue"]
 const UNIT_NUMERIC_FIELDS := [
 	"hp", "max_hp", "atk", "mov", "rng", "rarity", "star", "stealth", "mark_turns",
 	"attacks_made"

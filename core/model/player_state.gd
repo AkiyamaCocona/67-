@@ -263,7 +263,11 @@ func set_bench_piece(
 	enhancements: Array = [],
 	stealth := 0,
 	keywords: Dictionary = {},
-	treasure_id := ""
+	treasure_id := "",
+	unit_id := "",
+	entry_seq := 0,
+	enhancement_origins: Dictionary = {},
+	haomao_spent := false
 ) -> bool:
 	if not is_valid_bench_index(index):
 		return false
@@ -290,6 +294,17 @@ func set_bench_piece(
 	# 宝器（装备 id）；未装备时不写入。
 	if str(treasure_id) != "":
 		entry["treasure_id"] = str(treasure_id)
+	# 救命毫毛救回：保留原 unit_id / entry_seq 与原持有者绑定/已失效状态，
+	# 使再上阵后绑定不断（普通商店棋子不带这些字段）。
+	if str(unit_id) != "":
+		entry["unit_id"] = str(unit_id)
+	if int(entry_seq) > 0:
+		entry["entry_seq"] = int(entry_seq)
+	if typeof(enhancement_origins) == TYPE_DICTIONARY \
+		and not (enhancement_origins as Dictionary).is_empty():
+		entry["enhancement_origins"] = (enhancement_origins as Dictionary).duplicate(true)
+	if bool(haomao_spent):
+		entry["haomao_spent"] = true
 	bench[index] = entry
 	return true
 
@@ -308,6 +323,27 @@ func bench_keywords(index: int) -> Dictionary:
 ## 备战席棋子的隐身剩余半回合数；非棋子/无记录为 0。
 func bench_stealth(index: int) -> int:
 	return maxi(0, int(bench_entry(index).get("stealth", 0)))
+
+
+## 备战席棋子的原 unit_id（救命毫毛救回保留）；普通商店棋子为空。
+func bench_unit_id(index: int) -> String:
+	return str(bench_entry(index).get("unit_id", ""))
+
+
+## 备战席棋子的原入场序号（救命毫毛救回保留）；0 = 未记录。
+func bench_entry_seq(index: int) -> int:
+	return maxi(0, int(bench_entry(index).get("entry_seq", 0)))
+
+
+## 备战席棋子的原持有者绑定：技能 id -> origin unit_id；无记录为空。
+func bench_enhancement_origins(index: int) -> Dictionary:
+	var value = bench_entry(index).get("enhancement_origins", {})
+	return value.duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
+
+
+## 备战席棋子的救命毫毛是否已失效；无记录为 false。
+func bench_haomao_spent(index: int) -> bool:
+	return bool(bench_entry(index).get("haomao_spent", false))
 
 
 func clear_bench() -> void:

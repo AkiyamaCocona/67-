@@ -762,7 +762,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 22, "snapshot format 22")
+	assert_eq(int(snapshot.get("format", 0)), 23, "snapshot format 23")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -844,7 +844,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 22, "shield snapshot format 22")
+	assert_eq(int(snapshot.get("format", 0)), 23, "shield snapshot format 23")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1151,7 +1151,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 22, "santou snapshot format 22")
+	assert_eq(int(mid.get("format", 0)), 23, "santou snapshot format 23")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1469,7 +1469,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 22, "immobilize snapshot format 22")
+	assert_eq(int(snapshot.get("format", 0)), 23, "immobilize snapshot format 23")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1596,3 +1596,164 @@ func test_immobilize_hero_target_roundtrip() -> void:
 	var mirror_hero = mirror.get_hero("enemy")
 	assert_false(mirror_hero.get_timed_effect("immobilize").is_empty(),
 		"mirror hero immobilized effect restored")
+
+
+# ---------------------------------------------------------------------------
+# 救命毫毛（format 23）：公开 origin / 三态 / 救回事件，无隐藏信息
+# ---------------------------------------------------------------------------
+
+const HAOMAO_ID := "monkey_enhance_haomao"
+
+
+func _add_haomao_fixture(state) -> Dictionary:
+	var player = state.get_player("player")
+	player.gold = 100
+	var monkey = BattleUnitScript.new()
+	monkey.setup_from_data("p_haomao", "monkey_king", {
+		"stats": {"hp": 10, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
+	}, "player", Vector2i(2, 6), 3)
+	monkey.entry_seq = state.next_entry_seq()
+	monkey.set_enhancements([HAOMAO_ID])
+	monkey.enhancement_origins = {HAOMAO_ID: "p_haomao"}
+	player.add_unit(monkey)
+	assert_true(state.board.place(monkey.battle_unit_id, monkey.pos), "place haomao monkey")
+	player.set_bench_piece(
+		4, "monkey_king", 3, {}, [HAOMAO_ID], 0, {}, "",
+		"p_saved", 9, {HAOMAO_ID: "p_saved"}, true
+	)
+	state.haomao_seq = 2
+	state.haomao_events = [{
+		"type": "haomao_rescue",
+		"unit_id": "p_saved",
+		"side": "player",
+		"from_cell": Vector2i(3, 5),
+		"bench_index": 4,
+		"full_hp": 40,
+	}]
+	return {"monkey": monkey}
+
+
+func test_haomao_state_and_event_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	_add_haomao_fixture(state)
+	var snapshot := SnapshotScript.capture(state, "enemy")
+	assert_eq(int(snapshot.get("format", 0)), 23, "haomao snapshot format 23")
+	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
+	var info := _find_unit_info(snapshot, "p_haomao")
+	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
+		"p_haomao", "origin captured")
+	assert_eq(str(info.get("haomao_state", "")), "valid", "valid state captured")
+	assert_eq(int(snapshot.get("haomao_seq", 0)), 2, "haomao seq captured")
+	assert_eq((snapshot.get("haomao_events", []) as Array).size(), 1, "haomao events captured")
+	# 备战席是公开信息（含救回保留的身份/绑定），客机按 viewer 也能看到。
+	var bench: Array = (snapshot.get("players", {}) as Dictionary) \
+		.get("player", {}).get("bench", [])
+	var saved_entry: Dictionary = bench[4]
+	assert_eq(str(saved_entry.get("unit_id", "")), "p_saved", "bench rescued unit id public")
+	assert_eq(int(saved_entry.get("entry_seq", 0)), 9, "bench rescued entry seq public")
+	assert_eq(str((saved_entry.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
+		"p_saved", "bench origin public")
+	assert_true(bool(saved_entry.get("haomao_spent", false)), "bench spent public")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply haomao snapshot")
+	var copied = mirror.find_unit("p_haomao")
+	assert_true(copied != null, "haomao unit recreated")
+	if copied != null:
+		assert_eq(str(copied.enhancement_origins.get(HAOMAO_ID, "")), "p_haomao",
+			"origin restored")
+		assert_false(copied.haomao_spent, "valid state means not spent")
+		var mirror_bench = mirror.get_player("player")
+		assert_eq(mirror_bench.bench_unit_id(4), "p_saved", "bench unit id restored")
+		assert_eq(mirror_bench.bench_entry_seq(4), 9, "bench entry seq restored")
+		assert_eq(str(mirror_bench.bench_enhancement_origins(4).get(HAOMAO_ID, "")),
+			"p_saved", "bench origin restored")
+		assert_true(mirror_bench.bench_haomao_spent(4), "bench spent restored")
+	assert_eq(int(mirror.haomao_seq), 2, "mirror seq copied")
+	assert_eq(mirror.haomao_events.size(), 1, "mirror events copied")
+	assert_eq(str((mirror.haomao_events[0] as Dictionary).get("unit_id", "")),
+		"p_saved", "mirror event unit copied")
+	assert_eq((mirror.haomao_events[0] as Dictionary).get("from_cell", Vector2i.ZERO),
+		Vector2i(3, 5), "mirror event from cell copied")
+
+
+func test_haomao_spent_state_restores_spent_flag() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	_add_haomao_fixture(state)
+	# capture 从单位数据计算状态；把单位标记为已失效再捕获以得到公开 spent 状态。
+	state.find_unit("p_haomao").haomao_spent = true
+	var snapshot := SnapshotScript.capture(state)
+	assert_eq(str(_find_unit_info(snapshot, "p_haomao").get("haomao_state", "")),
+		"spent", "spent state captured")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply spent snapshot")
+	assert_true(mirror.find_unit("p_haomao").haomao_spent, "spent flag restored from state")
+
+
+func test_haomao_missing_fields_default_and_clear_stale() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	_add_haomao_fixture(state)
+	var full := SnapshotScript.capture(state)
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with haomao state")
+	assert_true(mirror.find_unit("p_haomao").enhancement_origins.has(HAOMAO_ID),
+		"seeded mirror has origin")
+
+	# 缺省字段兼容：去掉全部救命毫毛字段后仍合法，应用时先清后恢复默认。
+	var stripped := full.duplicate(true)
+	_find_unit_info(stripped, "p_haomao").erase("enhancement_origins")
+	_find_unit_info(stripped, "p_haomao").erase("haomao_state")
+	var stripped_bench: Dictionary = stripped.get("players", {}).get("player", {}).get("bench", [])[4]
+	stripped_bench.erase("unit_id")
+	stripped_bench.erase("entry_seq")
+	stripped_bench.erase("enhancement_origins")
+	stripped_bench.erase("haomao_spent")
+	stripped.erase("haomao_seq")
+	stripped.erase("haomao_events")
+	assert_true(SnapshotScript.is_valid(stripped), "missing haomao fields snapshot valid")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply missing-haomao snapshot")
+	assert_true(mirror.find_unit("p_haomao").enhancement_origins.is_empty(),
+		"stale origin cleared")
+	assert_false(mirror.find_unit("p_haomao").haomao_spent, "stale spent cleared")
+	assert_eq(int(mirror.haomao_seq), 0, "stale haomao seq reset")
+	assert_eq(mirror.haomao_events.size(), 0, "stale haomao events reset")
+
+
+func test_haomao_invalid_fields_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	_add_haomao_fixture(state)
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "base haomao snapshot valid")
+
+	var bad_state := snapshot.duplicate(true)
+	_find_unit_info(bad_state, "p_haomao")["haomao_state"] = "bogus"
+	assert_false(SnapshotScript.is_valid(bad_state), "unknown haomao_state rejected")
+	var bad_state_type := snapshot.duplicate(true)
+	_find_unit_info(bad_state_type, "p_haomao")["haomao_state"] = 1
+	assert_false(SnapshotScript.is_valid(bad_state_type), "non-string haomao_state rejected")
+	var bad_origin := snapshot.duplicate(true)
+	_find_unit_info(bad_origin, "p_haomao")["enhancement_origins"] = {HAOMAO_ID: 7}
+	assert_false(SnapshotScript.is_valid(bad_origin), "non-string origin rejected")
+	var bad_origin_list := snapshot.duplicate(true)
+	_find_unit_info(bad_origin_list, "p_haomao")["enhancement_origins"] = []
+	assert_false(SnapshotScript.is_valid(bad_origin_list), "non-dict origins rejected")
+	var bad_seq := snapshot.duplicate(true)
+	bad_seq["haomao_seq"] = -1
+	assert_false(SnapshotScript.is_valid(bad_seq), "negative haomao_seq rejected")
+	var bad_events := snapshot.duplicate(true)
+	bad_events["haomao_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array haomao events rejected")
+	var bad_event_type := snapshot.duplicate(true)
+	(bad_event_type["haomao_events"] as Array)[0]["type"] = "unknown"
+	assert_false(SnapshotScript.is_valid(bad_event_type), "unknown haomao event rejected")
+	var bad_bench_spent := snapshot.duplicate(true)
+	var bench: Array = bad_bench_spent.get("players", {}).get("player", {}).get("bench", [])
+	(bench[4] as Dictionary)["haomao_spent"] = "yes"
+	assert_false(SnapshotScript.is_valid(bad_bench_spent), "non-bool bench spent rejected")

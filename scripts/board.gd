@@ -140,6 +140,9 @@ var _animated_units: Dictionary = {}
 ## 数值表现锁定：命中表现播完前，状态同步不要覆盖 HP/ATK，也不要移除视图。
 ## unit_id -> 持有计数（同一单位可被多段表现同时持有）。
 var _held_units: Dictionary = {}
+## 救命毫毛救回：本批次致命拦截的单位在命中帧不出伤害数字/不红闪/不写 HP=0。
+## 纯表现标记，由公开救回事件登记；落席表现结束后清除。
+var _haomao_suppressed: Dictionary = {}
 ## 定身状态对账：unit_id -> 剩余完整回合数；用于识别到期/移除并只播一次解除表现。
 var _immobilized_prev: Dictionary = {}
 var _move_targets: Dictionary = {}
@@ -410,6 +413,24 @@ func clear_unit_holds() -> void:
 	_units.clear_unit_holds()
 
 
+## 救命毫毛：登记/查询「命中帧抑制伤害数字与红闪」的单位（纯表现，不改规则）。
+func mark_haomao_suppressed(unit_id: String) -> void:
+	if unit_id != "":
+		_haomao_suppressed[unit_id] = true
+
+
+func is_haomao_suppressed(unit_id: String) -> bool:
+	return bool(_haomao_suppressed.has(unit_id))
+
+
+## 落席/重赛时清除抑制标记，后续攻击恢复正常命中表现。
+func clear_haomao_suppressed(unit_id := "") -> void:
+	if unit_id == "":
+		_haomao_suppressed.clear()
+	else:
+		_haomao_suppressed.erase(unit_id)
+
+
 ## 命中帧直接更新单位生命徽记；权威数值由表现事件携带。
 func apply_unit_hp(unit_id: String, value: int) -> void:
 	_units.apply_unit_hp(unit_id, value)
@@ -497,6 +518,17 @@ func play_immobilize_end(unit_id: String, cell := Vector2i(-1, -1)) -> float:
 	return _combat_fx.play_immobilize_end(unit_id, cell)
 
 
+## 救命毫毛救回表现：致命拦截 → 金毛单弧腾移 → 落席回血；返回总时长。
+## bench_center_global 为备战席目标格中心的屏幕坐标（由主场景提供，棋盘不读备战席）。
+func play_haomao_rescue(
+	unit_id: String,
+	from_cell: Vector2i,
+	full_hp: int,
+	bench_center_global: Vector2
+) -> float:
+	return _combat_fx.play_haomao_rescue(unit_id, from_cell, full_hp, bench_center_global)
+
+
 ## 播放一次技能表现（ink_slash / jade_chime）；返回表现时长。
 func play_skill(
 	caster_id: String,
@@ -561,6 +593,7 @@ func add_ground_fx(node: Node) -> void:
 
 ## 重赛/返回大厅：取消仍在播放的攻击特效并恢复被它带动的棋子视图。
 func clear_attack_fx() -> void:
+	_haomao_suppressed.clear()
 	for layer in [_fx_layer, _ground_fx_layer]:
 		if not is_instance_valid(layer):
 			continue

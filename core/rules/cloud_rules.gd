@@ -24,6 +24,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -198,7 +199,7 @@ static func apply(
 	if player != null and gold_cost > 0:
 		player.gold = maxi(0, int(player.gold) - gold_cost)
 
-	var enhancement_id := _grant_enhancement(caster, ability, rng)
+	var enhancement_id := _grant_enhancement(caster, ability, rng, abilities)
 	# 宝器：任意星级均可按 chance 判定；唯一同名宝器全场最多存在一把。
 	var treasure_grant: Dictionary = TreasureRulesScript.grant_from_cloud(
 		state, caster, ability, treasures, rng
@@ -239,7 +240,9 @@ static func apply(
 
 
 ## 从当前星级、尚未拥有的强化里随机抽 1 个；抽满/无池返回 ""。
-static func _grant_enhancement(caster, ability: Dictionary, rng = null) -> String:
+static func _grant_enhancement(
+	caster, ability: Dictionary, rng = null, abilities: Dictionary = {}
+) -> String:
 	var pools = ability.get("enhancement_pools", {})
 	if typeof(pools) != TYPE_DICTIONARY:
 		return ""
@@ -260,7 +263,14 @@ static func _grant_enhancement(caster, ability: Dictionary, rng = null) -> Strin
 	if rng != null and candidates.size() > 1:
 		index = rng.randi_range(0, candidates.size() - 1)
 	var picked := str(candidates[index])
-	return picked if caster.add_enhancement(picked) else ""
+	if not caster.add_enhancement(picked):
+		return ""
+	# 需要绑定原持有者的强化（如救命毫毛）：获得瞬间记录当前 unit_id。
+	# 数据驱动：由强化 effects 的 bind_origin 效果声明，不按技能 id 判断机制。
+	var granted_def: Dictionary = abilities.get(picked, {})
+	if HaomaoRulesDataScript.binds_origin(granted_def):
+		HaomaoRulesDataScript.record_origin(caster, picked)
+	return picked
 
 
 ## 筋斗云当前星级是否还有可习得的强化（供测试/调试）。

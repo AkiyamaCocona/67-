@@ -12,6 +12,8 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
+const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
+const HaomaoDataScript := preload("res://core/rules/haomao_rules_data.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
 
@@ -147,6 +149,10 @@ func piece_skill_entries(unit) -> Array:
 		var subtext := ""
 		var available := true
 		var kind := "enhancement"
+		# 救命毫毛（绑定原持有者的被动免死）：纯被动行，三态文案来自公开状态；无主动入口。
+		if HaomaoDataScript.binds_origin(ability):
+			entries.append(haomao_entry(unit, ability, str(enhancement_id), desc))
+			continue
 		# 三头六臂等纯被动强化：显示为不可点击的被动行（无价签、不释放、不显示「未接入」）。
 		if EnhancementRulesScript.is_action_quota_ability(ability):
 			entries.append(passive_quota_entry(ability, str(enhancement_id), desc))
@@ -250,6 +256,34 @@ func passive_quota_entry(ability: Dictionary, enhancement_id: String, desc: Stri
 		"subtext": "",
 		"kind": "passive",
 		"passive": true,
+		"available": false,
+	}
+
+
+## 救命毫毛技能行：有效 / 无效果（复制体或非原主）/ 已失效（触发过）。
+## 纯被动：无价签、不可点击、不进入选目标；已失效时灰掉（dimmed）。
+func haomao_entry(unit, ability: Dictionary, enhancement_id: String, desc: String) -> Dictionary:
+	var state := HaomaoRulesScript.state_of(unit)
+	var detail := "有效"
+	var dimmed := false
+	match state:
+		HaomaoDataScript.STATE_INVALID:
+			detail = "无效果"
+		HaomaoDataScript.STATE_SPENT:
+			detail = "已失效"
+			dimmed = true
+		_:
+			detail = "有效"
+	return {
+		"id": enhancement_id,
+		"name": _m._piece_display_name(ability, enhancement_id),
+		"cost": 0,
+		"desc": desc,
+		"detail": detail,
+		"subtext": "",
+		"kind": "passive",
+		"passive": true,
+		"dimmed": dimmed,
 		"available": false,
 	}
 

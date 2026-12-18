@@ -10,6 +10,7 @@ const HUOYAN_FX_SCRIPT := preload("res://scripts/board/huoyan_fx.gd")
 const IMMOBILIZE_FX_SCRIPT := preload("res://scripts/board/immobilize_fx.gd")
 const HERO_DEATH_FX_SCRIPT := preload("res://scripts/board/hero_death_fx.gd")
 const TRANSFORM_REVERT_FX_SCRIPT := preload("res://scripts/board/transform_revert_fx.gd")
+const HAOMAO_RESCUE_FX_SCRIPT := preload("res://scripts/board/haomao_rescue_fx.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 const IMMOBILIZE_EXPIRE_TIME := 0.25
 
@@ -67,6 +68,24 @@ func play_immobilize(caster_id: String, target_id: String, target_cell := Vector
 	var fx = IMMOBILIZE_FX_SCRIPT.new()
 	_b.add_fx(fx)
 	fx.play_cast(_b, caster_global, target_global, cell_size)
+	return float(fx.duration())
+
+
+## 救命毫毛救回：三段 0.9s（拦截 → 金毛单弧 → 落席回血）。
+## 落席帧静默把 HP 徽记刷成 full_hp（不飘字/不红闪），并交还数值锁、清除抑制标记。
+func play_haomao_rescue(
+	unit_id: String, from_cell: Vector2i, full_hp: int, bench_center_global: Vector2
+) -> float:
+	var from_global: Vector2 = _b.cell_global_center(from_cell)
+	var rect: Rect2 = _b.cell_global_rect(from_cell)
+	var cell_size := rect.size.x if rect.size.x > 0.0 else 64.0
+	var fx = HAOMAO_RESCUE_FX_SCRIPT.new()
+	_b.add_fx(fx)
+	fx.play(_b, from_global, bench_center_global, cell_size, func() -> void:
+		_b.apply_unit_hp(unit_id, full_hp)
+		_b.release_unit(unit_id)
+		_b.clear_haomao_suppressed(unit_id)
+	)
 	return float(fx.duration())
 
 
@@ -137,12 +156,16 @@ func play_skill(
 func _on_skill_impact(
 	target_id: String, damage: int, target_hp: int, target_global: Vector2
 ) -> void:
-	if target_hp >= 0:
+	# 救命毫毛致命拦截：本次伤害被抹掉，命中帧不出伤害数字、不红闪、不写 HP。
+	var rescued: bool = _b.has_method("is_haomao_suppressed") \
+		and _b.is_haomao_suppressed(target_id)
+	if target_hp >= 0 and not rescued:
 		_b.apply_unit_hp(target_id, target_hp)
-	play_unit_hit(target_id, damage, target_hp == 0)
-	_b.spawn_damage_number_at(
-		target_global, damage, 72.0, hit_intensity(target_id, damage, target_hp == 0)
-	)
+	if not rescued:
+		play_unit_hit(target_id, damage, target_hp == 0)
+		_b.spawn_damage_number_at(
+			target_global, damage, 72.0, hit_intensity(target_id, damage, target_hp == 0)
+		)
 	_b.release_unit(target_id)
 
 

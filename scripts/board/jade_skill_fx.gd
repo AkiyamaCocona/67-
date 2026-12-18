@@ -96,15 +96,20 @@ func _process(delta: float) -> void:
 func _on_impact() -> void:
 	if _board == null:
 		return
-	# 数值与命中表现同帧：HP 徽记、红闪、伤害数字一起出现。
+	# 救命毫毛致命拦截：本次伤害被抹掉，命中帧不出伤害数字、不红闪。
+	# 与 board_combat_fx._on_skill_impact 同一守卫；只读公开抑制标记，不改规则。
+	var rescued: bool = _board.has_method("is_haomao_suppressed") \
+		and _board.is_haomao_suppressed(_target_id)
+	# HP 徽记照常写满血（玉鸣的 target_hp 为拦截后的满血），不受抑制影响。
 	if _target_hp >= 0:
 		_board.apply_unit_hp(_target_id, _target_hp)
-	var intensity: float = _board.hit_intensity(_target_id, _damage, _honorable)
-	_board.play_unit_hit(_target_id, _damage, _honorable)
-	_board.spawn_damage_number_at(
-		get_global_transform() * _to, _damage, _cell * 1.05,
-		intensity, JADE_LIGHT, Color(0.28, 0.21, 0.10, 0.95)
-	)
+	if not rescued:
+		var intensity: float = _board.hit_intensity(_target_id, _damage, _honorable)
+		_board.play_unit_hit(_target_id, _damage, _honorable)
+		_board.spawn_damage_number_at(
+			get_global_transform() * _to, _damage, _cell * 1.05,
+			intensity, JADE_LIGHT, Color(0.28, 0.21, 0.10, 0.95)
+		)
 	_board.release_unit(_target_id)
 
 

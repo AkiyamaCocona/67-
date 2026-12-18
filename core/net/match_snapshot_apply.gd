@@ -102,6 +102,10 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var immobilize_events = snapshot.get("immobilize_events", [])
 	state.immobilize_events = immobilize_events.duplicate(true) \
 		if typeof(immobilize_events) == TYPE_ARRAY else []
+	state.haomao_seq = maxi(0, int(snapshot.get("haomao_seq", 0)))
+	var haomao_events = snapshot.get("haomao_events", [])
+	state.haomao_events = haomao_events.duplicate(true) \
+		if typeof(haomao_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -118,6 +122,11 @@ static func apply(snapshot: Dictionary, state) -> bool:
 			player.add_unit(unit)
 		_apply_unit(info, unit, state)
 		seen[unit_id] = true
+
+	# 救命毫毛救回只在房主核心执行；客机镜像不跑致命拦截，清除任何残留待办。
+	for unit in state.get_units():
+		if unit != null:
+			unit.haomao_rescue_pending = false
 
 	for side in FORMAT.SIDES:
 		var player = state.get_player(side)
@@ -165,7 +174,11 @@ static func _apply_bench(player, bench: Variant) -> void:
 			entry.get("enhancements", []),
 			maxi(0, int(entry.get("stealth", 0))),
 			bench_keywords if typeof(bench_keywords) == TYPE_DICTIONARY else {},
-			str(entry.get("treasure_id", ""))
+			str(entry.get("treasure_id", "")),
+			str(entry.get("unit_id", "")),
+			maxi(0, int(entry.get("entry_seq", 0))),
+			entry.get("enhancement_origins", {}),
+			bool(entry.get("haomao_spent", false))
 		)
 
 
@@ -236,6 +249,14 @@ static func _apply_unit(info: Dictionary, unit, state) -> void:
 		unit.abilities.append(str(ability))
 	unit.set_enhancements(info.get("enhancements", []))
 	unit.treasure_id = str(info.get("treasure_id", ""))
+	# 救命毫毛：先清后恢复绑定字典；已失效由公开三态推导（客机不执行规则）。
+	unit.enhancement_origins.clear()
+	var origins = info.get("enhancement_origins", {})
+	if typeof(origins) == TYPE_DICTIONARY:
+		for key in (origins as Dictionary):
+			unit.enhancement_origins[str(key)] = str((origins as Dictionary)[key])
+	unit.haomao_spent = str(info.get("haomao_state", "")) == "spent"
+	unit.haomao_rescue_pending = false
 
 	unit.alive = bool(info.get("alive", unit.hp > 0)) and unit.hp > 0
 	unit.has_acted_this_turn = bool(info.get("acted", unit.has_acted_this_turn))

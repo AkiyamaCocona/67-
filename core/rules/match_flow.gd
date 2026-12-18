@@ -19,6 +19,7 @@ const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -169,6 +170,9 @@ static func resolve_deaths(
 	state, abilities: Dictionary = {}, treasures: Dictionary = {}, rng = null
 ) -> Array[String]:
 	var removed: Array[String] = []
+	# 救命毫毛：在死亡检查之前结算致命伤害拦截。被救的单位回满血、离场到备战席，
+	# 因此下面不会把它当死亡处理（不走亡语 / 护罩/定身"目标死亡"清理 / 英雄胜负）。
+	HaomaoRulesScript.resolve_rescues(state)
 	for side in SIDES:
 		var player = state.get_player(side)
 		if player == null:

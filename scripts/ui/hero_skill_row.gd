@@ -18,6 +18,8 @@ var detail := ""
 var subtext := ""
 ## 纯被动行（如三头六臂）：隐藏价签、不可点击释放、不置灰。
 var passive := false
+## 已失效的被动行（救命毫毛触发后）：灰掉、不可点、不可进入选目标。
+var dimmed := false
 
 var _font: Font
 var _ui := 1.0
@@ -39,12 +41,13 @@ func setup(font: Font, skill: Dictionary, ui: float, row_size: Vector2) -> void:
 	detail = str(skill.get("detail", ""))
 	subtext = str(skill.get("subtext", ""))
 	passive = bool(skill.get("passive", false)) or str(skill.get("kind", "")) == "passive"
+	dimmed = bool(skill.get("dimmed", false))
 	_font = font
 	_ui = maxf(0.5, ui)
 
 	name = "SkillRow"
 	focus_mode = Control.FOCUS_NONE
-	mouse_default_cursor_shape = Control.CURSOR_ARROW if passive \
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if passive or dimmed \
 		else Control.CURSOR_POINTING_HAND
 	size = row_size
 	add_theme_stylebox_override("normal", _row_style(ROW_FILL, 0.42, 6))
@@ -112,6 +115,19 @@ func set_nudge_direction(direction: float) -> void:
 
 
 func set_context(affordable: bool, can_act: bool) -> void:
+	if dimmed:
+		# 已失效：灰掉整行文字（不可点、不进入选目标），仍保留悬停描述。
+		if is_instance_valid(_cost_view):
+			_cost_view.visible = false
+		if is_instance_valid(_name_label):
+			_name_label.add_theme_color_override(
+				"font_color", Color(IVORY.r, IVORY.g, IVORY.b, 0.42)
+			)
+		if is_instance_valid(_detail_label):
+			_detail_label.add_theme_color_override(
+				"font_color", Color(GOLD.r, GOLD.g, GOLD.b, 0.42)
+			)
+		return
 	if passive:
 		# 被动行常驻：不随金币/行动置灰，也不显示价签。
 		if is_instance_valid(_cost_view):
@@ -208,6 +224,8 @@ func _layout_children() -> void:
 
 
 func _on_mouse_entered() -> void:
+	if dimmed:
+		return
 	if is_instance_valid(_entrance_tween) and _entrance_tween.is_valid() \
 		and _entrance_tween.is_running():
 		return

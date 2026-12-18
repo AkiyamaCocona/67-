@@ -96,6 +96,12 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 		if pending_merge.has("treasure_id") and not _is_treasure_id(pending_merge.get("treasure_id")):
 			return false
+		if pending_merge.has("enhancement_origins") \
+			and not _is_enhancement_origins(pending_merge.get("enhancement_origins")):
+			return false
+		if pending_merge.has("haomao_spent") \
+			and typeof(pending_merge.get("haomao_spent")) != TYPE_BOOL:
+			return false
 	var pending_chest = snapshot.get("pending_chest", {})
 	if typeof(pending_chest) != TYPE_DICTIONARY:
 		return false
@@ -135,6 +141,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 	if snapshot.has("immobilize_events") \
 		and not _is_immobilize_events(snapshot.get("immobilize_events")):
+		return false
+	# 救命毫毛（format 23）：seq >= 0，救回事件形状校验；字段缺省兼容旧快照。
+	if snapshot.has("haomao_seq"):
+		var haomao_seq = snapshot.get("haomao_seq")
+		if not _is_number(haomao_seq) or int(haomao_seq) < 0:
+			return false
+	if snapshot.has("haomao_events") \
+		and not _is_haomao_events(snapshot.get("haomao_events")):
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -322,6 +336,34 @@ static func _is_valid_bench(bench: Variant) -> bool:
 			return false
 		if value.has("treasure_id") and not _is_treasure_id(value.get("treasure_id")):
 			return false
+		if value.has("unit_id") and typeof(value.get("unit_id")) != TYPE_STRING:
+			return false
+		if value.has("entry_seq"):
+			var seq = value.get("entry_seq")
+			if not _is_number(seq) or int(seq) < 0:
+				return false
+		if value.has("enhancement_origins") \
+			and not _is_enhancement_origins(value.get("enhancement_origins")):
+			return false
+		if value.has("haomao_spent") and typeof(value.get("haomao_spent")) != TYPE_BOOL:
+			return false
+	return true
+
+
+## 原持有者绑定：技能 id -> origin unit_id（字符串 → 字符串，长度受限）。
+static func _is_enhancement_origins(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var entries: Dictionary = value
+	if entries.size() > 32:
+		return false
+	for key in entries:
+		if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
+			return false
+		if str(key).length() > 64:
+			return false
+		if typeof(entries[key]) != TYPE_STRING or str(entries[key]).length() > 64:
+			return false
 	return true
 
 
@@ -419,6 +461,15 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		return false
 	if entry.has("transform") and not _is_transform_info(entry.get("transform")):
 		return false
+	# 救命毫毛：绑定字典与三态（可选字段，缺省兼容旧快照）。
+	if entry.has("enhancement_origins") \
+		and not _is_enhancement_origins(entry.get("enhancement_origins")):
+		return false
+	if entry.has("haomao_state"):
+		var state_value = entry.get("haomao_state")
+		if typeof(state_value) != TYPE_STRING \
+			or not FORMAT.HAOMAO_STATES.has(str(state_value)):
+			return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
 		return false
@@ -563,6 +614,39 @@ static func _is_immobilize_events(value: Variant) -> bool:
 					return false
 		if info.has("is_hero") and typeof(info.get("is_hero")) != TYPE_BOOL:
 			return false
+	return true
+
+
+## 救命毫毛公开救回事件：type / unit_id / side / from_cell / bench_index / full_hp。
+## 缺省字段兼容（不执行规则，只校验形状与取值）。
+static func _is_haomao_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		if not FORMAT.HAOMAO_EVENT_TYPES.has(str(info.get("type", ""))):
+			return false
+		for key in ["unit_id", "side"]:
+			if info.has(key) and typeof(info.get(key)) != TYPE_STRING:
+				return false
+		if info.has("side") and not FORMAT.SIDES.has(str(info.get("side", ""))):
+			return false
+		if info.has("bench_index"):
+			var index = info.get("bench_index")
+			if not _is_number(index) or int(index) < 0 or int(index) > 7:
+				return false
+		if info.has("full_hp"):
+			var full_hp = info.get("full_hp")
+			if not _is_number(full_hp) or int(full_hp) < 0:
+				return false
+		if info.has("from_cell"):
+			var cell = info.get("from_cell")
+			if typeof(cell) != TYPE_VECTOR2I and typeof(cell) != TYPE_DICTIONARY:
+				return false
 	return true
 
 

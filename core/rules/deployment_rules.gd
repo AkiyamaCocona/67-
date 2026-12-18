@@ -147,6 +147,12 @@ static func deploy_from_bench(
 	var stealth: int = player.bench_stealth(bench_index)
 	var keywords: Dictionary = player.bench_keywords(bench_index)
 	var treasure_id: String = player.bench_treasure(bench_index)
+	# 救命毫毛救回的棋子：备战席条目保留原 unit_id / entry_seq / origin / 已失效状态；
+	# 再上阵时沿用原身份，绑定不断。普通商店棋子这些字段为空，照旧生成新 id。
+	var stored_unit_id: String = player.bench_unit_id(bench_index)
+	var stored_entry_seq: int = player.bench_entry_seq(bench_index)
+	var stored_origins: Dictionary = player.bench_enhancement_origins(bench_index)
+	var stored_spent: bool = player.bench_haomao_spent(bench_index)
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -159,12 +165,13 @@ static func deploy_from_bench(
 	if not placement.ok:
 		return placement
 
-	var unit_id := _next_unit_id(player, piece_id)
+	var unit_id := stored_unit_id if stored_unit_id != "" else _next_unit_id(player, piece_id)
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
-		enhancements, stealth, abilities, keywords, treasure_id
+		enhancements, stealth, abilities, keywords, treasure_id,
+		stored_origins, stored_spent
 	)
-	unit.entry_seq = state.next_entry_seq()
+	unit.entry_seq = stored_entry_seq if stored_entry_seq > 0 else state.next_entry_seq()
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)
@@ -249,10 +256,15 @@ static func _make_unit(
 	stealth := 0,
 	abilities: Dictionary = {},
 	keywords: Dictionary = {},
-	treasure_id := ""
+	treasure_id := "",
+	enhancement_origins: Dictionary = {},
+	haomao_spent := false
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
+	# 救回保管的身份/绑定字段：普通部署为空，保持默认新单位。
+	unit.enhancement_origins = enhancement_origins.duplicate(true)
+	unit.haomao_spent = bool(haomao_spent)
 	# 完整关键词状态覆盖；空表示沿用棋子固有词条。
 	if not keywords.is_empty():
 		KeywordRulesScript.restore_keyword_state(unit, keywords)
