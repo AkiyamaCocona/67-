@@ -13,7 +13,7 @@ extends RefCounted
 ## 纯逻辑：不读输入、不碰视图、不执行网络。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
@@ -113,7 +113,8 @@ static func check(state, unit, ability: Dictionary) -> String:
 	# 隐身期间不能续放；到期/破隐后新回合可再放。
 	if unit.is_stealthed():
 		return ERR_ALREADY_STEALTHED
-	if not ActionWindowScript.is_actionable(unit, state.active_side):
+	# 消耗行动技能：默认“已行动不可再放”；独立额度（三头六臂）下用技能额度。
+	if not ActionRulesScript.can_use_action_skill(unit):
 		return ERR_CANNOT_ACT
 	var player = state.get_player(unit.side)
 	if player == null:
@@ -140,7 +141,7 @@ static func apply(state, unit_id: String, ability: Dictionary) -> Dictionary:
 
 	var turns := turns_for(ability)
 	unit.begin_stealth(turns)
-	unit.mark_acted()
+	unit.mark_action_skill_used()
 	return {
 		"ok": true,
 		"error_code": "",

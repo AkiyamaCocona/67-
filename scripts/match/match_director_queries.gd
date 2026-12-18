@@ -75,8 +75,8 @@ func hoverable_unit_ids() -> Array:
 	return _unit_ids_for_active_side()
 
 
-## 可操作单位 = 正常可行动 ∪ 还能追加普攻的单位（风怒第二击 / 移动后攻击）。
-## 追加普攻只让视图保持可点击，移动/技能仍由 ActionWindow 拒绝。
+## 可操作单位 = 正常可行动 ∪ 还能追加普攻的单位（风怒第二击 / 移动后攻击 /
+## 三头六臂剩余普攻额度）。追加普攻只让视图保持可点击，移动/技能仍由对应规则拒绝。
 func _unit_ids_for_active_side() -> Array:
 	var state = _d.state
 	var actionable: Array = ActionWindowScript.get_actionable_units(state.get_units(), state.active_side)

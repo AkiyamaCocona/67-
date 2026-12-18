@@ -238,6 +238,10 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 	unit.huoyan_used_this_turn = bool(
 		info.get("huoyan_used", unit.huoyan_used_this_turn)
 	)
+	# 独立行动额度（三头六臂等）：每次应用都先清空旧值再按快照恢复；
+	# 缺字段的旧快照回退「无额度 / 未用技能」；客机镜像不调用 apply_traits。
+	unit.action_skill_used_this_turn = bool(info.get("action_skill_used", false))
+	_apply_action_quotas(unit, info.get("action_quotas", {}))
 	# 客机镜像只重建当前形态的公开持续效果（不执行规则；宿主快照覆盖）。
 	unit.timed_effects.clear()
 	unit._timed_effect_serial = 0
@@ -271,6 +275,17 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 			},
 			"damage_taken": 0,
 		})
+
+
+## 独立行动额度（三头六臂等）：先清空镜像旧值，再按固定类别恢复为 true 的项。
+static func _apply_action_quotas(unit, value: Variant) -> void:
+	unit.action_quotas.clear()
+	if typeof(value) != TYPE_DICTIONARY:
+		return
+	var quotas: Dictionary = value
+	for category in FORMAT.ACTION_QUOTA_CATEGORIES:
+		if bool(quotas.get(category, false)):
+			unit.action_quotas[category] = true
 
 
 ## 恢复公开保护罩列表；任意条目恢复失败返回 false。

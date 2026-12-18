@@ -240,7 +240,23 @@ static func _capture_unit(unit) -> Dictionary:
 		"mark_target": str(unit.mark_target_id()),
 		"mark_turns": int(unit.mark_remaining_turns()),
 		"huoyan_used": unit.huoyan_used_this_turn,
+		# 独立行动额度（三头六臂等）：公开当前形态拥有哪些类别额度，以及
+		# 本回合是否已用过消耗行动的主动技能额度（客机据此镜像/显示可用状态）。
+		"action_quotas": _capture_action_quotas(unit),
+		"action_skill_used": bool(unit.action_skill_used_this_turn),
 	}
 	if unit.is_transformed():
 		info["transform"] = unit.transform_info()
 	return info
+
+
+## 只捕获固定类别中为 true 的额度；非拥有者返回空字典。
+static func _capture_action_quotas(unit) -> Dictionary:
+	var out: Dictionary = {}
+	var raw = unit.action_quotas
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for category in FORMAT.ACTION_QUOTA_CATEGORIES:
+		if bool((raw as Dictionary).get(category, false)):
+			out[category] = true
+	return out

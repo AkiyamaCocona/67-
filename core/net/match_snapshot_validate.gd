@@ -381,6 +381,10 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		return false
 	if entry.has("cloud_used") and typeof(entry.get("cloud_used")) != TYPE_BOOL:
 		return false
+	if entry.has("action_skill_used") and typeof(entry.get("action_skill_used")) != TYPE_BOOL:
+		return false
+	if entry.has("action_quotas") and not _is_action_quotas(entry.get("action_quotas")):
+		return false
 	if not _is_stealth(entry.get("stealth", 0)):
 		return false
 	if typeof(entry.get("mark_target", "")) != TYPE_STRING:
@@ -421,6 +425,23 @@ static func _is_enhancements(value: Variant) -> bool:
 			return false
 		seen[str(item)] = true
 		if seen.size() > 32:
+			return false
+	return true
+
+
+## 独立行动额度：空字典，或 {move/attack/action_skill: bool}（键名只允许这三个，值必须布尔）。
+static func _is_action_quotas(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var quotas: Dictionary = value
+	if quotas.size() > FORMAT.ACTION_QUOTA_CATEGORIES.size():
+		return false
+	for key in quotas:
+		if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
+			return false
+		if not FORMAT.ACTION_QUOTA_CATEGORIES.has(str(key)):
+			return false
+		if typeof(quotas[key]) != TYPE_BOOL:
 			return false
 	return true
 

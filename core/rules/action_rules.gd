@@ -3,50 +3,184 @@ extends RefCounted
 
 ## 行动规则（H2 已确认部分）：
 ## - 召唤失调：新上阵/新召唤当回合不能行动。
-## - 每回合最多一种行动：移动/普攻/主动技能；未执行称为“未行动”。
+## - 默认每回合最多一种行动：移动/普攻/主动技能；未执行称为“未行动”。
+## - 独立行动额度（通用 effect `action_quota`，如猴哥 2★「三头六臂」）：
+##   若单位持有额度类别，则每回合各类别分别可做一次（顺序任意、逐步实时校验）：
+##   · move：普通移动/凌空 1 次（moved_this_turn 置位后不可再移动；筋斗云不算）；
+##   · attack：普攻仍受风怒上限约束（无风怒 1 次，风怒 2 次）；
+##   · action_skill：消耗行动的主动技能合计 1 次（隐身法/画地为牢/七十二变等）。
+##   不消耗行动的技能（筋斗云/火眼金睛）不占类别额度，行为不变。
+##   `has_acted_this_turn` 仍表示本回合做过任意行动（用于“未行动”判定等）。
+## - 冻结/眩晕（N16）尚未实装，实装后在 _base_ready 预留。
 ## - 默认不反击（反击不在这里实现）。
 ## - 没有速度队列；行动顺序由玩家决定。
+##
+## 本文件是叶子规则模块（不 preload 其他规则），可被 ActionWindow / KeywordRules 等安全依赖。
+
+const ACTION_MOVE := "move"
+const ACTION_ATTACK := "attack"
+const ACTION_SKILL := "action_skill"
+const ACTION_CATEGORIES := [ACTION_MOVE, ACTION_ATTACK, ACTION_SKILL]
+const WINDFURY_TRAIT := "windfury"
 
 
 static func is_summoning_sick(unit) -> bool:
-	return unit != null and unit.entered_board_this_turn
+	return unit != null and bool(unit.entered_board_this_turn)
 
 
-## 单位自身是否还能行动（不检查阵营；阵营由 ActionWindow 检查）。
-static func can_act(unit) -> bool:
+## 单位是否使用独立行动额度（持有 action_quota 声明的类别；如三头六臂）。
+static func uses_separate_quotas(unit) -> bool:
+	if unit == null:
+		return false
+	var raw = unit.action_quotas
+	return typeof(raw) == TYPE_DICTIONARY and not (raw as Dictionary).is_empty()
+
+
+## 单位是否拥有某一类独立行动额度（move / attack / action_skill）。
+static func has_action_quota(unit, category: String) -> bool:
+	if unit == null or category == "":
+		return false
+	var raw = unit.action_quotas
+	if typeof(raw) != TYPE_DICTIONARY:
+		return false
+	return bool((raw as Dictionary).get(category, false))
+
+
+## 基础可行动条件：存活、未召唤失调、在当前行动窗口内（阵营由调用方检查）。
+## 冻结/眩晕（N16）实装后在这里追加拒绝。
+static func _base_ready(unit) -> bool:
 	if unit == null:
 		return false
 	if not unit.is_alive():
 		return false
-	if unit.has_acted_this_turn:
-		return false
-	if unit.entered_board_this_turn:
+	if bool(unit.entered_board_this_turn):
 		return false
 	return true
 
 
-## 旧名兼容：不再表示“激活队列”，只表示单位还能行动。
+## 本回合普攻上限：风怒 2 次，否则 1 次（独立额度不会增加攻击次数）。
+static func max_attacks(unit) -> int:
+	if unit == null:
+		return 0
+	if unit.has_trait(WINDFURY_TRAIT) \
+		or int(unit.keyword_stacks.get(WINDFURY_TRAIT, 0)) > 0:
+		return 2
+	return 1
+
+
+## 本回合还剩几次普攻。
+## - 独立额度：按类别额度与风怒上限算（与 has_acted 无关）。
+## - 已普攻过：按剩余次数算（风怒第二击）。
+## - 已行动但没普攻：只有「移动后仍可普攻」的棋子在移动后保留攻击。
+static func attacks_left(unit) -> int:
+	if unit == null or not unit.is_alive():
+		return 0
+	var cap := max_attacks(unit)
+	var made := maxi(0, int(unit.attacks_made_this_turn))
+	if uses_separate_quotas(unit):
+		if not has_action_quota(unit, ACTION_ATTACK):
+			return 0
+		return maxi(0, cap - made)
+	if made > 0:
+		return maxi(0, cap - made)
+	if bool(unit.has_acted_this_turn):
+		if bool(unit.moved_this_turn) and bool(unit.move_then_attack):
+			return cap
+		return 0
+	return cap
+
+
+## 单位自身是否还能行动（任意类别；不检查阵营；阵营由 ActionWindow 检查）。
+static func can_act(unit) -> bool:
+	if not _base_ready(unit):
+		return false
+	if uses_separate_quotas(unit):
+		return can_move(unit) or can_attack(unit) or can_use_action_skill(unit)
+	if bool(unit.has_acted_this_turn):
+		return false
+	return true
+
+
+## 语义化别名：当前是否还有任意可用行动类别。
+static func can_act_any(unit) -> bool:
+	return can_act(unit)
+
+
+## 普通移动/凌空此刻是否可用。
+static func can_move(unit) -> bool:
+	if not _base_ready(unit):
+		return false
+	if uses_separate_quotas(unit):
+		if not has_action_quota(unit, ACTION_MOVE):
+			return false
+		return not bool(unit.moved_this_turn)
+	return not bool(unit.has_acted_this_turn)
+
+
+## 普攻此刻是否可用（独立额度下看风怒剩余次数；默认看是否已行动）。
+static func can_attack(unit) -> bool:
+	if not _base_ready(unit):
+		return false
+	if uses_separate_quotas(unit):
+		if not has_action_quota(unit, ACTION_ATTACK):
+			return false
+		return attacks_left(unit) > 0
+	return not bool(unit.has_acted_this_turn)
+
+
+## 消耗行动的主动技能此刻是否可用（独立额度下每回合合计 1 次）。
+static func can_use_action_skill(unit) -> bool:
+	if not _base_ready(unit):
+		return false
+	if uses_separate_quotas(unit):
+		if not has_action_quota(unit, ACTION_SKILL):
+			return false
+		return not bool(unit.action_skill_used_this_turn)
+	return not bool(unit.has_acted_this_turn)
+
+
+## 别名：供 UI/联机查询使用（can_action_skill = can_use_action_skill）。
+static func can_action_skill(unit) -> bool:
+	return can_use_action_skill(unit)
+
+
+## 旧名兼容：主动技能/英雄技能消耗行动时的可用性。
+static func can_use_ability(unit) -> bool:
+	return can_use_action_skill(unit)
+
+
+## 旧名兼容：不再表示“激活队列”，只表示单位还能行动（任意类别）。
 static func can_activate(unit) -> bool:
 	return can_act(unit)
 
 
+## 是否还能在「本回合已行动」之后追加一次普攻（风怒第二击 / 移动后攻击 /
+## 独立额度下移动或施放技能后剩余的普攻额度）。
+static func can_attack_extra(unit) -> bool:
+	if unit == null or not unit.is_alive():
+		return false
+	if bool(unit.entered_board_this_turn):
+		return false
+	if not bool(unit.has_acted_this_turn):
+		return false
+	return attacks_left(unit) > 0
+
+
+## 当前仍可用的行动类别（"move" / "attack" / "ability"）。
 static func available_actions(unit) -> Array[String]:
 	var result: Array[String] = []
-	if not can_act(unit):
+	if not _base_ready(unit):
 		return result
-	result.append("move")
-	result.append("attack")
-	result.append("ability")
+	if uses_separate_quotas(unit):
+		if can_move(unit):
+			result.append("move")
+		if can_attack(unit):
+			result.append("attack")
+		if can_use_action_skill(unit):
+			result.append("ability")
+		return result
+	if can_act(unit):
+		result.append("move")
+		result.append("attack")
+		result.append("ability")
 	return result
-
-
-static func can_move(unit) -> bool:
-	return can_act(unit)
-
-
-static func can_attack(unit) -> bool:
-	return can_act(unit)
-
-
-static func can_use_ability(unit) -> bool:
-	return can_act(unit)

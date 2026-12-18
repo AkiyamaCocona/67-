@@ -7,8 +7,13 @@ const SnapshotScript = preload("res://core/net/match_snapshot.gd")
 const QishierRulesScript = preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript = preload("res://core/rules/protection_shield_rules.gd")
 const MovementRulesScript = preload("res://core/rules/movement_rules.gd")
+const EnhancementRulesScript = preload("res://core/rules/enhancement_rules.gd")
+const ActionRulesScript = preload("res://core/rules/action_rules.gd")
+const DurationRulesScript = preload("res://core/rules/duration_rules.gd")
 
 const HUADI_ID := "monkey_enhance_huadi"
+const SANTOU_ID := "monkey_enhance_santou"
+const QISHIER_ID := "monkey_enhance_qishier"
 
 
 func _huadi_ability() -> Dictionary:
@@ -757,7 +762,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 20, "snapshot format 20")
+	assert_eq(int(snapshot.get("format", 0)), 21, "snapshot format 21")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -839,7 +844,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 20, "shield snapshot format 20")
+	assert_eq(int(snapshot.get("format", 0)), 21, "shield snapshot format 21")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1073,3 +1078,312 @@ func test_stale_shield_is_cleared_when_snapshot_has_none() -> void:
 		"mirror stale shield cleared")
 	assert_eq(int(mirror.shield_seq), 0, "mirror shield seq reset")
 	assert_eq(mirror.shield_events.size(), 0, "mirror shield events reset")
+
+
+func _santou_ability() -> Dictionary:
+	return {
+		"id": SANTOU_ID,
+		"type": "enhancement",
+		"gold_cost": 0,
+		"action_cost": "none",
+		"effects": [{
+			"type": "action_quota",
+			"quotas": ["move", "attack", "action_skill"],
+		}],
+	}
+
+
+func _qishier_ability() -> Dictionary:
+	return {
+		"id": QISHIER_ID,
+		"type": "enhancement",
+		"gold_cost": 3,
+		"action_cost": "action",
+		"effects": [{"type": "transform", "duration_turns": 3}],
+	}
+
+
+func _find_unit_info(snapshot: Dictionary, unit_id: String) -> Dictionary:
+	for info in snapshot.get("units", []):
+		if typeof(info) == TYPE_DICTIONARY and str(info.get("id", "")) == unit_id:
+			return info
+	return {}
+
+
+func _add_santou_fixture(state) -> Dictionary:
+	var player = state.get_player("player")
+	player.gold = 100
+	var monkey = BattleUnitScript.new()
+	monkey.setup_from_data("p_santou", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
+	}, "player", Vector2i(2, 6), 1)
+	monkey.entry_seq = state.next_entry_seq()
+	monkey.set_enhancements([SANTOU_ID])
+	EnhancementRulesScript.apply_traits(
+		monkey, monkey.enhancements, {SANTOU_ID: _santou_ability()}
+	)
+	player.add_unit(monkey)
+	assert_true(state.board.place(monkey.battle_unit_id, monkey.pos), "place santou monkey")
+	var plain = BattleUnitScript.new()
+	plain.setup_from_data("p_plain", "ink_blade", {
+		"stats": {"hp": 20, "atk": 4, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack"],
+	}, "player", Vector2i(4, 6), 1)
+	plain.entry_seq = state.next_entry_seq()
+	player.add_unit(plain)
+	assert_true(state.board.place(plain.battle_unit_id, plain.pos), "place plain unit")
+	assert_true(ActionRulesScript.uses_separate_quotas(monkey), "fixture monkey uses quotas")
+	assert_false(ActionRulesScript.uses_separate_quotas(plain), "fixture plain default rule")
+	return {"monkey": monkey, "plain": plain}
+
+
+func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_santou_fixture(state)
+	var monkey = fixture["monkey"]
+	var plain = fixture["plain"]
+	monkey.moved_this_turn = true
+
+	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
+	var mid := SnapshotScript.capture(state)
+	assert_eq(int(mid.get("format", 0)), 21, "santou snapshot format 21")
+	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
+	var mid_info := _find_unit_info(mid, "p_santou")
+	assert_eq(mid_info.get("action_quotas", {}),
+		{"move": true, "attack": true, "action_skill": true},
+		"santou quotas captured")
+	assert_false(bool(mid_info.get("action_skill_used", true)),
+		"action skill unused captured false")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(mid, mirror), "apply mid-turn santou snapshot")
+	var copied = mirror.find_unit("p_santou")
+	assert_true(copied != null, "mirrored monkey exists")
+	if copied == null:
+		return
+	assert_eq(copied.action_quotas,
+		{"move": true, "attack": true, "action_skill": true},
+		"mirror quotas copied")
+	assert_true(ActionRulesScript.uses_separate_quotas(copied), "mirror uses quotas")
+	assert_false(ActionRulesScript.can_move(copied), "mirror move spent")
+	assert_true(ActionRulesScript.can_attack(copied), "mirror attack still available")
+	assert_true(ActionRulesScript.can_use_action_skill(copied), "mirror skill still available")
+	assert_false(copied.action_skill_used_this_turn, "mirror skill flag false mid-turn")
+	assert_true(ActionRulesScript.can_act(copied), "mirror still actionable mid-turn")
+
+	# 同回合：移动 + 普攻 + 一个耗行动主动技能 全部用尽（顺序任意）。
+	monkey.mark_attack()
+	monkey.mark_action_skill_used()
+	plain.moved_this_turn = true
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "exhausted santou snapshot valid")
+	var monkey_info := _find_unit_info(snapshot, "p_santou")
+	assert_true(bool(monkey_info.get("action_skill_used", false)),
+		"action skill used captured true")
+	assert_eq(int(monkey_info.get("attacks_made", 0)), 1, "attacks made captured")
+	assert_true(bool(monkey_info.get("moved", false)), "moved captured")
+	var plain_info := _find_unit_info(snapshot, "p_plain")
+	assert_true((plain_info.get("action_quotas", {"x": 1}) as Dictionary).is_empty(),
+		"plain unit has empty quotas")
+	assert_false(bool(plain_info.get("action_skill_used", true)),
+		"plain unit skill flag false")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply exhausted santou snapshot")
+	var copied_after = mirror.find_unit("p_santou")
+	assert_true(copied_after.action_skill_used_this_turn, "mirror skill used flag updated")
+	assert_true(copied_after.moved_this_turn, "mirror moved flag updated")
+	assert_false(ActionRulesScript.can_move(copied_after), "mirror move quota spent")
+	assert_false(ActionRulesScript.can_attack(copied_after), "mirror attack quota spent")
+	assert_false(ActionRulesScript.can_use_action_skill(copied_after),
+		"mirror action skill quota spent")
+	assert_false(ActionRulesScript.can_act(copied_after), "mirror no quota left")
+	var copied_plain = mirror.find_unit("p_plain")
+	assert_true(copied_plain.action_quotas.is_empty(), "mirror plain quotas empty")
+	assert_false(ActionRulesScript.uses_separate_quotas(copied_plain),
+		"mirror plain falls back to default rule")
+	assert_false(copied_plain.action_skill_used_this_turn, "mirror plain skill flag false")
+
+
+func test_missing_action_fields_default_and_clear_stale() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_santou_fixture(state)
+	var monkey = fixture["monkey"]
+	monkey.mark_action_skill_used()
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "full santou snapshot valid")
+
+	# 缺少新字段的旧/裁剪快照仍合法，应用时清空镜像旧值并回落默认规则。
+	var stripped := snapshot.duplicate(true)
+	var info := _find_unit_info(stripped, "p_santou")
+	info.erase("action_quotas")
+	info.erase("action_skill_used")
+	assert_true(SnapshotScript.is_valid(stripped), "missing action fields snapshot valid")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with santou state")
+	var seeded = mirror.find_unit("p_santou")
+	assert_true(ActionRulesScript.uses_separate_quotas(seeded), "seeded mirror uses quotas")
+	assert_true(seeded.action_skill_used_this_turn, "seeded mirror skill used")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply snapshot missing action fields")
+	var cleared = mirror.find_unit("p_santou")
+	assert_true(cleared.action_quotas.is_empty(), "stale action quotas cleared")
+	assert_false(cleared.action_skill_used_this_turn, "stale action skill used cleared")
+	assert_false(ActionRulesScript.uses_separate_quotas(cleared), "mirror back to default rule")
+
+	# 合法子集（只声明部分类别）与应用。
+	var subset := snapshot.duplicate(true)
+	var subset_info := _find_unit_info(subset, "p_santou")
+	subset_info["action_quotas"] = {"move": true}
+	assert_true(SnapshotScript.is_valid(subset), "quota subset snapshot valid")
+	var subset_mirror = _state()
+	assert_true(SnapshotScript.apply(subset, subset_mirror), "apply quota subset snapshot")
+	var subset_unit = subset_mirror.find_unit("p_santou")
+	assert_eq(subset_unit.action_quotas, {"move": true}, "quota subset copied")
+	assert_false(ActionRulesScript.can_attack(subset_unit), "missing attack quota unavailable")
+	assert_false(ActionRulesScript.can_use_action_skill(subset_unit),
+		"missing action skill quota unavailable")
+
+	# 非法形状全部拒绝。
+	var invalid_quotas: Array = [
+		123,
+		[],
+		{"move": 1},
+		{"move": "yes"},
+		{"unknown": true},
+		{"move": true, "unknown": true},
+		{"move": true, "attack": true, "action_skill": true, "extra": true},
+		{"action_skill": null},
+	]
+	for bad_value in invalid_quotas:
+		var bad := snapshot.duplicate(true)
+		var bad_quotas_info := _find_unit_info(bad, "p_santou")
+		bad_quotas_info["action_quotas"] = bad_value
+		assert_false(SnapshotScript.is_valid(bad),
+			"invalid action_quotas rejected: %s" % str(bad_value))
+	var invalid_used: Array = ["yes", 1, 0, [], {}]
+	for bad_used in invalid_used:
+		var bad := snapshot.duplicate(true)
+		var bad_used_info := _find_unit_info(bad, "p_santou")
+		bad_used_info["action_skill_used"] = bad_used
+		assert_false(SnapshotScript.is_valid(bad),
+			"invalid action_skill_used rejected: %s" % str(bad_used))
+
+
+func _add_transform_santou_fixture(state, target_has_santou: bool) -> Dictionary:
+	var player = state.get_player("player")
+	player.gold = 100
+	var monkey = BattleUnitScript.new()
+	monkey.setup_from_data("p_t", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
+	}, "player", Vector2i(2, 5), 1)
+	monkey.entry_seq = state.next_entry_seq()
+	monkey.set_enhancements([SANTOU_ID, QISHIER_ID])
+	var abilities := {SANTOU_ID: _santou_ability(), QISHIER_ID: _qishier_ability()}
+	EnhancementRulesScript.apply_traits(monkey, monkey.enhancements, abilities)
+	player.add_unit(monkey)
+	assert_true(state.board.place(monkey.battle_unit_id, monkey.pos), "place transform monkey")
+	var target = BattleUnitScript.new()
+	target.setup_from_data("e_t", "ink_blade", {
+		"stats": {"hp": 10, "atk": 4, "mov": 2, "rng": 1},
+		"rarity": 2,
+		"abilities": ["basic_attack", "ink_veil"],
+	}, "enemy", Vector2i(2, 4), 1)
+	target.entry_seq = state.next_entry_seq()
+	if target_has_santou:
+		target.set_enhancements([SANTOU_ID])
+		EnhancementRulesScript.apply_traits(target, target.enhancements, abilities)
+	state.get_player("enemy").add_unit(target)
+	assert_true(state.board.place(target.battle_unit_id, target.pos), "place transform target")
+	return {"monkey": monkey, "target": target}
+
+
+func test_santou_form_quotas_follow_transform_and_restore() -> void:
+	# 1) 变成没有三头六臂的目标：本回合剩余额度立即失去（快照空配额）；变回恢复。
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_transform_santou_fixture(state, false)
+	var monkey = fixture["monkey"]
+	assert_true(bool(QishierRulesScript.apply(
+		state, "p_t", "e_t", _qishier_ability()
+	).get("ok", false)), "transform into non-santou target")
+	assert_true(monkey.action_quotas.is_empty(), "host loses quotas when target lacks santou")
+	assert_true(monkey.action_skill_used_this_turn, "transform cast spends action skill quota")
+	assert_false(ActionRulesScript.uses_separate_quotas(monkey),
+		"host transformed falls back to default action rule")
+	var during := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(during), "transformed snapshot valid")
+	var during_info := _find_unit_info(during, "p_t")
+	assert_true(during_info.has("transform"), "transform info captured")
+	assert_true((during_info.get("action_quotas", {"x": 1}) as Dictionary).is_empty(),
+		"transformed snapshot has empty quotas")
+	assert_true(bool(during_info.get("action_skill_used", false)),
+		"transformed snapshot keeps action skill used")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(during, mirror), "apply transformed snapshot")
+	var mirrored = mirror.find_unit("p_t")
+	assert_true(mirrored != null and mirrored.is_transformed(), "mirror transformed")
+	assert_true(mirrored.action_quotas.is_empty(), "mirror transformed quotas cleared")
+	assert_false(ActionRulesScript.uses_separate_quotas(mirrored),
+		"mirror transformed uses default rule")
+	assert_true(mirrored.action_skill_used_this_turn, "mirror keeps action skill used")
+
+	for i in 3:
+		DurationRulesScript.tick_turn_end(state, "enemy")
+	assert_false(monkey.is_transformed(), "host restored from transform")
+	assert_eq(monkey.action_quotas,
+		{"move": true, "attack": true, "action_skill": true},
+		"host restore recovers original quotas")
+	assert_true(monkey.action_skill_used_this_turn,
+		"action skill used state not reset by restore")
+	var restored := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(restored), "restored snapshot valid")
+	assert_true(SnapshotScript.apply(restored, mirror), "apply restored snapshot")
+	var mirror_restored = mirror.find_unit("p_t")
+	assert_true(mirror_restored != null and not mirror_restored.is_transformed(),
+		"mirror restored from transform")
+	assert_eq(mirror_restored.action_quotas,
+		{"move": true, "attack": true, "action_skill": true},
+		"mirror restore recovers quotas")
+	assert_true(ActionRulesScript.uses_separate_quotas(mirror_restored),
+		"mirror restored uses quotas")
+	assert_true(mirror_restored.action_skill_used_this_turn,
+		"mirror restore keeps action skill used")
+
+	# 2) 变成也拥有三头六臂的目标：保留复制到的额度，已用技能额度不重置。
+	var state2 = _state()
+	MatchFlowScript.start_match(state2)
+	var fixture2 := _add_transform_santou_fixture(state2, true)
+	var monkey2 = fixture2["monkey"]
+	assert_true(bool(QishierRulesScript.apply(
+		state2, "p_t", "e_t", _qishier_ability()
+	).get("ok", false)), "transform into santou target")
+	assert_eq(monkey2.action_quotas,
+		{"move": true, "attack": true, "action_skill": true},
+		"host copies santou quotas")
+	assert_true(ActionRulesScript.uses_separate_quotas(monkey2),
+		"host transformed uses copied quotas")
+	assert_true(monkey2.action_skill_used_this_turn,
+		"action skill spent by transform cast")
+	assert_false(ActionRulesScript.can_use_action_skill(monkey2),
+		"copied action skill quota already spent")
+	assert_true(ActionRulesScript.can_move(monkey2), "copied move quota available")
+	assert_true(ActionRulesScript.can_attack(monkey2), "copied attack quota available")
+	var snapshot2 := SnapshotScript.capture(state2)
+	assert_true(SnapshotScript.is_valid(snapshot2), "transformed-with-santou snapshot valid")
+	var mirror2 = _state()
+	assert_true(SnapshotScript.apply(snapshot2, mirror2), "apply transformed-with-santou snapshot")
+	var mirrored2 = mirror2.find_unit("p_t")
+	assert_eq(mirrored2.action_quotas,
+		{"move": true, "attack": true, "action_skill": true},
+		"mirror copies santou quotas")
+	assert_true(mirrored2.action_skill_used_this_turn, "mirror copied skill used")
+	assert_false(ActionRulesScript.can_use_action_skill(mirrored2),
+		"mirror copied action skill quota spent")
+	assert_true(ActionRulesScript.can_move(mirrored2), "mirror copied move quota available")
+	assert_true(ActionRulesScript.can_attack(mirrored2), "mirror copied attack quota available")

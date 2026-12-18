@@ -4,7 +4,7 @@ extends RefCounted
 ## 由 match_director.gd 持有并转发；校验与结算在 core/rules，信号由导演发出。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const MovementRulesScript := preload("res://core/rules/movement_rules.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
@@ -44,7 +44,7 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 		return _fail("ERR_NO_UNIT")
 	if unit.side != state.active_side:
 		return _fail("ERR_NOT_YOUR_TURN")
-	if not ActionWindowScript.is_actionable(unit, state.active_side):
+	if not ActionRulesScript.can_move(unit):
 		return _fail("ERR_CANNOT_ACT")
 
 	var from_cell: Vector2i = unit.pos

@@ -7,6 +7,8 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
 var _m = null
 
@@ -356,6 +358,9 @@ func activate(skill_id: String, carry_press: bool) -> void:
 ## 普通棋子技能：筋斗云选格；火眼金睛选敌方目标；隐身法直接施放。
 func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 	match str(entry.get("kind", "")):
+		"passive":
+			# 三头六臂等纯被动：不可点击释放，不做任何操作、不提示「未接入」。
+			return
 		"cloud":
 			var config = _m.get_node_or_null("/root/ConfigDB")
 			var ability: Dictionary = config.get_ability(str(entry.get("id", ""))) \
@@ -390,7 +395,10 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			if qishier_code == "" and not QishierRulesScript.can_use(state, unit, ability):
 				qishier_code = QishierRulesScript.ERR_NO_TARGET
 			if qishier_code != "":
-				_m._show_toast(_m._qishier_error_text(qishier_code))
+				if qishier_code == QishierRulesScript.ERR_CANNOT_ACT and _quota_skill_spent(unit):
+					_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+				else:
+					_m._show_toast(_m._qishier_error_text(qishier_code))
 				return
 			_m._begin_skill_targeting(
 				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
@@ -405,7 +413,11 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 				and ProtectionShieldRulesScript.targets(state, unit, ability).is_empty():
 				shield_code = ProtectionShieldRulesScript.ERR_NO_TARGET
 			if shield_code != "":
-				_m._show_toast(_shield_error_text(shield_code, state, unit))
+				if shield_code == ProtectionShieldRulesScript.ERR_CANNOT_ACT \
+					and _quota_skill_spent(unit):
+					_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+				else:
+					_m._show_toast(_shield_error_text(shield_code, state, unit))
 				return
 			_m._begin_skill_targeting(
 				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
@@ -433,16 +445,26 @@ func _cast_enhancement(unit, entry: Dictionary) -> void:
 			and ProtectionShieldRulesScript.targets(state, unit, ability).is_empty():
 			shield_code = ProtectionShieldRulesScript.ERR_NO_TARGET
 		if shield_code != "":
-			_m._show_toast(_shield_error_text(shield_code, state, unit))
+			if shield_code == ProtectionShieldRulesScript.ERR_CANNOT_ACT \
+				and _quota_skill_spent(unit):
+				_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+			else:
+				_m._show_toast(_shield_error_text(shield_code, state, unit))
 			return
 		_m._begin_skill_targeting(str(unit.battle_unit_id), enhancement_id, false)
+		return
+	if EnhancementRulesScript.is_action_quota_ability(ability):
+		# 纯被动强化不可释放；防御性拦截，绝不提示「未接入」。
 		return
 	if not StealthRulesScript.has_stealth_effect(ability):
 		_m._show_toast("该 强 化 效 果 还 未 接 入")
 		return
 	var code: String = StealthRulesScript.check(state, unit, ability)
 	if code != "":
-		_m._show_toast(_enhancement_error_text(code))
+		if code == StealthRulesScript.ERR_CANNOT_ACT and _quota_skill_spent(unit):
+			_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+		else:
+			_m._show_toast(_enhancement_error_text(code))
 		return
 	var unit_id: String = str(unit.battle_unit_id)
 	if _m._online:
@@ -455,8 +477,18 @@ func _cast_enhancement(unit, entry: Dictionary) -> void:
 	if is_instance_valid(_m._local_turn_flow):
 		var result: Dictionary = _m._local_turn_flow.use_enhancement(unit_id, enhancement_id)
 		if not bool(result.get("ok", false)):
-			_m._show_toast(_enhancement_error_text(str(result.get("error_code", ""))))
+			var err_code := str(result.get("error_code", ""))
+			if err_code == StealthRulesScript.ERR_CANNOT_ACT and _quota_skill_spent(unit):
+				_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+			else:
+				_m._show_toast(_enhancement_error_text(err_code))
 		_m._sync_all()
+
+
+## 独立额度单位（三头六臂）本回合已用掉唯一的「消耗行动技能」额度。
+func _quota_skill_spent(unit) -> bool:
+	return unit != null and ActionRulesScript.uses_separate_quotas(unit) \
+		and bool(unit.action_skill_used_this_turn)
 
 
 func _shield_error_text(code: String, state = null, unit = null) -> String:

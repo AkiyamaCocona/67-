@@ -238,10 +238,20 @@ func _hide_desc(animate := true) -> void:
 		_desc_tooltip.hide_tip(animate)
 
 
+func _is_passive_row(index: int) -> bool:
+	if index < 0 or index >= _skills.size():
+		return false
+	var entry: Dictionary = _skills[index]
+	return bool(entry.get("passive", false)) or str(entry.get("kind", "")) == "passive"
+
+
 func _on_row_pressed(index: int) -> void:
 	if _closing or not _shown:
 		return
 	if index < 0 or index >= _skills.size():
+		return
+	# 纯被动行（三头六臂）：不可点击释放，也不触发任何信号。
+	if _is_passive_row(index):
 		return
 	_hide_desc(false)
 	var skill_id := str(_skills[index].get("id", ""))
@@ -269,6 +279,8 @@ func _on_row_held(index: int) -> void:
 	if _closing or not _shown:
 		return
 	if index < 0 or index >= _skills.size():
+		return
+	if _is_passive_row(index):
 		return
 	_hide_desc(false)
 	var skill_id := str(_skills[index].get("id", ""))

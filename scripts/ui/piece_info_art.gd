@@ -75,6 +75,16 @@ static func draw(
 			Color(DECOR.GOLD.darkened(0.34), 0.96)
 		)
 
+	if bool(layout.get("has_passive", false)):
+		var passive_body := LAYOUT.body_font_size(s)
+		canvas.draw_multiline_string(
+			font,
+			Vector2(pad, float(layout["passive_pos"].y) + font.get_ascent(passive_body)),
+			str(layout.get("passive_text", "")),
+			HORIZONTAL_ALIGNMENT_LEFT, float(layout["inner_w"]), passive_body, -1,
+			Color(DECOR.GOLD.darkened(0.22), 0.96)
+		)
+
 	for chip in layout["chips"]:
 		_draw_chip(canvas, font, chip, s)
 

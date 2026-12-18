@@ -3,7 +3,7 @@ extends RefCounted
 ## 通用棋子移动选择：本地/热座直接调用移动；联机只把命令交给权威方。
 ## 只负责“选中 → 显示可达格 → 提交目标”，不执行规则、不碰网络实现。
 
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const MovementRulesScript := preload("res://core/rules/movement_rules.gd")
 
 var selected_unit_id := ""
@@ -27,13 +27,15 @@ func bind_state(state) -> void:
 	_state = state
 
 
-## 点击棋子：可行动则显示可达格；不可行动/非己方/已行动则取消选择。
+## 点击棋子：普通移动/凌空可用则显示可达格；不可行动/非己方/移动额度已用则取消选择。
+## 三头六臂猴哥在普攻/耗行动技能后仍可移动；移动后不再显示可达格。
 func select(unit_id: String) -> bool:
 	if not _interaction_allowed():
 		clear()
 		return false
 	var unit = _state.find_unit(unit_id)
-	if unit == null or not ActionWindowScript.is_actionable(unit, _state.active_side):
+	if unit == null or unit.side != _state.active_side \
+		or not ActionRulesScript.can_move(unit):
 		clear()
 		return false
 

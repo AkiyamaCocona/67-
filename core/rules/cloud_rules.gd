@@ -7,11 +7,16 @@ extends RefCounted
 ## - 0 金；不消耗本回合行动；每回合最多 1 次。
 ## - 激活：猴哥位于「敌方区域」（离自己最远的两行）时可用；留在该区域每回合可用。
 ## - 释放：选己方区域（自己最下两行）的一个空格，大范围移动到该格。
-## - 算一次「移动」，触发移动后类效果；不返还/不消耗本回合行动。
+## - 归类为技能、不算普通移动/凌空（2026-12-18 用户确认）：不占普通移动/凌空的
+##   行动次数（含三头六臂的普通移动额度），不调 mark_moved、不置 moved_this_turn、
+##   不消耗行动；但它确实改变棋子所在格，因此凡"改变格子/位移（移动）"类触发效果
+##   都算作移动触发（这类通用触发目前游戏里还没有，未来加入时适用）；
+##   破隐、离开护罩格结束自己的护罩、地面宝器拾取等既有移动相关效果照旧；
+##   不触发三合宝箱。
 ## - 获得 1 个当前星级、尚未拥有的随机强化；随机由 BattleRNG 注入（房主权威）。
 ##   强化效果尚未接入，只记录 id；三合保留（由 MergeRules 合并）。
 ## - 不占行动：召唤失调也能用（2026-12-13 通用规则）；冻结实现后普通棋子不能用。
-## - 筋斗云是移动，不是部署：不生成三合宝箱（S4 只在部署落盘时触发）。
+## - 筋斗云是技能，不是部署（也不算普通移动/凌空）：不生成三合宝箱（S4 只在部署落盘时触发）。
 ##
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
@@ -134,7 +139,9 @@ static func _can_land_cell(state, caster, cell: Vector2i) -> bool:
 	return not state.board.is_occupied(cell)
 
 
-## 释放筋斗云：移动 + 本回合已用标记 + 随机强化 + 按配置概率自动装备宝器。
+## 释放筋斗云：传送到目标格（归类为技能，不算普通移动/凌空、不占普通移动次数、
+## 不置 moved_this_turn；但改变所在格，可触发"换格/位移（移动）"类通用触发——当前无此类触发）
+## + 本回合已用标记 + 随机强化 + 按配置概率自动装备宝器。
 ## 成功返回 from/to/enhancement_id/treasure_id/treasure_equipped；不扣行动、不触发宝箱。
 static func apply(
 	state,
@@ -173,10 +180,12 @@ static func apply(
 		if not state.board.move(from_cell, cell):
 			return fail(ERR_OCCUPIED)
 		caster.pos = cell
-	# 筋斗云算移动：离开原格时若在护罩内，移动完成后护罩提前结束。
+	# 筋斗云归类为技能、不算普通移动/凌空（不占普通移动次数、不置 moved_this_turn、
+	# 不消耗行动）；但它确实改变棋子所在格：凡"改变格子/位移（移动）"类触发效果都算
+	# 移动触发（当前无此类通用触发，未来适用）；离开原格时若在护罩内，护罩照旧提前结束。
 	ProtectionShieldRulesScript.end_on_leave_cell(state, caster, from_cell, "moved")
 	caster.cloud_used_this_turn = true
-	# 隐身法：使用筋斗云立即破隐（移动本体照常结算）。
+	# 隐身法：使用筋斗云立即破隐（位移本体照常结算）。
 	caster.break_stealth()
 
 	var player = state.get_player(caster.side)

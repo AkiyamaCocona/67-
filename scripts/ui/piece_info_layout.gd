@@ -132,7 +132,19 @@ static func compute(
 		)
 		shield_h = maxf(float(body) + 2.0 * s, shield_measured.y)
 		shield_extra = shield_h + SECTION_GAP * s
-	var chip_top := divider + transform_extra + shield_extra + SECTION_GAP * s
+	# 纯被动强化（三头六臂等）：与七十二变/护罩同级文本区，可同时出现并自动换行。
+	var passive_line := str(info.get("passive_line", ""))
+	var has_passive := passive_line != ""
+	var passive_top := divider + transform_extra + shield_extra + SECTION_GAP * s
+	var passive_h := 0.0
+	var passive_extra := 0.0
+	if has_passive:
+		var passive_measured := font.get_multiline_string_size(
+			passive_line, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+		)
+		passive_h = maxf(float(body) + 2.0 * s, passive_measured.y)
+		passive_extra = passive_h + SECTION_GAP * s
+	var chip_top := divider + transform_extra + shield_extra + passive_extra + SECTION_GAP * s
 	var col_gap := CHIP_GAP * s
 	var col_w := maxf(1.0, (width - pad * 2.0 - col_gap) * 0.5)
 	var rows_data: Array = info.get("stat_rows", [])
@@ -237,6 +249,10 @@ static func compute(
 		"shield_pos": Vector2(pad, shield_top),
 		"shield_size": Vector2(inner_w, shield_h),
 		"shield_text": shield_line,
+		"has_passive": has_passive,
+		"passive_pos": Vector2(pad, passive_top),
+		"passive_size": Vector2(inner_w, passive_h),
+		"passive_text": passive_line,
 		"chips": chips,
 		"skill_divider": skill_divider,
 		"skill_title_pos": Vector2(pad, skill_title_y),

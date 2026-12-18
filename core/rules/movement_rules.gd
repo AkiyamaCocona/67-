@@ -15,6 +15,7 @@ extends RefCounted
 ## - 1★ 正前 1–2 格；2★ 正前 1–3 格；3★ 前方 3 行 × 3 列（不含自己所在行）。
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const AIRWALK := "airwalk"
 const AIRWALK_LINE_MAX_BY_STAR := [2, 3, 3]
 const AIRWALK_BOX_STAR := 3
@@ -200,9 +201,12 @@ static func can_move_to(board, unit, target: Vector2i) -> bool:
 
 ## 成功移动后（普通移动 / 凌空）若单位在护罩内则提前结束护罩（移动完成后整座消失）。
 ## state 可选：传入时记录公开 shield_events，不传也照常结束单位自身的护罩效果。
+## 行动校验：普通移动类别不可用时拒绝（每回合一种行动 / 三头六臂移动额度已用 / 召唤失调）。
 static func move_unit(
 	board, unit, target: Vector2i, abilities: Dictionary = {}, state = null
 ) -> bool:
+	if not ActionRulesScript.can_move(unit):
+		return false
 	if not can_move_to(board, unit, target):
 		return false
 	var from_cell: Vector2i = unit.pos

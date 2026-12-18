@@ -17,7 +17,7 @@ extends RefCounted
 ## - 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
@@ -89,8 +89,8 @@ static func check(state, caster, ability: Dictionary) -> String:
 		return ERR_NO_EFFECT
 	if caster.is_transformed():
 		return ERR_ALREADY_TRANSFORMED
-	# 消耗行动：召唤失调 / 已行动都由 ActionWindow 拒绝；冻结实现后普通棋子同样拒绝。
-	if not ActionWindowScript.is_actionable(caster, state.active_side):
+	# 消耗行动技能：召唤失调 / 行动或技能额度已用由 ActionRules 拒绝；冻结实现后在 ActionRules 预留。
+	if not ActionRulesScript.can_use_action_skill(caster):
 		return ERR_CANNOT_ACT
 	var player = state.get_player(caster.side)
 	if player == null:
@@ -199,7 +199,7 @@ static func apply(
 	caster.add_timed_effect("transform", caster.side, turns, payload)
 
 	player.gold = maxi(0, int(player.gold) - gold_cost)
-	caster.mark_acted()
+	caster.mark_action_skill_used()
 	var event := {
 		"type": "transform_used",
 		"caster_id": caster_id,

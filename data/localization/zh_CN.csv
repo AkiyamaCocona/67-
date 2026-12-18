@@ -37,7 +37,7 @@ ability.monkey_enhance_dingshen.desc,效果尚未接入。,
 ability.monkey_enhance_ruyi.name,如意金箍棒,Ruyi Jingu Bang
 ability.monkey_enhance_ruyi.desc,效果尚未接入。,
 ability.monkey_enhance_santou.name,三头六臂,Three Heads Six Arms
-ability.monkey_enhance_santou.desc,效果尚未接入。,
+ability.monkey_enhance_santou.desc,被动：每回合可分别进行 1 次普通移动、1 次普攻（有风怒时仍为 2 次）与 1 个消耗行动的主动技能，顺序任意并逐步判定；不消耗行动且每回合限 1 次的技能不占额度。变身期间按当前形态是否拥有此强化判定。,Passive: each turn you may separately perform 1 normal move 1 basic attack (still up to 2 with Windfury) and 1 action-consuming active skill in any order. Free once-per-turn skills do not use these quotas. While transformed this applies only if the current form has it.
 ability.monkey_enhance_qishier.name,七十二变,Seventy-Two Transformations
 ability.monkey_enhance_qishier.desc,消耗 3 金与本回合行动：选择棋盘上除自己外的一枚普通棋子（不含英雄、备战席与变身中的棋子），变为其当前状态的复制，持续 3 回合。复制体不参与三合、不视为落盘；变回时只保留变身期间受到的伤害。,
 ability.monkey_enhance_qishier.locked_desc,七十二变（已变身）：正在以「%s」的形态行动，剩余 %d 回合后变回猴哥。变身期间无法再次释放。,

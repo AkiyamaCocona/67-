@@ -19,6 +19,7 @@ extends RefCounted
 ##   不纳入内卷关键词随机池（保持已确认的五词条等概率不变）。
 
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
 const FIRST_STRIKE := "first_strike"
 const DIVINE_SHIELD := "divine_shield"
@@ -237,32 +238,16 @@ static func is_taunt_immune(unit) -> bool:
 	return has_trait(unit, TAUNT_IMMUNE)
 
 
-## 本回合最多能普攻几次：风怒 2 次，否则 1 次。
+## 本回合最多能普攻几次：风怒 2 次，否则 1 次（统一走 ActionRules）。
 static func max_attacks(unit) -> int:
-	return 2 if has_windfury(unit) else 1
+	return ActionRulesScript.max_attacks(unit)
 
 
-## 本回合还剩几次普攻。
-## - 已普攻过：按剩余次数算（风怒第二击）。
-## - 已行动但没普攻：只有「移动后仍可普攻」的棋子在移动后保留攻击。
+## 本回合还剩几次普攻（含三头六臂等独立额度与风怒第二击）。
 static func attacks_left(unit) -> int:
-	if unit == null or not unit.is_alive():
-		return 0
-	var cap := max_attacks(unit)
-	var made := maxi(0, int(unit.attacks_made_this_turn))
-	if made > 0:
-		return maxi(0, cap - made)
-	if unit.has_acted_this_turn:
-		if unit.moved_this_turn and unit.move_then_attack:
-			return cap
-		return 0
-	return cap
+	return ActionRulesScript.attacks_left(unit)
 
 
-## 是否还能在「本回合已行动」之后追加一次普攻（风怒第二击 / 移动后攻击）。
+## 是否还能在「本回合已行动」之后追加一次普攻（风怒第二击 / 移动后攻击 / 独立额度）。
 static func can_attack_extra(unit) -> bool:
-	if unit == null or not unit.is_alive():
-		return false
-	if not unit.has_acted_this_turn:
-		return false
-	return attacks_left(unit) > 0
+	return ActionRulesScript.can_attack_extra(unit)

@@ -14,7 +14,7 @@ extends RefCounted
 ## 纯逻辑，不读输入、不碰视图、不执行网络。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
@@ -289,10 +289,11 @@ static func _can_act_now(state, unit) -> bool:
 		return false
 	if unit.side != state.active_side:
 		return false
-	if ActionWindowScript.is_actionable(unit, state.active_side):
+	# 类别化校验：默认“每回合一种行动”；独立额度（三头六臂）下普攻有自己的额度，
+	# 且仍受风怒上限约束；风怒第二击 / 「移动后仍可普攻」由 can_attack_extra 覆盖。
+	if ActionRulesScript.can_attack(unit):
 		return true
-	# 风怒第二击 / 「移动后仍可普攻」：本回合已行动，但还能追加普攻。
-	return KeywordRulesScript.can_attack_extra(unit)
+	return ActionRulesScript.can_attack_extra(unit)
 
 
 static func _is_enemy_alive(attacker, target) -> bool:

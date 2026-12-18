@@ -5,6 +5,7 @@ extends Node
 ## 玩法规则不写在这里。
 
 const DATA_ROOT := "res://data"
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -207,6 +208,7 @@ func _validate() -> void:
 			_error("ability '%s': revive is disabled in v0.5" % id)
 		_validate_treasure_grants(abilities[id], "ability '%s'" % id)
 		_validate_protection_shield_effects(abilities[id], "ability '%s'" % id)
+		_validate_action_quota_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -411,6 +413,40 @@ func _validate_protection_shield_effects(data: Dictionary, label: String) -> voi
 		]:
 			if effect.has(field) and typeof(effect.get(field)) != TYPE_BOOL:
 				_error("%s: protection_shield.%s must be bool" % [label, field])
+
+
+## 通用行动额度效果（如三头六臂）：effects 中 type=action_quota 时，
+## quotas 必须是非空字符串数组，取值仅限 move / attack / action_skill，且不可重复。
+func _validate_action_quota_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != "action_quota":
+			continue
+		var quotas = effect.get("quotas", null)
+		if typeof(quotas) != TYPE_ARRAY:
+			_error("%s: action_quota.quotas must be an array" % label)
+			continue
+		if (quotas as Array).is_empty():
+			_error("%s: action_quota.quotas must not be empty" % label)
+			continue
+		var seen: Dictionary = {}
+		for value in quotas:
+			if typeof(value) != TYPE_STRING:
+				_error("%s: action_quota.quotas entries must be strings" % label)
+				continue
+			var category := str(value)
+			if not ActionRulesScript.ACTION_CATEGORIES.has(category):
+				_error("%s: unknown action_quota category '%s'" % [label, category])
+				continue
+			if seen.has(category):
+				_error("%s: duplicate action_quota category '%s'" % [label, category])
+				continue
+			seen[category] = true
 
 
 ## 筋斗云强化池：enhancement_pools 的星级键 1/2/3，条目必须是已定义的强化。

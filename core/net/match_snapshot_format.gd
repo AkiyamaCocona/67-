@@ -3,10 +3,12 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 20
+const FORMAT_VERSION := 21
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
+## 独立行动额度类别（三头六臂等 action_quota 强化）；顺序固定，快照只公开这些键。
+const ACTION_QUOTA_CATEGORIES := ["move", "attack", "action_skill"]
 const UNIT_NUMERIC_FIELDS := [
 	"hp", "max_hp", "atk", "mov", "rng", "rarity", "star", "stealth", "mark_turns",
 	"attacks_made"

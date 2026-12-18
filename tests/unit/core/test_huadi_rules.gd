@@ -284,8 +284,9 @@ func test_config_huadi_data_and_two_star_pool() -> void:
 	], "2-star pool order: santou, dingshen, huadi")
 	assert_eq(pool3.size(), 3, "3-star pool unchanged")
 	assert_false(pool2.has("monkey_enhance_ruyi"), "ruyi stays out of 2-star pool")
-	assert_true(bool(db.get_ability("monkey_enhance_santou").get("placeholder", false)),
-		"santou remains placeholder")
+	# 三头六臂已实装为被动强化（action_quota 效果），不再是占位。
+	assert_false(bool(db.get_ability("monkey_enhance_santou").get("placeholder", false)),
+		"santou is implemented (action_quota passive)")
 	assert_true(bool(db.get_ability("monkey_enhance_dingshen").get("placeholder", false)),
 		"dingshen remains placeholder")
 	assert_true(bool(db.get_ability("monkey_enhance_ruyi").get("placeholder", false)),

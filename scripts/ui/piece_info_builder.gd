@@ -5,6 +5,7 @@ extends RefCounted
 
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -98,6 +99,47 @@ static func shield_line_for(unit) -> String:
 	return "画地为牢 · 剩 %d 回合（无法被选中 · 免疫伤害）" % remaining
 
 
+## 纯被动强化（action_quota，如三头六臂）介绍框一行；
+## 数据驱动按强化声明的类别生成，无此类强化返回空串。
+static func action_quota_line_for(config, unit) -> String:
+	if config == null or unit == null:
+		return ""
+	var raw = unit.enhancements
+	if not (raw is Array):
+		return ""
+	var lines: Array = []
+	for value in raw:
+		var enhancement_id := str(value)
+		if enhancement_id == "":
+			continue
+		var ability: Dictionary = config.get_ability(enhancement_id)
+		if not EnhancementRulesScript.is_action_quota_ability(ability):
+			continue
+		var parts: Array = []
+		for category in EnhancementRulesScript.action_quota_categories(ability):
+			match str(category):
+				"move":
+					parts.append("移动 1 次")
+				"attack":
+					parts.append("普攻 1 次")
+				"action_skill":
+					parts.append("消耗行动的技能 1 个")
+		var text := "%s · 被动" % TEXT.localized_name(ability, enhancement_id)
+		if not parts.is_empty():
+			text += "：" + _join_text(parts, "、")
+		lines.append(text)
+	return _join_text(lines, "；")
+
+
+static func _join_text(parts: Array, sep: String) -> String:
+	var out := ""
+	for part in parts:
+		if out != "":
+			out += sep
+		out += str(part)
+	return out
+
+
 static func for_unit(config, unit) -> Dictionary:
 	var piece: Dictionary = {}
 	if config != null:
@@ -135,6 +177,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"keyword_stacks": unit.keyword_stacks,
 		"transform_line": transform_line,
 		"shield_line": shield_line_for(unit),
+		"passive_line": action_quota_line_for(config, unit),
 	})
 
 
@@ -248,6 +291,7 @@ static func build(
 		"bonus_lines": TEXT.bonus_lines(config, bonuses, ability_bonuses),
 		"transform_line": str(opts.get("transform_line", "")),
 		"shield_line": str(opts.get("shield_line", "")),
+		"passive_line": str(opts.get("passive_line", "")),
 	}
 
 

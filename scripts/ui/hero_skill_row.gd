@@ -16,6 +16,8 @@ var skill_name := ""
 var cost := 0
 var detail := ""
 var subtext := ""
+## 纯被动行（如三头六臂）：隐藏价签、不可点击释放、不置灰。
+var passive := false
 
 var _font: Font
 var _ui := 1.0
@@ -36,12 +38,14 @@ func setup(font: Font, skill: Dictionary, ui: float, row_size: Vector2) -> void:
 	cost = maxi(0, int(skill.get("cost", 0)))
 	detail = str(skill.get("detail", ""))
 	subtext = str(skill.get("subtext", ""))
+	passive = bool(skill.get("passive", false)) or str(skill.get("kind", "")) == "passive"
 	_font = font
 	_ui = maxf(0.5, ui)
 
 	name = "SkillRow"
 	focus_mode = Control.FOCUS_NONE
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if passive \
+		else Control.CURSOR_POINTING_HAND
 	size = row_size
 	add_theme_stylebox_override("normal", _row_style(ROW_FILL, 0.42, 6))
 	add_theme_stylebox_override("hover", _row_style(ROW_FILL_HOVER, 0.92, 10))
@@ -108,6 +112,15 @@ func set_nudge_direction(direction: float) -> void:
 
 
 func set_context(affordable: bool, can_act: bool) -> void:
+	if passive:
+		# 被动行常驻：不随金币/行动置灰，也不显示价签。
+		if is_instance_valid(_cost_view):
+			_cost_view.visible = false
+		if is_instance_valid(_name_label):
+			_name_label.add_theme_color_override("font_color", IVORY)
+		if is_instance_valid(_detail_label):
+			_detail_label.add_theme_color_override("font_color", GOLD)
+		return
 	if is_instance_valid(_cost_view):
 		_cost_view.set_state(affordable, not can_act)
 	if is_instance_valid(_name_label):
@@ -158,6 +171,20 @@ func kill_motion() -> void:
 func _layout_children() -> void:
 	var row_w := size.x
 	var row_h := size.y
+	if passive:
+		_cost_view.visible = false
+		var detail_w_p := 46.0 * _ui if detail != "" else 0.0
+		var detail_x_p := row_w - 14.0 * _ui - detail_w_p
+		var text_w_p := maxf(1.0, detail_x_p - 17.0 * _ui)
+		_name_label.position = Vector2(13.0 * _ui, 0.0)
+		_name_label.size = Vector2(text_w_p, row_h)
+		_name_label.add_theme_font_size_override(
+			"font_size", maxi(11, int(round(16.0 * _ui)))
+		)
+		if is_instance_valid(_detail_label):
+			_detail_label.position = Vector2(detail_x_p, 0.0)
+			_detail_label.size = Vector2(detail_w_p, row_h)
+		return
 	var cost_w := 54.0 * _ui
 	var cost_x := row_w - cost_w - 8.0 * _ui
 	var detail_w := 46.0 * _ui if detail != "" else 0.0

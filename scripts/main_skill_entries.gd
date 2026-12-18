@@ -9,6 +9,10 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
+
+const QUOTA_SPENT_DETAIL := "技能已用"
 
 var _m = null
 
@@ -106,7 +110,8 @@ func hero_skill_entry(hero, ability: Dictionary, skill_id: String, cost: int) ->
 
 
 ## 普通棋子的技能栏：筋斗云（含激活/已用状态）+ 已获得的强化按钮。
-## 强化效果尚未接入，按钮只显示名称并提示；不做任何数值改动。
+## 纯被动强化（action_quota，如三头六臂）显示为不可点击的被动行；
+## 尚未接入的占位强化只显示名称并提示；不做任何数值改动。
 func piece_skill_entries(unit) -> Array:
 	var state = _m._current_match_state()
 	var config = _m.get_node_or_null("/root/ConfigDB")
@@ -141,6 +146,10 @@ func piece_skill_entries(unit) -> Array:
 		var subtext := ""
 		var available := true
 		var kind := "enhancement"
+		# 三头六臂等纯被动强化：显示为不可点击的被动行（无价签、不释放、不显示「未接入」）。
+		if EnhancementRulesScript.is_action_quota_ability(ability):
+			entries.append(passive_quota_entry(ability, str(enhancement_id), desc))
+			continue
 		# 隐身法 / 火眼金睛 / 七十二变等已接入的强化显示费用、状态与标记对象。
 		if ProtectionShieldRulesScript.is_shield_ability(ability):
 			# 画地为牢（数据驱动：任何 protection_shield 主动强化；绝不显示「未接入」）。
@@ -162,6 +171,9 @@ func piece_skill_entries(unit) -> Array:
 					and ProtectionShieldRulesScript.targets(state, unit, ability).is_empty():
 					shield_code = ProtectionShieldRulesScript.ERR_NO_TARGET
 				detail = shield_detail(shield_code)
+			if shield_code == ProtectionShieldRulesScript.ERR_CANNOT_ACT \
+				and action_skill_quota_spent(unit):
+				detail = QUOTA_SPENT_DETAIL
 			available = shield_code == ""
 		elif StealthRulesScript.has_stealth_effect(ability):
 			cost = maxi(0, int(ability.get("gold_cost", 0)))
@@ -171,6 +183,8 @@ func piece_skill_entries(unit) -> Array:
 			else:
 				var code: String = StealthRulesScript.check(state, unit, ability)
 				detail = enhancement_detail(code)
+				if code == StealthRulesScript.ERR_CANNOT_ACT and action_skill_quota_spent(unit):
+					detail = QUOTA_SPENT_DETAIL
 				available = code == ""
 		elif HuoyanRulesScript.is_mark_ability(ability):
 			cost = maxi(0, int(ability.get("gold_cost", 0)))
@@ -188,6 +202,9 @@ func piece_skill_entries(unit) -> Array:
 			if qishier_code == "" and not QishierRulesScript.can_use(state, unit, ability):
 				qishier_code = QishierRulesScript.ERR_NO_TARGET
 			detail = qishier_detail(qishier_code)
+			if qishier_code == QishierRulesScript.ERR_CANNOT_ACT \
+				and action_skill_quota_spent(unit):
+				detail = QUOTA_SPENT_DETAIL
 			available = qishier_code == ""
 		entries.append({
 			"id": str(enhancement_id),
@@ -203,6 +220,27 @@ func piece_skill_entries(unit) -> Array:
 	if unit.is_transformed():
 		entries.append(transform_locked_entry(unit))
 	return entries
+
+
+## 三头六臂等纯被动强化行：无价签、不可释放、悬停可看描述。
+func passive_quota_entry(ability: Dictionary, enhancement_id: String, desc: String) -> Dictionary:
+	return {
+		"id": enhancement_id,
+		"name": _m._piece_display_name(ability, enhancement_id),
+		"cost": 0,
+		"desc": desc,
+		"detail": "被动",
+		"subtext": "",
+		"kind": "passive",
+		"passive": true,
+		"available": false,
+	}
+
+
+## 独立额度单位（如三头六臂）本回合的「消耗行动技能」额度是否已用。
+func action_skill_quota_spent(unit) -> bool:
+	return unit != null and ActionRulesScript.uses_separate_quotas(unit) \
+		and bool(unit.action_skill_used_this_turn)
 
 
 ## 变身期间技能栏最下方：不可点击的「七十二变 · 变身中 · 剩 N 回合」。

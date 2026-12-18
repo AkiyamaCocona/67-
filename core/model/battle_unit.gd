@@ -43,6 +43,12 @@ var keyword_stacks: Dictionary = {}
 var attacks_made_this_turn := 0
 ## 本回合是否移动过；供「可移动+普攻」类棋子的额外攻击判定。
 var moved_this_turn := false
+## 独立行动额度类别（如三头六臂：move / attack / action_skill 各自每回合 1 次）。
+## 由强化数据 effect `action_quota` 经 EnhancementRules.apply_traits 写入；
+## 空字典 = 沿用默认“每回合一种行动”。不被 begin_turn 清除（随强化/形态保留）。
+var action_quotas: Dictionary = {}
+## 本回合是否已使用过「消耗行动的主动技能」（每回合开始重置）。
+var action_skill_used_this_turn := false
 ## 该棋子是否允许「移动后仍可普攻」（数据开关，默认关闭）。
 var move_then_attack := false
 ## HP 已降到 0 以下、但本批次尚未统一死亡检查；吸血可以把它救回来。
@@ -127,6 +133,8 @@ func setup_from_data(
 	huoyan_used_this_turn = false
 	attacks_made_this_turn = 0
 	moved_this_turn = false
+	action_quotas.clear()
+	action_skill_used_this_turn = false
 	pending_death = false
 	entry_seq = 0
 	timed_effects.clear()
@@ -202,10 +210,30 @@ func begin_turn() -> void:
 	huoyan_used_this_turn = false
 	attacks_made_this_turn = 0
 	moved_this_turn = false
+	action_skill_used_this_turn = false
 
 
 func mark_acted() -> void:
 	has_acted_this_turn = true
+
+
+## 完成一次消耗行动的主动技能（隐身法/画地为牢/七十二变/英雄技能等）：
+## 记录本回合已用技能额度，同时保留 has_acted_this_turn 语义。
+func mark_action_skill_used() -> void:
+	action_skill_used_this_turn = true
+	mark_acted()
+
+
+## 启用独立行动额度类别（如 ["move", "attack", "action_skill"]）；幂等。
+func enable_action_categories(categories: Array) -> void:
+	for value in categories:
+		var category := str(value)
+		if category != "":
+			action_quotas[category] = true
+
+
+func has_action_category(category: String) -> bool:
+	return category != "" and bool(action_quotas.get(category, false))
 
 
 ## 完成一次普攻：累计次数并消耗本回合行动。
@@ -409,6 +437,7 @@ func snapshot_form() -> Dictionary:
 		"abilities": abilities.duplicate(),
 		"enhancements": enhancements.duplicate(),
 		"move_then_attack": move_then_attack,
+		"action_quotas": action_quotas.duplicate(true),
 	}
 
 
@@ -442,6 +471,9 @@ func apply_form_snapshot(snap: Dictionary) -> void:
 	abilities = _to_string_array(snap.get("abilities", abilities))
 	set_enhancements(snap.get("enhancements", enhancements))
 	move_then_attack = bool(snap.get("move_then_attack", move_then_attack))
+	var raw_quotas = snap.get("action_quotas", action_quotas)
+	action_quotas = raw_quotas.duplicate(true) \
+		if typeof(raw_quotas) == TYPE_DICTIONARY else {}
 
 
 func is_transformed() -> bool:

@@ -30,7 +30,7 @@ extends RefCounted
 ##   时按当前规则默认（action / friendly_board_any / global=true / exclude_self=true / flags=true）。
 ## - 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
 const EFFECT_KIND := "protection_shield"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -196,10 +196,10 @@ static func check(state, caster, ability: Dictionary) -> String:
 	# 每方每回合最多施放 N 次；罩提前结束也不返还本次次数。
 	if side_casts_this_turn(state, str(caster.side)) >= casts_per_turn(ability):
 		return ERR_ALREADY_USED
-	# 消耗行动（数据 action_cost == "action"）：召唤失调（先攻词条除外）/ 已行动由
-	# ActionWindow 拒绝；冻结/眩晕（N16）实装后普通棋子同样在这里拒绝（当前未实装，预留）。
+	# 消耗行动（数据 action_cost == "action"）：召唤失调（先攻词条除外）/ 已行动 /
+	# 独立额度（三头六臂）技能额度已用由 ActionRules 拒绝；冻结/眩晕（N16）实装后在 ActionRules 预留。
 	if action_cost_for(ability) == ACTION_COST_ACTION \
-		and not ActionWindowScript.is_actionable(caster, state.active_side):
+		and not ActionRulesScript.can_use_action_skill(caster):
 		return ERR_CANNOT_ACT
 	if int(player.gold) < maxi(0, int(ability.get("gold_cost", 0))):
 		return ERR_NOT_ENOUGH_GOLD
@@ -312,7 +312,7 @@ static func apply(
 	player.protection_shield_casts_this_turn = \
 		int(player.protection_shield_casts_this_turn) + 1
 	if action_cost_for(ability) == ACTION_COST_ACTION:
-		caster.mark_acted()
+		caster.mark_action_skill_used()
 
 	var info := public_info(target, effect)
 	var event := {

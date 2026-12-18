@@ -13,7 +13,7 @@ extends RefCounted
 ## 纯逻辑：不读输入、不碰视图、不执行网络。
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
-const ActionWindowScript := preload("res://core/rules/action_window.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
 const UnitDamageScript := preload("res://core/rules/unit_damage.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
@@ -148,7 +148,7 @@ static func apply_ability(
 	# 荣誉击杀：伤害结算后 HP 恰好为 0（过量伤害不算；护盾吸收后 HP 恰好为 0 也算）。
 	var honorable := _is_honorable_kill(hp_before, target.hp)
 	player.gold = maxi(0, int(player.gold) - int(cast["gold_cost"]))
-	caster.mark_acted()
+	caster.mark_action_skill_used()
 
 	var ability_id := str(ability.get("id", ""))
 	var bonus_before: int = caster.ability_bonus(ability_id)
@@ -188,7 +188,7 @@ static func _check_cast(
 		return {"ok": false, "error_code": ERR_NO_CASTER}
 	if caster.side != state.active_side:
 		return {"ok": false, "error_code": ERR_NOT_YOUR_TURN}
-	if not ActionWindowScript.is_actionable(caster, state.active_side):
+	if not ActionRulesScript.can_use_action_skill(caster):
 		return {"ok": false, "error_code": ERR_CANNOT_ACT}
 	var target = state.find_unit(target_id)
 	if target == null:
@@ -347,7 +347,7 @@ static func _can_act_now(state, unit) -> bool:
 		return false
 	if unit.side != state.active_side:
 		return false
-	return ActionWindowScript.is_actionable(unit, state.active_side)
+	return ActionRulesScript.can_use_action_skill(unit)
 
 
 static func _fail(error_code: String) -> Dictionary:
