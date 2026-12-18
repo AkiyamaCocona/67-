@@ -7,6 +7,7 @@ extends SceneTree
 const ShopLayout := preload("res://scripts/shop/shop_layout.gd")
 const ShopSlotScript := preload("res://scripts/shop/shop_slot_view.gd")
 const ShopLockIcon := preload("res://scripts/art/shop_lock_icon.gd")
+const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 
 
 func _init() -> void:
@@ -33,6 +34,8 @@ func _run() -> void:
 	var panel: Panel = shop._panel
 	if not is_instance_valid(panel):
 		_fail("shop panel is missing")
+		return
+	if not _check_fang_song_fonts(main):
 		return
 
 	var hud = main._local_turn_flow.hud
@@ -587,6 +590,72 @@ func _collect_label_texts(node: Node) -> Array:
 	for child in node.get_children():
 		out.append_array(_collect_label_texts(child))
 	return out
+
+
+func _base_system_font(font: Font) -> SystemFont:
+	var current: Font = font
+	if current is FontVariation:
+		current = (current as FontVariation).base_font
+	return current as SystemFont
+
+
+func _is_fang_song(font: Font) -> bool:
+	var base := _base_system_font(font)
+	return base != null and base.font_names.size() > 0 and base.font_names[0] == "FangSong"
+
+
+## 商店区域（面板 + 货位宽卡 + 金币牌 + 宝箱候选卡）统一仿宋轻加粗；
+## 宝箱浮层外壳仍用主场景传入的楷体，不扩散到其它界面。
+func _check_fang_song_fonts(main) -> bool:
+	var shop = main._shop
+	var shop_font := _base_system_font(shop._font)
+	if shop_font == null or shop_font.font_names[0] != "FangSong":
+		_fail("shop panel base font should be system FangSong: %s" % str(shop._font))
+		return false
+	var header_fonts: Array = [
+		shop._header._title.get_theme_font("font"),
+		shop._header._seal_label.get_theme_font("font"),
+		shop._upgrade_button.get_theme_font("font"),
+		shop._refresh_button.get_theme_font("font"),
+		shop._lock_button.get_theme_font("font"),
+		shop._upgrade_cost.get_theme_font("font"),
+		shop._refresh_cost.get_theme_font("font"),
+		shop._level_caption.get_theme_font("font"),
+		shop._level_value.get_theme_font("font"),
+	]
+	for font in header_fonts:
+		if not _is_fang_song(font):
+			_fail("shop header/controls should use FangSong: %s" % str(font))
+			return false
+		if not (font is FontVariation) \
+				or absf((font as FontVariation).variation_embolden - LobbyTheme.FANG_SONG_EMBOLDEN) > 0.0001:
+			_fail("shop header/controls should share the light embolden")
+			return false
+	for i in shop._slots.size():
+		var slot = shop._slots[i]
+		for label in [slot._name_label, slot._sub_label, slot._disc_label, slot._index_label]:
+			var font: Font = label.get_theme_font("font")
+			if not _is_fang_song(font):
+				_fail("shop slot %d label should use FangSong" % i)
+				return false
+			if not (font is FontVariation) or (font as FontVariation).variation_embolden <= 0.0:
+				_fail("shop slot %d label should be lightly emboldened" % i)
+				return false
+	if not _is_fang_song(main._gold_purse._value.get_theme_font("font")) \
+			or not _is_fang_song(main._gold_purse._seal_label.get_theme_font("font")) \
+			or not _is_fang_song(main._gold_purse._cap_label.get_theme_font("font")):
+		_fail("gold purse labels should use FangSong")
+		return false
+	for card in main._chest_reward._cards:
+		if not _is_fang_song(card._name_label.get_theme_font("font")) \
+				or not _is_fang_song(card._sub_label.get_theme_font("font")):
+			_fail("chest candidate cards should use FangSong")
+			return false
+	var chest_title_font := _base_system_font(main._chest_reward._title.get_theme_font("font"))
+	if chest_title_font == null or chest_title_font.font_names[0] != "KaiTi":
+		_fail("chest overlay shell should keep the passed KaiTi font")
+		return false
+	return true
 
 
 ## 双方货位占用的份数 + 池剩余应等于初始份数（逐枚校验当前所有 1 星棋子）。

@@ -182,3 +182,21 @@ func test_damage_cut_trait_section_renders_its_value() -> void:
 	assert_eq(str(layout["trait_text"]), "减伤 6", "trait line includes the star value")
 	assert_gt(float(layout["trait_size"].y), 0.0, "trait text gets a measured height")
 	assert_gt(float(layout["box"].y), 220.0, "panel grows to hold the trait section")
+
+
+func test_trait_row_is_enlarged_without_touching_body_text() -> void:
+	assert_gt(
+		LAYOUT.trait_font_size(1.0), LAYOUT.body_font_size(1.0),
+		"trait row is larger than ordinary body text"
+	)
+	assert_eq(LAYOUT.body_font_size(1.0), 12, "other body text stays 12px at ui=1")
+	assert_eq(LAYOUT.trait_font_size(1.0), 15, "trait row is 15px at ui=1")
+	var info := _info()
+	info["trait_rows"] = [{"name": "减伤 6", "desc": ""}]
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_ge(
+		float(layout["trait_size"].y), float(LAYOUT.trait_font_size(1.0)),
+		"trait block height follows the enlarged font"
+	)

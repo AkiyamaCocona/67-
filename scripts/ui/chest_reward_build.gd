@@ -64,10 +64,13 @@ static func build(view) -> void:
 	view._cards_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view._panel.add_child(view._cards_root)
 
+	# 候选卡复用商店货位宽卡：字体跟随商店区域用仿宋 + 轻加粗，
+	# 浮层标题/按钮仍沿用传入的 view._font（不改 main._kai_font 扩散到其他界面）。
+	var card_font: Font = LobbyTheme.make_fang_song_font()
 	for i in MAX_CARDS:
 		var card = SHOP_SLOT.new()
 		card.name = "ChestCard_%d" % i
-		card.setup(i, view._font)
+		card.setup(i, card_font)
 		card.set_interactive(true)
 		card.set_hit_tooltip("左键选取")
 		card.pressed.connect(func(index: int) -> void: view.choice_pressed.emit(index))

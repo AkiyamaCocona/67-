@@ -105,12 +105,13 @@ static func draw(
 	if bool(layout.get("has_traits", false)):
 		DECOR.rule(canvas, Vector2(pad, layout["trait_divider"]), line_w, s, reveal)
 		_section_title(canvas, font, layout["trait_title_pos"], "词 条", "", s)
+		var trait_font := LAYOUT.trait_font_size(s)
 		canvas.draw_multiline_string(
 			font,
-			Vector2(pad, float(layout["trait_pos"].y) + font.get_ascent(body)),
+			Vector2(pad, float(layout["trait_pos"].y) + font.get_ascent(trait_font)),
 			str(layout.get("trait_text", "")),
-			HORIZONTAL_ALIGNMENT_LEFT, float(layout["inner_w"]), body, -1,
-			ShopStyle.ink(0.80)
+			HORIZONTAL_ALIGNMENT_LEFT, float(layout["inner_w"]), trait_font, -1,
+			ShopStyle.ink(0.90)
 		)
 
 	if bool(layout.get("has_bonus", false)):

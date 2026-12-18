@@ -47,8 +47,17 @@ static func title_font_size(s: float) -> int:
 	return maxi(9, int(round(12.5 * s)))
 
 
+const TRAIT_FONT_SCALE := 15.0
+
+
 static func body_font_size(s: float) -> int:
 	return maxi(9, int(round(12.0 * s)))
+
+
+## 词条行（圣盾、嘲讽、减伤 4 等）单独放大：原与正文同为 12*s，棋盘/介绍框难辨；
+## 仅动词条行，其它正文/技能描述字号不变。
+static func trait_font_size(s: float) -> int:
+	return maxi(11, int(round(TRAIT_FONT_SCALE * s)))
 
 
 ## 组合整个介绍框的尺寸与内部基线位置。anchor/screen 为同一坐标系（全局坐标）。
@@ -197,10 +206,11 @@ static func compute(
 			if trait_text != "":
 				trait_text += "、"
 			trait_text += str(row.get("name", ""))
+		var trait_font := trait_font_size(s)
 		var trait_measured := font.get_multiline_string_size(
-			trait_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, body
+			trait_text, HORIZONTAL_ALIGNMENT_LEFT, inner_w, trait_font
 		)
-		trait_h = maxf(float(body) + 2.0 * s, trait_measured.y)
+		trait_h = maxf(float(trait_font) + 2.0 * s, trait_measured.y)
 		cursor_y = trait_top + trait_h
 
 	var bonus_lines: Array = info.get("bonus_lines", [])

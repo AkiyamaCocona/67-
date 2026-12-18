@@ -16,6 +16,7 @@ const ENTRANCE_DELAY := 0.46
 const SEAL_CREAM := Color("#f0e4c8")
 
 var _font: SystemFont
+var _bold_font: Font
 var _built := false
 var _ui := 1.0
 
@@ -43,7 +44,9 @@ func _ready() -> void:
 	# 商店面板之上；金币牌放在商店下沿之外，需要盖过商店的大范围投影，
 	# 但仍在回合 HUD、拖拽层之下。
 	z_index = UiLayers.GOLD_PURSE
-	_font = LobbyTheme.make_font()
+	# 金币牌属于商店区域：与商店面板同一套仿宋 + 轻加粗。
+	_font = LobbyTheme.make_fang_song_font()
+	_bold_font = LobbyTheme.make_emboldened_font(_font)
 	_build()
 	play_entrance()
 
@@ -80,18 +83,18 @@ func _build() -> void:
 	_seal.add_theme_stylebox_override("panel", ShopStyle.make_seal_style())
 	add_child(_seal)
 
-	_seal_label = LobbyTheme.make_label(_font, "金", 13, SEAL_CREAM)
+	_seal_label = LobbyTheme.make_label(_bold_font, "金", 13, SEAL_CREAM)
 	_seal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_seal_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_seal_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_seal.add_child(_seal_label)
 
-	_value = LobbyTheme.make_label(_font, "0", 21, LobbyTheme.INK)
+	_value = LobbyTheme.make_label(_bold_font, "0", 21, LobbyTheme.INK)
 	_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_value)
 
-	_cap_label = LobbyTheme.make_label(_font, "/ 0", 13, LobbyTheme.GOLD.darkened(0.18))
+	_cap_label = LobbyTheme.make_label(_bold_font, "/ 0", 13, LobbyTheme.GOLD.darkened(0.18))
 	_cap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_cap_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_cap_label)
@@ -217,10 +220,11 @@ func _layout_labels() -> void:
 	_value.add_theme_font_size_override("font_size", value_size)
 	_cap_label.add_theme_font_size_override("font_size", cap_size)
 
-	var value_w := _font.get_string_size(
+	# 测量与标签绘制用同一加粗 FontVariation，避免加宽后文字与位置错位。
+	var value_w := _bold_font.get_string_size(
 		_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, value_size
 	).x
-	var cap_w := _font.get_string_size(
+	var cap_w := _bold_font.get_string_size(
 		_cap_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_size
 	).x
 	var gap := 3.0 * _ui
@@ -268,4 +272,3 @@ func _draw_pips() -> void:
 
 func _draw_bar() -> void:
 	GoldPurseArt.draw_bar(self, _current, _cap, _pip_box)
-

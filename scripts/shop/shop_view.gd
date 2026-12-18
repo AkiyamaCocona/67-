@@ -64,7 +64,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = UiLayers.SHOP
-	_font = LobbyTheme.make_font()
+	_font = LobbyTheme.make_fang_song_font()
 	_build()
 	_layout = SHOP_LAYOUT.new()
 	_layout.setup(self)

@@ -38,34 +38,38 @@ static func build(view) -> void:
 	view._inner.add_theme_stylebox_override("panel", ShopStyle.make_inner_style())
 	view._panel.add_child(view._inner)
 
+	# 商店区域统一仿宋 + 轻加粗：页眉、控件、标签都用同一件 FontVariation，
+	# 货位宽卡在 ShopSlot 内部按同一加粗量自建 FontVariation。
+	var bold_font: Font = LobbyTheme.make_emboldened_font(view._font)
+
 	view._header = HEADER_SCRIPT.new()
 	view._header.name = "Header"
-	view._header.setup(view._font)
+	view._header.setup(bold_font)
 	view._panel.add_child(view._header)
 
-	_build_controls(view)
+	_build_controls(view, bold_font)
 	_build_slots(view)
 
 
-static func _build_controls(view) -> void:
-	view._upgrade_button = _make_shop_button(view, "升 级 商 店")
+static func _build_controls(view, font: Font) -> void:
+	view._upgrade_button = _make_shop_button(view, font, "升 级 商 店")
 	view._upgrade_button.name = "UpgradeButton"
 	view._upgrade_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	view._upgrade_button.tooltip_text = "消耗金币提升商店星级"
 	view._upgrade_button.pressed.connect(view._on_upgrade_pressed)
 	view._panel.add_child(view._upgrade_button)
 
-	view._upgrade_cost = LobbyTheme.make_label(view._font, "", 9, LobbyTheme.GOLD.darkened(0.20))
+	view._upgrade_cost = LobbyTheme.make_label(font, "", 9, LobbyTheme.GOLD.darkened(0.20))
 	view._upgrade_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	view._upgrade_cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	view._upgrade_button.add_child(view._upgrade_cost)
 
-	view._level_caption = LobbyTheme.make_label(view._font, "", 10, ShopStyle.ink(0.52))
+	view._level_caption = LobbyTheme.make_label(font, "", 10, ShopStyle.ink(0.52))
 	view._level_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	view._level_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	view._panel.add_child(view._level_caption)
 
-	view._level_value = LobbyTheme.make_label(view._font, "", 10, ShopStyle.gold(0.86))
+	view._level_value = LobbyTheme.make_label(font, "", 10, ShopStyle.gold(0.86))
 	view._level_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	view._level_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	view._panel.add_child(view._level_value)
@@ -79,19 +83,19 @@ static func _build_controls(view) -> void:
 		view._panel.add_child(pip)
 		view._level_pips.append(pip)
 
-	view._refresh_button = _make_shop_button(view, "刷 新")
+	view._refresh_button = _make_shop_button(view, font, "刷 新")
 	view._refresh_button.name = "RefreshButton"
 	view._refresh_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	view._refresh_button.tooltip_text = "刷新商店货位"
 	view._refresh_button.pressed.connect(view._on_refresh_pressed)
 	view._panel.add_child(view._refresh_button)
 
-	view._refresh_cost = LobbyTheme.make_label(view._font, "", 9, LobbyTheme.GOLD.darkened(0.20))
+	view._refresh_cost = LobbyTheme.make_label(font, "", 9, LobbyTheme.GOLD.darkened(0.20))
 	view._refresh_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	view._refresh_cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	view._refresh_button.add_child(view._refresh_cost)
 
-	view._lock_button = _make_lock_button(view, "锁 定")
+	view._lock_button = _make_lock_button(view, font, "锁 定")
 	view._lock_button.name = "LockButton"
 	view._lock_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	view._lock_button.tooltip_text = "锁定商店，防止被下回合开始自动刷新；手动刷新会清锁"
@@ -123,8 +127,8 @@ static func _build_slots(view) -> void:
 		view._slots.append(slot)
 
 
-static func _make_shop_button(view, text_value: String) -> Button:
-	var button := LobbyTheme.make_flat_button(view._font)
+static func _make_shop_button(view, font: Font, text_value: String) -> Button:
+	var button := LobbyTheme.make_flat_button(font)
 	button.text = text_value
 	button.focus_mode = Control.FOCUS_NONE
 	button.clip_text = true
@@ -133,12 +137,12 @@ static func _make_shop_button(view, text_value: String) -> Button:
 
 
 ## 锁定按钮：文案右侧追加金色小锁图标（自绘控件，文字 + 图标整体居中）。
-static func _make_lock_button(view, text_value: String) -> Button:
+static func _make_lock_button(view, font: Font, text_value: String) -> Button:
 	var button := LOCK_BUTTON_SCRIPT.new()
 	button.flat = true
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_override("font", view._font)
+	button.add_theme_font_override("font", font)
 	button.text = text_value
 	button.focus_mode = Control.FOCUS_NONE
 	button.clip_text = true

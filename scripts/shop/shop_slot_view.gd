@@ -20,8 +20,9 @@ const NAME_FONT_SIZE := 18.0
 const SUB_FONT_SIZE := 13.0
 const COST_FONT_SIZE := 14.0
 const DISC_FONT_SIZE := 16.0
-## FontVariation 描边加粗量：让楷体/雅黑在大字号下也保持清晰笔画。
-const BOLD_EMBOLDEN := 0.75
+## FontVariation 描边加粗量：仿宋笔画偏细，轻加粗保持清晰笔画
+## （沿用 LobbyTheme.FANG_SONG_EMBOLDEN，比旧楷体 0.75 细一点）。
+const BOLD_EMBOLDEN := LobbyTheme.FANG_SONG_EMBOLDEN
 ## 宽卡文字起点 / 卡高（与 PieceArt.SHOP_TEXT_X 保持一致，避开圆牌与月牙框；
 ## 2026-12-17 圆牌半径 0.62h、圆心 0.82h、轮廓 0.678h / 分隔线 1.558h 后，文字列保持 1.63h）。
 const TEXT_X_RATIO := 1.63

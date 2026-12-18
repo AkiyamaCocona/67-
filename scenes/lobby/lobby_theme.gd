@@ -15,6 +15,9 @@ const PAPER := Color("#f3ecd7")
 const PAPER_DEEP := Color("#e3d5b6")
 const JADE := Color("#6d9a80")
 const JADE_LIGHT := Color("#e4ead6")
+## 商店区域仿宋轻加粗量（FontVariation.variation_embolden）。
+## 仿宋笔画偏细，加粗量比旧楷体 0.75 略小、避免笔画糊在一起。
+const FANG_SONG_EMBOLDEN := 0.58
 
 
 static func make_font() -> SystemFont:
@@ -25,6 +28,26 @@ static func make_font() -> SystemFont:
 	font.font_weight = 500
 	font.allow_system_fallback = true
 	return font
+
+
+## 商店区域系统仿宋（只走 SystemFont 族名，不把微软 simfang.ttf 拷进仓库；
+## 正式版内置打包字体后续另定）。缺仿宋时按楷体/雅黑/宋体回退。
+static func make_fang_song_font() -> SystemFont:
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray([
+		"FangSong", "仿宋", "STKaiti", "KaiTi", "Microsoft YaHei UI", "Microsoft YaHei", "SimSun",
+	])
+	font.font_weight = 500
+	font.allow_system_fallback = true
+	return font
+
+
+## 把基础字体包一层 FontVariation 轻加粗（商店面板、金币牌、货位宽卡共用同一量级）。
+static func make_emboldened_font(base: Font, embolden: float = FANG_SONG_EMBOLDEN) -> FontVariation:
+	var bold := FontVariation.new()
+	bold.base_font = base
+	bold.variation_embolden = embolden
+	return bold
 
 
 static func make_label(font: Font, text: String, font_size: int, color: Color) -> Label:
