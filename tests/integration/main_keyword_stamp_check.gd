@@ -6,6 +6,7 @@ extends SceneTree
 
 const SCREEN := Vector2(1600, 1000)
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const StampsScript := preload("res://scripts/art/keyword_stamps.gd")
 
 
 func _init() -> void:
@@ -139,6 +140,114 @@ func _run() -> void:
 		return
 	if int(board_munie.keywords.get("damage_cut", 0)) != 2:
 		_fail("board 1★ mu_nie missing damage_cut 2: %s" % str(board_munie.keywords))
+		return
+
+	# 新印章几何：菱形红框（45° + 手盖小倾斜）放大 10%、两列外移、行距按列分配；
+	# 用主场景当前令牌实际尺寸校验 5 枚满列（左 3 右 2）落在令牌内、互不重叠，
+	# 且汉字/上标不盖 HP/ATK 数字（红框本身可压金框线/徽记底图）。
+	var token_size: float = main._piece_token_size()
+	var token_rect := Rect2(Vector2.ZERO, Vector2(token_size, token_size))
+	var hp_zone := Rect2(
+		Vector2(token_size * 0.79, token_size * 0.79),
+		Vector2(token_size * 0.21, token_size * 0.21)
+	)
+	var atk_zone := Rect2(
+		Vector2(0.0, token_size * 0.79),
+		Vector2(token_size * 0.21, token_size * 0.21)
+	)
+	for i in StampsScript.MAX_STAMPS:
+		var diamond: Rect2 = StampsScript.stamp_rect(token_rect, token_size, i)
+		if not token_rect.grow(token_size * 0.01).encloses(diamond):
+			_fail("keyword diamond %d leaves the token: %s" % [i, str(diamond)])
+			return
+		for has_value in [false, true]:
+			var glyph := StampsScript.glyph_rect(token_rect, token_size, i, has_value)
+			if glyph.intersects(hp_zone) or glyph.intersects(atk_zone):
+				_fail("keyword glyph %d covers HP/ATK digits" % i)
+				return
+		var sup := StampsScript.value_rect(token_rect, token_size, i)
+		if sup.intersects(hp_zone) or sup.intersects(atk_zone):
+			_fail("keyword superscript %d covers HP/ATK digits" % i)
+			return
+		for j in range(i + 1, StampsScript.MAX_STAMPS):
+			# 新菱形对角线 0.2738s > 行距，红框允许交叠；汉字墨迹不能互压。
+			if StampsScript.glyph_rect(token_rect, token_size, i, true).intersects(
+				StampsScript.glyph_rect(token_rect, token_size, j, true)
+			):
+				_fail("keyword glyphs %d and %d overlap at token %.2f" % [i, j, token_size])
+				return
+	# 无沙漏右列继续上移：中心 0.27 / 0.525，令牌内、字形不互压且不碰 HP 数字区。
+	if absf(StampsScript.stamp_center(token_rect, token_size, 3, false).y / token_size - 0.27) > 0.0001:
+		_fail("no-hourglass right column first stamp should sit at 0.27")
+		return
+	if absf(StampsScript.stamp_center(token_rect, token_size, 4, false).y / token_size - 0.525) > 0.0001:
+		_fail("no-hourglass right column second stamp should sit at 0.525")
+		return
+	if absf(
+		StampsScript.stamp_angle(0) - PI * 0.25 - StampsScript.stamp_tilt(0)
+	) > 0.0001:
+		_fail("diamond frame should rotate 45 degrees on top of the subtle tilt")
+		return
+	var five_names: Array = StampsScript.visible_keywords({
+		"divine_shield": 1, "taunt": 1, "windfury": 1,
+		"lifesteal": 1, "thorns": 2,
+	})
+	if five_names != ["divine_shield", "taunt", "windfury", "lifesteal", "thorns"]:
+		_fail("five keyword full-column order changed: %s" % str(five_names))
+		return
+	var side := StampsScript.STAMP_SIZE * token_size
+	if StampsScript.value_anchor(side).x <= 0.0 or StampsScript.value_anchor(side).y >= 0.0:
+		_fail("value superscript anchor should sit at the upper right of the glyph")
+		return
+
+	# 有召唤失调沙漏：上限 4（左 3 右 1），省略号占右列第 1 格，右单印仍避开沙漏。
+	if StampsScript.max_stamps(true) != StampsScript.SICK_MAX_STAMPS:
+		_fail("hourglass mode should cap at four stamps")
+		return
+	if StampsScript.overflow_slot(true) != 3 or StampsScript.overflow_slot(false) != 4:
+		_fail("ellipsis slot should follow the hourglass mode")
+		return
+	var hourglass_center := Vector2(0.842, 0.158) * token_size
+	var hourglass_radius := (
+		token_size * 0.1215 + maxf(1.0, token_size * 0.1215 * 0.13) * 0.5
+	)
+	for i in StampsScript.max_stamps(true):
+		var diamond: Rect2 = StampsScript.stamp_rect(token_rect, token_size, i, true)
+		if not token_rect.grow(token_size * 0.01).encloses(diamond):
+			_fail("sick keyword diamond %d leaves the token" % i)
+			return
+		var corners := StampsScript.stamp_corners(token_rect, token_size, i, true)
+		var nearest := INF
+		for k in corners.size():
+			var a: Vector2 = corners[k]
+			var b: Vector2 = corners[(k + 1) % corners.size()]
+			var ab := b - a
+			var denom := ab.length_squared()
+			var t := clampf((hourglass_center - a).dot(ab) / denom, 0.0, 1.0)
+			nearest = minf(nearest, hourglass_center.distance_to(a + ab * t))
+		# 放大后的红框最多轻微蹭到沙漏描边（<0.7% 边长），按指示 sick 单印 y 保持 0.42。
+		if nearest < hourglass_radius - token_size * 0.007:
+			_fail("sick keyword diamond %d cuts deeply into the hourglass" % i)
+			return
+		var glyph := StampsScript.glyph_rect(token_rect, token_size, i, true, true)
+		if glyph.intersects(hp_zone) or glyph.intersects(atk_zone):
+			_fail("sick keyword glyph %d covers HP/ATK digits" % i)
+			return
+		for j in range(i + 1, StampsScript.max_stamps(true)):
+			if StampsScript.glyph_rect(token_rect, token_size, i, true, true).intersects(
+				StampsScript.glyph_rect(token_rect, token_size, j, true, true)
+			):
+				_fail("sick keyword glyphs %d and %d overlap" % [i, j])
+				return
+	var five_with_sick: Dictionary = {
+		"divine_shield": 1, "taunt": 1, "windfury": 1,
+		"lifesteal": 1, "thorns": 2,
+	}
+	if not StampsScript.has_overflow(five_with_sick, true):
+		_fail("five keywords should overflow in hourglass mode")
+		return
+	if StampsScript.visible_keywords(five_with_sick, true).size() != 3:
+		_fail("hourglass mode should show three stamps plus the ellipsis")
 		return
 
 	print("main keyword stamp check: OK")

@@ -289,13 +289,14 @@ static func draw_board_token(
 	if sick:
 		MARKS.draw_hourglass(
 			canvas,
-			rect.position + Vector2(s * 0.815, s * 0.185),
-			s * 0.135,
+			MARKS.hourglass_center(rect, s),
+			s * MARKS.HOURGLASS_RADIUS,
 			pal
 		)
 
 	# 关键词印章：画在烟雾与状态标记之上，任何盘面都保持可读。
-	KEYWORD_STAMPS.draw(canvas, rect, s, opts.get("keywords", {}), pal)
+	# 沙漏开启时印章模块改用 4 印上限（省略号占右列第 1 格），右列单印避开沙漏。
+	KEYWORD_STAMPS.draw(canvas, rect, s, opts.get("keywords", {}), pal, opts.get("sick", false))
 
 
 ## 隐身烟雾：磨砂奶雾 + 云斑 + 细烟带 + 留白高光。只做表现，不读规则。

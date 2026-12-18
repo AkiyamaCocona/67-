@@ -3,6 +3,25 @@ extends RefCounted
 ## 棋子令牌/宽卡的装饰标记：稀有度星点、角饰、召唤失调沙漏。
 ## 纯绘制辅助，由 piece_art.gd 调用；不读配置、不碰规则。
 
+## 召唤失调沙漏（相对令牌边长 s）：中心更贴右上角，半径缩小 10%（0.135 × 0.9）。
+## 含金色圆环描边外扩后，整个图形仍收在令牌金框外缘内
+## （金框矩形 0.02..0.98、圆角 0.145；180° 视角只改位置不改本几何）。
+const HOURGLASS_CENTER := Vector2(0.842, 0.158)
+const HOURGLASS_RADIUS := 0.1215
+const HOURGLASS_ARC_STROKE_RATIO := 0.13
+
+
+## 沙漏圆心（视图本地坐标）。
+static func hourglass_center(rect: Rect2, s: float) -> Vector2:
+	return rect.position + HOURGLASS_CENTER * s
+
+
+## 沙漏圆牌含金色圆环描边的外扩半径：整枚图形的最外缘。
+static func hourglass_outer_radius(s: float) -> float:
+	var r := s * HOURGLASS_RADIUS
+	return r + maxf(1.0, r * HOURGLASS_ARC_STROKE_RATIO) * 0.5
+
+
 
 
 static func draw_rarity(canvas: CanvasItem, center: Vector2, scale_ref: float, pal: Dictionary) -> void:
@@ -63,7 +82,10 @@ static func draw_corner_flourish(
 
 static func draw_hourglass(canvas: CanvasItem, center: Vector2, r: float, pal: Dictionary) -> void:
 	canvas.draw_circle(center, r, Color(pal["ink"], 0.86))
-	canvas.draw_arc(center, r, 0.0, TAU, 24, Color(pal["gold"], 0.90), maxf(1.0, r * 0.13), true)
+	canvas.draw_arc(
+		center, r, 0.0, TAU, 24, Color(pal["gold"], 0.90),
+		maxf(1.0, r * HOURGLASS_ARC_STROKE_RATIO), true
+	)
 	var hw := r * 0.46
 	var hh := r * 0.54
 	var top := center.y - hh

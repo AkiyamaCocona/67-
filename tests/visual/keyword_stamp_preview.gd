@@ -89,7 +89,7 @@ func _build_background() -> void:
 	add_child(title)
 
 	var hint := Label.new()
-	hint.text = "勾选关键词，实时查看令牌左/右两列的朱砂小印（最多 5 枚）。"
+	hint.text = "勾选关键词，实时查看令牌左/右两列的朱砂小印（有沙漏最多 4 枚，无沙漏最多 5 枚）。"
 	hint.position = Vector2(40, 58)
 	hint.add_theme_color_override("font_color", Color(0.78, 0.74, 0.64))
 	add_child(hint)
@@ -270,9 +270,9 @@ func _refresh() -> void:
 		for keyword_id in _acquired:
 			acquired_text.append(_keyword_label(keyword_id))
 		var shown_text: Array = []
-		for keyword_id in KEYWORD_STAMPS.visible_keywords(keywords):
+		for keyword_id in KEYWORD_STAMPS.visible_keywords(keywords, _sick):
 			shown_text.append(_keyword_label(keyword_id))
-		if KEYWORD_STAMPS.has_overflow(keywords):
+		if KEYWORD_STAMPS.has_overflow(keywords, _sick):
 			shown_text.append("⋮")
 		_order_label.text = "获得顺序（旧 → 新）：%s\n令牌显示：%s" % [
 			" → ".join(PackedStringArray(acquired_text)),
