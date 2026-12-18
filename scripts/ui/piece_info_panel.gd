@@ -175,7 +175,10 @@ func _update_preview() -> void:
 		_preview_piece.set_star(int(_info.get("star", 1)))
 		_preview_piece.set_sick(false)
 		_preview_piece.set_enemy(false)
-		_preview_piece.set_keywords(_info.get("keyword_stacks", {}))
+		# 介绍框不绘制关键词印章：下方 trait_rows 文字行已展示本棋子的关键词。
+		# 预览令牌复用的 PieceView 显式清空 keywords（保持空字典），
+		# KEYWORD_STAMPS.draw 遇空词条直接返回；共享令牌/棋盘/备战席绘制不受影响。
+		_preview_piece.set_keywords({})
 		_preview_piece.set_badges_visible(false)
 		_preview_piece.set_token_art_visible(showcase == null)
 		_preview_piece.position = rect.position

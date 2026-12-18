@@ -31,6 +31,14 @@ func _run() -> void:
 		_fail("piece info hover layer must render above the sell shovel")
 		return
 
+	# --- 介绍框不再绘制关键词印章：覆盖层已撤销，预览令牌 keywords 保持空 ---
+	if _child_index(main._piece_info, "StampOverlay") >= 0:
+		_fail("piece info must not contain a stamp overlay")
+		return
+	if not main._piece_info._preview_piece.keywords.is_empty():
+		_fail("piece info preview must not carry keyword stamps")
+		return
+
 	var state = main._local_turn_flow.director.state
 	var player = state.get_player("player")
 	player.gold = 100
@@ -181,6 +189,31 @@ func _run() -> void:
 	main._bench._hits[0].mouse_exited.emit()
 	await create_timer(0.2).timeout
 
+	# --- 猴哥（有外部大图）：预览令牌不绘制关键词印章，下方文字行仍显示关键词 ---
+	player.shop_slots = [{"piece_id": "monkey_king", "star": 1}]
+	main._sync_all()
+	await process_frame
+	main._shop._slots[0]._hit.mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering monkey_king should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	if not main._piece_info._preview_full.visible:
+		_fail("monkey_king should use the full image")
+		return
+	# 大图 + 有词条时不复现印章：预览 PieceView 的 keywords 保持空，且无覆盖层节点。
+	if not main._piece_info._preview_piece.keywords.is_empty():
+		_fail("piece info preview must not carry keyword stamps even with a full image")
+		return
+	if _child_index(main._piece_info, "StampOverlay") >= 0:
+		_fail("piece info must not contain a stamp overlay")
+		return
+	# 关键词改由介绍框下方文字行展示。
+	_assert_trait_name(info, "先攻", "monkey_king")
+	main._shop._slots[0]._hit.mouse_exited.emit()
+	await create_timer(0.2).timeout
+
 	# --- 目涅：商店 1★ / 备战席 2★ / 备战席 3★ 分别显示 减伤 2 / 4 / 6 ---
 	player.shop_slots = [{"piece_id": "mu_nie", "star": 1}]
 	player.set_bench_piece(4, "mu_nie", 2)
@@ -255,6 +288,13 @@ func _assert_not_covering(main, anchor: Rect2, label: String) -> void:
 	var rect: Rect2 = main._piece_info.panel_rect()
 	if rect.intersects(anchor):
 		_fail("%s: panel must not cover the piece: %s vs %s" % [label, str(rect), str(anchor)])
+
+
+func _child_index(parent: Node, child_name: String) -> int:
+	for i in parent.get_child_count():
+		if parent.get_child(i).name == child_name:
+			return i
+	return -1
 
 
 func _fail(message: String) -> void:
