@@ -6,6 +6,7 @@ extends RefCounted
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -99,6 +100,14 @@ static func shield_line_for(unit) -> String:
 	return "画地为牢 · 剩 %d 回合（无法被选中 · 免疫伤害）" % remaining
 
 
+## 定身术介绍框一行：被定身单位显示「定身术 · 下回合无法行动」；
+## 只读公开定身持续时间，胜利/失败/连续记录都不展示。
+static func immobilize_line_for(unit) -> String:
+	if not ImmobilizeRulesScript.is_immobilized(unit):
+		return ""
+	return "定身术 · 下回合无法行动"
+
+
 ## 纯被动强化（action_quota，如三头六臂）介绍框一行；
 ## 数据驱动按强化声明的类别生成，无此类强化返回空串。
 static func action_quota_line_for(config, unit) -> String:
@@ -178,6 +187,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"transform_line": transform_line,
 		"shield_line": shield_line_for(unit),
 		"passive_line": action_quota_line_for(config, unit),
+		"immobilize_line": immobilize_line_for(unit),
 	})
 
 
@@ -292,6 +302,7 @@ static func build(
 		"transform_line": str(opts.get("transform_line", "")),
 		"shield_line": str(opts.get("shield_line", "")),
 		"passive_line": str(opts.get("passive_line", "")),
+		"immobilize_line": str(opts.get("immobilize_line", "")),
 	}
 
 

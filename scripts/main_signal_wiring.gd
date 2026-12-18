@@ -53,6 +53,18 @@ func wire_state_updates() -> void:
 		_m._online_turn_flow.huoyan_visual_requested.connect(_m._combat_visuals.on_client_huoyan_visual)
 		_m._online_turn_flow.transform_visual_requested.connect(_m._combat_visuals.on_client_transform_events)
 		_m._online_turn_flow.shield_visual_requested.connect(_m._shield_visuals.on_client_visual)
+		# 定身术：客机按公开 immobilize_events 回放结印/墨绳/黄框表现（不本地执行规则）。
+		# UI 侧 _combat_visuals.bind_immobilize_signals() 已接线；这里做幂等兜底，
+		# 避免流程构建顺序导致漏接（is_connected 防重复，缺控制器时安全跳过）。
+		var immobilize_visuals = _m._combat_visuals
+		if immobilize_visuals != null \
+			and immobilize_visuals.has_method("on_client_visual") \
+			and not _m._online_turn_flow.immobilize_visual_requested.is_connected(
+				immobilize_visuals.on_client_visual
+			):
+			_m._online_turn_flow.immobilize_visual_requested.connect(
+				immobilize_visuals.on_client_visual
+			)
 		_m._online_turn_flow.rematch_status_changed.connect(_m._result_flow.on_rematch_status_changed)
 		_m._online_turn_flow.rematch_started.connect(_m._result_flow.on_rematch_started)
 		if _m._net != null and not bool(_m._net.is_host()):

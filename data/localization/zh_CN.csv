@@ -33,7 +33,7 @@ ability.monkey_enhance_huoyan.desc,被动：无视敌方隐身，可直接攻击
 ability.monkey_enhance_huadi.name,画地为牢,Imprisoning Circle
 ability.monkey_enhance_huadi.desc,消耗 5 金与本回合行动：全图选择棋盘上除自己外一枚存活友方棋子（含英雄），在其所在格画下护罩。罩内单位无法被任何普攻或技能选中、嘲讽失效且免疫一切伤害，但仍可正常行动；普通棋子至多持续 5 回合、英雄至多持续 2 回合（施放当回合算第 1 回合并按己方、敌方完整回合计时）。目标离开该格、三合、死亡或出售时护罩提前结束；施法者死亡、出售、三合或变身不影响护罩。每方每回合限 1 次，己方场上同时最多 1 个护罩。,Spend 5 gold and your action: place a protective shield on a friendly unit other than the caster (heroes allowed). The unit cannot be targeted by any attack or skill and is immune to all damage while its taunt is disabled; it can still act normally. Lasts up to 5 turns for normal units or 2 turns for heroes; ends early if the unit leaves the cell merges dies or is sold. Once per side per turn and at most one shield per side.
 ability.monkey_enhance_dingshen.name,定身术,Immobilize
-ability.monkey_enhance_dingshen.desc,效果尚未接入。,
+ability.monkey_enhance_dingshen.desc,消耗 3 金与本回合行动：全图选择一枚敌方棋子（含英雄），使其在紧接着的下一个完整回合无法移动、普攻或使用技能，免费技能（筋斗云／火眼金睛）同样被禁。定身单位回合结束时恢复；英雄被定身期间也不能放技能。每方每回合限 1 次，且不能在上个己方回合定过的同一目标身上连续施放。隐身目标需火眼金睛真视才能选中；护罩内目标不可选。,Spend 3 gold and your action: target an enemy unit (heroes included) anywhere on the board. It cannot move, attack or use skills during its next full turn - free skills such as Somersault Cloud and Fiery Eyes are blocked too. Heroes cannot cast while immobilized. The effect ends at that unit's turn end. Once per side per turn; the same target cannot be immobilized in consecutive turns. Stealthed targets need True Sight; shielded targets cannot be selected.
 ability.monkey_enhance_ruyi.name,如意金箍棒,Ruyi Jingu Bang
 ability.monkey_enhance_ruyi.desc,效果尚未接入。,
 ability.monkey_enhance_santou.name,三头六臂,Three Heads Six Arms

@@ -7,9 +7,11 @@ const UNIT_ATTACK_FX_SCRIPT := preload("res://scripts/board/unit_attack_fx.gd")
 const INK_SLASH_FX_SCRIPT := preload("res://scripts/board/ink_slash_fx.gd")
 const JADE_SKILL_FX_SCRIPT := preload("res://scripts/board/jade_skill_fx.gd")
 const HUOYAN_FX_SCRIPT := preload("res://scripts/board/huoyan_fx.gd")
+const IMMOBILIZE_FX_SCRIPT := preload("res://scripts/board/immobilize_fx.gd")
 const HERO_DEATH_FX_SCRIPT := preload("res://scripts/board/hero_death_fx.gd")
 const TRANSFORM_REVERT_FX_SCRIPT := preload("res://scripts/board/transform_revert_fx.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
+const IMMOBILIZE_EXPIRE_TIME := 0.25
 
 const HERO_DEATH_DURATION := 0.72
 ## 技能命中后，阵亡棋子视图在受击表现播完前保留的时长（秒）。
@@ -50,6 +52,40 @@ func play_attack(
 		_b, attacker_id, target_id, damage, ranged, target_hp, bonus_damage,
 		true_damage, attack_fx, shield_immune
 	)
+
+
+## 定身术施放：结印 → 朱砂墨绳单弧飞行 → 命中缠绕；返回表现总时长。
+func play_immobilize(caster_id: String, target_id: String, target_cell := Vector2i(-1, -1)) -> float:
+	var caster_global: Vector2 = _b.unit_global_center(caster_id)
+	var target_global: Vector2 = _b.cell_global_center(target_cell)
+	if target_cell == Vector2i(-1, -1):
+		target_global = _b.unit_global_center(target_id)
+	if caster_global == Vector2.ZERO or target_global == Vector2.ZERO:
+		return 0.0
+	var cell_rect: Rect2 = _b.cell_global_rect(target_cell)
+	var cell_size := cell_rect.size.x if cell_rect.size.x > 0.0 else 64.0
+	var fx = IMMOBILIZE_FX_SCRIPT.new()
+	_b.add_fx(fx)
+	fx.play_cast(_b, caster_global, target_global, cell_size)
+	return float(fx.duration())
+
+
+## 定身到期：锁链断成墨屑淡出；目标视图的黄框由 play_immobilize_clear 淡出。
+func play_immobilize_end(unit_id: String, cell := Vector2i(-1, -1)) -> float:
+	var target_global: Vector2 = _b.cell_global_center(cell)
+	if cell == Vector2i(-1, -1):
+		target_global = _b.unit_global_center(unit_id)
+	if target_global == Vector2.ZERO:
+		return 0.0
+	var cell_rect: Rect2 = _b.cell_global_rect(cell)
+	var cell_size := cell_rect.size.x if cell_rect.size.x > 0.0 else 64.0
+	var view = _b.unit_view(unit_id)
+	if is_instance_valid(view) and view.has_method("play_immobilize_clear"):
+		view.play_immobilize_clear(IMMOBILIZE_EXPIRE_TIME)
+	var fx = IMMOBILIZE_FX_SCRIPT.new()
+	_b.add_fx(fx)
+	fx.play_expire(_b, target_global, cell_size)
+	return float(fx.duration())
 
 
 ## 播放一次技能表现。visual_id 来自技能数据（ink_slash / jade_chime）。

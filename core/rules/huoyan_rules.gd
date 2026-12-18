@@ -16,6 +16,7 @@ extends RefCounted
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
 
 ## 3 回合（拥有者相对，完整回合数；含施放当回合）。
@@ -90,6 +91,9 @@ static func check_caster(state, caster, ability: Dictionary) -> String:
 	if caster.side != state.active_side:
 		return ERR_NOT_YOUR_TURN
 	# 不占行动：召唤失调也允许；冻结实现后普通棋子冻结不能放技能（N16）。
+	# 定身术例外：定身期间免费技能也被禁；被动真视不受影响（只挡主动标记）。
+	if ImmobilizeRulesScript.blocks(caster, "free_skill"):
+		return ERR_CANNOT_ACT
 	if bool(caster.huoyan_used_this_turn):
 		return ERR_ALREADY_USED
 	var player = state.get_player(caster.side)

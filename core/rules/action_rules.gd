@@ -22,6 +22,10 @@ const ACTION_ATTACK := "attack"
 const ACTION_SKILL := "action_skill"
 const ACTION_CATEGORIES := [ACTION_MOVE, ACTION_ATTACK, ACTION_SKILL]
 const WINDFURY_TRAIT := "windfury"
+## 定身术状态（ImmobilizeRules.EFFECT_KIND）；叶子模块不 preload 规则，直接读 timed_effects。
+const EFFECT_IMMOBILIZE := "immobilize"
+## payload.blocks 缺省四类别全封锁（与 ImmobilizeRulesData.DEFAULT_BLOCKS 一致）。
+const DEFAULT_IMMOBILIZE_BLOCKS := ["move", "attack", "action_skill", "free_skill"]
 
 
 static func is_summoning_sick(unit) -> bool:
@@ -47,7 +51,8 @@ static func has_action_quota(unit, category: String) -> bool:
 
 
 ## 基础可行动条件：存活、未召唤失调、在当前行动窗口内（阵营由调用方检查）。
-## 冻结/眩晕（N16）实装后在这里追加拒绝。
+## 冻结/眩晕（N16）实装后在这里追加拒绝。定身按类别在 can_move / can_attack /
+## can_use_action_skill 内判定（读 payload.blocks），不在此处一刀切。
 static func _base_ready(unit) -> bool:
 	if unit == null:
 		return false
@@ -56,6 +61,38 @@ static func _base_ready(unit) -> bool:
 	if bool(unit.entered_board_this_turn):
 		return false
 	return true
+
+
+## 单位是否处于定身（只读 timed_effects，供本叶子模块与 UI 复用）。
+static func is_immobilized(unit) -> bool:
+	return unit != null and unit.has_method("has_timed_effect") \
+		and bool(unit.has_timed_effect(EFFECT_IMMOBILIZE))
+
+
+## 定身 payload.blocks 声明的封锁类别（缺省四类别全封锁，兼容旧数据 / 恢复）。
+static func immobilize_blocks(unit) -> Array:
+	if not is_immobilized(unit) or not unit.has_method("get_timed_effect"):
+		return []
+	var effect = unit.get_timed_effect(EFFECT_IMMOBILIZE)
+	if typeof(effect) != TYPE_DICTIONARY:
+		return DEFAULT_IMMOBILIZE_BLOCKS.duplicate()
+	var payload = (effect as Dictionary).get("payload", {})
+	if typeof(payload) != TYPE_DICTIONARY:
+		return DEFAULT_IMMOBILIZE_BLOCKS.duplicate()
+	var raw = (payload as Dictionary).get("blocks", null)
+	if typeof(raw) != TYPE_ARRAY:
+		return DEFAULT_IMMOBILIZE_BLOCKS.duplicate()
+	var result: Array = []
+	for value in raw:
+		var category := str(value)
+		if category != "" and not result.has(category):
+			result.append(category)
+	return result
+
+
+## 定身是否封锁某一行动类别（move / attack / action_skill / free_skill）。
+static func immobilize_blocks_action(unit, category: String) -> bool:
+	return category != "" and immobilize_blocks(unit).has(category)
 
 
 ## 本回合普攻上限：风怒 2 次，否则 1 次（独立额度不会增加攻击次数）。
@@ -96,6 +133,11 @@ static func can_act(unit) -> bool:
 		return false
 	if uses_separate_quotas(unit):
 		return can_move(unit) or can_attack(unit) or can_use_action_skill(unit)
+	# 定身封锁全部三种耗行动类别时无行动；仅封锁部分类别仍可做未封锁类别。
+	if immobilize_blocks_action(unit, ACTION_MOVE) \
+		and immobilize_blocks_action(unit, ACTION_ATTACK) \
+		and immobilize_blocks_action(unit, ACTION_SKILL):
+		return false
 	if bool(unit.has_acted_this_turn):
 		return false
 	return true
@@ -110,6 +152,8 @@ static func can_act_any(unit) -> bool:
 static func can_move(unit) -> bool:
 	if not _base_ready(unit):
 		return false
+	if immobilize_blocks_action(unit, ACTION_MOVE):
+		return false
 	if uses_separate_quotas(unit):
 		if not has_action_quota(unit, ACTION_MOVE):
 			return false
@@ -121,6 +165,8 @@ static func can_move(unit) -> bool:
 static func can_attack(unit) -> bool:
 	if not _base_ready(unit):
 		return false
+	if immobilize_blocks_action(unit, ACTION_ATTACK):
+		return false
 	if uses_separate_quotas(unit):
 		if not has_action_quota(unit, ACTION_ATTACK):
 			return false
@@ -131,6 +177,8 @@ static func can_attack(unit) -> bool:
 ## 消耗行动的主动技能此刻是否可用（独立额度下每回合合计 1 次）。
 static func can_use_action_skill(unit) -> bool:
 	if not _base_ready(unit):
+		return false
+	if immobilize_blocks_action(unit, ACTION_SKILL):
 		return false
 	if uses_separate_quotas(unit):
 		if not has_action_quota(unit, ACTION_SKILL):
@@ -160,6 +208,8 @@ static func can_attack_extra(unit) -> bool:
 	if unit == null or not unit.is_alive():
 		return false
 	if bool(unit.entered_board_this_turn):
+		return false
+	if immobilize_blocks_action(unit, ACTION_ATTACK):
 		return false
 	if not bool(unit.has_acted_this_turn):
 		return false

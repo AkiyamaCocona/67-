@@ -14,6 +14,8 @@ signal unit_hovered(unit_id: String)
 signal unit_hover_ended(unit_id: String)
 ## 保护罩免疫伤害表现（反伤打到罩内攻击者等）：只做罩面涟漪，不产生数值/受击。
 signal shield_immune_pulse(unit_id: String)
+## 公开状态里某单位定身从 >0 变为 0：只做到期墨屑淡出表现（本地/房主/客机同一路径）。
+signal immobilize_state_ended(unit_id: String, cell: Vector2i)
 
 const BoardStyle := preload("res://scripts/board/board_style.gd")
 const BoardCoordinates := preload("res://scripts/board/board_coordinates.gd")
@@ -35,6 +37,7 @@ const ART_SCRIPT := preload("res://scripts/board/board_art.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const BoardCombatFx := preload("res://scripts/board/board_combat_fx.gd")
 const GROUND_TREASURES_SCRIPT := preload("res://scripts/board/board_ground_treasures.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const DEFAULT_BOARD_ID := "standard_8x8"
 const DEFAULT_MATCH_ID := "standard_match"
@@ -137,6 +140,8 @@ var _animated_units: Dictionary = {}
 ## 数值表现锁定：命中表现播完前，状态同步不要覆盖 HP/ATK，也不要移除视图。
 ## unit_id -> 持有计数（同一单位可被多段表现同时持有）。
 var _held_units: Dictionary = {}
+## 定身状态对账：unit_id -> 剩余完整回合数；用于识别到期/移除并只播一次解除表现。
+var _immobilized_prev: Dictionary = {}
 var _move_targets: Dictionary = {}
 var _place_targets: Dictionary = {}
 var _skill_targets: Dictionary = {}
@@ -480,6 +485,18 @@ func play_huoyan(caster_id: String, target_id: String, revealed: bool) -> float:
 	return _combat_fx.play_huoyan(caster_id, target_id, revealed)
 
 
+## 定身术施放表现：结印 + 墨绳飞行 + 命中缠绕；返回时长。
+func play_immobilize(
+	caster_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> float:
+	return _combat_fx.play_immobilize(caster_id, target_id, target_cell)
+
+
+## 定身到期表现：墨屑淡出；返回时长。
+func play_immobilize_end(unit_id: String, cell := Vector2i(-1, -1)) -> float:
+	return _combat_fx.play_immobilize_end(unit_id, cell)
+
+
 ## 播放一次技能表现（ink_slash / jade_chime）；返回表现时长。
 func play_skill(
 	caster_id: String,
@@ -601,6 +618,45 @@ func sync_hero_cells(cells: Dictionary) -> void:
 ## 用权威状态覆盖棋盘上所有单位视图：新单位补视图，消失的单位移除。
 func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 	_units.sync_units(units, star_scaling)
+	_sync_immobilized(units)
+
+
+## 从公开 immobilized_turns 同步黄框；到期/移除时触发一次 0.25s 墨屑淡出。
+## 只读公开状态，不执行规则；不修改坐标，180° 翻转只影响显示格位。
+func _sync_immobilized(units: Array) -> void:
+	var now: Dictionary = {}
+	for unit in units:
+		if unit == null:
+			continue
+		var unit_id := str(unit.battle_unit_id)
+		if unit_id == "" or _dying_units.has(unit_id) or _transform_reverts.has(unit_id):
+			continue
+		var turns: int = ImmobilizeRulesScript.immobilized_turns(unit)
+		if turns <= 0:
+			continue
+		now[unit_id] = turns
+		var view = unit_view(unit_id)
+		if is_instance_valid(view) and view.has_method("set_immobilized"):
+			view.set_immobilized(true)
+	for unit_id in _immobilized_prev.keys():
+		if now.has(unit_id):
+			continue
+		var view = unit_view(unit_id)
+		var cell := unit_cell(unit_id)
+		if is_instance_valid(view) and view.has_method("play_immobilize_clear"):
+			view.play_immobilize_clear()
+		if cell != Vector2i(-1, -1):
+			immobilize_state_ended.emit(unit_id, cell)
+	_immobilized_prev = now
+
+
+## 重赛/返回大厅：静默清空黄框与状态对账，不播解除动画。
+func clear_immobilize_state() -> void:
+	_immobilized_prev.clear()
+	for unit_id in _unit_views.keys():
+		var view = _unit_views[unit_id]
+		if is_instance_valid(view) and view.has_method("reset_immobilize"):
+			view.reset_immobilize()
 
 
 ## 同步地面宝器（定海神针亡语）立绘：entries 为 Vector2i -> {treasure_id, enhancements}。

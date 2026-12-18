@@ -24,13 +24,17 @@ const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
 static var _hp_font_resource: SystemFont
 
 
+## 完整绘制（普通 / 未定身路径）：底板 → HP/星级/受击/增益，顺序与拆分前完全一致。
 static func draw(view: Control) -> void:
+	draw_base(view)
+	draw_foreground(view)
+
+
+## 底图层：近整格外框 + 圆牌 / 底座 / 徽记 / 王冠；定身黄辉光画在这层之上。
+static func draw_base(view: Control) -> void:
 	var s := minf(view.size.x, view.size.y)
 	if s < 8.0:
 		return
-
-	# 棋子边框尽量铺满一个格子：近整格的金色外框 + 纯色底板，
-	# 英雄圆牌再绘制在底板上面。
 	_draw_frame(view, s)
 
 	var center: Vector2 = view.size * 0.5
@@ -49,6 +53,12 @@ static func draw(view: Control) -> void:
 	_draw_token(view, token_center, radius, ring, face)
 	_draw_emblem(view, token_center, radius, face, emblem)
 	_draw_crown(view, token_center, radius, ring)
+
+
+## 前景层：HP 徽记 / 星级 / 受击 / 增益，均压在定身黄辉光之上保证数字可读。
+static func draw_foreground(view: Control) -> void:
+	if minf(view.size.x, view.size.y) < 8.0:
+		return
 	HP_BADGE.draw(view, view.size, view.hp, view.max_hp, _hp_font())
 	# 星级徽记最后画，压在圆牌/金环边缘之上，像别在棋子左上角。
 	RANK_BADGE.draw(view, view.size, view.stars)

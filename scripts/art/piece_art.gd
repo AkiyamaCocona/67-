@@ -177,7 +177,7 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 
 ## 棋盘令牌：近整格方形漆牌 + 状态描边 + 徽记 + 星级点。
 ## opts: active(bool), sick(bool), first_strike(bool), ghost(bool), enemy(bool),
-##       stealth(bool), keywords(Dictionary id→层数), font(Font)
+##       stealth(bool), keywords(Dictionary id→层数), font(Font), draw_keywords(bool, 缺省 true)
 ## 描边颜色优先级：敌方暗红 > 可行动（先攻荧光绿 / 普通绿色）> 常态金色。
 ## 先攻不再画右上小旗：词条已由「先」字关键词印章表示，只保留荧光绿描边。
 static func draw_board_token(
@@ -202,6 +202,8 @@ static func draw_board_token(
 	var stealth := bool(opts.get("stealth", false))
 	var anim_time := float(opts.get("anim_time", 0.0))
 	var art_visible := bool(opts.get("art_visible", true))
+	## 关键词印章可由调用方延后绘制（定身黄框需要先盖令牌底图、再让印章/徽记压在框上）。
+	var draw_keywords := bool(opts.get("draw_keywords", true))
 
 	var plaque := Rect2(rect.position + Vector2.ONE * s * 0.02, Vector2(s * 0.96, s * 0.96))
 	var radius := maxi(3, int(s * 0.145))
@@ -296,7 +298,8 @@ static func draw_board_token(
 
 	# 关键词印章：画在烟雾与状态标记之上，任何盘面都保持可读。
 	# 沙漏开启时印章模块改用 4 印上限（省略号占右列第 1 格），右列单印避开沙漏。
-	KEYWORD_STAMPS.draw(canvas, rect, s, opts.get("keywords", {}), pal, opts.get("sick", false))
+	if draw_keywords:
+		KEYWORD_STAMPS.draw(canvas, rect, s, opts.get("keywords", {}), pal, opts.get("sick", false))
 
 
 ## 隐身烟雾：磨砂奶雾 + 云斑 + 细烟带 + 留白高光。只做表现，不读规则。

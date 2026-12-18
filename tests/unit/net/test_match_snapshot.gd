@@ -762,7 +762,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 21, "snapshot format 21")
+	assert_eq(int(snapshot.get("format", 0)), 22, "snapshot format 22")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -844,7 +844,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 21, "shield snapshot format 21")
+	assert_eq(int(snapshot.get("format", 0)), 22, "shield snapshot format 22")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1151,7 +1151,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 21, "santou snapshot format 21")
+	assert_eq(int(mid.get("format", 0)), 22, "santou snapshot format 22")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1387,3 +1387,212 @@ func test_santou_form_quotas_follow_transform_and_restore() -> void:
 		"mirror copied action skill quota spent")
 	assert_true(ActionRulesScript.can_move(mirrored2), "mirror copied move quota available")
 	assert_true(ActionRulesScript.can_attack(mirrored2), "mirror copied attack quota available")
+
+
+# ---------------------------------------------------------------------------
+# 定身术（format 22）：units[].immobilized_turns、immobilize_seq/events、连续记录
+# ---------------------------------------------------------------------------
+
+const DINGSHEN_ID := "monkey_enhance_dingshen"
+
+
+func _immobilize_ability() -> Dictionary:
+	return {
+		"id": DINGSHEN_ID,
+		"type": "enhancement",
+		"gold_cost": 3,
+		"action_cost": "action",
+		"target": {"selector": "enemy_board_any", "global": true},
+		"effects": [{"type": "immobilize", "duration_turns": 1}],
+	}
+
+
+## 施法猴哥（player）+ 敌方目标（enemy）；直接挂公开定身效果，专注快照层（不执行规则）。
+func _add_immobilize_fixture(state) -> Dictionary:
+	var player = state.get_player("player")
+	player.gold = 100
+	var monkey = BattleUnitScript.new()
+	monkey.setup_from_data("p_ds", "monkey_king", {
+		"stats": {"hp": 3, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 2,
+		"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		"traits": ["first_strike"],
+	}, "player", Vector2i(2, 6), 2)
+	monkey.entry_seq = state.next_entry_seq()
+	monkey.set_enhancements([DINGSHEN_ID])
+	player.add_unit(monkey)
+	assert_true(state.board.place(monkey.battle_unit_id, monkey.pos), "place immobilize caster")
+
+	var enemy_player = state.get_player("enemy")
+	var target = BattleUnitScript.new()
+	target.setup_from_data("e_ds", "ink_blade", {
+		"stats": {"hp": 10, "atk": 3, "mov": 2, "rng": 1},
+		"rarity": 1,
+		"abilities": ["basic_attack"],
+	}, "enemy", Vector2i(2, 1), 1)
+	target.entry_seq = state.next_entry_seq()
+	enemy_player.add_unit(target)
+	assert_true(state.board.place(target.battle_unit_id, target.pos), "place immobilize target")
+	return {"monkey": monkey, "target": target}
+
+
+func _immobilize(state, target, effect_id := 7) -> void:
+	# owner_side = 施法方（目标方对手）；1 个完整回合，在目标方回合结束到期。
+	target.add_timed_effect("immobilize", "player", 1, {
+		"effect_id": effect_id,
+		"enhancement_id": DINGSHEN_ID,
+	})
+	state.immobilize_seq = 1
+	state.immobilize_events = [{
+		"type": "immobilize_cast",
+		"caster_id": "p_ds",
+		"caster_side": "player",
+		"enhancement_id": DINGSHEN_ID,
+		"target_id": target.battle_unit_id,
+		"target_side": "enemy",
+		"target_cell": target.pos,
+		"owner_side": "player",
+		"remaining_turns": 1,
+		"max_turns": 1,
+		"effect_id": effect_id,
+		"is_hero": false,
+	}]
+	state.get_player("player").last_immobilized_unit_id = target.battle_unit_id
+	state.get_player("player").last_immobilized_turn_index = 1
+
+
+func test_immobilize_state_and_events_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_immobilize_fixture(state)
+	var target = fixture["target"]
+	_immobilize(state, target)
+
+	var snapshot := SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("format", 0)), 22, "immobilize snapshot format 22")
+	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
+	var target_info := _find_unit_info(snapshot, "e_ds")
+	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
+	var monkey_info := _find_unit_info(snapshot, "p_ds")
+	assert_eq(int(monkey_info.get("immobilized_turns", -1)), 0, "caster not immobilized")
+	var player_info: Dictionary = snapshot.get("players", {}).get("player", {})
+	assert_eq(str(player_info.get("last_immobilized_unit_id", "")), "e_ds",
+		"last immobilized unit captured")
+	assert_eq(int(player_info.get("last_immobilized_turn_index", 0)), 1,
+		"last immobilized turn index captured")
+	assert_eq(int(snapshot.get("immobilize_seq", 0)), 1, "immobilize seq captured")
+	var events: Array = snapshot.get("immobilize_events", [])
+	assert_eq(events.size(), 1, "immobilize events captured")
+	var cast_event: Dictionary = events[0]
+	assert_eq(str(cast_event.get("type", "")), "immobilize_cast", "cast event type")
+	assert_eq(str(cast_event.get("target_id", "")), "e_ds", "cast event target")
+	assert_eq(str(cast_event.get("enhancement_id", "")), DINGSHEN_ID, "cast event enhancement")
+	assert_eq(int(cast_event.get("remaining_turns", 0)), 1, "cast event remaining")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply immobilize snapshot")
+	var copied = mirror.find_unit("e_ds")
+	assert_true(copied != null, "mirror immobilized target exists")
+	if copied != null:
+		var effect: Dictionary = copied.get_timed_effect("immobilize")
+		assert_false(effect.is_empty(), "mirror immobilize effect restored")
+		assert_eq(int(effect.get("remaining_turns", 0)), 1, "mirror immobilized turns restored")
+		assert_eq(str(effect.get("owner_side", "")), "player", "mirror immobilize owner side")
+		var payload: Dictionary = effect.get("payload", {})
+		assert_eq(int(payload.get("effect_id", -1)), 7, "mirror immobilize effect id restored")
+		assert_eq(str(payload.get("enhancement_id", "")), DINGSHEN_ID,
+			"mirror immobilize enhancement restored")
+	assert_eq(str(mirror.get_player("player").last_immobilized_unit_id), "e_ds",
+		"mirror last immobilized unit copied")
+	assert_eq(int(mirror.get_player("player").last_immobilized_turn_index), 1,
+		"mirror last immobilized turn index copied")
+	assert_eq(int(mirror.immobilize_seq), 1, "mirror immobilize seq copied")
+	assert_eq(mirror.immobilize_events.size(), 1, "mirror immobilize events copied")
+
+
+func test_immobilize_missing_fields_default_and_clear_stale() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_immobilize_fixture(state)
+	_immobilize(state, fixture["target"])
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "full immobilize snapshot valid")
+
+	# 缺字段的旧/裁剪快照仍合法；应用时清空镜像旧值并回落默认。
+	var stripped := snapshot.duplicate(true)
+	_find_unit_info(stripped, "e_ds").erase("immobilized_turns")
+	var stripped_player: Dictionary = stripped.get("players", {}).get("player", {})
+	stripped_player.erase("last_immobilized_unit_id")
+	stripped_player.erase("last_immobilized_turn_index")
+	stripped.erase("immobilize_seq")
+	stripped.erase("immobilize_events")
+	assert_true(SnapshotScript.is_valid(stripped), "missing immobilize fields snapshot valid")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with immobilize state")
+	var seeded = mirror.find_unit("e_ds")
+	assert_false(seeded.get_timed_effect("immobilize").is_empty(), "seeded mirror immobilized")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply snapshot missing immobilize fields")
+	var cleared = mirror.find_unit("e_ds")
+	assert_true(cleared.get_timed_effect("immobilize").is_empty(),
+		"stale immobilize effect cleared")
+	assert_eq(str(mirror.get_player("player").last_immobilized_unit_id), "",
+		"stale last immobilized unit cleared")
+	assert_eq(int(mirror.get_player("player").last_immobilized_turn_index), 0,
+		"stale last immobilized turn index cleared")
+	assert_eq(int(mirror.immobilize_seq), 0, "stale immobilize seq reset")
+	assert_eq(mirror.immobilize_events.size(), 0, "stale immobilize events reset")
+
+
+func test_immobilize_invalid_fields_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_immobilize_fixture(state)
+	_immobilize(state, fixture["target"])
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "base immobilize snapshot valid")
+
+	for bad_turns in [13, -1, "x", [], {}]:
+		var bad := snapshot.duplicate(true)
+		_find_unit_info(bad, "e_ds")["immobilized_turns"] = bad_turns
+		assert_false(SnapshotScript.is_valid(bad),
+			"invalid immobilized_turns rejected: %s" % str(bad_turns))
+	for bad_seq in [-1, "x", {}]:
+		var bad := snapshot.duplicate(true)
+		bad["immobilize_seq"] = bad_seq
+		assert_false(SnapshotScript.is_valid(bad),
+			"invalid immobilize_seq rejected: %s" % str(bad_seq))
+	var bad_events := snapshot.duplicate(true)
+	bad_events["immobilize_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array immobilize events rejected")
+	var bad_type := snapshot.duplicate(true)
+	(bad_type["immobilize_events"] as Array)[0]["type"] = "unknown_event"
+	assert_false(SnapshotScript.is_valid(bad_type), "unknown immobilize event type rejected")
+	var bad_effect := snapshot.duplicate(true)
+	(bad_effect["immobilize_events"] as Array)[0]["effect_id"] = "x"
+	assert_false(SnapshotScript.is_valid(bad_effect), "non-numeric effect id rejected")
+	var bad_id := snapshot.duplicate(true)
+	bad_id["players"]["player"]["last_immobilized_unit_id"] = 123
+	assert_false(SnapshotScript.is_valid(bad_id), "non-string last unit id rejected")
+	var bad_index := snapshot.duplicate(true)
+	bad_index["players"]["player"]["last_immobilized_turn_index"] = -1
+	assert_false(SnapshotScript.is_valid(bad_index), "negative last turn index rejected")
+
+
+func test_immobilize_hero_target_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var fixture := _add_immobilize_fixture(state)
+	var hero = state.get_hero("enemy")
+	hero.add_timed_effect("immobilize", "player", 1, {
+		"effect_id": 9, "enhancement_id": DINGSHEN_ID,
+	})
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "hero immobilize snapshot valid")
+	var hero_info := _find_unit_info(snapshot, hero.battle_unit_id)
+	assert_true(bool(hero_info.get("is_hero", false)), "hero target flagged")
+	assert_eq(int(hero_info.get("immobilized_turns", 0)), 1, "hero immobilized turns captured")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply hero immobilize snapshot")
+	var mirror_hero = mirror.get_hero("enemy")
+	assert_false(mirror_hero.get_timed_effect("immobilize").is_empty(),
+		"mirror hero immobilized effect restored")

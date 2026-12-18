@@ -23,6 +23,7 @@ extends RefCounted
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -32,6 +33,7 @@ const ERR_NO_ABILITY := "ERR_NO_ABILITY"
 const ERR_PENDING_MERGE := "ERR_PENDING_MERGE"
 const ERR_PENDING_CHEST := "ERR_PENDING_CHEST"
 const ERR_SUMMONING_SICK := "ERR_SUMMONING_SICK"
+const ERR_CANNOT_ACT := "ERR_CANNOT_ACT"
 const ERR_ALREADY_USED := "ERR_ALREADY_USED"
 const ERR_NOT_ACTIVATED := "ERR_NOT_ACTIVATED"
 const ERR_NOT_ENOUGH_GOLD := "ERR_NOT_ENOUGH_GOLD"
@@ -93,6 +95,9 @@ static func check(state, caster, ability: Dictionary) -> String:
 	if caster.side != state.active_side:
 		return ERR_NOT_YOUR_TURN
 	# 不占行动：召唤失调不拦；冻结实现后普通棋子冻结不能放技能（N16）。
+	# 定身术例外：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
+	if ImmobilizeRulesScript.blocks(caster, "free_skill"):
+		return ERR_CANNOT_ACT
 	if bool(caster.cloud_used_this_turn):
 		return ERR_ALREADY_USED
 	if not is_enemy_area_cell(state, caster.side, caster.pos):

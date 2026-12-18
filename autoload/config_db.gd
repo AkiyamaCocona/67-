@@ -6,6 +6,7 @@ extends Node
 
 const DATA_ROOT := "res://data"
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -209,6 +210,7 @@ func _validate() -> void:
 		_validate_treasure_grants(abilities[id], "ability '%s'" % id)
 		_validate_protection_shield_effects(abilities[id], "ability '%s'" % id)
 		_validate_action_quota_effects(abilities[id], "ability '%s'" % id)
+		_validate_immobilize_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -447,6 +449,61 @@ func _validate_action_quota_effects(data: Dictionary, label: String) -> void:
 				_error("%s: duplicate action_quota category '%s'" % [label, category])
 				continue
 			seen[category] = true
+
+
+## 通用定身效果（定身术等）：effects 中 type=immobilize 的字段校验。
+## duration_turns / consecutive_turns 必须为 >=1 数字；blocks 必须是字符串的封锁类别数组；
+## 声明定身效果时 action_cost 仅支持 "action"、target.selector 仅支持 "enemy_board_any"。
+func _validate_immobilize_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	var has_immobilize := false
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != ImmobilizeRulesScript.EFFECT_KIND:
+			continue
+		has_immobilize = true
+		for field in ["duration_turns", "consecutive_turns"]:
+			if not effect.has(field):
+				continue
+			var value = effect.get(field)
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				_error("%s: immobilize.%s must be numeric" % [label, field])
+			elif int(value) < 1:
+				_error("%s: immobilize.%s must be >= 1" % [label, field])
+			elif int(value) > ImmobilizeRulesScript.MAX_TURNS:
+				_error("%s: immobilize.%s must be <= %d" % [
+					label, field, ImmobilizeRulesScript.MAX_TURNS
+				])
+		if effect.has("blocks"):
+			var blocks = effect.get("blocks")
+			if typeof(blocks) != TYPE_ARRAY:
+				_error("%s: immobilize.blocks must be an array" % label)
+			else:
+				for value in blocks:
+					if typeof(value) != TYPE_STRING \
+						or not ImmobilizeRulesScript.DEFAULT_BLOCKS.has(str(value)):
+						_error("%s: unknown immobilize block '%s'" % [label, str(value)])
+	if not has_immobilize:
+		return
+	if data.has("action_cost") and str(data.get("action_cost", "")) != "action":
+		_error("%s: immobilize ability action_cost must be 'action'" % label)
+	var target_raw = data.get("target", null)
+	if target_raw != null:
+		if typeof(target_raw) != TYPE_DICTIONARY:
+			_error("%s: immobilize ability target must be an object" % label)
+		else:
+			var target: Dictionary = target_raw
+			if target.has("selector") \
+				and str(target.get("selector", "")) \
+					!= ImmobilizeRulesScript.TARGET_SELECTOR_ENEMY_BOARD_ANY:
+				_error("%s: immobilize target.selector must be 'enemy_board_any'" % label)
+			for field in ["global", "include_hero"]:
+				if target.has(field) and typeof(target.get(field)) != TYPE_BOOL:
+					_error("%s: immobilize target.%s must be bool" % [label, field])
 
 
 ## 筋斗云强化池：enhancement_pools 的星级键 1/2/3，条目必须是已定义的强化。

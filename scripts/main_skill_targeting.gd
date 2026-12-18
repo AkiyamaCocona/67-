@@ -7,13 +7,20 @@ const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const TargetingFocusOverlay := preload("res://scripts/ui/targeting_focus_overlay.gd")
+const SkillTargetCommit := preload("res://scripts/ui/skill_target_commit.gd")
 
 var _m = null
+## 选完目标后的本地/联机提交分支（叶子模块，保持本文件低于拆分阈值）。
+var _commit = null
 
 
 ## main 是 main.gd 实例；手势节点与各系统状态都借用它。
 func setup(main) -> void:
 	_m = main
+	_commit = SkillTargetCommit.new()
+	_commit.setup(main, self)
 
 
 func setup_skill_target_gesture() -> void:
@@ -99,6 +106,13 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 			return ProtectionShieldRulesScript.can_target(state, caster, target, ability)
 		prompt_text = "请选择一个友方目标"
 		focus_kind = "ally"
+	elif ImmobilizeRulesScript.is_immobilize_ability(ability):
+		# 定身术：全图敌方目标（含英雄）；护罩内/未真视隐身由核心目标表排除，不亮框。
+		targets = ImmobilizeRulesScript.targets(state, caster, ability)
+		validator = func(target) -> bool:
+			return ImmobilizeRulesScript.can_target(state, caster, target, ability)
+		prompt_text = TargetingFocusOverlay.PROMPT_IMMOBILIZE_TEXT
+		focus_kind = "immobilize"
 	elif HuoyanRulesScript.is_mark_ability(ability):
 		targets = HuoyanRulesScript.targets(state, caster, ability)
 		validator = func(target) -> bool:
@@ -132,45 +146,13 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 	)
 
 
+## 手势松手命中目标：提交分支委托叶子模块（本地/联机命令与公开事件回放）。
 func on_ability_targeted(
 	caster_id: String, ability_id: String, target_id: String
 ) -> void:
-	var config = _m.get_node_or_null("/root/ConfigDB")
-	var ability: Dictionary = config.get_ability(ability_id) if config != null else {}
-	var is_mark := HuoyanRulesScript.is_mark_ability(ability)
-	var is_qishier := QishierRulesScript.is_transform_ability(ability)
-	var is_shield := ProtectionShieldRulesScript.is_shield_ability(ability)
-	var is_enhancement := is_mark or is_qishier or is_shield
-	if _m._online:
-		if not is_instance_valid(_m._online_turn_flow):
-			return
-		var ok: bool = _m._online_turn_flow.request_use_enhancement(
-			caster_id, ability_id, target_id
-		) if is_enhancement else _m._online_turn_flow.request_use_ability(
-			caster_id, ability_id, target_id
-		)
-		if not ok:
-			_m._show_toast("无 法 释 放 技 能")
-		elif is_shield:
-			# 护罩表现由公开快照/事件驱动；房主本地立即同步，客机等待快照回包。
-			_m._sync_all()
+	if _commit == null:
 		return
-	if is_instance_valid(_m._local_turn_flow):
-		var result: Dictionary = _m._local_turn_flow.use_enhancement(
-			caster_id, ability_id, target_id
-		) if is_enhancement else _m._local_turn_flow.use_ability(
-			caster_id, ability_id, target_id
-		)
-		if not bool(result.get("ok", false)):
-			var code := str(result.get("error_code", ""))
-			var message := huoyan_error_text(code) if is_mark \
-				else (qishier_error_text(code) if is_qishier \
-					else (shield_error_text(code) if is_shield else error_text(code)))
-			_m._show_toast(message)
-			_m._sync_all()
-		elif is_shield:
-			# 画地为牢施放成功：同步状态 → 护罩控制器按公开事件播放入场动画/刻度珠。
-			_m._sync_all()
+	_commit.commit(caster_id, ability_id, target_id)
 
 
 func shield_error_text(code: String) -> String:
@@ -191,6 +173,26 @@ func shield_error_text(code: String) -> String:
 			return "现 在 不 是 你 的 回 合"
 		_:
 			return "无 法 使 用 画 地 为 牢"
+
+
+func immobilize_error_text(code: String) -> String:
+	match code:
+		ImmobilizeRulesScript.ERR_ALREADY_USED:
+			return "本 回 合 已 施 放 过 定 身 术"
+		ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
+			return "不 能 连 续 定 身 同 一 目 标"
+		ImmobilizeRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		ImmobilizeRulesScript.ERR_CANNOT_ACT:
+			return "该 棋 子 本 回 合 已 行 动"
+		ImmobilizeRulesScript.ERR_NO_TARGET, ImmobilizeRulesScript.ERR_INVALID_TARGET:
+			return "没 有 可 选 的 敌 方 目 标"
+		ImmobilizeRulesScript.ERR_PENDING_MERGE, ImmobilizeRulesScript.ERR_PENDING_CHEST:
+			return "请 先 处 理 当 前 选 择"
+		ImmobilizeRulesScript.ERR_NOT_YOUR_TURN, ImmobilizeRulesScript.ERR_PHASE:
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "无 法 使 用 定 身 术"
 
 
 func huoyan_error_text(code: String) -> String:

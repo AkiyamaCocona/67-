@@ -287,8 +287,8 @@ func test_config_huadi_data_and_two_star_pool() -> void:
 	# 三头六臂已实装为被动强化（action_quota 效果），不再是占位。
 	assert_false(bool(db.get_ability("monkey_enhance_santou").get("placeholder", false)),
 		"santou is implemented (action_quota passive)")
-	assert_true(bool(db.get_ability("monkey_enhance_dingshen").get("placeholder", false)),
-		"dingshen remains placeholder")
+	assert_false(bool(db.get_ability("monkey_enhance_dingshen").get("placeholder", false)),
+		"dingshen is implemented (immobilize)")
 	assert_true(bool(db.get_ability("monkey_enhance_ruyi").get("placeholder", false)),
 		"ruyi remains placeholder")
 	assert_false(bool(db.get_ability("monkey_enhance_ruyi").get("effects", []).size() > 0),

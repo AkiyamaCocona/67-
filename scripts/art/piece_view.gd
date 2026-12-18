@@ -14,6 +14,7 @@ signal hover_ended
 const PIECE_VIEW_ART := preload("res://scripts/art/piece_view_art.gd")
 const FEEDBACK := preload("res://scripts/art/piece_feedback.gd")
 const INPUT := preload("res://scripts/art/piece_input.gd")
+const IMMOBILIZE_ART := preload("res://scripts/art/immobilize_art.gd")
 
 enum Mode { TOKEN, BANNER }
 
@@ -40,6 +41,13 @@ var transform := false
 var transform_turns := 0
 ## 关键词印章：id → 层数/数值（反伤）；只做显示，不参与规则。
 var keywords: Dictionary = {}
+## 定身术：赭金黄框 + 细金锁链 + 朱印「定」覆盖绿/红/先攻边框；只做显示。
+var immobilized := false
+## 解除时锁链淡出（1 → 0）；>0 表示处于 0.25s 解除动画中。
+var immobilize_fade := 0.0
+var _immobilize_clear_left := 0.0
+var _immobilize_clear_total := 0.25
+var _immobilize_time := 0.0
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
@@ -108,15 +116,34 @@ func _ready() -> void:
 	mouse_exited.connect(_input.on_mouse_exited)
 
 
+## 是否还需要逐帧推进（供 input helper 统一判定，避免 set_active(false) 关掉定身动效）：
+## 可行动/免费技能绿框、定身黄框呼吸与解除淡出、受击/增益动画都要持续走表。
+func should_process() -> bool:
+	return active or highlighted or immobilized or _immobilize_clear_left > 0.0 \
+		or _hit_time >= 0.0 or _buff_time >= 0.0
+
+
 ## 可行动/绿框点亮时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
 func _process(delta: float) -> void:
 	if active or highlighted:
 		_anim_time += delta
 		queue_redraw()
+	if immobilized:
+		_immobilize_time += delta
+		queue_redraw()
+	elif _immobilize_clear_left > 0.0:
+		_immobilize_clear_left = maxf(0.0, _immobilize_clear_left - delta)
+		immobilize_fade = clampf(
+			_immobilize_clear_left / maxf(0.01, _immobilize_clear_total), 0.0, 1.0
+		)
+		queue_redraw()
 	if _hit_time >= 0.0:
 		_advance_hit(delta)
 	if _buff_time >= 0.0:
 		_advance_buff(delta)
+	if not (active or highlighted or immobilized) and _immobilize_clear_left <= 0.0 \
+		and _hit_time < 0.0 and _buff_time < 0.0:
+		set_process(false)
 
 
 func setup(p_piece: Dictionary, p_color: Color, p_unit_id := "", p_mode := Mode.TOKEN) -> void:
@@ -217,6 +244,43 @@ func set_keywords(values: Dictionary) -> void:
 	if next == keywords:
 		return
 	keywords = next
+	queue_redraw()
+
+
+## 定身术：黄框优先级最高，短暂关闭绿框/红框/先攻荧光绿（只影响绘制，输入不变）。
+func set_immobilized(value: bool) -> void:
+	if value:
+		immobilized = true
+		immobilize_fade = 1.0
+		_immobilize_clear_left = 0.0
+		set_process(true)
+		queue_redraw()
+		return
+	if _immobilize_clear_left > 0.0:
+		# 解除动画进行中：由 play_immobilize_clear 负责淡出，状态同步不打断。
+		return
+	immobilized = false
+	immobilize_fade = 0.0
+	_immobilize_clear_left = 0.0
+	queue_redraw()
+
+
+## 重赛/返回大厅：静默清空黄框与解除动画，不播任何表现。
+func reset_immobilize() -> void:
+	immobilized = false
+	immobilize_fade = 0.0
+	_immobilize_clear_left = 0.0
+	_immobilize_time = 0.0
+	queue_redraw()
+
+
+## 解除定身：锁链断成墨屑淡出 0.25s，期间原边框色逐渐显露。
+func play_immobilize_clear(duration := 0.25) -> void:
+	immobilized = false
+	_immobilize_clear_total = maxf(0.01, duration)
+	_immobilize_clear_left = _immobilize_clear_total
+	immobilize_fade = 1.0
+	set_process(true)
 	queue_redraw()
 
 
@@ -390,8 +454,45 @@ func edge_point(direction: Vector2) -> Vector2:
 	return center + dir * minf(tx, ty)
 
 
+## 定身状态的绘制分层顺序（同时供测试断言，_draw 与此处共用唯一来源）：
+## 令牌底图（黄框覆盖绿/红/先攻边框）→ 定身黄框/锁链/小朱印 → 关键词印章 → HP/ATK 等前景层。
+func immobilize_draw_plan() -> Array:
+	if (immobilized or _immobilize_clear_left > 0.0) and mode != Mode.BANNER:
+		return ["base", "frame", "keywords", "foreground"]
+	return ["full"]
+
+
 func _draw() -> void:
-	PIECE_VIEW_ART.draw(self, mode == Mode.BANNER)
+	for step in immobilize_draw_plan():
+		match step:
+			"base":
+				# 黄框覆盖绿/红/先攻边框：绘制期间临时关闭这些状态色，绘制后立即还原。
+				var suppress := immobilized
+				var was_active := active
+				var was_highlighted := highlighted
+				var was_enemy := enemy
+				var was_first_strike := first_strike_ready
+				if suppress:
+					active = false
+					highlighted = false
+					enemy = false
+					first_strike_ready = false
+				PIECE_VIEW_ART.draw_base(self, false, false)
+				if suppress:
+					active = was_active
+					highlighted = was_highlighted
+					enemy = was_enemy
+					first_strike_ready = was_first_strike
+			"frame":
+				IMMOBILIZE_ART.draw_token_frame(self, size, _immobilize_time, immobilize_fade)
+				IMMOBILIZE_ART.draw_token_chains(self, size, _immobilize_time, immobilize_fade)
+				IMMOBILIZE_ART.draw_seal(self, size, _badge_font(), immobilize_fade)
+			"keywords":
+				PIECE_VIEW_ART.draw_keywords(self)
+			"foreground":
+				PIECE_VIEW_ART.draw_foreground(self, false)
+			"full":
+				PIECE_VIEW_ART.draw(self, mode == Mode.BANNER)
 
 
 func _gui_input(event: InputEvent) -> void:

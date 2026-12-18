@@ -9,6 +9,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
@@ -206,6 +207,22 @@ func piece_skill_entries(unit) -> Array:
 				and action_skill_quota_spent(unit):
 				detail = QUOTA_SPENT_DETAIL
 			available = qishier_code == ""
+		elif ImmobilizeRulesScript.is_immobilize_ability(ability):
+			# 定身术（猴哥 2★）：数据驱动识别，无「未接入」；3 金 + 行动、每方每回合 1 次。
+			cost = maxi(0, int(ability.get("gold_cost", 0)))
+			kind = "immobilize"
+			var immobilize_code := ImmobilizeRulesScript.check(state, unit, ability)
+			if immobilize_code == "" and not ImmobilizeRulesScript.can_use(state, unit, ability):
+				immobilize_code = ImmobilizeRulesScript.ERR_NO_TARGET
+			detail = immobilize_detail(immobilize_code)
+			if immobilize_code == "" and immobilize_only_consecutive_target(state, unit, ability):
+				# 只剩「连续跨度内最近定过的目标」时仍可进入瞄准（目标照常亮框），
+				# 但行上先提示连续限制；松手由核心按同一口径拒绝并弹 toast。
+				detail = "不能连续定身同一目标"
+			if immobilize_code == ImmobilizeRulesScript.ERR_CANNOT_ACT \
+				and action_skill_quota_spent(unit):
+				detail = QUOTA_SPENT_DETAIL
+			available = immobilize_code == ""
 		entries.append({
 			"id": str(enhancement_id),
 			"name": _m._piece_display_name(ability, str(enhancement_id)),
@@ -284,6 +301,51 @@ func qishier_detail(code: String) -> String:
 		QishierRulesScript.ERR_PENDING_MERGE, QishierRulesScript.ERR_PENDING_CHEST:
 			return "请先处理当前选择"
 		QishierRulesScript.ERR_NOT_YOUR_TURN, QishierRulesScript.ERR_PHASE:
+			return "非我方回合"
+		"":
+			return ""
+		_:
+			return "不可用"
+
+
+## 当前唯一合法目标是否被「连续限制」拦下（只读公开连续记录与 effect 数据）。
+## 判定口径与 core ImmobilizeRules.check_target 一致：
+## 同一 unit_id、last_index>0、1 <= 己方回合跨度 <= effect.consecutive_turns（缺省 1）。
+func immobilize_only_consecutive_target(state, unit, ability: Dictionary) -> bool:
+	if state == null or unit == null:
+		return false
+	var player = state.get_player(str(unit.side))
+	if player == null:
+		return false
+	var last_id := str(player.last_immobilized_unit_id)
+	var last_index := int(player.last_immobilized_turn_index)
+	var gap := int(player.own_turn_index) - last_index
+	var effect := ImmobilizeRulesScript.immobilize_effect(ability)
+	var span := clampi(
+		int(effect.get("consecutive_turns", 1)), 1, ImmobilizeRulesScript.MAX_TURNS
+	)
+	if last_id == "" or last_index <= 0 or gap < 1 or gap > span:
+		return false
+	var targets := ImmobilizeRulesScript.targets(state, unit, ability)
+	return targets.size() == 1 and str(targets.values()[0]) == last_id
+
+
+## 定身术禁用的短状态；连续目标错误单独显示「不能连续定身同一目标」。
+func immobilize_detail(code: String) -> String:
+	match code:
+		ImmobilizeRulesScript.ERR_ALREADY_USED:
+			return "本回合已施放"
+		ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
+			return "不能连续定身同一目标"
+		ImmobilizeRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金币不足"
+		ImmobilizeRulesScript.ERR_CANNOT_ACT:
+			return "已行动"
+		ImmobilizeRulesScript.ERR_NO_TARGET, ImmobilizeRulesScript.ERR_INVALID_TARGET:
+			return "无目标"
+		ImmobilizeRulesScript.ERR_PENDING_MERGE, ImmobilizeRulesScript.ERR_PENDING_CHEST:
+			return "请先处理当前选择"
+		ImmobilizeRulesScript.ERR_NOT_YOUR_TURN, ImmobilizeRulesScript.ERR_PHASE:
 			return "非我方回合"
 		"":
 			return ""

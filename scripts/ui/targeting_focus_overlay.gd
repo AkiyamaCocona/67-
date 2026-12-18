@@ -11,6 +11,7 @@ const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const PROMPT_TEXT := "请选择一个目标"
 const PROMPT_ALLY_TEXT := "请选择一个友方目标"
+const PROMPT_IMMOBILIZE_TEXT := "请选择一个敌方目标"
 ## 轻压暗：只收拢注意力，不盖住棋子与棋盘细节。
 const DIM := Color(0.012, 0.016, 0.012, 0.35)
 const GOLD := Color("#e3c47c")
@@ -20,6 +21,8 @@ const SKILL_BORDER := Color(1.0, 0.40, 0.26, 1.0)
 const MOVE_BORDER := Color(0.68, 1.0, 0.80, 1.0)
 ## 画地为牢等友方目标：暖金/月白金框 + 四角短云纹/菱形端点（区别于技能红 / 腾云绿）。
 const ALLY_BORDER := Color("#f2dfa0")
+## 定身术敌方目标：赭金框 + 四角短枷纹（与友方暖金/技能红/腾云绿区分）。
+const IMMOBILIZE_BORDER := Color("#c8a13a")
 ## 目标框画在格子外侧，避开棋子本体与 HP/ATK 徽记。
 const FRAME_GROW := 3.0
 ## 提示字呼吸一个来回的时长（秒）。
@@ -211,6 +214,8 @@ func _set_kind(kind: String) -> void:
 		_border = MOVE_BORDER
 	elif kind == "ally":
 		_border = ALLY_BORDER
+	elif kind == "immobilize":
+		_border = IMMOBILIZE_BORDER
 	else:
 		_border = SKILL_BORDER
 
@@ -244,6 +249,8 @@ func _draw() -> void:
 		draw_rect(rect, _border, false, line_width)
 		if _kind == "ally":
 			_draw_ally_marks(rect, hovered, line_width)
+		elif _kind == "immobilize":
+			_draw_shackle_marks(rect, hovered, line_width)
 		else:
 			_draw_corner_marks(rect, 5.0 if hovered else 4.0)
 
@@ -300,3 +307,28 @@ func _draw_corner_marks(rect: Rect2, width := 4.0) -> void:
 	draw_line(bottom_left, bottom_left - Vector2(0.0, arm), _border, width)
 	draw_line(bottom_right, bottom_right - Vector2(arm, 0.0), _border, width)
 	draw_line(bottom_right, bottom_right - Vector2(0.0, arm), _border, width)
+
+
+## 定身术目标：四角短枷纹（两横一竖的小枷形），落在格子外侧，不遮棋子徽记。
+func _draw_shackle_marks(rect: Rect2, hovered: bool, line_width: float) -> void:
+	var arm := minf(rect.size.x, rect.size.y) * 0.20
+	var width := maxf(1.5, line_width * 0.85)
+	var alpha := 0.95 if hovered else 0.78
+	var tint := Color(IMMOBILIZE_BORDER.r, IMMOBILIZE_BORDER.g, IMMOBILIZE_BORDER.b, alpha)
+	var corners := [
+		[rect.position, Vector2(1.0, 1.0)],
+		[Vector2(rect.end.x, rect.position.y), Vector2(-1.0, 1.0)],
+		[Vector2(rect.position.x, rect.end.y), Vector2(1.0, -1.0)],
+		[rect.end, Vector2(-1.0, -1.0)],
+	]
+	for item in corners:
+		var p: Vector2 = item[0]
+		var inward: Vector2 = item[1]
+		var a := p + inward * Vector2(arm, 0.0)
+		var b := p + inward * Vector2(0.0, arm)
+		draw_line(a, a + inward * Vector2(0.0, arm * 0.55), tint, width, true)
+		draw_line(b, b + inward * Vector2(arm * 0.55, 0.0), tint, width, true)
+		draw_line(
+			a, b, Color(GOLD_OUTLINE.r, GOLD_OUTLINE.g, GOLD_OUTLINE.b, alpha * 0.75),
+			maxf(1.0, width * 0.55), true
+		)

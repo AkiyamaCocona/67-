@@ -16,6 +16,8 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const MAX_TURNS := 12
+## 定身术（ImmobilizeRules.EFFECT_KIND）：叶子计时模块不 preload 规则，直接用 kind 字面量。
+const IMMOBILIZE_KIND := "immobilize"
 
 
 ## 数据效果声明的完整回合数：优先 duration_turns；旧字段 own_turns/enemy_turns 兼容换算。
@@ -55,6 +57,12 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 				var invalid_reason := ProtectionShieldRulesScript.shield_invalid_reason(
 					state, unit, effect
 				)
+				if invalid_reason != "":
+					expired.append({"effect": effect, "reason": invalid_reason})
+					continue
+			# 定身：目标死亡 / 离场时立即清理（不等倒计），产出 immobilize_cleared。
+			if kind == IMMOBILIZE_KIND:
+				var invalid_reason := _immobilize_invalid_reason(state, unit)
 				if invalid_reason != "":
 					expired.append({"effect": effect, "reason": invalid_reason})
 					continue
@@ -105,6 +113,17 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 					"owner_side": str(effect.get("owner_side", unit.side)),
 					"reason": reason,
 				})
+			elif kind == IMMOBILIZE_KIND:
+				# 到期 / 失效统一公开事件；reason: expired / target_died / removed。
+				events.append({
+					"type": "immobilize_expired" if reason == "expired" \
+						else "immobilize_cleared",
+					"unit_id": str(unit.battle_unit_id),
+					"side": str(unit.side),
+					"owner_side": str(effect.get("owner_side", unit.side)),
+					"reason": reason,
+					"effect_id": int(effect.get("id", -1)),
+				})
 			else:
 				events.append({
 					"type": "effect_expired",
@@ -114,6 +133,17 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 					"reason": reason,
 				})
 	return events
+
+
+## 定身目标是否仍在场且存活；否则到期前立即清理（target_died / removed）。
+static func _immobilize_invalid_reason(state, unit) -> String:
+	if unit == null or not unit.is_alive():
+		return "target_died"
+	if state == null or state.board == null:
+		return ""
+	if state.board.unit_at(unit.pos) != str(unit.battle_unit_id):
+		return "removed"
+	return ""
 
 
 static func _mark_target_valid(state, caster, effect: Dictionary) -> bool:

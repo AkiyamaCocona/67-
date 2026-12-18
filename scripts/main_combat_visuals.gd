@@ -13,10 +13,20 @@ const TAUNT_HINT_COOLDOWN_MS := 3000
 ## 保护罩拦截提示：玩家试图选中被罩棋子 → 罩框亮一下 + 目标旁小字「无法被选中」；3 秒冷却。
 const SHIELD_BLOCKED_TEXT := "无 法 被 选 中"
 const SHIELD_HINT_COOLDOWN_MS := 3000
+## 定身术：连续定同一目标被拒 → 目标旁小字提示（3 秒冷却，仿嘲讽拦截）。
+const IMMOBILIZE_CONSECUTIVE_TEXT := "不 能 连 续 定 身 同 一 目 标"
+const IMMOBILIZE_HINT_COOLDOWN_MS := 3000
 
 var _m = null
 var _last_taunt_hint_msec := -TAUNT_HINT_COOLDOWN_MS
 var _last_shield_hint_msec := -SHIELD_HINT_COOLDOWN_MS
+var _last_immobilize_hint_msec := -IMMOBILIZE_HINT_COOLDOWN_MS
+## 上一次已入队的 cast 事件签名。effect_id 是「每单位」自增序号、并非全局唯一，
+## 不能单独拿它去重（连续两回合定不同目标会撞同一个 effect_id，导致墨绳弧线丢失）。
+## 用 caster|target|cell|effect_id 复合键，只拦同一施放的重复投递。
+var _last_immobilize_cast_key := ""
+var _last_immobilize_end_unit := ""
+var _last_immobilize_end_msec := -1000
 ## 战斗表现队列：攻击/技能/火眼金睛串行播放，避免动画重叠与数值乱序。
 var _queue = null
 
@@ -38,10 +48,15 @@ func is_busy() -> bool:
 func reset() -> void:
 	if is_instance_valid(_m._board):
 		_m._board.clear_transform_reverts()
+		_m._board.clear_immobilize_state()
 	var shield_visuals = _m.get("_shield_visuals")
 	if shield_visuals != null:
 		shield_visuals.reset()
 	_last_shield_hint_msec = -SHIELD_HINT_COOLDOWN_MS
+	_last_immobilize_hint_msec = -IMMOBILIZE_HINT_COOLDOWN_MS
+	_last_immobilize_cast_key = ""
+	_last_immobilize_end_unit = ""
+	_last_immobilize_end_msec = -1000
 	if _queue != null:
 		_queue.clear()
 	if is_instance_valid(_m._board):
@@ -412,6 +427,119 @@ func on_client_huoyan_visual(events: Array) -> void:
 		)
 
 
+## 定身术：本地/房主施放成功后，用核心返回的公开事件入队播放。
+func on_immobilize_cast_events(events: Array) -> void:
+	for event in events:
+		if typeof(event) == TYPE_DICTIONARY:
+			on_immobilize_cast(event)
+
+
+## 定身术施放表现：结印 → 朱砂墨绳单弧飞行 → 命中缠绕；数据全来自公开事件。
+func on_immobilize_cast(event: Dictionary) -> void:
+	var kind := str(event.get("type", event.get("kind", "")))
+	if kind != "" and kind != "immobilize_cast":
+		return
+	var effect_id := int(event.get("effect_id", -1))
+	var caster_id := str(event.get("caster_id", ""))
+	var target_id := str(event.get("target_id", ""))
+	var target_cell = event.get("target_cell", Vector2i(-1, -1))
+	if typeof(target_cell) != TYPE_VECTOR2I:
+		target_cell = Vector2i(-1, -1)
+	if caster_id == "" or target_id == "":
+		return
+	# 复合键：同一施放的重复投递才拦；不同目标 / 不同回合的施放各自播放。
+	var cast_key := "%s|%s|%s|%d" % [caster_id, target_id, str(target_cell), effect_id]
+	if effect_id >= 0 and cast_key == _last_immobilize_cast_key:
+		return
+	_last_immobilize_cast_key = cast_key
+	_m._cancel_result_wait()
+	var play := func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		return _m._board.play_immobilize(caster_id, target_id, target_cell)
+	_enqueue("immobilize", play, 1.3)
+	_m._sync_all()
+
+
+## 定身到期/移除：墨屑淡出，恢复原边框色；重赛静默清空不走这里。
+func on_immobilize_end(event: Dictionary) -> void:
+	var kind := str(event.get("type", event.get("kind", "")))
+	if kind != "" and kind != "immobilize_expired" and kind != "immobilize_cleared":
+		return
+	var unit_id := str(event.get("unit_id", event.get("target_id", "")))
+	if unit_id == "":
+		return
+	on_immobilize_state_ended(unit_id, event.get("cell", event.get("target_cell", Vector2i(-1, -1))))
+
+
+func on_immobilize_state_ended(unit_id: String, cell = Vector2i(-1, -1)) -> void:
+	if not is_instance_valid(_m._board):
+		return
+	var now := Time.get_ticks_msec()
+	if unit_id == _last_immobilize_end_unit and now - _last_immobilize_end_msec < 500:
+		return
+	_last_immobilize_end_unit = unit_id
+	_last_immobilize_end_msec = now
+	var view = _m._board.unit_view(unit_id)
+	if is_instance_valid(view) and bool(view.get("immobilized")):
+		return
+	var target_cell: Vector2i = cell if typeof(cell) == TYPE_VECTOR2I else _m._board.unit_cell(unit_id)
+	if target_cell == Vector2i(-1, -1):
+		return
+	_m._cancel_result_wait()
+	var play := func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		return _m._board.play_immobilize_end(unit_id, target_cell)
+	_enqueue("immobilize_end", play, 0.4)
+
+
+## 客机：公开 immobilize_events 到达（镜像快照已应用）→ 同一表现队列回放。
+func on_client_visual(events: Array) -> void:
+	if _m == null or events.is_empty():
+		return
+	if bool(_m.get("_rematch_in_progress")):
+		return
+	var flow = _m.get("_online_turn_flow")
+	if is_instance_valid(flow) and bool(flow.get("_suppress_rematch_visual")):
+		return
+	for event in events:
+		if typeof(event) != TYPE_DICTIONARY:
+			continue
+		var kind := str((event as Dictionary).get("type", (event as Dictionary).get("kind", "")))
+		if kind == "immobilize_cast":
+			on_immobilize_cast(event)
+		elif kind == "immobilize_expired" or kind == "immobilize_cleared":
+			on_immobilize_end(event)
+
+
+## 连续定身同一目标：不提交命令、不扣金不耗行动，目标旁轻提示（3 秒冷却）。
+func on_immobilize_blocked(target_id: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_immobilize_hint_msec < IMMOBILIZE_HINT_COOLDOWN_MS:
+		return
+	if not is_instance_valid(_m._board):
+		return
+	var cell: Vector2i = _m._board.unit_cell(target_id)
+	if cell == Vector2i(-1, -1):
+		return
+	_last_immobilize_hint_msec = now
+	var center: Vector2 = _m._board.cell_global_center(cell)
+	var local: Vector2 = _m.get_global_transform().affine_inverse() * center
+	_m._show_toast_at(IMMOBILIZE_CONSECUTIVE_TEXT, local)
+
+
+## 信号接线在 main_signal_wiring 完成流程构建后调用（本地/房主/客机共用）。
+func bind_immobilize_signals() -> void:
+	if is_instance_valid(_m._board):
+		if not _m._board.immobilize_state_ended.is_connected(on_immobilize_state_ended):
+			_m._board.immobilize_state_ended.connect(on_immobilize_state_ended)
+	var flow = _m.get("_online_turn_flow")
+	if is_instance_valid(flow) and flow.has_signal("immobilize_visual_requested"):
+		if not flow.immobilize_visual_requested.is_connected(on_client_visual):
+			flow.immobilize_visual_requested.connect(on_client_visual)
+
+
 ## 技能 JSON 的 visual.skill → 表现 id；缺省沿用墨锋的水墨残影。
 func ability_visual_id(ability_id: String) -> String:
 	var config = _m.get_node_or_null("/root/ConfigDB")
@@ -446,6 +574,8 @@ func on_client_skill_visual(events: Array) -> void:
 
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。
 func setup_attack_gesture() -> void:
+	# 定身术：接线放在流程构建后（setup 阶段棋盘尚未 build）；放在早退前以支持换手/重赛重接。
+	bind_immobilize_signals()
 	if is_instance_valid(_m._attack_gesture):
 		return
 	var state = _m._current_match_state()

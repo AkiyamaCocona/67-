@@ -23,6 +23,9 @@ const RANK_BADGE := preload("res://scripts/art/hero_rank_badge.gd")
 const FEEDBACK := preload("res://scripts/art/piece_feedback.gd")
 const HERO_ART := preload("res://scripts/board/hero_piece_art.gd")
 const HERO_INPUT := preload("res://scripts/board/hero_piece_input.gd")
+const IMMOBILIZE_ART := preload("res://scripts/art/immobilize_art.gd")
+
+static var _immobilize_font: SystemFont
 
 var side := "player"
 var crest_theme := "ink"
@@ -32,6 +35,12 @@ var active := false
 var highlighted := false
 ## 仅悬停放大、不接收点击；宝箱强制选择时保留英雄 hover。
 var hoverable := false
+## 定身术：英雄用环形黄辉光代替令牌黄框（覆盖绿框/红框）；只做显示。
+var immobilized := false
+var immobilize_fade := 0.0
+var _immobilize_clear_left := 0.0
+var _immobilize_clear_total := 0.25
+var _immobilize_time := 0.0
 ## 相对当前视角是否为敌方英雄；只影响边框颜色。
 var enemy := false
 
@@ -86,15 +95,35 @@ func _ready() -> void:
 	mouse_exited.connect(_input.on_mouse_exited)
 
 
+## 是否还需要逐帧推进（供 input helper 统一判定，避免 set_active(false) 关掉定身动效）：
+## 可行动/免费技能绿框、定身黄框呼吸与解除淡出、受击/增益动画都要持续走表。
+## 阵亡由 play_death 自行停表，这里不把 dying 纳入判定。
+func should_process() -> bool:
+	return active or highlighted or immobilized or _immobilize_clear_left > 0.0 \
+		or _hit_time >= 0.0 or _buff_time >= 0.0
+
+
 ## 可行动/绿框点亮时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
 func _process(delta: float) -> void:
 	if active or highlighted:
 		_anim_time += delta
 		queue_redraw()
+	if immobilized:
+		_immobilize_time += delta
+		queue_redraw()
+	elif _immobilize_clear_left > 0.0:
+		_immobilize_clear_left = maxf(0.0, _immobilize_clear_left - delta)
+		immobilize_fade = clampf(
+			_immobilize_clear_left / maxf(0.01, _immobilize_clear_total), 0.0, 1.0
+		)
+		queue_redraw()
 	if _hit_time >= 0.0:
 		_advance_hit(delta)
 	if _buff_time >= 0.0:
 		_advance_buff(delta)
+	if not (active or highlighted or immobilized) and _immobilize_clear_left <= 0.0 \
+		and _hit_time < 0.0 and _buff_time < 0.0 and not dying:
+		set_process(false)
 
 
 func setup(p_side: String, p_theme: String, p_faction_color: Color) -> void:
@@ -252,6 +281,40 @@ func set_hoverable(value: bool) -> void:
 	_input.set_hoverable(value)
 
 
+## 定身术：黄辉光优先级高于可行动绿框/敌方红框（只影响绘制，不改交互）。
+func set_immobilized(value: bool) -> void:
+	if value:
+		immobilized = true
+		immobilize_fade = 1.0
+		_immobilize_clear_left = 0.0
+		set_process(true)
+		queue_redraw()
+		return
+	if _immobilize_clear_left > 0.0:
+		return
+	immobilized = false
+	immobilize_fade = 0.0
+	_immobilize_clear_left = 0.0
+	queue_redraw()
+
+
+func reset_immobilize() -> void:
+	immobilized = false
+	immobilize_fade = 0.0
+	_immobilize_clear_left = 0.0
+	_immobilize_time = 0.0
+	queue_redraw()
+
+
+func play_immobilize_clear(duration := 0.25) -> void:
+	immobilized = false
+	_immobilize_clear_total = maxf(0.01, duration)
+	_immobilize_clear_left = _immobilize_clear_total
+	immobilize_fade = 1.0
+	set_process(true)
+	queue_redraw()
+
+
 ## 设置视觉上的敌我归属；敌方英雄用红色边框区分。
 func set_enemy(value: bool) -> void:
 	if enemy == value:
@@ -264,8 +327,41 @@ func _gui_input(event: InputEvent) -> void:
 	_input.on_gui_input(event)
 
 
+## 定身状态的绘制分层顺序（供测试断言，_draw 以此为准）：
+## 英雄底板（黄辉光覆盖绿/红边框）→ 环形黄辉光 + 小朱印 → HP/星级/受击/增益前景层。
+func immobilize_draw_plan() -> Array:
+	if immobilized or _immobilize_clear_left > 0.0:
+		return ["base", "ring", "foreground"]
+	return ["full"]
+
+
 func _draw() -> void:
-	HERO_ART.draw(self)
+	for step in immobilize_draw_plan():
+		match step:
+			"base":
+				# 黄辉光覆盖可行动绿框/敌方红框：绘制期间临时关闭状态色，之后还原。
+				var suppress := immobilized
+				var was_active := active
+				var was_highlighted := highlighted
+				var was_enemy := enemy
+				if suppress:
+					active = false
+					highlighted = false
+					enemy = false
+				HERO_ART.draw_base(self)
+				if suppress:
+					active = was_active
+					highlighted = was_highlighted
+					enemy = was_enemy
+			"ring":
+				if _immobilize_font == null:
+					_immobilize_font = HP_BADGE.make_font()
+				IMMOBILIZE_ART.draw_hero_ring(self, size, _immobilize_time, immobilize_fade)
+				IMMOBILIZE_ART.draw_seal(self, size, _immobilize_font, immobilize_fade, true)
+			"foreground":
+				HERO_ART.draw_foreground(self)
+			"full":
+				HERO_ART.draw(self)
 
 
 

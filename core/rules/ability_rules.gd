@@ -20,6 +20,7 @@ const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -101,6 +102,9 @@ static func targets(state, caster, ability: Dictionary) -> Dictionary:
 ## 目标是否合法（阵营 / 非英雄 / 射程 / 可行动）。
 static func can_target(state, caster, target, ability: Dictionary) -> bool:
 	if state == null or caster == null or target == null or ability.is_empty():
+		return false
+	# 定身术例外：被定身的英雄也不能放主动技能（N16 冻结基线不变）；按 payload.blocks 判定。
+	if ImmobilizeRulesScript.blocks(caster, "action_skill"):
 		return false
 	if not _can_act_now(state, caster):
 		return false
@@ -188,6 +192,8 @@ static func _check_cast(
 		return {"ok": false, "error_code": ERR_NO_CASTER}
 	if caster.side != state.active_side:
 		return {"ok": false, "error_code": ERR_NOT_YOUR_TURN}
+	if ImmobilizeRulesScript.blocks(caster, "action_skill"):
+		return {"ok": false, "error_code": ERR_CANNOT_ACT}
 	if not ActionRulesScript.can_use_action_skill(caster):
 		return {"ok": false, "error_code": ERR_CANNOT_ACT}
 	var target = state.find_unit(target_id)
@@ -337,6 +343,9 @@ static func _can_use_free_now(state, unit) -> bool:
 		return false
 	if not unit.is_alive() or unit.side != state.active_side:
 		return false
+	# 定身术例外：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
+	if ImmobilizeRulesScript.blocks(unit, "free_skill"):
+		return false
 	return true
 
 
@@ -346,6 +355,8 @@ static func _can_act_now(state, unit) -> bool:
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return false
 	if unit.side != state.active_side:
+		return false
+	if ImmobilizeRulesScript.blocks(unit, "action_skill"):
 		return false
 	return ActionRulesScript.can_use_action_skill(unit)
 

@@ -7,6 +7,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
@@ -422,6 +423,24 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			_m._begin_skill_targeting(
 				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
 			)
+		"immobilize":
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var ability: Dictionary = config.get_ability(str(entry.get("id", ""))) \
+				if config != null else {}
+			var state = _m._current_match_state()
+			var immobilize_code: String = ImmobilizeRulesScript.check(state, unit, ability)
+			if immobilize_code == "" and not ImmobilizeRulesScript.can_use(state, unit, ability):
+				immobilize_code = ImmobilizeRulesScript.ERR_NO_TARGET
+			if immobilize_code != "":
+				if immobilize_code == ImmobilizeRulesScript.ERR_CANNOT_ACT \
+					and _quota_skill_spent(unit):
+					_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+				else:
+					_m._show_toast(_immobilize_error_text(immobilize_code))
+				return
+			_m._begin_skill_targeting(
+				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
+			)
 		"transform":
 			_m._show_toast("变 身 中 · 剩 %d 回 合" % int(unit.transform_remaining_turns()))
 		"enhancement":
@@ -519,6 +538,26 @@ func _shield_error_text(code: String, state = null, unit = null) -> String:
 			return "请 先 处 理 当 前 选 择"
 		_:
 			return "无 法 使 用 画 地 为 牢"
+
+
+func _immobilize_error_text(code: String) -> String:
+	match code:
+		ImmobilizeRulesScript.ERR_ALREADY_USED:
+			return "本 回 合 已 施 放 过 定 身 术"
+		ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
+			return "不 能 连 续 定 身 同 一 目 标"
+		ImmobilizeRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		ImmobilizeRulesScript.ERR_CANNOT_ACT:
+			return "该 棋 子 本 回 合 已 行 动"
+		ImmobilizeRulesScript.ERR_NO_TARGET, ImmobilizeRulesScript.ERR_INVALID_TARGET:
+			return "没 有 可 选 的 敌 方 目 标"
+		ImmobilizeRulesScript.ERR_PENDING_MERGE, ImmobilizeRulesScript.ERR_PENDING_CHEST:
+			return "请 先 处 理 当 前 选 择"
+		ImmobilizeRulesScript.ERR_NOT_YOUR_TURN, ImmobilizeRulesScript.ERR_PHASE:
+			return "现 在 不 是 你 的 回 合"
+		_:
+			return "无 法 使 用 定 身 术"
 
 
 func _enhancement_error_text(code: String) -> String:

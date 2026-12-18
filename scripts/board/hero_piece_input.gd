@@ -23,9 +23,7 @@ func set_active(value: bool) -> void:
 		return
 	_v.active = value
 	set_interactive(_v.active or _v.hoverable)
-	_v.set_process(
-		_v.active or _v.highlighted or _v._hit_time >= 0.0 or _v._buff_time >= 0.0
-	)
+	_v.set_process(_v.should_process())
 	if not _v.active and not _v.hoverable and (_hovering or _pressing):
 		if _hovering:
 			_v.hover_ended.emit()
@@ -40,9 +38,7 @@ func set_highlighted(value: bool) -> void:
 	if _v.highlighted == value:
 		return
 	_v.highlighted = value
-	_v.set_process(
-		_v.active or _v.highlighted or _v._hit_time >= 0.0 or _v._buff_time >= 0.0
-	)
+	_v.set_process(_v.should_process())
 	_v.queue_redraw()
 
 

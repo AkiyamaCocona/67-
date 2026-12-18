@@ -4,7 +4,20 @@
   "name_key": "ability.monkey_enhance_dingshen.name",
   "description_key": "ability.monkey_enhance_dingshen.desc",
   "type": "enhancement",
-  "placeholder": true,
-  "gold_cost": 0,
-  "visual": { "skill": "somersault_cloud" }
+  "gold_cost": 3,
+  "action_cost": "action",
+  "target": {
+    "selector": "enemy_board_any",
+    "global": true,
+    "include_hero": true
+  },
+  "effects": [
+    {
+      "type": "immobilize",
+      "duration_turns": 1,
+      "blocks": ["move", "attack", "action_skill", "free_skill"],
+      "consecutive_turns": 1
+    }
+  ],
+  "visual": { "skill": "dingshen" }
 }

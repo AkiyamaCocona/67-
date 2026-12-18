@@ -43,6 +43,9 @@ func refresh(announce := true) -> void:
 	if owner != null and owner.has_method("_sync_all") \
 		and owner.get("_shield_visuals") != null:
 		owner._shield_visuals.sync(state)
+	# 定身术黄框/朱印不在此处接线：客机镜像的公开 immobilized_turns 由
+	# main_state_sync.sync_all() 的 board.sync_units() 驱动；施放/到期动画走
+	# immobilize_visual_requested（见 main_signal_wiring.gd 幂等兜底接线）。
 
 	if over:
 		_f.hud.show_result(state.winner)

@@ -14,6 +14,7 @@ const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
@@ -258,6 +259,12 @@ func use_enhancement(
 	# 画地为牢等通用保护罩强化：带 target（友方单位 id）；扣金/耗行动/合法性与事件由核心负责。
 	if ProtectionShieldRulesScript.is_shield_ability(ability):
 		return ProtectionShieldRulesScript.apply(state, unit_id, target_id, ability)
+
+	# 定身术（猴哥 2★）：带 target（敌方棋盘单位 id，含英雄）；3 金 + 行动、
+	# 每方每回合 1 次、连续目标限制、隐身真视与护罩拦截由 ImmobilizeRules 权威校验；
+	# 成功时核心记录 immobilize_seq / immobilize_events（cast），失败不扣金不耗行动。
+	if ImmobilizeRulesScript.is_immobilize_ability(ability):
+		return ImmobilizeRulesScript.apply(state, unit_id, target_id, ability)
 
 	if HuoyanRulesScript.is_mark_ability(ability):
 		var result: Dictionary = HuoyanRulesScript.apply(

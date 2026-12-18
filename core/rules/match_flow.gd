@@ -18,6 +18,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -42,6 +43,8 @@ static func start_match(state, economy: Dictionary = {}) -> void:
 		if player != null:
 			player.own_turn_index = 0
 			player.protection_shield_casts_this_turn = 0
+			player.last_immobilized_unit_id = ""
+			player.last_immobilized_turn_index = 0
 
 	begin_turn(state, economy)
 
@@ -105,6 +108,7 @@ static func end_turn(
 	var duration_events: Array = DurationRulesScript.tick_turn_end(state, side)
 	var transform_events_this_turn: Array = []
 	var shield_events_this_turn: Array = []
+	var immobilize_events_this_turn: Array = []
 
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
@@ -117,11 +121,16 @@ static func end_turn(
 			transform_events_this_turn.append(event)
 		elif duration_type == "shield_ended":
 			shield_events_this_turn.append(event)
+		elif duration_type == "immobilize_expired" or duration_type == "immobilize_cleared":
+			# 定身到期 / 失效事件公开，供联机快照与表现层回放。
+			immobilize_events_this_turn.append(event)
 	if not transform_events_this_turn.is_empty():
 		state.transform_events = transform_events_this_turn.duplicate(true)
 		state.transform_seq = int(state.transform_seq) + 1
 	if not shield_events_this_turn.is_empty():
 		ProtectionShieldRulesScript.record_events(state, shield_events_this_turn)
+	if not immobilize_events_this_turn.is_empty():
+		ImmobilizeRulesScript.record_events(state, immobilize_events_this_turn)
 
 	# T1 未确认：状态 tick 留空接口。
 	check_match_end(state, abilities, treasures, rng)
@@ -173,6 +182,7 @@ static func resolve_deaths(
 
 			if unit.is_hero:
 				ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "target_died")
+				ImmobilizeRulesScript.end_on_unit(state, unit, "target_died")
 				unit.alive = false
 				unit.pending_death = false
 				state.set_hero_dead(side)
@@ -180,6 +190,7 @@ static func resolve_deaths(
 				continue
 
 			ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "target_died")
+			ImmobilizeRulesScript.end_on_unit(state, unit, "target_died")
 			var deathrattle: Dictionary = TreasureRulesScript.deathrattle_drop(
 				unit, abilities, treasures, rng
 			)

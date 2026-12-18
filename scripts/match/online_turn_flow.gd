@@ -26,6 +26,9 @@ signal transform_visual_requested(events: Array)
 ## 客机收到新快照时，如果房主施放或结束了保护罩（画地为牢），请求本地播放护罩表现。
 ## 事件与 state.shield_events 一致：shield_cast / shield_ended（公开信息）。
 signal shield_visual_requested(events: Array)
+## 客机收到新快照时，如果房主施放/到期/清除了定身术（猴哥 2★），请求本地播放
+## 结印 → 墨绳 → 黄框/朱印「定」→ 到期解除表现（事件与 state.immobilize_events 一致）。
+signal immobilize_visual_requested(events: Array)
 ## 重赛意愿变化，main 用它刷新结算层按钮/状态。
 signal rematch_status_changed(status: Dictionary)
 ## 新局已经开始（房主重建完成 / 客机收到 start），main 隐藏结算层并同步。

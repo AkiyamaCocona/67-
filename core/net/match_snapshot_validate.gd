@@ -66,6 +66,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			if not _is_number(shield_casts) \
 				or int(shield_casts) < 0 or int(shield_casts) > 99:
 				return false
+		# 定身术连续限制记录：缺省兼容，字段存在时校验形状（公开信息）。
+		if player_info.has("last_immobilized_unit_id") \
+			and typeof(player_info.get("last_immobilized_unit_id")) != TYPE_STRING:
+			return false
+		if player_info.has("last_immobilized_turn_index"):
+			var last_index = player_info.get("last_immobilized_turn_index")
+			if not _is_number(last_index) or int(last_index) < 0:
+				return false
 
 	var pending_merge = snapshot.get("pending_merge", {})
 	if typeof(pending_merge) != TYPE_DICTIONARY:
@@ -119,6 +127,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if not _is_number(snapshot.get("shield_seq", 0)):
 		return false
 	if typeof(snapshot.get("shield_events", [])) != TYPE_ARRAY:
+		return false
+	# 定身术：可选字段风格（缺省兼容）；seq >= 0，事件形状校验。
+	if snapshot.has("immobilize_seq"):
+		var immobilize_seq = snapshot.get("immobilize_seq")
+		if not _is_number(immobilize_seq) or int(immobilize_seq) < 0:
+			return false
+	if snapshot.has("immobilize_events") \
+		and not _is_immobilize_events(snapshot.get("immobilize_events")):
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -385,6 +401,12 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		return false
 	if entry.has("action_quotas") and not _is_action_quotas(entry.get("action_quotas")):
 		return false
+	# 定身术剩余完整回合数：可选字段，缺省兼容；存在时须为 0..12 的数字。
+	if entry.has("immobilized_turns"):
+		var immobilized_turns = entry.get("immobilized_turns")
+		if not _is_number(immobilized_turns) \
+			or int(immobilized_turns) < 0 or int(immobilized_turns) > 12:
+			return false
 	if not _is_stealth(entry.get("stealth", 0)):
 		return false
 	if typeof(entry.get("mark_target", "")) != TYPE_STRING:
@@ -507,6 +529,39 @@ static func _is_ability_bonuses(value: Variant) -> bool:
 		if typeof(key) != TYPE_STRING and typeof(key) != TYPE_STRING_NAME:
 			return false
 		if not _is_number(value[key]) or int(value[key]) < 0:
+			return false
+	return true
+
+
+## 定身术公开事件：cast / expired / cleared。
+## 只校验公开身份字段的形状（缺省字段兼容，避免旧快照被误拒），不执行规则。
+static func _is_immobilize_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		if not FORMAT.IMMOBILIZE_EVENT_TYPES.has(str(info.get("type", ""))):
+			return false
+		if info.has("effect_id") and not _is_number(info.get("effect_id")):
+			return false
+		for key in ["caster_id", "target_id", "unit_id", "enhancement_id"]:
+			if info.has(key) and typeof(info.get(key)) != TYPE_STRING:
+				return false
+		for key in ["caster_side", "target_side", "side", "owner_side"]:
+			if info.has(key) and not FORMAT.SIDES.has(str(info.get(key))):
+				return false
+		if info.has("reason") and typeof(info.get("reason")) != TYPE_STRING:
+			return false
+		for key in ["remaining_turns", "max_turns"]:
+			if info.has(key):
+				var turns = info.get(key)
+				if not _is_number(turns) or int(turns) < 0 or int(turns) > 12:
+					return false
+		if info.has("is_hero") and typeof(info.get("is_hero")) != TYPE_BOOL:
 			return false
 	return true
 

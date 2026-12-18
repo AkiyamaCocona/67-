@@ -20,6 +20,7 @@ const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_NOT_SANDBOX := "ERR_NOT_SANDBOX"
@@ -98,6 +99,7 @@ static func clear_units(state) -> Dictionary:
 			if unit == null or bool(unit.is_hero):
 				continue
 			ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "removed")
+			ImmobilizeRulesScript.end_on_unit(state, unit, "removed")
 			state.board.remove_at(unit.pos)
 			player.remove_unit(str(unit.battle_unit_id))
 			state.clear_marks_targeting(str(unit.battle_unit_id))

@@ -142,7 +142,12 @@ static func compute(
 		shield_h = maxf(float(body) + 2.0 * s, shield_measured.y)
 		shield_extra = shield_h + SECTION_GAP * s
 	# 纯被动强化（三头六臂等）：与七十二变/护罩同级文本区，可同时出现并自动换行。
+	# 定身术与被动行共用同一文本区（piece_info_art 只按 passive_text 绘制），
+	# 但单独保留 immobilize_text 键供测试/查询；顺序：七十二变 → 护罩 → 被动 → 定身。
+	var immobilize_line := str(info.get("immobilize_line", ""))
 	var passive_line := str(info.get("passive_line", ""))
+	if immobilize_line != "":
+		passive_line = passive_line + ("；" if passive_line != "" else "") + immobilize_line
 	var has_passive := passive_line != ""
 	var passive_top := divider + transform_extra + shield_extra + SECTION_GAP * s
 	var passive_h := 0.0
@@ -263,6 +268,7 @@ static func compute(
 		"passive_pos": Vector2(pad, passive_top),
 		"passive_size": Vector2(inner_w, passive_h),
 		"passive_text": passive_line,
+		"immobilize_text": immobilize_line,
 		"chips": chips,
 		"skill_divider": skill_divider,
 		"skill_title_pos": Vector2(pad, skill_title_y),

@@ -5,6 +5,7 @@ extends RefCounted
 
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 
 ## viewer_side 非空时，只带该方自己的商店格/锁定状态（私有信息）。
@@ -42,6 +43,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 			"bench_unlocked": player.bench_unlocked_count,
 			# 保护罩（画地为牢）本回合已施放次数：公开规则状态，便于客机校验/显示。
 			"protection_shield_casts_this_turn": int(player.protection_shield_casts_this_turn),
+			# 定身术连续限制记录：施法方上一己方回合定身的目标与回合序号（公开）。
+			"last_immobilized_unit_id": str(player.last_immobilized_unit_id),
+			"last_immobilized_turn_index": int(player.last_immobilized_turn_index),
 			# 备战席是公开信息（docs/11）：双方都能看到对方买了什么。
 			# 宝箱本体公开，候选只给宝箱主人（2026-12-10）。
 			"bench": _capture_bench(
@@ -86,6 +90,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"transform_events": state.transform_events.duplicate(true),
 		"shield_seq": state.shield_seq,
 		"shield_events": state.shield_events.duplicate(true),
+		# 定身术（猴哥 2★）：公开状态与事件（目标黄框、连续限制记录均公开，无隐藏信息）。
+		"immobilize_seq": int(state.immobilize_seq),
+		"immobilize_events": state.immobilize_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -244,6 +251,8 @@ static func _capture_unit(unit) -> Dictionary:
 		# 本回合是否已用过消耗行动的主动技能额度（客机据此镜像/显示可用状态）。
 		"action_quotas": _capture_action_quotas(unit),
 		"action_skill_used": bool(unit.action_skill_used_this_turn),
+		# 定身术剩余完整回合数（公开；0 = 未被定身）。只做镜像显示，不本地执行规则。
+		"immobilized_turns": ImmobilizeRulesScript.immobilized_turns(unit),
 	}
 	if unit.is_transformed():
 		info["transform"] = unit.transform_info()

@@ -55,6 +55,11 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		player.protection_shield_casts_this_turn = clampi(
 			int(player_info.get("protection_shield_casts_this_turn", 0)), 0, 99
 		)
+		# 定身术连续限制记录：缺省字段回落空/0（新快照覆盖即清零）。
+		player.last_immobilized_unit_id = str(player_info.get("last_immobilized_unit_id", ""))
+		player.last_immobilized_turn_index = maxi(
+			0, int(player_info.get("last_immobilized_turn_index", 0))
+		)
 		if player_info.has("bench"):
 			_apply_bench(player, player_info.get("bench"))
 		else:
@@ -93,6 +98,10 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var shield_events = snapshot.get("shield_events", [])
 	state.shield_events = shield_events.duplicate(true) \
 		if typeof(shield_events) == TYPE_ARRAY else []
+	state.immobilize_seq = maxi(0, int(snapshot.get("immobilize_seq", 0)))
+	var immobilize_events = snapshot.get("immobilize_events", [])
+	state.immobilize_events = immobilize_events.duplicate(true) \
+		if typeof(immobilize_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -107,7 +116,7 @@ static func apply(snapshot: Dictionary, state) -> bool:
 			unit = BattleUnitScript.new()
 			unit.battle_unit_id = unit_id
 			player.add_unit(unit)
-		_apply_unit(info, unit)
+		_apply_unit(info, unit, state)
 		seen[unit_id] = true
 
 	for side in FORMAT.SIDES:
@@ -172,7 +181,7 @@ static func _apply_shop_slots(player, slots: Variant) -> void:
 			player.shop_slots.append({})
 
 
-static func _apply_unit(info: Dictionary, unit) -> void:
+static func _apply_unit(info: Dictionary, unit, state) -> void:
 	unit.def_id = str(info.get("def_id", unit.def_id))
 	unit.side = str(info.get("side", unit.side))
 	unit.faction = str(info.get("faction", unit.faction))
@@ -275,6 +284,35 @@ static func _apply_unit(info: Dictionary, unit) -> void:
 			},
 			"damage_taken": 0,
 		})
+	# 定身术：先清镜像残留，再按公开 immobilized_turns 恢复（owner = 目标方对手）。
+	# 客机只重建公开持续效果供黄框/朱印表现使用，不执行规则、不预测到期。
+	unit.remove_timed_effects("immobilize")
+	var immobilized_turns := clampi(int(info.get("immobilized_turns", 0)), 0, 12)
+	if immobilized_turns > 0:
+		var owner_side := "enemy" if unit.side == "player" else "player"
+		unit.add_timed_effect(
+			"immobilize", owner_side, immobilized_turns,
+			_immobilize_payload(unit.battle_unit_id, state)
+		)
+
+
+## 定身术恢复 payload：只从公开施放事件取真实 effect_id / enhancement_id。
+## 没有事件（旧快照/事件已清）时两者回落缺省值（-1 / 空串）；仅用于本地显示兜底，
+## 不在 core/net 硬编码任何具体强化 id，不引入隐藏信息、不影响 format 22 恢复与校验。
+static func _immobilize_payload(unit_id: String, state) -> Dictionary:
+	var effect_id := -1
+	var enhancement_id := ""
+	if state != null:
+		for raw in state.immobilize_events:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			var event: Dictionary = raw
+			if str(event.get("type", "")) != "immobilize_cast":
+				continue
+			if str(event.get("target_id", "")) == unit_id:
+				effect_id = int(event.get("effect_id", -1))
+				enhancement_id = str(event.get("enhancement_id", enhancement_id))
+	return {"effect_id": effect_id, "enhancement_id": enhancement_id}
 
 
 ## 独立行动额度（三头六臂等）：先清空镜像旧值，再按固定类别恢复为 true 的项。

@@ -73,6 +73,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var huoyan_seq_before := int(state.huoyan_seq)
 	var transform_seq_before := int(state.transform_seq)
 	var shield_seq_before := int(state.shield_seq)
+	var immobilize_seq_before := int(state.immobilize_seq)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
@@ -112,6 +113,12 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		and int(state.shield_seq) > shield_seq_before \
 		and not state.shield_events.is_empty():
 		_f.shield_visual_requested.emit(state.shield_events.duplicate(true))
+
+	# 定身术：只在 immobilize_seq 增长时按公开事件回放一次；重赛/新局的首次快照抑制。
+	if not suppress_visual \
+		and int(state.immobilize_seq) > immobilize_seq_before \
+		and not state.immobilize_events.is_empty():
+		_f.immobilize_visual_requested.emit(state.immobilize_events.duplicate(true))
 
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。

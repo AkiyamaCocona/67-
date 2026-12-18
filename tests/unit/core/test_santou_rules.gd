@@ -208,8 +208,8 @@ func test_config_santou_data_and_two_star_pool() -> void:
 	assert_eq(pools.get("3", []),
 		["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao"],
 		"3-star pool unchanged")
-	assert_true(bool(db.get_ability("monkey_enhance_dingshen").get("placeholder", false)),
-		"dingshen remains placeholder")
+	assert_false(bool(db.get_ability("monkey_enhance_dingshen").get("placeholder", false)),
+		"dingshen is implemented (immobilize)")
 
 	# 被动强化不能被当作免费技能释放（can_use_free 只认 cloud_move / mark）。
 	var state = _state()

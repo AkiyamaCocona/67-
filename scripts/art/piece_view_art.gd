@@ -8,12 +8,21 @@ const HP_BADGE := preload("res://scripts/art/hp_badge.gd")
 const ATK_BADGE := preload("res://scripts/art/atk_badge.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
+const KEYWORD_STAMPS := preload("res://scripts/art/keyword_stamps.gd")
 
 static var _badge_font_resource: SystemFont
 
 
-## banner 为 true 时画商店宽卡；只读 view 的显示字段，不改状态。
+## 完整绘制（普通 / 未定身路径）：底图含关键词印章 → 受击/增益 → HP/ATK → 变身印。
+## 顺序与拆分前完全一致。
 static func draw(view: Control, banner: bool) -> void:
+	draw_base(view, banner, true)
+	draw_foreground(view, banner)
+
+
+## 底图层：商店宽卡或棋盘令牌。draw_keywords=false 时把关键词印章留到前景层
+## （定身黄框要在令牌底图之上、印章/徽记之下）。
+static func draw_base(view: Control, banner: bool, draw_keywords := true) -> void:
 	if view.piece.is_empty() or view.size.x < 2.0 or view.size.y < 2.0:
 		return
 	var rect := Rect2(Vector2.ZERO, view.size)
@@ -31,10 +40,29 @@ static func draw(view: Control, banner: bool) -> void:
 			"star": view.star,
 			"stealth": view.stealth,
 			"keywords": view.keywords,
+			"draw_keywords": draw_keywords,
 			"font": badge_font(),
 			"anim_time": view._anim_time,
 			"art_visible": view.token_art_visible,
 		})
+
+
+## 关键词印章单独绘制：定身状态下放在黄框之上，保证菱形朱印与汉字可读。
+static func draw_keywords(view: Control) -> void:
+	if view.piece.is_empty() or view.size.x < 2.0 or view.size.y < 2.0:
+		return
+	var rect := Rect2(Vector2.ZERO, view.size)
+	var s := minf(rect.size.x, rect.size.y)
+	var pal: Dictionary = ART.palette(view.piece, view.faction_color)
+	KEYWORD_STAMPS.draw(view, rect, s, view.keywords, pal, view.sick)
+
+
+## 前景层：受击/增益反馈 → HP/ATK 徽记 → 七十二变朱印，均压在定身黄框之上。
+static func draw_foreground(view: Control, banner: bool) -> void:
+	if view.piece.is_empty() or view.size.x < 2.0 or view.size.y < 2.0:
+		return
+	var rect := Rect2(Vector2.ZERO, view.size)
+	if not banner:
 		HIT_FEEDBACK.draw(view, view.size, view.hit_flash, view._hit_intensity)
 		if view._buff_time >= 0.0:
 			BUFF_FEEDBACK.draw(view, view.size, view._buff_time, view._buff_intensity)
