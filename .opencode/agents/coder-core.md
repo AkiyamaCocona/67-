@@ -1,7 +1,7 @@
 ---
 description: 核心/规则写码子代理：负责 core/、data/ 与规则单测的实现和自测
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/hy4-flash
 color: "#5b7fa6"
 permissions:
   - action: subagent

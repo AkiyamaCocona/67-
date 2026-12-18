@@ -1,7 +1,7 @@
 ---
 description: 文档回写子代理：按确认过的事实更新 docs/、docs/待确认机制.md 与 AGENTS.md §3，不编造规则
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/hy4-flash
 color: "#7f8c8d"
 permissions:
   - action: edit

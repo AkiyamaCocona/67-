@@ -1,7 +1,7 @@
 ---
 description: 联机写码子代理：负责联机命令、快照、客机表现、隐藏信息与 LAN/Steam 双进程测试
 mode: subagent
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/hy4-flash
 color: "#8a9a5b"
 permissions:
   - action: subagent

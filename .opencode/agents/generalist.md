@@ -1,7 +1,7 @@
 ---
 description: 全能兜底主代理（备用）：像默认代理一样自己动手干所有活，也可分派团队子代理；适合想慢慢打字聊细节或直接全程推进时
 mode: primary
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/hy4-flash
 color: "#4f8a8b"
 ---
 

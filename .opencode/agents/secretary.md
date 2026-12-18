@@ -1,7 +1,7 @@
 ---
 description: 轻度聊天型秘书：陪聊、接需求、记台账、派活给经理或执行子代理，并在子代理返回后主动汇报与提醒
 mode: primary
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/hy4-flash
 color: "#e0b352"
 permissions:
   - action: edit

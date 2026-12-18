@@ -1,7 +1,7 @@
 ---
 description: 经理/技术负责人：深入讨论需求与规则取舍，拆解任务、分派执行子代理、验收结果并向秘书或用户汇报
 mode: all
-model: opencode-go/deepseek-v4.1-flash#high
+model: opencode-go/hy4-flash
 color: "#c0504d"
 permissions:
   - action: edit
