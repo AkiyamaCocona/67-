@@ -8,6 +8,7 @@ const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -58,7 +59,8 @@ static func resolve(
 				player.bench_star(index),
 				player.bench_bonuses(index),
 				state.star_scaling,
-				player.bench_keywords(index)
+				player.bench_keywords(index),
+				player.bench_enhancements(index)
 			)
 		"shop":
 			var player = state.get_player(display_side)
@@ -122,6 +124,13 @@ static func haomao_line_for(unit) -> String:
 			return ""
 
 
+## 金刚不坏（3★ 被动）介绍框一行：受到的伤害减半（向上取整）。未拥有不显示。
+static func jingang_line_for(unit) -> String:
+	if not STATUS_SEAL_VIEW.has_jingang(unit):
+		return ""
+	return "金刚不坏：受到的伤害减半（向上取整）"
+
+
 ## 纯被动强化（action_quota，如三头六臂）介绍框一行；
 ## 数据驱动按强化声明的类别生成，无此类强化返回空串。
 static func action_quota_line_for(config, unit) -> String:
@@ -168,6 +177,10 @@ static func for_unit(config, unit) -> Dictionary:
 	if config != null:
 		piece = config.get_hero(str(unit.def_id)) if bool(unit.is_hero) \
 			else config.get_piece(str(unit.def_id))
+	var passive_line := action_quota_line_for(config, unit)
+	var jingang_line := jingang_line_for(unit)
+	if jingang_line != "":
+		passive_line = passive_line + ("；" if passive_line != "" else "") + jingang_line
 	var transform_line := ""
 	if unit.is_transformed():
 		var info: Dictionary = unit.transform_info()
@@ -200,7 +213,8 @@ static func for_unit(config, unit) -> Dictionary:
 		"keyword_stacks": unit.keyword_stacks,
 		"transform_line": transform_line,
 		"shield_line": shield_line_for(unit),
-		"passive_line": action_quota_line_for(config, unit),
+		"passive_line": passive_line,
+		"jingang": STATUS_SEAL_VIEW.has_jingang(unit),
 		"immobilize_line": immobilize_line_for(unit),
 		"haomao_line": haomao_line_for(unit),
 	})
@@ -212,7 +226,8 @@ static func for_bench(
 	star: int,
 	bonuses: Dictionary,
 	star_scaling: Dictionary,
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	enhancements: Array = []
 ) -> Dictionary:
 	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
 	var stats := StarRulesScript.stats_for(piece, star, star_scaling, bonuses)
@@ -240,6 +255,7 @@ static func for_bench(
 		"bonuses": bonuses,
 		"traits": trait_ids,
 		"keyword_stacks": stacks,
+		"jingang": enhancements.has(STATUS_SEAL_VIEW.JINGANG_ID),
 	})
 
 
@@ -300,6 +316,7 @@ static func build(
 		"rarity": rarity,
 		"star": star,
 		"is_hero": is_hero,
+		"jingang": bool(opts.get("jingang", false)),
 		"side": str(opts.get("side", "player")),
 		"piece": piece,
 		"color": faction_color(config, piece),

@@ -495,6 +495,27 @@ func play_attack(
 	)
 
 
+## 金刚不坏受击表现：亮字延迟查询 / 统一落点 / 总时长，全部转发给 combat_fx。
+func jingang_flash_delay() -> float:
+	return _combat_fx.JINGANG_FLASH_DELAY
+
+
+func jingang_hit_delayed(target_id: String, damage: int, shield_immune: Array = []) -> bool:
+	return _combat_fx.jingang_hit_delayed(target_id, damage, shield_immune)
+
+
+func run_jingang_impact(
+	target_id: String, damage: int, shield_immune: Array, settle: Callable
+) -> void:
+	_combat_fx.run_jingang_impact(target_id, damage, shield_immune, settle)
+
+
+func play_jingang_flash(unit_id: String) -> void:
+	var view = unit_view(unit_id)
+	if is_instance_valid(view) and view.has_method("play_jingang_flash"):
+		view.play_jingang_flash()
+
+
 ## 命中帧：给罩内被免疫伤害的单位播淡金涟漪（不飘 -0、不播红闪/横向轻震）。
 func pulse_shield_immune(unit_id: String) -> void:
 	if unit_id != "":
@@ -594,6 +615,10 @@ func add_ground_fx(node: Node) -> void:
 ## 重赛/返回大厅：取消仍在播放的攻击特效并恢复被它带动的棋子视图。
 func clear_attack_fx() -> void:
 	_haomao_suppressed.clear()
+	for unit_id in _unit_views:
+		var view = _unit_views[unit_id]
+		if is_instance_valid(view) and view.has_method("reset_jingang_flash"):
+			view.reset_jingang_flash()
 	for layer in [_fx_layer, _ground_fx_layer]:
 		if not is_instance_valid(layer):
 			continue

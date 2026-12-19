@@ -4,7 +4,15 @@
   "name_key": "ability.monkey_enhance_jingang.name",
   "description_key": "ability.monkey_enhance_jingang.desc",
   "type": "enhancement",
-  "placeholder": true,
   "gold_cost": 0,
+  "action_cost": "none",
+  "effects": [
+    {
+      "type": "incoming_damage_halve",
+      "rounding": "ceil",
+      "min": 1,
+      "status_seal": "jin"
+    }
+  ],
   "visual": { "skill": "somersault_cloud" }
 }

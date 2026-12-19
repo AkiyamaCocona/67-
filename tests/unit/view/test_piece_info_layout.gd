@@ -200,3 +200,41 @@ func test_trait_row_is_enlarged_without_touching_body_text() -> void:
 		float(layout["trait_size"].y), float(LAYOUT.trait_font_size(1.0)),
 		"trait block height follows the enlarged font"
 	)
+
+
+func test_jingang_passive_line_merges_with_other_state_lines() -> void:
+	var info := _info()
+	info["passive_line"] = "三头六臂 · 被动：移动 1 次、普攻 1 次"
+	info["jingang"] = true
+	var builder := preload("res://scripts/ui/piece_info_builder.gd")
+	var unit = preload("res://core/model/battle_unit.gd").new()
+	assert_eq(builder.jingang_line_for(unit), "", "no line when not owned")
+	unit.set_enhancements(["monkey_enhance_jingang"])
+	assert_eq(
+		builder.jingang_line_for(unit),
+		"金刚不坏：受到的伤害减半（向上取整）",
+		"jingang line only shows when owned"
+	)
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_true(bool(layout["has_passive"]), "passive region is present")
+	# 介绍框把定身 / 毫毛行并入 passive_text；金刚不坏行由 builder 并入 passive_line。
+	var merged := _info()
+	merged["passive_line"] = "三头六臂 · 被动；金刚不坏：受到的伤害减半（向上取整）"
+	merged["immobilize_line"] = "定身术 · 下回合无法行动"
+	var merged_layout: Dictionary = LAYOUT.compute(
+		_font(), merged, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_true(
+		str(merged_layout["passive_text"]).contains("金刚不坏"),
+		"jingang passive survives the state-line merge"
+	)
+	assert_true(
+		str(merged_layout["passive_text"]).contains("定身术"),
+		"immobilize state still merges into the same region"
+	)
+	assert_gt(
+		float(merged_layout["box"].y), float(layout["box"].y) - 1.0,
+		"adding a state line does not shrink the panel"
+	)

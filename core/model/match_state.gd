@@ -57,6 +57,9 @@ var immobilize_seq := 0
 ## 由 HaomaoRules 写入；联机 format 23 快照携带，无隐藏信息）。
 var haomao_events: Array = []
 var haomao_seq := 0
+## 最近一次反伤事件（公开信息；含减半后数值，由 AttackRules 记录，联机快照携带）。
+var thorns_events: Array = []
+var thorns_seq := 0
 ## 全局入场序号分配器（炉石式回合结束 / 持续效果结算顺序）。
 var entry_seq_counter := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
@@ -102,6 +105,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	immobilize_seq = 0
 	haomao_events = []
 	haomao_seq = 0
+	thorns_events = []
+	thorns_seq = 0
 	entry_seq_counter = 0
 	deployment = _deployment_from_data(board_data)
 

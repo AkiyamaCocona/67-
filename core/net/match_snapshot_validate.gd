@@ -150,6 +150,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.has("haomao_events") \
 		and not _is_haomao_events(snapshot.get("haomao_events")):
 		return false
+	# 反伤（format 24）：seq >= 0，事件形状校验；字段缺省兼容旧快照。
+	if snapshot.has("thorns_seq"):
+		var thorns_seq = snapshot.get("thorns_seq")
+		if not _is_number(thorns_seq) or int(thorns_seq) < 0:
+			return false
+	if snapshot.has("thorns_events") \
+		and not _is_thorns_events(snapshot.get("thorns_events")):
+		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -470,6 +478,11 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		if typeof(state_value) != TYPE_STRING \
 			or not FORMAT.HAOMAO_STATES.has(str(state_value)):
 			return false
+	# 状态印章容器（format 24）：可选字段，缺省兼容旧快照；
+	# 只接受固定键 ding/jin，值为非负整数序号。
+	if entry.has("status_seal_order") \
+		and not _is_status_seal_order(entry.get("status_seal_order")):
+		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
 		return false
@@ -647,6 +660,58 @@ static func _is_haomao_events(value: Variant) -> bool:
 			var cell = info.get("from_cell")
 			if typeof(cell) != TYPE_VECTOR2I and typeof(cell) != TYPE_DICTIONARY:
 				return false
+	return true
+
+
+## 状态印章容器：空字典，或 {ding/jin: 非负整数序号}（固定键、序号非隐藏信息）。
+static func _is_status_seal_order(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var entries: Dictionary = value
+	if entries.size() > FORMAT.STATUS_SEAL_KEYS.size():
+		return false
+	for key in entries:
+		if not FORMAT.STATUS_SEAL_KEYS.has(str(key)):
+			return false
+		if typeof(entries[key]) != TYPE_INT and typeof(entries[key]) != TYPE_FLOAT:
+			return false
+		if int(entries[key]) < 0:
+			return false
+	return true
+
+
+## 反伤公开事件：字段表取 FORMAT.THORNS_* 常量（与 capture/apply 同一份定义）。
+## 只校验形状与取值（缺省字段兼容，不在 net 层执行规则 / 不引入隐藏信息）。
+static func _is_thorns_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		for key in FORMAT.THORNS_STRING_FIELDS:
+			if info.has(key) and typeof(info.get(key)) != TYPE_STRING:
+				return false
+		for key in FORMAT.THORNS_NUMERIC_FIELDS:
+			if info.has(key):
+				var amount = info.get(key)
+				if not _is_number(amount) or int(amount) < 0:
+					return false
+		for key in FORMAT.THORNS_BOOL_FIELDS:
+			if info.has(key) and typeof(info.get(key)) != TYPE_BOOL:
+				return false
+		if info.has(FORMAT.THORNS_CELL_FIELD):
+			var cell = info.get(FORMAT.THORNS_CELL_FIELD)
+			if typeof(cell) == TYPE_VECTOR2I:
+				continue
+			if typeof(cell) != TYPE_DICTIONARY:
+				return false
+			var cell_info: Dictionary = cell
+			for axis in ["col", "row"]:
+				if not _is_number(cell_info.get(axis, null)):
+					return false
 	return true
 
 

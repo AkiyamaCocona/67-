@@ -14,6 +14,7 @@ const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const HaomaoDataScript := preload("res://core/rules/haomao_rules_data.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
 
@@ -150,6 +151,10 @@ func piece_skill_entries(unit) -> Array:
 		var available := true
 		var kind := "enhancement"
 		# 救命毫毛（绑定原持有者的被动免死）：纯被动行，三态文案来自公开状态；无主动入口。
+		if STATUS_SEAL_VIEW.is_jingang_ability(ability, str(enhancement_id)):
+			# 金刚不坏（3★ 被动）：不可点击、无价签、右侧「被动」、绝不显示「未接入」。
+			entries.append(passive_quota_entry(ability, str(enhancement_id), desc))
+			continue
 		if HaomaoDataScript.binds_origin(ability):
 			entries.append(haomao_entry(unit, ability, str(enhancement_id), desc))
 			continue

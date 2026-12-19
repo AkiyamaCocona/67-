@@ -14,6 +14,7 @@ extends RefCounted
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 
 const MAX_TURNS := 12
 ## 定身术（ImmobilizeRules.EFFECT_KIND）：叶子计时模块不 preload 规则，直接用 kind 字面量。
@@ -114,6 +115,8 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 					"reason": reason,
 				})
 			elif kind == IMMOBILIZE_KIND:
+				# 定身到期 / 失效：注销状态印章「定」（序号不回退）。
+				StatusSealRulesScript.unregister(unit, StatusSealRulesScript.KEY_DING)
 				# 到期 / 失效统一公开事件；reason: expired / target_died / removed。
 				events.append({
 					"type": "immobilize_expired" if reason == "expired" \

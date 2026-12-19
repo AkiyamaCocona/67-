@@ -80,7 +80,8 @@ func begin(
 	atk := -1,
 	base_hp := -1,
 	base_atk := -1,
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	jingang := false
 ) -> void:
 	_build_nodes()
 	_piece = piece
@@ -89,6 +90,8 @@ func begin(
 	_ghost.setup(piece, faction_color, "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
 	_ghost.set_star(star)
 	_ghost.set_keywords(keywords)
+	_ghost.set_jingang(jingang)
+	_ghost.set_status_seal_order({})
 	if base_hp >= 0 or base_atk >= 0:
 		_ghost.set_stat_baseline(base_hp, base_atk)
 	if hp >= 0:

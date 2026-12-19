@@ -15,6 +15,7 @@ const PIECE_VIEW_ART := preload("res://scripts/art/piece_view_art.gd")
 const FEEDBACK := preload("res://scripts/art/piece_feedback.gd")
 const INPUT := preload("res://scripts/art/piece_input.gd")
 const IMMOBILIZE_ART := preload("res://scripts/art/immobilize_art.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 enum Mode { TOKEN, BANNER }
 
@@ -48,6 +49,12 @@ var immobilize_fade := 0.0
 var _immobilize_clear_left := 0.0
 var _immobilize_clear_total := 0.25
 var _immobilize_time := 0.0
+## 金刚不坏（3★ 被动）令牌「金」印；与定「定」印共用状态印章容器，英雄/商店宽卡不画。
+var jingang := false
+## 状态获得先后（公开 status_seal_order：{"ding":序号,"jin":序号}），决定容器从左到右。
+var status_seal_order: Dictionary = {}
+## 「金」印受击亮字进度（秒，<0 表示未在播放）；0.06s 达峰、0.18s 结束。
+var _jingang_flash_left := -1.0
 ## 相对当前视角是否为敌方棋子；只影响边框颜色。
 var enemy := false
 var interactive := true
@@ -120,7 +127,7 @@ func _ready() -> void:
 ## 可行动/免费技能绿框、定身黄框呼吸与解除淡出、受击/增益动画都要持续走表。
 func should_process() -> bool:
 	return active or highlighted or immobilized or _immobilize_clear_left > 0.0 \
-		or _hit_time >= 0.0 or _buff_time >= 0.0
+		or _jingang_flash_left >= 0.0 or _hit_time >= 0.0 or _buff_time >= 0.0
 
 
 ## 可行动/绿框点亮时逐帧推进边框动效；受击/增益动画播放期间也继续走表。
@@ -137,12 +144,15 @@ func _process(delta: float) -> void:
 			_immobilize_clear_left / maxf(0.01, _immobilize_clear_total), 0.0, 1.0
 		)
 		queue_redraw()
+	if _jingang_flash_left >= 0.0:
+		_jingang_flash_left = maxf(-1.0, _jingang_flash_left - delta)
+		queue_redraw()
 	if _hit_time >= 0.0:
 		_advance_hit(delta)
 	if _buff_time >= 0.0:
 		_advance_buff(delta)
 	if not (active or highlighted or immobilized) and _immobilize_clear_left <= 0.0 \
-		and _hit_time < 0.0 and _buff_time < 0.0:
+		and _jingang_flash_left < 0.0 and _hit_time < 0.0 and _buff_time < 0.0:
 		set_process(false)
 
 
@@ -244,6 +254,44 @@ func set_keywords(values: Dictionary) -> void:
 	if next == keywords:
 		return
 	keywords = next
+	queue_redraw()
+
+
+## 金刚不坏：令牌「金」印（纯表现）。只改显示，不参与规则。
+func set_jingang(value: bool) -> void:
+	if jingang == value:
+		return
+	jingang = value
+	queue_redraw()
+
+
+## 状态印章获得顺序（公开 status_seal_order）：重新获得排最右，同获「定」左「金」右。
+func set_status_seal_order(order: Dictionary) -> void:
+	var next: Dictionary = order.duplicate(true) if typeof(order) == TYPE_DICTIONARY else {}
+	if next == status_seal_order:
+		return
+	status_seal_order = next
+	queue_redraw()
+
+
+## 受击亮字：金印 0.18s（0.06s 达峰、0.12s 回落）。
+func play_jingang_flash() -> void:
+	_jingang_flash_left = STATUS_SEAL_VIEW.FLASH_TOTAL
+	set_process(true)
+	queue_redraw()
+
+
+## 0..1 的亮字进度；<0 表示未在播放（供表现层/测试读取）。
+func jingang_flash_progress() -> float:
+	if _jingang_flash_left < 0.0:
+		return -1.0
+	return clampf(
+		1.0 - _jingang_flash_left / maxf(0.001, STATUS_SEAL_VIEW.FLASH_TOTAL), 0.0, 1.0
+	)
+
+
+func reset_jingang_flash() -> void:
+	_jingang_flash_left = -1.0
 	queue_redraw()
 
 
@@ -454,10 +502,12 @@ func edge_point(direction: Vector2) -> Vector2:
 	return center + dir * minf(tx, ty)
 
 
-## 定身状态的绘制分层顺序（同时供测试断言，_draw 与此处共用唯一来源）：
-## 令牌底图（黄框覆盖绿/红/先攻边框）→ 定身黄框/锁链/小朱印 → 关键词印章 → HP/ATK 等前景层。
+## 状态印章（定身/金刚不坏）的绘制分层顺序（同时供测试断言，_draw 与此处共用唯一来源）：
+## 令牌底图（黄框覆盖绿/红/先攻边框）→ 黄框/锁链 → 状态印章容器 → 关键词印章 → HP/ATK 等前景层。
 func immobilize_draw_plan() -> Array:
-	if (immobilized or _immobilize_clear_left > 0.0) and mode != Mode.BANNER:
+	var has_state_seal := immobilized or _immobilize_clear_left > 0.0 \
+		or jingang or _jingang_flash_left >= 0.0
+	if has_state_seal and mode != Mode.BANNER:
 		return ["base", "frame", "keywords", "foreground"]
 	return ["full"]
 
@@ -484,9 +534,10 @@ func _draw() -> void:
 					enemy = was_enemy
 					first_strike_ready = was_first_strike
 			"frame":
-				IMMOBILIZE_ART.draw_token_frame(self, size, _immobilize_time, immobilize_fade)
-				IMMOBILIZE_ART.draw_token_chains(self, size, _immobilize_time, immobilize_fade)
-				IMMOBILIZE_ART.draw_seal(self, size, _badge_font(), immobilize_fade)
+				if immobilized or _immobilize_clear_left > 0.0:
+					IMMOBILIZE_ART.draw_token_frame(self, size, _immobilize_time, immobilize_fade)
+					IMMOBILIZE_ART.draw_token_chains(self, size, _immobilize_time, immobilize_fade)
+				PIECE_VIEW_ART.draw_status_seals(self)
 			"keywords":
 				PIECE_VIEW_ART.draw_keywords(self)
 			"foreground":

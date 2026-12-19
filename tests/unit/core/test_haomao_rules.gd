@@ -19,6 +19,7 @@ const DeploymentRulesScript = preload("res://core/rules/deployment_rules.gd")
 const ProtectionShieldRulesScript = preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript = preload("res://core/rules/immobilize_rules.gd")
 const BattleRNGScript = preload("res://core/rng/battle_rng.gd")
+const StatusSealRulesScript = preload("res://core/rules/status_seal_rules.gd")
 
 const HAOMAO := "monkey_enhance_haomao"
 const QISHIER := "monkey_enhance_qishier"
@@ -511,3 +512,79 @@ func test_true_damage_lethal_is_intercepted_by_haomao() -> void:
 	assert_eq(HaomaoRulesScript.state_of(target), "spent", "state is spent")
 	assert_eq(target.hp, target.max_hp, "hp refilled to max")
 	assert_eq(int(state.haomao_seq), 1, "one public rescue event")
+
+
+func test_jingang_halving_raises_haomao_threshold() -> void:
+	# 先减半再判致命：3 HP + 原始 4 → 减半 2 → HP 1 存活，毫毛不触发。
+	var state = _state()
+	var attacker = _add_unit(state, "player", "p_atk", _blade_def(), Vector2i(3, 4))
+	attacker.atk = 4
+	var target = _add_unit(state, "enemy", "e_m", _monkey_def(), Vector2i(3, 5))
+	target.hp = 3
+	_grant(target)
+	target.add_enhancement("monkey_enhance_jingang")
+	var survived = AttackRulesScript.apply_attack(
+		state, "p_atk", "e_m", _treasures(), {}, null
+	)
+	assert_true(bool(survived.get("ok", false)), "attack ok")
+	assert_eq(target.hp, 1, "3 - ceil(4/2)=1")
+	assert_false(bool(target.haomao_rescue_pending), "no fatal hit -> haomao not triggered")
+	assert_eq(int(state.haomao_seq), 0, "no rescue event")
+
+	# 原始 6 → 减半 3 仍致命 → 毫毛拦截救回。
+	var state2 = _state()
+	var attacker2 = _add_unit(state2, "player", "p_atk", _blade_def(), Vector2i(3, 4))
+	attacker2.atk = 6
+	var target2 = _add_unit(state2, "enemy", "e_m", _monkey_def(), Vector2i(3, 5))
+	target2.hp = 2
+	_grant(target2)
+	target2.add_enhancement("monkey_enhance_jingang")
+	var hit = UnitDamageScript.apply(target2, 6)
+	assert_true(bool(hit.get("halved", false)), "halved")
+	assert_eq(int(hit.get("applied", 0)), 3, "6 -> 3")
+	assert_true(bool(target2.haomao_rescue_pending), "fatal after halving -> haomao saves")
+	assert_eq(target2.hp, target2.max_hp, "full hp after rescue")
+
+
+func test_rescue_unregisters_ding_seal_but_keeps_jin() -> void:
+	# 原身猴哥带金刚不坏 + 被定身（ding/jin 均在印章表）→ 救命毫毛救回：
+	# 定身结束必须注销「定」，不能误删「金」；之后重获「定」应排最右。
+	var state = _state()
+	var monkey = _add_unit(state, "enemy", "e_m", _monkey_def(), Vector2i(3, 5))
+	monkey.hp = 2
+	_grant(monkey)
+	monkey.add_enhancement("monkey_enhance_jingang")
+	StatusSealRulesScript.register(monkey, StatusSealRulesScript.KEY_DING)   # 序号 1
+	StatusSealRulesScript.register(monkey, StatusSealRulesScript.KEY_JIN)    # 序号 2
+	monkey.add_timed_effect("immobilize", "player", 1)
+	assert_eq(
+		StatusSealRulesScript.ordered_keys(monkey),
+		[StatusSealRulesScript.KEY_DING, StatusSealRulesScript.KEY_JIN],
+		"both seals before rescue"
+	)
+	# 6 点致命伤害先被金刚不坏减半为 3，仍致命 → 毫毛拦截。
+	var hit = UnitDamageScript.apply(monkey, 6)
+	assert_true(bool(hit.get("halved", false)), "halved before fatal check")
+	assert_true(bool(monkey.haomao_rescue_pending), "rescue pending")
+	var rescued: Array[String] = HaomaoRulesScript.resolve_rescues(state)
+	assert_eq(rescued.size(), 1, "one unit rescued")
+	assert_false(
+		StatusSealRulesScript.ordered_keys(monkey).has(StatusSealRulesScript.KEY_DING),
+		"ding seal removed with immobilize"
+	)
+	assert_true(
+		StatusSealRulesScript.ordered_keys(monkey).has(StatusSealRulesScript.KEY_JIN),
+		"jin seal kept (jingang is still owned)"
+	)
+	assert_eq(
+		StatusSealRulesScript.ordered_keys(monkey), [StatusSealRulesScript.KEY_JIN],
+		"only jin remains"
+	)
+	# 再被定身：序号单调递增，排在「金」右边。
+	StatusSealRulesScript.register(monkey, StatusSealRulesScript.KEY_DING)
+	assert_eq(int(monkey.status_seal_order[StatusSealRulesScript.KEY_DING]), 3, "seq not reused")
+	assert_eq(
+		StatusSealRulesScript.ordered_keys(monkey),
+		[StatusSealRulesScript.KEY_JIN, StatusSealRulesScript.KEY_DING],
+		"re-acquired ding goes last"
+	)

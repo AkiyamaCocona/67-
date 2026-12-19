@@ -2,9 +2,11 @@ class_name CombatResolution
 extends RefCounted
 
 ## 一次普攻的战斗批次（2026-12-14 用户确认；2026-12-17 接入减伤关键词与真伤管线）：
-##   伤害（圣盾判定 / 减伤或真伤跳过减伤） → 反伤 → 吸血 → （调用方）死亡检查。
+##   伤害（圣盾判定 / 减伤或真伤跳过减伤 / 金刚不坏减半） → 反伤 → 吸血 → （调用方）死亡检查。
 ##
 ## - 圣盾优先：目标有圣盾时先全额挡掉并破盾（最终伤害 0），不进入减伤；真伤也不绕圣盾。
+## - 金刚不坏（猴哥 3★）：圣盾 / 保护罩之后、致命判定之前，所有来源伤害 max(1, ceil(x/2))；
+##   反伤数值同样吃减半（UnitDamage.apply 统一处理），反伤 / 吸血按减半后 hp_lost。
 ## - 真伤 true_damage：跳过 damage_cut 关键词减伤（effective = raw，damage_cut = 0）；
 ##   通用 damage_reduction 已在 DamagePipeline 里按 damage_type="true" 跳过，易伤照常生效。
 ## - 减伤 damage_cut：无圣盾且非真伤时，目标普通棋子的减伤关键词使本次普攻伤害减 N，最低到 1；
@@ -41,8 +43,9 @@ static func resolve_basic_attack(
 	var hit: Dictionary = UnitDamageScript.apply(target, effective_damage)
 	var blocked := bool(hit.get("blocked", false))
 	var hp_lost := int(hit.get("hp_lost", 0))
-	# 实际展示/结算的伤害值：圣盾完全挡住为 0，否则为减伤/真伤后的最终伤害。
-	var reported := 0 if blocked else effective_damage
+	# 实际展示/结算的伤害值：圣盾完全挡住为 0，否则为减伤/真伤后再吃金刚不坏减半的
+	# 最终结算值（UnitDamage.apply 的 applied；旧数据/旁路回退 effective_damage）。
+	var reported := 0 if blocked else int(hit.get("applied", effective_damage))
 	var reflected_value := 0
 	var reflected := 0
 	var healed := 0
@@ -64,8 +67,11 @@ static func resolve_basic_attack(
 				"source_id": target.battle_unit_id,
 				"target_id": attacker.battle_unit_id,
 				"value": reflected_value,
-				"damage": reflected,
+				# damage = 减半后结算值（旧数据回退 raw）；hp_lost = 实际掉血。
+				"damage": int(reflect_hit.get("applied", reflected_value)),
+				"jingang_halved": bool(reflect_hit.get("halved", false)),
 				"blocked": bool(reflect_hit.get("blocked", false)),
+				"hp_lost": reflected,
 			})
 
 		# 吸血：只对普攻；按实际掉血。目标死亡也照常结算。

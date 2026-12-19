@@ -6,6 +6,7 @@ extends RefCounted
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_queue.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
 const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
@@ -88,6 +89,15 @@ func _lock_hud() -> void:
 	var hud = _m._current_hud()
 	if is_instance_valid(hud):
 		hud.set_enabled(false)
+
+
+## 金刚不坏亮字延迟计入 estimate（输入锁不会在数值落帧前提前解除）。
+func _jingang_extra(target_id: String, damage: int, shield_immune: Array = []) -> float:
+	if not is_instance_valid(_m._board) or not _m._board.has_method("jingang_hit_delayed"):
+		return 0.0
+	if not _m._board.jingang_hit_delayed(target_id, damage, shield_immune):
+		return 0.0
+	return _m._board.jingang_flash_delay()
 
 
 ## 入队一条表现，并同步「最后一段表现还剩多久」（结算层延迟用，宁多勿少）。
@@ -337,7 +347,7 @@ func _enqueue_attack(
 		if duration <= 0.0 and hold:
 			_m._board.release_unit(target_id)
 		return duration
-	_enqueue("attack", play, 1.0)
+	_enqueue("attack", play, 1.0 + _jingang_extra(target_id, damage, immune))
 
 
 ## 本地/房主：技能表现入队；HP/死亡等目标数值等命中帧再更新。
@@ -367,7 +377,7 @@ func on_unit_skill_used(
 		if duration <= 0.0 and hold:
 			_m._board.release_unit(target_id)
 		return duration
-	_enqueue("skill", play, 2.0)
+	_enqueue("skill", play, 2.0 + _jingang_extra(target_id, damage))
 	_m._sync_all()
 
 
@@ -508,6 +518,29 @@ func on_client_huoyan_visual(events: Array) -> void:
 		)
 
 
+## 反伤事件（客机按公开 thorns_events[] 回放）：目标若被金刚不坏减半则亮「金」印。
+## 只读公开事件字段，不本地判定伤害、不写 HP；与攻击/技能表现同一队列串行播放。
+func on_client_thorns_visual(event: Dictionary) -> void:
+	var target_id := str(event.get("target_id", ""))
+	var damage := int(event.get("damage", 0))
+	var halved := bool(event.get("jingang_halved", false))
+	var blocked := bool(event.get("blocked", false))
+	var hp_lost := int(event.get("hp_lost", 0))
+	if target_id == "" or not halved or blocked or damage <= 0 or hp_lost <= 0:
+		return
+	if not is_instance_valid(_m._board) or not _m._board.has_method("play_jingang_flash"):
+		return
+	var view = _m._board.unit_view(target_id)
+	if not is_instance_valid(view) or view.get("jingang") != true:
+		return
+	_enqueue("jingang_flash", func() -> float:
+		if not is_instance_valid(_m._board):
+			return 0.0
+		_m._board.play_jingang_flash(target_id)
+		return STATUS_SEAL_VIEW.FLASH_TOTAL
+	, STATUS_SEAL_VIEW.FLASH_TOTAL)
+
+
 ## 定身术：本地/房主施放成功后，用核心返回的公开事件入队播放。
 func on_immobilize_cast_events(events: Array) -> void:
 	for event in events:
@@ -562,7 +595,7 @@ func on_immobilize_state_ended(unit_id: String, cell = Vector2i(-1, -1)) -> void
 	_last_immobilize_end_unit = unit_id
 	_last_immobilize_end_msec = now
 	var view = _m._board.unit_view(unit_id)
-	if is_instance_valid(view) and bool(view.get("immobilized")):
+	if is_instance_valid(view) and view.get("immobilized") == true:
 		return
 	var target_cell: Vector2i = cell if typeof(cell) == TYPE_VECTOR2I else _m._board.unit_cell(unit_id)
 	if target_cell == Vector2i(-1, -1):
@@ -621,6 +654,40 @@ func bind_immobilize_signals() -> void:
 			flow.immobilize_visual_requested.connect(on_client_visual)
 
 
+## 客机反伤表现接线（format 24）：online_turn_snapshot 已按 seq 逐条 emit，
+## 这里幂等连接； setups 阶段/换手/重赛重接都不重复连。
+func bind_thorns_signals() -> void:
+	if _m == null:
+		return
+	var flow = _m.get("_online_turn_flow")
+	if is_instance_valid(flow) and flow.has_signal("thorns_visual_requested"):
+		if not flow.thorns_visual_requested.is_connected(on_client_thorns_events):
+			flow.thorns_visual_requested.connect(on_client_thorns_events)
+
+
+## 与 coder-ui 的约定入口：每条公开 thorns_event 逐条调用表现层
+## on_client_thorns_visual(event: Dictionary)。风怒两次反伤同批两条事件 → 本入口被调两次，
+## 不按 unit_id 去重、不漏播；减半数值直接读公开 event.damage，客机不重算。
+func on_client_thorns_events(event: Dictionary) -> void:
+	if _m == null or event.is_empty():
+		return
+	if bool(_m.get("_rematch_in_progress")):
+		return
+	var target = null
+	var jingang_visuals = _m.get("_jingang_visuals")
+	if jingang_visuals != null and jingang_visuals.has_method("on_client_thorns_visual"):
+		target = jingang_visuals
+	else:
+		var thorns_visuals = _m.get("_thorns_visuals")
+		if thorns_visuals != null and thorns_visuals.has_method("on_client_thorns_visual"):
+			target = thorns_visuals
+		elif has_method("on_client_thorns_visual"):
+			# coder-ui 把 helper 合并进本类时的回退分支。
+			target = self
+	if target != null:
+		target.on_client_thorns_visual(event.duplicate(true))
+
+
 ## 技能 JSON 的 visual.skill → 表现 id；缺省沿用墨锋的水墨残影。
 func ability_visual_id(ability_id: String) -> String:
 	var config = _m.get_node_or_null("/root/ConfigDB")
@@ -657,6 +724,8 @@ func on_client_skill_visual(events: Array) -> void:
 func setup_attack_gesture() -> void:
 	# 定身术：接线放在流程构建后（setup 阶段棋盘尚未 build）；放在早退前以支持换手/重赛重接。
 	bind_immobilize_signals()
+	# 反伤（含金刚不坏减半）：同上，客机按公开 thorns_events 回放入队。
+	bind_thorns_signals()
 	if is_instance_valid(_m._attack_gesture):
 		return
 	var state = _m._current_match_state()

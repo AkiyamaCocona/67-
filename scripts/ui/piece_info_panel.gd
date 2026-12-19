@@ -179,6 +179,9 @@ func _update_preview() -> void:
 		# 预览令牌复用的 PieceView 显式清空 keywords（保持空字典），
 		# KEYWORD_STAMPS.draw 遇空词条直接返回；共享令牌/棋盘/备战席绘制不受影响。
 		_preview_piece.set_keywords({})
+		# 介绍框预览令牌同样显示金刚不坏「金」印（关键词仍由下方文字行展示）。
+		_preview_piece.set_jingang(bool(_info.get("jingang", false)))
+		_preview_piece.set_status_seal_order({})
 		_preview_piece.set_badges_visible(false)
 		_preview_piece.set_token_art_visible(showcase == null)
 		_preview_piece.position = rect.position

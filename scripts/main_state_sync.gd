@@ -8,6 +8,7 @@ const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 var _m = null
 
@@ -211,6 +212,7 @@ func sync_bench_from_state() -> void:
 			"base_hp": int(base_stats.get("hp", 0)),
 			"base_atk": int(base_stats.get("atk", 0)),
 			"keywords": keywords,
+			"jingang": player.bench_enhancements(i).has(STATUS_SEAL_VIEW.JINGANG_ID),
 		})
 	_m._bench.set_slots(entries)
 	_m._bench.set_slot_locks(player.locked_bench_slots())

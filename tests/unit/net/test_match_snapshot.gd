@@ -762,7 +762,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 23, "snapshot format 23")
+	assert_eq(int(snapshot.get("format", 0)), 24, "snapshot format 24")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -844,7 +844,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 23, "shield snapshot format 23")
+	assert_eq(int(snapshot.get("format", 0)), 24, "shield snapshot format 24")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1151,7 +1151,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 23, "santou snapshot format 23")
+	assert_eq(int(mid.get("format", 0)), 24, "santou snapshot format 24")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1469,7 +1469,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 23, "immobilize snapshot format 23")
+	assert_eq(int(snapshot.get("format", 0)), 24, "immobilize snapshot format 24")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1641,7 +1641,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 23, "haomao snapshot format 23")
+	assert_eq(int(snapshot.get("format", 0)), 24, "haomao snapshot format 24")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1757,3 +1757,106 @@ func test_haomao_invalid_fields_rejected() -> void:
 	var bench: Array = bad_bench_spent.get("players", {}).get("player", {}).get("bench", [])
 	(bench[4] as Dictionary)["haomao_spent"] = "yes"
 	assert_false(SnapshotScript.is_valid(bad_bench_spent), "non-bool bench spent rejected")
+
+
+# ---------------------------------------------------------------------------
+# 格式 24：状态印章容器 + 反伤公开事件（公开信息，无新命令 / 无隐藏信息）
+# ---------------------------------------------------------------------------
+
+func test_format24_status_seals_and_thorns_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data("p_jg", "monkey_king", {
+		"rarity": 1, "attack_pattern": "any",
+		"stats": {"hp": 40, "atk": 4, "mov": 2, "rng": 1},
+	}, "player", Vector2i(2, 6), 3)
+	unit.entry_seq = state.next_entry_seq()
+	state.get_player("player").add_unit(unit)
+	assert_true(state.board.place("p_jg", unit.pos), "place jingang monkey")
+	unit.add_enhancement("monkey_enhance_jingang")
+	unit.status_seal_order = {"ding": 1, "jin": 2}
+	unit.status_seal_seq = 2
+	state.thorns_seq = 3
+	state.thorns_events = [{
+		"source_id": "e_d", "target_id": "p_jg", "value": 5, "damage": 3,
+		"jingang_halved": true, "blocked": false, "hp_lost": 3,
+		"cell": {"col": 2, "row": 6},
+	}]
+
+	var snapshot: Dictionary = SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("format", 0)), 24, "format 24")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 24 snapshot valid")
+	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
+	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
+	assert_eq(
+		_find_unit_info(snapshot, "p_jg").get("status_seal_order", {}),
+		{"ding": 1, "jin": 2},
+		"status seals captured"
+	)
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 24")
+	var copied = mirror.find_unit("p_jg")
+	assert_true(copied != null, "unit recreated")
+	if copied != null:
+		assert_eq(copied.status_seal_order, {"ding": 1, "jin": 2}, "seals copied")
+		assert_eq(int(copied.status_seal_seq), 2, "allocator restored")
+	assert_eq(int(mirror.thorns_seq), 3, "thorns seq copied")
+	assert_eq(mirror.thorns_events.size(), 1, "thorns events copied")
+	var copied_event: Dictionary = mirror.thorns_events[0]
+	assert_eq(int(copied_event.get("damage", 0)), 3, "halved damage copied")
+	assert_true(bool(copied_event.get("jingang_halved", false)), "halved flag copied")
+
+
+func test_format24_missing_fields_default_and_clear_stale() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data("p_jg", "monkey_king", {
+		"rarity": 1,
+		"stats": {"hp": 40, "atk": 4, "mov": 2, "rng": 1},
+	}, "player", Vector2i(2, 6), 3)
+	state.get_player("player").add_unit(unit)
+	assert_true(state.board.place("p_jg", unit.pos), "place unit")
+	unit.status_seal_order = {"jin": 1}
+	state.thorns_seq = 2
+	state.thorns_events = [{"damage": 1}]
+	var full := SnapshotScript.capture(state)
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 24 fields")
+	assert_true(mirror.find_unit("p_jg").status_seal_order.has("jin"), "seeded seal")
+
+	var stripped := full.duplicate(true)
+	_find_unit_info(stripped, "p_jg").erase("status_seal_order")
+	stripped.erase("thorns_seq")
+	stripped.erase("thorns_events")
+	assert_true(SnapshotScript.is_valid(stripped), "missing format 24 fields valid")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply stripped snapshot")
+	assert_true(mirror.find_unit("p_jg").status_seal_order.is_empty(), "stale seals cleared")
+	assert_eq(int(mirror.thorns_seq), 0, "stale thorns seq cleared")
+	assert_eq(mirror.thorns_events.size(), 0, "stale thorns events cleared")
+
+
+func test_format24_invalid_fields_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data("p_jg", "monkey_king", {
+		"rarity": 1,
+		"stats": {"hp": 40, "atk": 4, "mov": 2, "rng": 1},
+	}, "player", Vector2i(2, 6), 3)
+	state.get_player("player").add_unit(unit)
+	assert_true(state.board.place("p_jg", unit.pos), "place unit")
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "base format 24 valid")
+
+	var bad_seals := snapshot.duplicate(true)
+	_find_unit_info(bad_seals, "p_jg")["status_seal_order"] = {"unknown": 1}
+	assert_false(SnapshotScript.is_valid(bad_seals), "unknown status seal key rejected")
+	var bad_seq := snapshot.duplicate(true)
+	bad_seq["thorns_seq"] = -1
+	assert_false(SnapshotScript.is_valid(bad_seq), "negative thorns_seq rejected")
+	var bad_events := snapshot.duplicate(true)
+	bad_events["thorns_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array thorns events rejected")

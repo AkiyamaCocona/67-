@@ -97,6 +97,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 救命毫毛（3★）：公开救回事件；状态/绑定随 units 公开，无隐藏信息。
 		"haomao_seq": int(state.haomao_seq),
 		"haomao_events": state.haomao_events.duplicate(true),
+		# 反伤（公开）：含减半后数值；无新隐藏信息。
+		"thorns_seq": int(state.thorns_seq),
+		"thorns_events": state.thorns_events.duplicate(true),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -273,10 +276,24 @@ static func _capture_unit(unit) -> Dictionary:
 		# 救命毫毛：绑定原持有者的技能 origin + 三态（公开，客机直接显示）。
 		"enhancement_origins": unit.enhancement_origins.duplicate(true),
 		"haomao_state": HaomaoRulesScript.state_of(unit),
+		# 状态印章容器（公开；跟真实 unit_id，不随七十二变形态重置）。
+		"status_seal_order": _capture_status_seals(unit),
 	}
 	if unit.is_transformed():
 		info["transform"] = unit.transform_info()
 	return info
+
+
+## 只公开固定键的印章序号（数值非隐藏信息；过滤掉未知键，顺序固定确定性）。
+static func _capture_status_seals(unit) -> Dictionary:
+	var out: Dictionary = {}
+	var raw = unit.status_seal_order
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for key in FORMAT.STATUS_SEAL_KEYS:
+		if (raw as Dictionary).has(key):
+			out[key] = maxi(0, int((raw as Dictionary)[key]))
+	return out
 
 
 ## 只捕获固定类别中为 true 的额度；非拥有者返回空字典。

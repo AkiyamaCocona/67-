@@ -7,6 +7,8 @@ extends RefCounted
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 ## 救命毫毛的纯数据判定（unit_id 绑定 / 三态 / 致命拦截标记）；模型层只存数据、不依赖规则层。
 const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
+## 状态印章登记（纯逻辑）：形态覆盖时合并复制来的印章，不重置真实 unit 的序号。
+const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 
 var battle_unit_id := ""
 var def_id := ""
@@ -69,6 +71,12 @@ var haomao_spent := false
 ## 本批次致命伤害已被救命毫毛抹掉、等待 MatchFlow.resolve_deaths 前的救回处理。
 var haomao_rescue_pending := false
 var haomao_rescue_from_cell := Vector2i.ZERO
+## 状态印章容器（金刚不坏「金」/ 定身术「定」）：key -> 登记序号（单调递增）。
+## 只存数据；登记/注销/排序由 StatusSealRules 负责。顺序表跟真实 unit_id，
+## 不进七十二变形态快照（不因变身重置）。公开随快照 units[].status_seal_order 同步。
+var status_seal_order: Dictionary = {}
+## 印章序号分配器（单调递增，内部字段；不单独进快照，恢复时按 order 最大值对齐）。
+var status_seal_seq := 0
 
 var alive := true
 var has_acted_this_turn := false
@@ -113,6 +121,8 @@ func setup_from_data(
 	haomao_spent = false
 	haomao_rescue_pending = false
 	haomao_rescue_from_cell = Vector2i.ZERO
+	status_seal_order = {}
+	status_seal_seq = 0
 	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
 	move_pattern = str(data.get("move_pattern", "orthogonal"))
 	damage_bonus = float(data.get("damage_bonus", 0.0))
@@ -462,6 +472,8 @@ func snapshot_form() -> Dictionary:
 		"haomao_spent": bool(haomao_spent),
 		"move_then_attack": move_then_attack,
 		"action_quotas": action_quotas.duplicate(true),
+		# 状态印章：复制到目标形态时，目标已登记的印章按进入形态时追加。
+		"status_seal_order": status_seal_order.duplicate(true),
 	}
 
 
@@ -502,6 +514,12 @@ func apply_form_snapshot(snap: Dictionary) -> void:
 	var raw_quotas = snap.get("action_quotas", action_quotas)
 	action_quotas = raw_quotas.duplicate(true) \
 		if typeof(raw_quotas) == TYPE_DICTIONARY else {}
+	# 状态印章顺序表跟真实 unit_id：不因变身清空 / 重置；复制来的按序号追加，
+	# 变回时原身快照里已有的键幂等跳过，当前形态没有的状态仍保留序号。
+	var incoming_seals = snap.get("status_seal_order", {})
+	if typeof(incoming_seals) == TYPE_DICTIONARY:
+		for key in (incoming_seals as Dictionary):
+			StatusSealRulesScript.register(self, str(key))
 
 
 ## 变身原身的完整形态快照（救命毫毛判定「原身自己的」强化/origin/spent 用）。
@@ -576,7 +594,20 @@ func restore_from_transform(transform_effect: Dictionary) -> void:
 		if str(effect.get("kind", "")) in ["stealth", "mark"]:
 			effect["suspended"] = false
 	var base_dict: Dictionary = base
+	# 先恢复原身形态（含强化 / 词条），再按「恢复后的当前形态」判定印章是否仍活跃。
 	apply_form_snapshot(base_dict)
+	# 状态印章：变回只保留原身快照里的键，以及当前形态仍有对应状态的键
+	# （七十二变复制期间从目标追加、但原身/当前形态都没状态的键在此清除）。
+	# 分配器不回退，因此之后重新获得该状态会排到最右（「结束移除 / 重获排尾」）。
+	var original_seals = base_dict.get("status_seal_order", {})
+	if typeof(original_seals) != TYPE_DICTIONARY:
+		original_seals = {}
+	for key in status_seal_order.keys():
+		var key_text := str(key)
+		if (original_seals as Dictionary).has(key_text):
+			continue
+		if not StatusSealRulesScript.is_active(self, key_text):
+			StatusSealRulesScript.unregister(self, key_text)
 	max_hp = maxi(1, int(base_dict.get("max_hp", max_hp)))
 	hp = int(base_dict.get("hp", hp)) - damage_taken
 	pending_death = hp <= 0

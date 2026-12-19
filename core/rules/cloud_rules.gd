@@ -25,6 +25,7 @@ const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
+const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -270,6 +271,8 @@ static func _grant_enhancement(
 	var granted_def: Dictionary = abilities.get(picked, {})
 	if HaomaoRulesDataScript.binds_origin(granted_def):
 		HaomaoRulesDataScript.record_origin(caster, picked)
+	# 状态印章（金刚不坏「金」等）：由强化 effects 的 status_seal 声明，数据驱动。
+	StatusSealRulesScript.register_for_enhancement(caster, granted_def)
 	return picked
 
 

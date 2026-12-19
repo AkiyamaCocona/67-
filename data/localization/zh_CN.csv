@@ -44,7 +44,7 @@ ability.monkey_enhance_qishier.locked_desc,七十二变（已变身）：正在�
 ability.monkey_enhance_fatiang.name,法天象地,Cosmic Body
 ability.monkey_enhance_fatiang.desc,效果尚未接入。,
 ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body
-ability.monkey_enhance_jingang.desc,效果尚未接入。,
+ability.monkey_enhance_jingang.desc,被动：受到的一切伤害减半（向上取整，最低 1 点）。圣盾与画地为牢护罩优先，罩内伤害为 0 且不触发减半；目涅减伤先减 N，再按本技能减半。普攻（含定海神针真伤）、英雄星级普攻、技能伤害、反伤都吃减半；先减半再判定致命，因此更容易被救命毫毛救下。每次筋斗云只抽当前星级尚未拥有的一项，同名不重复；按当前形态判定，七十二变复制体也能生效，变回恢复。,
 ability.monkey_enhance_haomao.name,救命毫毛,Life-Saving Hair
 ability.monkey_enhance_haomao.desc,被动：一次性免死。只有猴哥本人且是该技能原持有者时生效；受到会使生命降为 0 的伤害时，本次伤害完全抹掉、生命回满（含加成），并立即移到己方备战席空格（下排从左到右、上排从左到右，跳过锁格/占用格），不消耗金币或行动、不触发三合/宝箱，再上阵带召唤失调。圣盾优先挡下时不触发；反伤致死同样触发。触发后本局永久「已失效」；备战席无空格时正常死亡（含亡语）。七十二变复制来的该技能从获得起「无效果」，不触发也不消耗。救下不触发定海神针亡语、不结束其此前施加给别人的护罩；隐身/火眼标记/变身/定身/护罩清空，行动记录重置。激活时若为变身形态，救回的是原身猴哥（原身加成/强化/关键词，复制体变化丢弃）。,
 
@@ -78,4 +78,4 @@ keyword.damage_cut.name,减伤,
 keyword.damage_cut.desc,即将受到普通攻击伤害时，使该次伤害减少 N 点（最低为 1）；圣盾优先全额抵挡，此时不触发减伤。,
 
 treasure.dinghai_shenzhen.name,定海神针,
-treasure.dinghai_shenzhen.desc,普通攻击无视嘲讽，无视一切减伤，攻击范围+1。持有者阵亡时留在原地，随机保留至多三个已习得强化；下一位来到该格的猴哥将其拾取并继承。,
+treasure.dinghai_shenzhen.desc,普通攻击无视嘲讽，无视一切关键词/百分比减伤（如目涅减伤），攻击范围+1。持有者阵亡时留在原地，随机保留至多三个已习得强化；下一位来到该格的猴哥将其拾取并继承。,

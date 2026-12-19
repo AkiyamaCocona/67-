@@ -3,7 +3,7 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 23
+const FORMAT_VERSION := 24
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -17,6 +17,17 @@ const IMMOBILIZE_EVENT_TYPES := [
 const HAOMAO_STATES := ["none", "valid", "invalid", "spent"]
 ## 救命毫毛公开事件类型（救回 = 致命拦截 → 移到备战席 → 满血）。
 const HAOMAO_EVENT_TYPES := ["haomao_rescue"]
+## 状态印章容器公开键（金刚不坏「金」/ 定身术「定」，固定顺序 ding < jin）。
+const STATUS_SEAL_KEYS := ["ding", "jin"]
+## 反伤公开事件字段分组（校验器从这里取，避免字段表漂移）。
+const THORNS_STRING_FIELDS := ["source_id", "target_id"]
+const THORNS_NUMERIC_FIELDS := ["value", "damage", "hp_lost"]
+const THORNS_BOOL_FIELDS := ["jingang_halved", "blocked"]
+const THORNS_CELL_FIELD := "cell"
+const THORNS_EVENT_FIELDS := (
+	THORNS_STRING_FIELDS + THORNS_NUMERIC_FIELDS
+	+ THORNS_BOOL_FIELDS + [THORNS_CELL_FIELD]
+)
 const UNIT_NUMERIC_FIELDS := [
 	"hp", "max_hp", "atk", "mov", "rng", "rarity", "star", "stealth", "mark_turns",
 	"attacks_made"

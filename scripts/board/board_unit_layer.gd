@@ -9,6 +9,7 @@ const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
 const STAR_RULES_SCRIPT := preload("res://core/rules/star_rules.gd")
 const KEYWORD_RULES_SCRIPT := preload("res://core/rules/keyword_rules.gd")
 const CLOUD_MOVE_FX_SCRIPT := preload("res://scripts/board/cloud_move_fx.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 var _b = null
 
@@ -377,6 +378,10 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 			view.set_stealth(unit.is_stealthed(), unit.stealth_remaining_turns())
 		if view.has_method("set_keywords"):
 			view.set_keywords(unit.keyword_stacks)
+		# 金刚不坏「金」印 + 状态印章获得顺序：只读公开字段，英雄视图无这些方法。
+		if view.has_method("set_jingang"):
+			view.set_jingang(STATUS_SEAL_VIEW.has_jingang(unit))
+			view.set_status_seal_order(STATUS_SEAL_VIEW.status_order(unit))
 		if view.has_method("set_enemy"):
 			view.set_enemy(str(unit.side) != view_side)
 		var cell: Vector2i = unit.pos

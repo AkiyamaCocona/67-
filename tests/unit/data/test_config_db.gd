@@ -311,3 +311,37 @@ func test_match_references() -> void:
 	assert_true(db.economies.has(str(match_data.get("economy_id", ""))), "economy reference broken")
 	assert_true(db.shop_pools.has(str(match_data.get("shop_pool_id", ""))), "shop pool reference broken")
 	db.free()
+
+
+func test_jingang_ability_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads jingang data")
+	var ability: Dictionary = db.get_ability("monkey_enhance_jingang")
+	assert_false(bool(ability.get("placeholder", false)), "jingang placeholder removed")
+	assert_eq(str(ability.get("type", "")), "enhancement", "jingang is an enhancement")
+	var effects: Array = ability.get("effects", [])
+	assert_eq(effects.size(), 1, "jingang declares one effect")
+	var effect: Dictionary = effects[0]
+	assert_eq(str(effect.get("type", "")), "incoming_damage_halve", "generic halve effect")
+	assert_eq(str(effect.get("rounding", "")), "ceil", "ceil rounding")
+	assert_eq(int(effect.get("min", 0)), 1, "min 1")
+	assert_eq(str(effect.get("status_seal", "")), "jin", "jin status seal")
+	var pool3: Array = db.get_ability("monkey_somersault_cloud") \
+		.get("enhancement_pools", {}).get("3", [])
+	assert_true(pool3.has("monkey_enhance_jingang"), "jingang in 3-star cloud pool")
+	assert_eq(pool3.size(), 3, "3-star pool keeps three slots")
+
+	# 校验器拒绝非法 effect（不改真实数据）。
+	var bad_rounding = _new_db()
+	bad_rounding._validate_incoming_damage_halve_effects({
+		"effects": [{"type": "incoming_damage_halve", "rounding": "floor", "min": 1}]
+	}, "bad")
+	assert_gt(bad_rounding.errors.size(), 0.0, "invalid rounding rejected")
+	var bad_min = _new_db()
+	bad_min._validate_incoming_damage_halve_effects({
+		"effects": [{"type": "incoming_damage_halve", "rounding": "ceil", "min": 0}]
+	}, "bad")
+	assert_gt(bad_min.errors.size(), 0.0, "invalid min rejected")
+	db.free()
+	bad_rounding.free()
+	bad_min.free()

@@ -101,16 +101,24 @@ func _on_impact() -> void:
 	var rescued: bool = _board.has_method("is_haomao_suppressed") \
 		and _board.is_haomao_suppressed(_target_id)
 	# HP 徽记照常写满血（玉鸣的 target_hp 为拦截后的满血），不受抑制影响。
-	if _target_hp >= 0:
-		_board.apply_unit_hp(_target_id, _target_hp)
-	if not rescued:
-		var intensity: float = _board.hit_intensity(_target_id, _damage, _honorable)
-		_board.play_unit_hit(_target_id, _damage, _honorable)
-		_board.spawn_damage_number_at(
-			get_global_transform() * _to, _damage, _cell * 1.05,
-			intensity, JADE_LIGHT, Color(0.28, 0.21, 0.10, 0.95)
-		)
-	_board.release_unit(_target_id)
+	# 金刚不坏命中帧：金印先亮、0.12s 后落数值包；与 board_combat_fx 同一 helper。
+	var settle := func() -> void:
+		if _target_hp >= 0:
+			_board.apply_unit_hp(_target_id, _target_hp)
+		if not rescued:
+			var intensity: float = _board.hit_intensity(_target_id, _damage, _honorable)
+			_board.play_unit_hit(_target_id, _damage, _honorable)
+			_board.spawn_damage_number_at(
+				get_global_transform() * _to, _damage, _cell * 1.05,
+				intensity, JADE_LIGHT, Color(0.28, 0.21, 0.10, 0.95)
+			)
+		_board.release_unit(_target_id)
+	if not rescued and _board.has_method("jingang_hit_delayed") \
+		and _board.jingang_hit_delayed(_target_id, _damage, []) \
+		and _board.has_method("run_jingang_impact"):
+		_board.run_jingang_impact(_target_id, _damage, [], settle)
+	else:
+		settle.call()
 
 
 func _draw() -> void:

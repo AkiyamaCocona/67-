@@ -8,6 +8,8 @@ extends RefCounted
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const DataScript := preload("res://core/rules/haomao_rules_data.gd")
+## 状态印章清理（纯逻辑）：救回会清掉定身，需同步注销「定」印章；「金」随原身强化保留。
+const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 
 const SIDES := ["player", "enemy"]
 const EVENT_RESCUE := "haomao_rescue"
@@ -117,6 +119,8 @@ static func _apply_save(unit) -> void:
 	unit.remove_timed_effects("stealth")
 	unit.clear_mark(true)
 	unit.remove_timed_effects("immobilize")
+	# 定身结束即注销「定」印章（不碰「金」）：保留序号会让之后重获该状态排不到最右。
+	StatusSealRulesScript.unregister(unit, StatusSealRulesScript.KEY_DING)
 	unit.remove_timed_effects("protection_shield")
 	# 本回合行动记录重置；再上阵按普通部署带召唤失调（先攻例外）。
 	unit.begin_turn()

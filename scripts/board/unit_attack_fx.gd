@@ -59,12 +59,16 @@ static func play(
 		# 先锁住英雄视图，防止紧随其后的状态同步把死亡动画正要用的节点移除。
 		board.mark_hero_dying(target_id)
 
+	# 金刚不坏命中帧先亮金印 0.12s 再落数值包：计入表现总时长，输入锁不会提前解除。
+	var delayed: bool = board.has_method("jingang_hit_delayed") \
+		and board.jingang_hit_delayed(target_id, damage, shield_immune)
+	var extra: float = board.jingang_flash_delay() if delayed else 0.0
 	if attack_fx == ATTACK_FX_DINGHAI_STRIKE:
 		return _play_dinghai_strike(
 			board, attacker_id, attacker, target_id, target_global, target_local,
 			damage, target_size, direction, target_hp, death, death_duration,
 			bonus_damage, true_damage, shield_immune
-		)
+		) + extra
 	if ranged:
 		return _play_projectile(
 			board,
@@ -80,7 +84,7 @@ static func play(
 			bonus_damage,
 			true_damage,
 			shield_immune
-		)
+		) + extra
 	return _play_melee(
 		board,
 		attacker_id,
@@ -97,7 +101,7 @@ static func play(
 		bonus_damage,
 		true_damage,
 		shield_immune
-	)
+	) + extra
 
 
 ## 定海神针普攻：棋子微微腾空、金箍棒从天上砸向目标格；命中帧复用 _impact。
@@ -270,29 +274,42 @@ static func _impact(
 	# 救命毫毛致命拦截：本次伤害被抹掉，命中帧不出伤害数字、不红闪、不写 HP=0。
 	var rescued: bool = board.has_method("is_haomao_suppressed") \
 		and board.is_haomao_suppressed(target_id)
-	# 命中帧才更新 HP 徽记：与红闪/伤害数字同帧，避免松手瞬间先掉血。
-	if target_id != "" and target_hp >= 0 and not rescued:
-		board.apply_unit_hp(target_id, target_hp)
-	var intensity := 1.0
-	if target_id != "" and not rescued:
-		intensity = board.hit_intensity(target_id, damage, target_hp == 0)
-		var target = board.unit_view(target_id)
-		if death and is_instance_valid(target) and target.has_method("play_death"):
-			board.play_hero_death(target_id, target_global, target_hp, target_size)
-		elif is_instance_valid(target) and target.has_method("play_hit"):
-			target.play_hit(intensity)
-	if not rescued:
-		if true_damage:
-			board.spawn_damage_number_at(
-				target_global, damage, target_size, intensity,
-				TRUE_DAMAGE_WHITE, TRUE_DAMAGE_OUTLINE
-			)
-		elif bonus_damage > 0:
-			board.spawn_damage_number_at(
-				target_global, damage, target_size, intensity,
-				HUOYAN_GOLD, HUOYAN_OUTLINE
-			)
-		else:
-			board.spawn_damage_number_at(target_global, damage, target_size, intensity)
-	if target_id != "":
-		board.release_unit(target_id)
+	# 金刚不坏：命中帧先亮「金」印，0.12s 后才落数值包（统一走 board_combat_fx helper）。
+	var delayed := false
+	if target_id != "" and not rescued and damage > 0 \
+		and board.has_method("jingang_hit_delayed"):
+		delayed = board.jingang_hit_delayed(target_id, damage, shield_immune)
+	var settle := func() -> void:
+		# 命中帧才更新 HP 徽记：与红闪/伤害数字同帧，避免松手瞬间先掉血。
+		if target_id != "" and target_hp >= 0 and not rescued:
+			board.apply_unit_hp(target_id, target_hp)
+		var intensity := 1.0
+		if target_id != "" and not rescued:
+			intensity = board.hit_intensity(target_id, damage, target_hp == 0)
+			var target = board.unit_view(target_id)
+			if death and is_instance_valid(target) and target.has_method("play_death"):
+				board.play_hero_death(target_id, target_global, target_hp, target_size)
+			elif is_instance_valid(target) and target.has_method("play_hit"):
+				target.play_hit(intensity)
+		if not rescued:
+			if delayed:
+				# 金刚不坏：飘减半后的数字，普通墨色，不白字。
+				board.spawn_damage_number_at(target_global, damage, target_size, intensity)
+			elif true_damage:
+				board.spawn_damage_number_at(
+					target_global, damage, target_size, intensity,
+					TRUE_DAMAGE_WHITE, TRUE_DAMAGE_OUTLINE
+				)
+			elif bonus_damage > 0:
+				board.spawn_damage_number_at(
+					target_global, damage, target_size, intensity,
+					HUOYAN_GOLD, HUOYAN_OUTLINE
+				)
+			else:
+				board.spawn_damage_number_at(target_global, damage, target_size, intensity)
+		if target_id != "":
+			board.release_unit(target_id)
+	if delayed and board.has_method("run_jingang_impact"):
+		board.run_jingang_impact(target_id, damage, shield_immune, settle)
+	else:
+		settle.call()

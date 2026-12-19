@@ -74,6 +74,8 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var transform_seq_before := int(state.transform_seq)
 	var shield_seq_before := int(state.shield_seq)
 	var immobilize_seq_before := int(state.immobilize_seq)
+	# format 24 公开反伤事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
+	var thorns_seq_before := _snapshot_seq(state, "thorns_seq")
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
@@ -136,7 +138,27 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 				str(inferred.get("attack_fx", "")),
 				bool(inferred.get("true_damage", false))
 			)
+
+	# format 24 反伤（含金刚不坏减半）：按 seq 增长逐条分发公开事件，排在攻击表现之后。
+	# 每次攻击最多产出一条反伤事件、随快照按 seq 逐条到达客机（不按 unit_id 去重）；
+	# 风怒两击 = 两次命令 / 两次广播，客机按 seq 各播一次，不漏播。
+	# 旧快照无 thorns_seq/thorns_events → 前后都为 0，直接跳过，缺省行为正确。
+	var thorns_seq_after := _snapshot_seq(state, "thorns_seq")
+	if not suppress_visual and thorns_seq_after > thorns_seq_before:
+		var raw_thorns = state.get("thorns_events")
+		var thorns_events: Array = raw_thorns if typeof(raw_thorns) == TYPE_ARRAY else []
+		for event in thorns_events:
+			if typeof(event) == TYPE_DICTIONARY:
+				_f.thorns_visual_requested.emit((event as Dictionary).duplicate(true))
 	_f._refresh()
+
+
+## 快照里的公开 seq；Object.get 对缺失属性返回 null，旧快照/未落地字段回落 0。
+func _snapshot_seq(state, field: String) -> int:
+	if state == null:
+		return 0
+	var raw = state.get(field)
+	return int(raw) if raw != null else 0
 
 
 func _infer_attack_visual(state, units_before: Dictionary, acted_before: Dictionary) -> Dictionary:

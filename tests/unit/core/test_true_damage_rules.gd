@@ -424,3 +424,33 @@ func test_windfury_true_damage_and_attack_count_unchanged() -> void:
 	)
 	assert_false(bool(third.ok), "third attack rejected")
 	assert_eq(str(third.error_code), AttackRulesScript.ERR_CANNOT_ACT, "no extra action from true damage")
+
+
+func test_true_damage_is_halved_by_jingang() -> void:
+	# X1：真伤不无视目标被动减半（金刚不坏）；只改描述文案，真伤管线不动。
+	var state = _state()
+	var attacker = _add_unit(state, "player", "a1", Vector2i(2, 2), 70, 5)
+	attacker.equip_treasure(TREASURE_ID)
+	var target = _add_unit(state, "enemy", "e1", Vector2i(2, 3), 40, 1)
+	target.add_enhancement("monkey_enhance_jingang")
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "a1", "e1", _treasures()
+	)
+	assert_true(bool(result.ok), "true attack ok")
+	assert_true(bool(result.true_damage), "true damage stays true")
+	assert_eq(int(result.damage_cut), 0, "true damage skips damage_cut")
+	assert_eq(int(result.damage), 3, "true damage 5 halved to 3")
+	assert_eq(target.hp, 37, "40 - 3")
+
+
+func test_treasure_description_no_longer_claims_ignoring_all_reduction() -> void:
+	var file := FileAccess.open(
+		"res://data/localization/zh_CN.csv", FileAccess.READ
+	)
+	assert_true(file != null, "open localization csv")
+	if file == null:
+		return
+	var text := file.get_as_text()
+	file.close()
+	assert_false(text.contains("无视一切减伤"), "old wording removed")
+	assert_true(text.contains("无视一切关键词/百分比减伤"), "new wording present")

@@ -211,6 +211,7 @@ func _validate() -> void:
 		_validate_protection_shield_effects(abilities[id], "ability '%s'" % id)
 		_validate_action_quota_effects(abilities[id], "ability '%s'" % id)
 		_validate_immobilize_effects(abilities[id], "ability '%s'" % id)
+		_validate_incoming_damage_halve_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -449,6 +450,33 @@ func _validate_action_quota_effects(data: Dictionary, label: String) -> void:
 				_error("%s: duplicate action_quota category '%s'" % [label, category])
 				continue
 			seen[category] = true
+
+
+## 通用「受到伤害减半」被动效果（猴哥 3★ 金刚不坏等）：
+## effects 中 type=incoming_damage_halve 时，rounding 仅支持 "ceil"、min 为 >=1 数字；
+## 可选 status_seal 为非空字符串（状态印章容器键，交给 StatusSealRules 登记）。
+func _validate_incoming_damage_halve_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != "incoming_damage_halve":
+			continue
+		if not effect.has("rounding") or str(effect.get("rounding", "")) != "ceil":
+			_error("%s: incoming_damage_halve.rounding must be 'ceil'" % label)
+		if effect.has("min"):
+			var minimum = effect.get("min")
+			if typeof(minimum) != TYPE_INT and typeof(minimum) != TYPE_FLOAT:
+				_error("%s: incoming_damage_halve.min must be numeric" % label)
+			elif int(minimum) < 1:
+				_error("%s: incoming_damage_halve.min must be >= 1" % label)
+		if effect.has("status_seal"):
+			var seal = effect.get("status_seal")
+			if typeof(seal) != TYPE_STRING or str(seal) == "":
+				_error("%s: incoming_damage_halve.status_seal must be a non-empty string" % label)
 
 
 ## 通用定身效果（定身术等）：effects 中 type=immobilize 的字段校验。

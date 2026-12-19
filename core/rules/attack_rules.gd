@@ -250,6 +250,29 @@ static func apply_attack(
 	}]
 	for effect_event in resolution.get("events", []):
 		events.append(effect_event)
+	# 反伤公开事件：房主唯一权威，每次攻击产出一个 thorns_batch（单条事件），
+	# 以 state.thorns_events 覆盖 + thorns_seq 递增的方式供快照 / 表现层消费。
+	# 风怒两击是两次攻击命令 / 两次广播，客机按 seq 逐条到达各播一次，并非同批两条。
+	# cell 取反伤承受者（攻击者）所在格；value = 原始反伤 N，damage = 减半后结算值。
+	var thorns_batch: Array = []
+	for effect_event in resolution.get("events", []):
+		if typeof(effect_event) != TYPE_DICTIONARY \
+			or str((effect_event as Dictionary).get("type", "")) != "thorns_triggered":
+			continue
+		var thorn: Dictionary = effect_event
+		thorns_batch.append({
+			"source_id": str(thorn.get("source_id", "")),
+			"target_id": str(thorn.get("target_id", "")),
+			"value": int(thorn.get("value", 0)),
+			"damage": int(thorn.get("damage", 0)),
+			"jingang_halved": bool(thorn.get("jingang_halved", false)),
+			"blocked": bool(thorn.get("blocked", false)),
+			"hp_lost": int(thorn.get("hp_lost", 0)),
+			"cell": {"col": attacker.pos.x, "row": attacker.pos.y},
+		})
+	if not thorns_batch.is_empty():
+		state.thorns_events = thorns_batch
+		state.thorns_seq = int(state.thorns_seq) + 1
 	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})

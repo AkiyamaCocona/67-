@@ -148,7 +148,8 @@ static func apply_ability(
 	# 圣盾同样挡技能伤害：全额挡下一次并破碎。
 	var hit: Dictionary = UnitDamageScript.apply(target, damage)
 	var blocked := bool(hit.get("blocked", false))
-	var applied: int = 0 if blocked else damage
+	# 技能伤害同样吃目标「金刚不坏」减半：用 UnitDamage.apply 的结算值（旧数据回退 damage）。
+	var applied: int = 0 if blocked else int(hit.get("applied", damage))
 	# 荣誉击杀：伤害结算后 HP 恰好为 0（过量伤害不算；护盾吸收后 HP 恰好为 0 也算）。
 	var honorable := _is_honorable_kill(hp_before, target.hp)
 	player.gold = maxi(0, int(player.gold) - int(cast["gold_cost"]))

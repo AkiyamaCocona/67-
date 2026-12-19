@@ -13,6 +13,8 @@ const TRANSFORM_REVERT_FX_SCRIPT := preload("res://scripts/board/transform_rever
 const HAOMAO_RESCUE_FX_SCRIPT := preload("res://scripts/board/haomao_rescue_fx.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 const IMMOBILIZE_EXPIRE_TIME := 0.25
+## 金刚不坏受击：金印先亮 0.18s，其中前 0.12s 后才落数值包（HP/红闪/飘字/解锁）。
+const JINGANG_FLASH_DELAY := 0.12
 
 const HERO_DEATH_DURATION := 0.72
 ## 技能命中后，阵亡棋子视图在受击表现播完前保留的时长（秒）。
@@ -123,6 +125,8 @@ func play_skill(
 	target_hp := -1
 ) -> float:
 	var target_global: Vector2 = _b.cell_global_center(target_cell)
+	var delayed := jingang_hit_delayed(target_id, damage, [])
+	var extra := JINGANG_FLASH_DELAY if delayed else 0.0
 	var from: Vector2 = _b.unit_global_center(caster_id)
 	if is_instance_valid(_b.unit_view(caster_id)):
 		from = _b.unit_edge_point(caster_id, target_global - from)
@@ -142,14 +146,47 @@ func play_skill(
 			_b, from, target_global, cell_size, target_id,
 			damage, honorable, bonus_after, bonus_delta, target_hp
 		)
-		return float(jade_fx.duration())
+		return float(jade_fx.duration()) + extra
 
 	var fx = INK_SLASH_FX_SCRIPT.new()
 	_b.add_fx(fx)
 	fx.play(from, target_global, func() -> void:
 		_on_skill_impact(target_id, damage, target_hp, target_global)
 	)
-	return float(fx.duration())
+	return float(fx.duration()) + extra
+
+
+## 本次命中是否需要金刚不坏亮字延迟（纯表现查询，不改规则）。
+## 抑制条件：伤害<=0、救命毫毛拦截、护罩免疫、目标不持有金刚不坏。
+func jingang_hit_delayed(target_id: String, damage: int, shield_immune: Array = []) -> bool:
+	if damage <= 0 or target_id == "":
+		return false
+	if shield_immune.has(target_id):
+		return false
+	if _b.has_method("is_haomao_suppressed") and _b.is_haomao_suppressed(target_id):
+		return false
+	var view = _b.unit_view(target_id)
+	return is_instance_valid(view) and view.get("jingang") == true
+
+
+## 金刚不坏亮字延迟的统一落点：先亮金印，再在 DELAY 后执行「数值落帧包」。
+## 无金刚不坏 / 被抑制时立即同步执行，保持原时序不变。
+func run_jingang_impact(
+	target_id: String,
+	damage: int,
+	shield_immune: Array,
+	settle: Callable
+) -> void:
+	if not jingang_hit_delayed(target_id, damage, shield_immune):
+		settle.call()
+		return
+	var view = _b.unit_view(target_id)
+	if is_instance_valid(view) and view.has_method("play_jingang_flash"):
+		view.play_jingang_flash()
+	# 不写死 Tween 类型：单测可注入立即/手动触发的假调度器。
+	var tween = _b.create_tween()
+	tween.tween_interval(JINGANG_FLASH_DELAY)
+	tween.tween_callback(settle)
 
 
 ## 墨扫命中帧：HP 徽记、红闪、伤害数字同时发生，然后交还数值锁。
@@ -159,14 +196,16 @@ func _on_skill_impact(
 	# 救命毫毛致命拦截：本次伤害被抹掉，命中帧不出伤害数字、不红闪、不写 HP。
 	var rescued: bool = _b.has_method("is_haomao_suppressed") \
 		and _b.is_haomao_suppressed(target_id)
-	if target_hp >= 0 and not rescued:
-		_b.apply_unit_hp(target_id, target_hp)
-	if not rescued:
-		play_unit_hit(target_id, damage, target_hp == 0)
-		_b.spawn_damage_number_at(
-			target_global, damage, 72.0, hit_intensity(target_id, damage, target_hp == 0)
-		)
-	_b.release_unit(target_id)
+	var settle := func() -> void:
+		if target_hp >= 0 and not rescued:
+			_b.apply_unit_hp(target_id, target_hp)
+		if not rescued:
+			play_unit_hit(target_id, damage, target_hp == 0)
+			_b.spawn_damage_number_at(
+				target_global, damage, 72.0, hit_intensity(target_id, damage, target_hp == 0)
+			)
+		_b.release_unit(target_id)
+	run_jingang_impact(target_id, damage, [], settle)
 
 
 ## 火眼金睛：施法者双眼金光 + 金色视线 + 目标金环；显形时烟散。返回时长。

@@ -544,3 +544,29 @@ func test_snapshot_roundtrip_carries_damage_cut() -> void:
 		"bench keywords copied"
 	)
 	assert_ne(unit.keyword_value("damage_cut"), 0, "source unit still has cut")
+
+
+func test_damage_cut_precedes_jingang_halving() -> void:
+	# 目涅（减伤 2）同时带金刚不坏：ATK 5 → 减 to 3 → ceil(3/2)=2。
+	var state = _state()
+	var attacker = _add_unit(state, "player", "a", Vector2i(2, 2), 70, 5)
+	var target = _add_mu_nie(state, "enemy", "e", Vector2i(2, 3), 1)
+	target.add_enhancement("monkey_enhance_jingang")
+	var result: Dictionary = AttackRulesScript.apply_attack(state, "a", "e")
+	assert_true(bool(result.ok), "attack ok")
+	assert_eq(int(result.get("damage_cut", -1)), 2, "damage_cut first (2)")
+	assert_eq(int(result.damage), 2, "then halved 3 -> 2")
+	assert_eq(target.hp, 7, "9 - 2")
+	# 真伤跳过 damage_cut，但仍吃金刚不坏：ATK 5 → 5 → ceil(5/2)=3。
+	var state2 = _state()
+	var true_attacker = _add_unit(state2, "player", "a", Vector2i(2, 2), 70, 5)
+	true_attacker.equip_treasure("dinghai_shenzhen")
+	var true_target = _add_mu_nie(state2, "enemy", "e", Vector2i(2, 3), 1)
+	true_target.add_enhancement("monkey_enhance_jingang")
+	var true_result: Dictionary = AttackRulesScript.apply_attack(
+		state2, "a", "e", _treasures()
+	)
+	assert_true(bool(true_result.ok), "true attack ok")
+	assert_eq(int(true_result.get("damage_cut", -1)), 0, "true damage skips damage_cut")
+	assert_eq(int(true_result.damage), 3, "true damage still halved 5 -> 3")
+	assert_eq(true_target.hp, 6, "9 - 3")

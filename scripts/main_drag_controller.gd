@@ -5,6 +5,7 @@ extends RefCounted
 
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 var _m = null
 
@@ -123,7 +124,8 @@ func on_bench_drag_started(index: int, piece_id: String) -> void:
 		keywords[str(key)] = int(stored_keywords[key])
 	begin_piece_drag(
 		"bench", index, piece_id, piece, star,
-		int(stats.get("hp", 0)), int(stats.get("atk", 0)), keywords
+		int(stats.get("hp", 0)), int(stats.get("atk", 0)), keywords,
+		player.bench_enhancements(index).has(STATUS_SEAL_VIEW.JINGANG_ID)
 	)
 
 
@@ -160,7 +162,8 @@ func begin_piece_drag(
 	star := 1,
 	hp := -1,
 	atk := -1,
-	keywords: Dictionary = {}
+	keywords: Dictionary = {},
+	jingang := false
 ) -> void:
 	restore_bench_dim(_m._drag_source, _m._drag_slot)
 	_m._drag_source = source
@@ -180,7 +183,7 @@ func begin_piece_drag(
 			base_atk = int(base_stats.get("atk", -1))
 		_m._drag_layer.begin(
 			piece, _m._faction_color(piece), _m._piece_token_size(), star, hp, atk,
-			base_hp, base_atk, keywords
+			base_hp, base_atk, keywords, jingang
 		)
 		_m._drag_layer.set_valid(false, "")
 	if source == "bench" and is_instance_valid(_m._bench):

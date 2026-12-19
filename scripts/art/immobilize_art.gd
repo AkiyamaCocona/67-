@@ -1,5 +1,8 @@
 extends RefCounted
 
+## 朱印「定」印面与金刚不坏「金」印共用；draw_seal 保持原外观不变。
+const SEAL_FACE := preload("res://scripts/art/seal_face_art.gd")
+
 ## 定身术纯程序绘制（2026-12-18 用户确认 4 项表现全按推荐）：
 ## - 常驻状态：赭金轻呼吸黄框（普通棋子令牌框 / 英雄环形黄辉光）+ 细金锁链 + 朱印「定」；
 ## - 一次施放：0.15s 朱砂结印 → 0.30s 朱砂墨绳单弧飞行 → 命中缠绕/朱印/黄框；
@@ -187,22 +190,7 @@ static func draw_seal(
 	var side := minf(size.x, size.y)
 	var radius := side * (0.082 if hero else 0.10)
 	var center := Vector2(size.x * 0.5, size.y * (0.83 if hero else 0.68))
-	canvas.draw_circle(center, radius, Color(SEAL_RED.r, SEAL_RED.g, SEAL_RED.b, a * 0.92))
-	canvas.draw_arc(
-		center, radius, 0.0, TAU, 24,
-		Color(GOLD_LIGHT.r, GOLD_LIGHT.g, GOLD_LIGHT.b, a * 0.88),
-		maxf(1.0, radius * 0.16), true
-	)
-	var fs := maxi(8, int(round(radius * 1.12)))
-	var text := "定"
-	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var baseline := center.y + (font.get_ascent(fs) - font.get_descent(fs)) * 0.5
-	canvas.draw_string(
-		font,
-		Vector2(center.x - tw * 0.5, baseline),
-		text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-		Color(SEAL_PAPER.r, SEAL_PAPER.g, SEAL_PAPER.b, a)
-	)
+	SEAL_FACE.draw(canvas, center, radius, font, "定", a)
 
 
 ## 英雄常驻黄框：环形黄辉光（单层，避免多层柔光抢绿框/红框语义）。

@@ -8,6 +8,7 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 
 
 ## 把快照写进本地镜像状态；失败返回 false，状态保持不变。
@@ -106,6 +107,11 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var haomao_events = snapshot.get("haomao_events", [])
 	state.haomao_events = haomao_events.duplicate(true) \
 		if typeof(haomao_events) == TYPE_ARRAY else []
+	# 反伤：缺省字段回落空 / 0（新快照覆盖即清零），只做镜像不执行规则。
+	state.thorns_seq = maxi(0, int(snapshot.get("thorns_seq", 0)))
+	var thorns_events = snapshot.get("thorns_events", [])
+	state.thorns_events = thorns_events.duplicate(true) \
+		if typeof(thorns_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -257,6 +263,15 @@ static func _apply_unit(info: Dictionary, unit, state) -> void:
 			unit.enhancement_origins[str(key)] = str((origins as Dictionary)[key])
 	unit.haomao_spent = str(info.get("haomao_state", "")) == "spent"
 	unit.haomao_rescue_pending = false
+	# 状态印章容器（format 24）：先清后恢复，只认固定键；分配器按最大值对齐，
+	# 缺字段的旧快照回落空字典（客机按公开顺序表现，不执行规则）。
+	unit.status_seal_order = {}
+	var seals = info.get("status_seal_order", {})
+	if typeof(seals) == TYPE_DICTIONARY:
+		for key in FORMAT.STATUS_SEAL_KEYS:
+			if (seals as Dictionary).has(key):
+				unit.status_seal_order[key] = maxi(0, int((seals as Dictionary)[key]))
+	StatusSealRulesScript.sync_seq(unit)
 
 	unit.alive = bool(info.get("alive", unit.hp > 0)) and unit.hp > 0
 	unit.has_acted_this_turn = bool(info.get("acted", unit.has_acted_this_turn))

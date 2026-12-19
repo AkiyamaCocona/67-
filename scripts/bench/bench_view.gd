@@ -139,6 +139,9 @@ func set_slots(entries: Array) -> void:
 			view.set_atk(int(entry.get("atk", 0)))
 		view.set_sick(bool(entry.get("sick", false)))
 		view.set_keywords(entry.get("keywords", {}))
+		if view.has_method("set_jingang"):
+			view.set_jingang(bool(entry.get("jingang", false)))
+			view.set_status_seal_order({})
 		view.visible = not _hidden_flags[i]
 		_apply_piece_dim(i, view)
 

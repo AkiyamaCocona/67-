@@ -25,6 +25,7 @@ const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const DataScript := preload("res://core/rules/immobilize_rules_data.gd")
+const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 
 const EFFECT_KIND := DataScript.EFFECT_KIND
 const PHASE_TURN_ACTIONS := DataScript.PHASE_TURN_ACTIONS
@@ -242,6 +243,8 @@ static func apply(
 	var side := str(caster.side)
 	var payload := DataScript.build_payload(caster, target, ability, turns)
 	var effect: Dictionary = target.add_timed_effect(EFFECT_KIND, side, turns, payload)
+	# 状态印章「定」：成功施放即登记（顺序由 StatusSealRules 分配）。
+	StatusSealRulesScript.register(target, StatusSealRulesScript.KEY_DING)
 	player.gold = maxi(0, int(player.gold) - maxi(0, int(ability.get("gold_cost", 0))))
 	player.last_immobilized_unit_id = target_id
 	player.last_immobilized_turn_index = int(player.own_turn_index)
@@ -289,6 +292,9 @@ static func end_on_unit(state, unit, reason := "removed") -> Array:
 		remove_ids.append(int((effect as Dictionary).get("id", -1)))
 	for effect_id in remove_ids:
 		unit.remove_timed_effect_by_id(effect_id)
+	if not remove_ids.is_empty():
+		# 定身被清理（三合 / 出售 / 死亡 / 移除）：注销状态印章「定」。
+		StatusSealRulesScript.unregister(unit, StatusSealRulesScript.KEY_DING)
 	if not events.is_empty():
 		# 只清目标 id（连续判定按 unit_id 归属）；保留 turn_index，
 		# 否则同回合击杀目标后可绕过「每己方回合至多 1 次」再施放。

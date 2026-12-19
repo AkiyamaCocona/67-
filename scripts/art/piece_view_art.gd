@@ -9,6 +9,7 @@ const ATK_BADGE := preload("res://scripts/art/atk_badge.gd")
 const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
 const KEYWORD_STAMPS := preload("res://scripts/art/keyword_stamps.gd")
+const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 static var _badge_font_resource: SystemFont
 
@@ -45,6 +46,24 @@ static func draw_base(view: Control, banner: bool, draw_keywords := true) -> voi
 			"anim_time": view._anim_time,
 			"art_visible": view.token_art_visible,
 		})
+
+
+## 状态印章容器（定「定」/ 金刚不坏「金」）：黄框之上、关键词菱形之下。
+## 只在令牌模式绘制；英雄与商店宽卡不画。
+static func draw_status_seals(view: Control) -> void:
+	if view.piece.is_empty() or view.size.x < 2.0 or view.size.y < 2.0:
+		return
+	var keys: Array = STATUS_SEAL_VIEW.resolved_keys(
+		view.immobilized or view._immobilize_clear_left > 0.0,
+		view.jingang,
+		view.status_seal_order
+	)
+	if keys.is_empty():
+		return
+	STATUS_SEAL_VIEW.draw(
+		view, view.size, keys, badge_font(), view.immobilize_fade,
+		view.jingang_flash_progress()
+	)
 
 
 ## 关键词印章单独绘制：定身状态下放在黄框之上，保证菱形朱印与汉字可读。
