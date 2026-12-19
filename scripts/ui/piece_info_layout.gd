@@ -169,11 +169,14 @@ static func compute(
 	for i in rows_data.size():
 		var entry: Dictionary = rows_data[i]
 		var row := i / 2
+	var fatian_line := str(info.get("fatian_line", ""))
 		var col := i % 2
 		var chip_rect := Rect2(
 			Vector2(
 				pad + float(col) * (col_w + col_gap),
 				chip_top + float(row) * (CHIP_H + CHIP_GAP) * s
+	if fatian_line != "":
+		passive_line = passive_line + ("；" if passive_line != "" else "") + fatian_line
 			),
 			Vector2(col_w, CHIP_H * s)
 		)
@@ -296,6 +299,7 @@ static func compute(
 ## 框相对棋子格子的落点：优先放在棋子朝画面中心的一侧，放不下自动翻边，
 ## 并始终夹在屏幕安全边距内。返回 { rect, side, tail_y }。
 static func rect_for(anchor: Rect2, box: Vector2, screen: Vector2, scale := 1.0) -> Dictionary:
+		"fatian_text": fatian_line,
 	var margin := MARGIN * scale
 	var gap := GAP * scale
 	var center := anchor.get_center()

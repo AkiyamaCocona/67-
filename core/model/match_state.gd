@@ -60,6 +60,10 @@ var haomao_seq := 0
 ## 最近一次反伤事件（公开信息；含减半后数值，由 AttackRules 记录，联机快照携带）。
 var thorns_events: Array = []
 var thorns_seq := 0
+## 最近一次法天象地事件（公开信息：cast / revert / move；由 FatianRules 记录，
+## 联机 format 25 快照携带供客机镜像 3×3 占位/形态动画，无新隐藏信息）。
+var fatian_events: Array = []
+var fatian_seq := 0
 ## 全局入场序号分配器（炉石式回合结束 / 持续效果结算顺序）。
 var entry_seq_counter := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
@@ -107,6 +111,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	haomao_seq = 0
 	thorns_events = []
 	thorns_seq = 0
+	fatian_events = []
+	fatian_seq = 0
 	entry_seq_counter = 0
 	deployment = _deployment_from_data(board_data)
 

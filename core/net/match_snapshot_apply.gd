@@ -112,6 +112,11 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var thorns_events = snapshot.get("thorns_events", [])
 	state.thorns_events = thorns_events.duplicate(true) \
 		if typeof(thorns_events) == TYPE_ARRAY else []
+	# 法天象地（format 25）：公开事件只做镜像回放，客机不本地执行规则。
+	state.fatian_seq = maxi(0, int(snapshot.get("fatian_seq", 0)))
+	var fatian_events = snapshot.get("fatian_events", [])
+	state.fatian_events = fatian_events.duplicate(true) \
+		if typeof(fatian_events) == TYPE_ARRAY else []
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -142,7 +147,7 @@ static func apply(snapshot: Dictionary, state) -> bool:
 			if not seen.has(unit_id):
 				player.remove_unit(unit_id)
 
-	_rebuild_board(state)
+	_rebuild_board(state, snapshot.get("board_cells", []))
 	_apply_ground_treasures(state, snapshot.get("ground_treasures", []))
 	# 保护罩在单位重建之后再挂回（目标已存活、镜像单位 timed_effects 已清空）。
 	if not _apply_protection_shields(state, snapshot.get("protection_shields", [])):
@@ -287,6 +292,8 @@ static func _apply_unit(info: Dictionary, unit, state) -> void:
 	# 缺字段的旧快照回退「无额度 / 未用技能」；客机镜像不调用 apply_traits。
 	unit.action_skill_used_this_turn = bool(info.get("action_skill_used", false))
 	_apply_action_quotas(unit, info.get("action_quotas", {}))
+	# 法天象地（format 25）：先清后按公开字段镜像形态（客机不本地执行规则）。
+	_apply_fatian(unit, info)
 	# 客机镜像只重建当前形态的公开持续效果（不执行规则；宿主快照覆盖）。
 	unit.timed_effects.clear()
 	unit._timed_effect_serial = 0
@@ -351,6 +358,42 @@ static func _immobilize_payload(unit_id: String, state) -> Dictionary:
 	return {"effect_id": effect_id, "enhancement_id": enhancement_id}
 
 
+## 法天象地公开形态（format 25）：底层面板/当前血由公开放大值按 mult 反推
+## （仅用于模型一致性，客机不预测撤层、不执行规则）。
+static func _apply_fatian(unit, info: Dictionary) -> void:
+	unit.fatian_active = false
+	unit.fatian_form = {}
+	var fatian_raw = info.get("fatian", {})
+	if typeof(fatian_raw) != TYPE_DICTIONARY \
+		or not bool((fatian_raw as Dictionary).get("active", false)):
+		return
+	var fatian_info: Dictionary = fatian_raw
+	var mult := maxi(1, int(fatian_info.get("mult", 5)))
+	var center: Vector2i = unit.pos
+	var center_raw = fatian_info.get("center", {})
+	if typeof(center_raw) == TYPE_DICTIONARY:
+		var center_dict: Dictionary = center_raw
+		center = Vector2i(
+			int(center_dict.get("col", unit.pos.x)),
+			int(center_dict.get("row", unit.pos.y))
+		)
+	var base_atk := maxi(0, int(float(unit.atk) / float(mult)))
+	var base_max_hp := maxi(1, int(float(unit.max_hp) / float(mult)))
+	unit.fatian_active = true
+	unit.fatian_form = {
+		"active": true,
+		"center": center,
+		"mult": mult,
+		"base_atk": base_atk,
+		"base_max_hp": base_max_hp,
+		"base_hp": clampi(int(float(unit.hp) / float(mult)), 1, base_max_hp),
+		"saved_quotas": {},
+		"footprint_radius": maxi(1, int(fatian_info.get("footprint_radius", 1))),
+		"attack_radius": maxi(1, int(fatian_info.get("attack_radius", 3))),
+		"move_radius": 1,
+	}
+
+
 ## 独立行动额度（三头六臂等）：先清空镜像旧值，再按固定类别恢复为 true 的项。
 static func _apply_action_quotas(unit, value: Variant) -> void:
 	unit.action_quotas.clear()
@@ -386,8 +429,34 @@ static func _apply_protection_shields(state, values: Variant) -> bool:
 
 
 ## 按快照里的坐标重建占用表；死掉的英雄仍保留在棋盘上。
-static func _rebuild_board(state) -> void:
+## format 25：优先用 board_cells 逐格重建（法天象地 9 格同 unit_id + fatian 标记）；
+## 缺字段的旧快照回退按 units[].pos + fatian 形态算 3×3。
+static func _rebuild_board(state, board_cells: Variant) -> void:
 	state.board.clear()
+	if typeof(board_cells) == TYPE_ARRAY and not (board_cells as Array).is_empty():
+		var groups: Dictionary = {}
+		for raw in board_cells:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			var info: Dictionary = raw
+			var cell := Vector2i(
+				int(info.get("col", -1)), int(info.get("row", -1))
+			)
+			var unit_id := str(info.get("unit_id", ""))
+			if unit_id == "" or not state.board.is_inside(cell):
+				continue
+			if not groups.has(unit_id):
+				groups[unit_id] = []
+			var list: Array = groups[unit_id]
+			if not list.has(cell):
+				list.append(cell)
+		for unit_id in groups:
+			var cells: Array = groups[unit_id]
+			if cells.size() > 1:
+				state.board.place_footprint(str(unit_id), cells)
+			else:
+				state.board.place(str(unit_id), cells[0])
+		return
 	for side in FORMAT.SIDES:
 		var player = state.get_player(side)
 		if player == null:
@@ -395,7 +464,21 @@ static func _rebuild_board(state) -> void:
 		for unit in player.board_units():
 			if unit == null:
 				continue
-			if state.board.is_inside(unit.pos):
+			if not state.board.is_inside(unit.pos):
+				continue
+			if bool(unit.get("fatian_active")):
+				var cells: Array[Vector2i] = []
+				var center: Vector2i = unit.pos
+				var form = unit.get("fatian_form")
+				if typeof(form) == TYPE_DICTIONARY:
+					var raw_center = (form as Dictionary).get("center", unit.pos)
+					if typeof(raw_center) == TYPE_VECTOR2I:
+						center = raw_center
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						cells.append(center + Vector2i(dx, dy))
+				state.board.place_footprint(unit.battle_unit_id, cells)
+			else:
 				state.board.place(unit.battle_unit_id, unit.pos)
 
 

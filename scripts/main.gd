@@ -47,6 +47,7 @@ const ORNAMENTS_SCRIPT := preload("res://scripts/main_ornaments.gd")
 const SANDBOX_WAREHOUSE_WIRING_SCRIPT := preload("res://scripts/main_sandbox_warehouse.gd")
 const COMBAT_VISUALS_SCRIPT := preload("res://scripts/main_combat_visuals.gd")
 const PROTECTION_SHIELD_VISUALS_SCRIPT := preload("res://scripts/board/protection_shield_visuals.gd")
+const FATIAN_VISUALS_SCRIPT := preload("res://scripts/board/fatian_visuals.gd")
 const STATE_SYNC_SCRIPT := preload("res://scripts/main_state_sync.gd")
 const GUARDS_SCRIPT := preload("res://scripts/main_guards.gd")
 const INPUT_ROUTER_SCRIPT := preload("res://scripts/main_input_router.gd")
@@ -163,6 +164,8 @@ var _sandbox_wiring = null
 var _combat_visuals = null
 ## 保护罩（画地为牢）表现控制器：护罩挂接/刻度珠/收拢淡出/拦截与免疫反馈。
 var _shield_visuals = null
+## 法天象地表现控制器：整块法相/切换动画/绿格描边/40 格高亮，按公开状态与事件回放。
+var _fatian_visuals = null
 ## 状态同步。
 var _state_sync = null
 ## 操作守卫与界面杂项。

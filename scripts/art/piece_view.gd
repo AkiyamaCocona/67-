@@ -64,6 +64,8 @@ var hoverable := false
 var badges_visible := true
 ## 是否绘制令牌中央主体；介绍框用完整大图覆盖时只保留外框，隐藏内嵌裁剪版避免重影。
 var token_art_visible := true
+## 法天象地：中心格令牌由跨九宫的整块法相视图统一绘制，本视图不再画令牌/徽记/边框。
+var fatian_form := false
 
 ## 悬停/按下交互组件；缩放与鼠标状态由它持有。
 var _input := INPUT.new()
@@ -359,6 +361,14 @@ func set_token_art_visible(value: bool) -> void:
 	queue_redraw()
 
 
+## 法天象地中心格：隐藏本令牌的一切绘制（含 HP/ATK），由跨九宫法相视图统一画。
+func set_fatian_form(value: bool) -> void:
+	if fatian_form == value:
+		return
+	fatian_form = value
+	queue_redraw()
+
+
 func set_interactive(value: bool) -> void:
 	_input.set_interactive(value)
 
@@ -513,6 +523,8 @@ func immobilize_draw_plan() -> Array:
 
 
 func _draw() -> void:
+	if fatian_form:
+		return  # 整块法相视图绘制中心格，令牌视图不重复画。
 	for step in immobilize_draw_plan():
 		match step:
 			"base":

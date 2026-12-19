@@ -57,6 +57,8 @@ static func ready(view) -> void:
 	view._combat_visuals.setup(view)
 	view._shield_visuals = view.PROTECTION_SHIELD_VISUALS_SCRIPT.new()
 	view._shield_visuals.setup(view)
+	view._fatian_visuals = view.FATIAN_VISUALS_SCRIPT.new()
+	view._fatian_visuals.setup(view)
 	view._state_sync = view.STATE_SYNC_SCRIPT.new()
 	view._state_sync.setup(view)
 	view._guards = view.GUARDS_SCRIPT.new()

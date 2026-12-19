@@ -287,6 +287,41 @@ static func pickup_ground_treasure(
 	}
 
 
+## 法天象地展开前「先踏入宝器格拾取」用：只把地面格清空并装备/继承强化，
+## 不移动施法者（中心格保持原位，随后按中心展开 3×3）。与 pickup_ground_treasure
+## 的装备/继承逻辑共用同一口径（英雄/非猴哥拒绝）。返回结构同 pickup_ground_treasure。
+static func pickup_ground_no_move(board, unit, cell: Vector2i, abilities: Dictionary = {}) -> Dictionary:
+	if board == null or unit == null or not can_pick_up_ground(unit):
+		return {"ok": false, "error_code": "ERR_CANNOT_PICKUP"}
+	var entry: Dictionary = board.remove_ground_treasure_at(cell)
+	if entry.is_empty():
+		return {"ok": false, "error_code": "ERR_NO_GROUND_TREASURE"}
+	var treasure_id := str(entry.get("treasure_id", ""))
+	var equipped := false
+	if treasure_id != "" and str(unit.treasure_id) == "":
+		unit.equip_treasure(treasure_id)
+		equipped = true
+	var retained: Array[String] = []
+	for value in entry.get("enhancements", []):
+		var enhancement_id := str(value)
+		if enhancement_id != "":
+			retained.append(enhancement_id)
+	var gained: Array[String] = []
+	for enhancement_id in retained:
+		if unit.add_enhancement(enhancement_id):
+			gained.append(enhancement_id)
+	EnhancementRulesScript.apply_traits(unit, unit.enhancements, abilities)
+	return {
+		"ok": true,
+		"error_code": "",
+		"treasure_id": treasure_id,
+		"equipped": equipped,
+		"retained": retained,
+		"gained": gained,
+		"cell": cell,
+	}
+
+
 ## 该单位此刻能否装备指定宝器（英雄 / 已有宝器 / 未知宝器 / 唯一宝器已存在 → false）。
 static func can_equip(state, unit, treasure_id: String, treasures: Dictionary) -> bool:
 	if state == null or unit == null or not unit.is_alive() or bool(unit.is_hero):

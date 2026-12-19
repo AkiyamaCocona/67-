@@ -7,6 +7,7 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 
 ## viewer_side 非空时，只带该方自己的商店格/锁定状态（私有信息）。
@@ -100,6 +101,11 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 反伤（公开）：含减半后数值；无新隐藏信息。
 		"thorns_seq": int(state.thorns_seq),
 		"thorns_events": state.thorns_events.duplicate(true),
+		# 法天象地（format 25）：公开事件 + 逐格占位表（9 格同 unit_id + fatian 标记），
+		# 无新隐藏信息；客机按公开字段镜像 3×3 占位与形态动画，不本地执行规则。
+		"fatian_seq": int(state.fatian_seq),
+		"fatian_events": state.fatian_events.duplicate(true),
+		"board_cells": _capture_board_cells(state.board),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -225,6 +231,31 @@ static func _capture_shop_slots(slots: Array) -> Array:
 	return out
 
 
+## 逐格占用表（format 25）：法天象地 9 格写同一 unit_id，带 fatian 标记；
+## 地面宝器仍由 ground_treasures[] 单独携带，不在此表。格子按 row/col 排序保证确定性。
+static func _capture_board_cells(board) -> Array:
+	var out: Array = []
+	if board == null:
+		return out
+	var cells: Dictionary = board.all_cells()
+	var keys: Array = cells.keys()
+	keys.sort_custom(func(a, b) -> bool:
+		if int(a.y) != int(b.y):
+			return int(a.y) < int(b.y)
+		return int(a.x) < int(b.x)
+	)
+	for key in keys:
+		var cell: Vector2i = key
+		var unit_id := str(cells[key])
+		out.append({
+			"col": cell.x,
+			"row": cell.y,
+			"unit_id": unit_id,
+			"fatian": board.has_footprint(unit_id),
+		})
+	return out
+
+
 static func _capture_unit(unit) -> Dictionary:
 	var info := {
 		"id": unit.battle_unit_id,
@@ -278,6 +309,9 @@ static func _capture_unit(unit) -> Dictionary:
 		"haomao_state": HaomaoRulesScript.state_of(unit),
 		# 状态印章容器（公开；跟真实 unit_id，不随七十二变形态重置）。
 		"status_seal_order": _capture_status_seals(unit),
+		# 法天象地形态（format 25）：是否激活 / 中心格 / 放大系数 / 几何半径，
+		# 全部公开、无隐藏信息；当前血与面板值已体现在 unit.hp/max_hp/atk。
+		"fatian": FatianRulesDataScript.public_state(unit),
 	}
 	if unit.is_transformed():
 		info["transform"] = unit.transform_info()

@@ -15,6 +15,7 @@ const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
@@ -255,6 +256,16 @@ func use_enhancement(
 
 	if not unit.has_enhancement(enhancement_id):
 		return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
+
+	# 法天象地（猴哥 3★）：同一按钮、无 target，房主按当前形态分派展开 / 变回。
+	# 3 金 + 行动、内圈 8 格可踩前置、七十二变互斥、护罩破裂 reason=fatian_form、
+	# ×5 面板与当前血折算等合法性全由 FatianRules 权威校验；成功记录公开
+	# fatian_seq / fatian_events（cast/revert/move），失败不扣金不耗行动。
+	# 客机只发命令、不本地执行规则；伪造 gold / 直接改形态字段不进入此分支。
+	if FatianRulesScript.is_fatian_ability(ability):
+		if FatianRulesScript.is_active(unit):
+			return FatianRulesScript.revert(state, unit_id)
+		return FatianRulesScript.apply(state, unit_id, ability)
 
 	# 画地为牢等通用保护罩强化：带 target（友方单位 id）；扣金/耗行动/合法性与事件由核心负责。
 	if ProtectionShieldRulesScript.is_shield_ability(ability):

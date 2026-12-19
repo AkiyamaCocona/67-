@@ -10,6 +10,7 @@ extends RefCounted
 const DataScript := preload("res://core/rules/haomao_rules_data.gd")
 ## 状态印章清理（纯逻辑）：救回会清掉定身，需同步注销「定」印章；「金」随原身强化保留。
 const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 const SIDES := ["player", "enemy"]
 const EVENT_RESCUE := "haomao_rescue"
@@ -102,6 +103,10 @@ static func _rescue_to_bench(state, player, unit, bench_index: int) -> Dictionar
 ## 按「原身猴哥」结算救回：变身中先丢弃复制体变化变回原身，再回满血、
 ## 标记一次性已失效、清空所有临时状态、重置本回合行动记录。
 static func _apply_save(unit) -> void:
+	# 法天象地（定稿 §5）：致命拦截 → 先撤层回 1×1（底层已按 N10 折算、血≈0），
+	# 再由下面的「回满原面板 M」覆盖折算；三头六臂按 D1 随撤层恢复。
+	if FatianRulesDataScript.is_active(unit):
+		FatianRulesDataScript.revert(unit)
 	if unit.is_transformed():
 		var transform_effect: Dictionary = unit.get_timed_effect("transform")
 		if not transform_effect.is_empty():

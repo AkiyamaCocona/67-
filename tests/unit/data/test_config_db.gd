@@ -313,6 +313,32 @@ func test_match_references() -> void:
 	db.free()
 
 
+func test_fatian_ability_data_and_validation() -> void:
+	var db = _new_db()
+	var ok: bool = db.load_all()
+	if not ok:
+		for message in db.errors:
+			fail(str(message))
+	assert_true(ok, "ConfigDB.load_all() with fatian data")
+	assert_true(db.abilities.has("monkey_enhance_fatiang"), "fatian ability missing")
+	var fatian: Dictionary = db.abilities.get("monkey_enhance_fatiang", {})
+	assert_false(bool(fatian.get("placeholder", false)), "placeholder removed")
+	assert_eq(int(fatian.get("gold_cost", 0)), 3, "gold cost 3")
+	assert_eq(str(fatian.get("action_cost", "")), "action", "action cost")
+	var effects: Array = fatian.get("effects", [])
+	assert_true(effects.size() >= 1, "fatian has effects")
+	var effect: Dictionary = effects[0]
+	assert_eq(str(effect.get("type", "")), "fatian_form", "effect type")
+	assert_eq(int(effect.get("amplifier", 0)), 5, "amplifier 5")
+	assert_eq(int(effect.get("footprint_radius", 0)), 1, "footprint radius 1")
+	assert_eq(int(effect.get("attack_radius", 0)), 3, "attack radius 3")
+	var cloud: Dictionary = db.abilities.get("monkey_somersault_cloud", {})
+	var pools: Dictionary = cloud.get("enhancement_pools", {})
+	var star3: Array = pools.get("3", [])
+	assert_true(star3.has("monkey_enhance_fatiang"), "fatian in 3-star cloud pool")
+	db.free()
+
+
 func test_jingang_ability_data_and_validation() -> void:
 	var db = _new_db()
 	assert_true(db.load_all(), "ConfigDB loads jingang data")

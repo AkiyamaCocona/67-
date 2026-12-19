@@ -56,6 +56,11 @@ func reset() -> void:
 	var shield_visuals = _m.get("_shield_visuals")
 	if shield_visuals != null:
 		shield_visuals.reset()
+	var fatian_visuals = _m.get("_fatian_visuals")
+	if fatian_visuals != null:
+		fatian_visuals.reset()
+	if is_instance_valid(_m._board) and _m._board.has_method("set_fatian_active_id"):
+		_m._board.set_fatian_active_id("")
 	_last_shield_hint_msec = -SHIELD_HINT_COOLDOWN_MS
 	_last_immobilize_hint_msec = -IMMOBILIZE_HINT_COOLDOWN_MS
 	_last_immobilize_cast_key = ""
@@ -104,6 +109,12 @@ func _jingang_extra(target_id: String, damage: int, shield_immune: Array = []) -
 func _enqueue(kind: String, play: Callable, estimate: float) -> void:
 	_queue.enqueue(kind, play, estimate)
 	_m._last_attack_duration = _queue.remaining_estimate()
+
+
+## 供法天象地等表现控制器公开入队（串行 + 输入锁由队列统一负责，设置/ESC 例外由流程保证）。
+func enqueue_presentation(kind: String, play: Callable, estimate: float) -> void:
+	_m._cancel_result_wait()
+	_enqueue(kind, play, estimate)
 
 
 func on_merge_events(events: Array) -> void:

@@ -1,0 +1,236 @@
+extends "res://tests/test_case.gd"
+
+## 客机法天象地公开事件消费链路（format 25）：
+## - 旧快照无 fatian_seq / fatian_events → 缺省为 0，不报错、不回放；
+## - 只在 fatian_seq 增长时按公开事件逐条分发一次（cast/move/revert 三条不吞）；
+## - 同一 seq 的重复快照不重播；重赛进行中不回放。
+## 客机只读快照、不本地执行规则 / 不预测 / 不回滚；无隐藏信息。
+
+const SnapshotApplyScript := preload("res://scripts/match/online_turn_snapshot.gd")
+const SnapshotScript := preload("res://core/net/match_snapshot.gd")
+const MatchStateScript := preload("res://core/model/match_state.gd")
+const BattleUnitScript := preload("res://core/model/battle_unit.gd")
+const MatchFlowScript := preload("res://core/rules/match_flow.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+
+const FATIAN_ID := "monkey_enhance_fatiang"
+const CASTER_ID := "p_fatian"
+const CENTER := Vector2i(3, 5)
+const MOVE_TO := Vector2i(4, 5)
+
+
+class FakeDirector extends RefCounted:
+	var state = null
+	var treasures: Dictionary = {}
+
+
+## 最小 flow 替身：只提供 on_snapshot_received 会读的字段 / 方法与信号。
+class FakeFlow extends Node:
+	signal fatian_visual_requested(events: Array)
+	signal merge_visual_requested(events: Array)
+	signal skill_visual_requested(events: Array)
+	signal cloud_visual_requested(events: Array)
+	signal huoyan_visual_requested(events: Array)
+	signal transform_visual_requested(events: Array)
+	signal shield_visual_requested(events: Array)
+	signal immobilize_visual_requested(events: Array)
+	signal attack_visual_requested(a: String, b: String, c: int, d: bool, e: int, f: String, g: bool)
+	signal thorns_visual_requested(event: Dictionary)
+
+	var _host := false
+	var director = null
+	var _pending := false
+	var _suppress_rematch_visual := false
+	var last_client_attack_immune_units: Array = []
+	var received: Array = []
+
+	func _init() -> void:
+		fatian_visual_requested.connect(_on_fatian)
+
+	func _on_fatian(events: Array) -> void:
+		for raw in events:
+			received.append((raw as Dictionary).duplicate(true))
+
+	func _clear_selection() -> void:
+		pass
+
+	func _refresh() -> void:
+		pass
+
+
+func _fatian_ability() -> Dictionary:
+	return {
+		"id": FATIAN_ID,
+		"type": "enhancement",
+		"gold_cost": 3,
+		"action_cost": "action",
+		"effects": [{
+			"type": "fatian_form",
+			"amplifier": 5,
+			"footprint_radius": 1,
+			"attack_radius": 3,
+			"move_radius": 1,
+		}],
+	}
+
+
+func _hero_def() -> Dictionary:
+	return {
+		"is_hero": true,
+		"rarity": 0,
+		"stats": {"hp": 30, "atk": 1, "mov": 1, "rng": 1},
+	}
+
+
+func _state(max_rounds := 5):
+	var state = MatchStateScript.new()
+	var ok: bool = state.setup(
+		{
+			"first_side": "player",
+			"max_rounds": max_rounds,
+			"heroes": {"player": "h_p", "enemy": "h_e"},
+		},
+		{"h_p": _hero_def(), "h_e": _hero_def()},
+		{
+			"cols": 8,
+			"rows": 8,
+			"hero_start": {
+				"player": {"col": 3, "row": 7},
+				"enemy": {"col": 4, "row": 0},
+			},
+		}
+	)
+	assert_true(ok, "state setup")
+	return state
+
+
+func _make_caster(state) -> void:
+	var player = state.get_player("player")
+	player.gold = 100
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data(
+		CASTER_ID, "monkey_king",
+		{
+			"stats": {"hp": 12, "atk": 12, "mov": 2, "rng": 1},
+			"rarity": 3,
+			"abilities": ["basic_attack", "monkey_somersault_cloud"],
+		},
+		"player", CENTER, 3
+	)
+	unit.entry_seq = state.next_entry_seq()
+	unit.entered_board_this_turn = false
+	unit.summoned_this_turn = false
+	unit.set_enhancements([FATIAN_ID])
+	player.add_unit(unit)
+	assert_true(state.board.place(CASTER_ID, CENTER), "place fatian caster")
+
+
+func _mirror_flow(mirror):
+	var flow := FakeFlow.new()
+	var director := FakeDirector.new()
+	director.state = mirror
+	flow.director = director
+	var apply = SnapshotApplyScript.new()
+	apply.setup(flow)
+	return [flow, apply]
+
+
+func test_missing_seq_defaults_to_zero() -> void:
+	var apply = SnapshotApplyScript.new()
+	var state = RefCounted.new()
+	assert_eq(apply._snapshot_seq(state, "fatian_seq"), 0, "missing field defaults to 0")
+	assert_eq(apply._snapshot_seq(null, "fatian_seq"), 0, "null state defaults to 0")
+	var dict_state := {"fatian_seq": 2}
+	assert_eq(apply._snapshot_seq(dict_state, "fatian_seq"), 2, "dict state reads seq")
+
+
+func test_public_events_dispatched_once_per_seq() -> void:
+	var host_state = _state()
+	MatchFlowScript.start_match(host_state)
+	_make_caster(host_state)
+
+	var cast_result: Dictionary = FatianRulesScript.apply(
+		host_state, CASTER_ID, _fatian_ability()
+	)
+	assert_true(bool(cast_result.get("ok", false)), "fatian cast ok")
+	assert_eq(int(host_state.fatian_seq), 1, "host cast seq")
+	var cast_snapshot := SnapshotScript.capture(host_state)
+	assert_true(SnapshotScript.is_valid(cast_snapshot), "cast snapshot valid")
+
+	var mirror = _state()
+	var parts = _mirror_flow(mirror)
+	var flow = parts[0]
+	var apply = parts[1]
+
+	apply.on_snapshot_received(cast_snapshot)
+	assert_eq(flow.received.size(), 1, "cast event dispatched once")
+	assert_eq(
+		str((flow.received[0] as Dictionary).get("type", "")), "fatian_cast", "cast event type"
+	)
+	assert_true(FatianRulesScript.is_active(mirror.find_unit(CASTER_ID)), "mirror sees active form")
+	assert_eq(mirror.board.footprint_of(CASTER_ID).size(), 9, "mirror sees 9-cell footprint")
+
+	# 同一 seq 的重复快照不重播。
+	apply.on_snapshot_received(cast_snapshot)
+	assert_eq(flow.received.size(), 1, "same seq does not replay")
+
+	# 整片移动 → 第二条公开事件（跨回合：模拟新回合重置行动）。
+	host_state.find_unit(CASTER_ID).begin_turn()
+	var move_result: Dictionary = FatianRulesScript.move(
+		host_state, CASTER_ID, MOVE_TO
+	)
+	assert_true(bool(move_result.get("ok", false)), "fatian move ok")
+	var move_snapshot := SnapshotScript.capture(host_state)
+	apply.on_snapshot_received(move_snapshot)
+	assert_eq(flow.received.size(), 2, "move event dispatched")
+	assert_eq(
+		str((flow.received[1] as Dictionary).get("type", "")), "fatian_move", "move event type"
+	)
+	assert_eq(mirror.find_unit(CASTER_ID).pos, MOVE_TO, "mirror center follows move")
+
+	# 变回 → 第三条公开事件，九格释放（同样跨回合）。
+	host_state.find_unit(CASTER_ID).begin_turn()
+	var revert_result: Dictionary = FatianRulesScript.revert(host_state, CASTER_ID)
+	assert_true(bool(revert_result.get("ok", false)), "fatian revert ok")
+	var revert_snapshot := SnapshotScript.capture(host_state)
+	apply.on_snapshot_received(revert_snapshot)
+	assert_eq(flow.received.size(), 3, "revert event dispatched")
+	assert_eq(
+		str((flow.received[2] as Dictionary).get("type", "")), "fatian_revert", "revert event type"
+	)
+	assert_false(FatianRulesScript.is_active(mirror.find_unit(CASTER_ID)), "mirror form closed")
+	assert_eq(mirror.board.footprint_of(CASTER_ID).size(), 1, "mirror footprint collapsed")
+
+
+func test_rematch_suppresses_dispatch() -> void:
+	var host_state = _state()
+	MatchFlowScript.start_match(host_state)
+	_make_caster(host_state)
+	assert_true(
+		bool((FatianRulesScript.apply(
+			host_state, CASTER_ID, _fatian_ability()
+		) as Dictionary).get("ok", false)),
+		"fatian cast ok"
+	)
+	var cast_snapshot := SnapshotScript.capture(host_state)
+	var mirror = _state()
+	var parts = _mirror_flow(mirror)
+	var flow = parts[0]
+	var apply = parts[1]
+
+	apply.on_snapshot_received(cast_snapshot)
+	assert_eq(flow.received.size(), 1, "cast dispatched before rematch")
+
+	var newer := cast_snapshot.duplicate(true)
+	newer["fatian_seq"] = 2
+	newer["fatian_events"] = [{"type": "fatian_move"}]
+	flow._suppress_rematch_visual = true
+	apply.on_snapshot_received(newer)
+	assert_eq(flow.received.size(), 1, "no replay during rematch")
+
+	# 抑制位已复位；后续 seq 增长照常回放。
+	var newer2 := cast_snapshot.duplicate(true)
+	newer2["fatian_seq"] = 3
+	newer2["fatian_events"] = [{"type": "fatian_revert"}]
+	apply.on_snapshot_received(newer2)
+	assert_eq(flow.received.size(), 2, "dispatch resumes after rematch")

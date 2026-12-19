@@ -37,6 +37,7 @@ const ART_SCRIPT := preload("res://scripts/board/board_art.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const BoardCombatFx := preload("res://scripts/board/board_combat_fx.gd")
 const GROUND_TREASURES_SCRIPT := preload("res://scripts/board/board_ground_treasures.gd")
+const FATIAN_HIGHLIGHT_SCRIPT := preload("res://scripts/board/fatian_highlight_view.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const DEFAULT_BOARD_ID := "standard_8x8"
@@ -117,6 +118,10 @@ var _coord_layer: Control
 var _ground_fx_layer: Control
 ## 地面宝器层：定海神针亡语立绘（z 875），在贴地特效之上、棋子之下。
 var _ground_treasure_layer: Control
+## 法天象地层：整块法相令牌（z 879）+ 绿格/攻击高亮；当前形态单位 id（空串表示无）。
+var _fatian_layer: Control
+var _fatian_highlight: Control
+var _fatian_active_id := ""
 var _fx_layer: Control
 var _tiles: Array = []
 var _coordinates = null
@@ -209,6 +214,18 @@ func _ready() -> void:
 	_ground_treasure_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ground_treasure_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_ground_treasure_layer)
+
+	# 法天象地层：整块法相令牌（z 879，低于棋子 880、高于地面物 875）与其绿格/攻击高亮。
+	_fatian_layer = Control.new()
+	_fatian_layer.name = "FatianLayer"
+	_fatian_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fatian_layer.z_index = 879
+	_fatian_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_fatian_layer)
+	_fatian_highlight = FATIAN_HIGHLIGHT_SCRIPT.new()
+	_fatian_highlight.name = "FatianHighlight"
+	_fatian_highlight.setup(self)
+	_fatian_layer.add_child(_fatian_highlight)
 
 	_fx_layer = Control.new()
 	_fx_layer.name = "TileEffects"
@@ -305,10 +322,12 @@ func set_hero_stars(stars_by_side: Dictionary) -> void:
 ## 显示一组可移动目标格（逻辑坐标）；绿色覆盖只做显示。
 func set_move_targets(cells: Array) -> void:
 	_interaction.set_move_targets(cells)
+	refresh_fatian_highlight()
 
 
 func clear_move_targets() -> void:
 	_interaction.clear_move_targets()
+	refresh_fatian_highlight()
 
 
 func has_move_targets() -> bool:
@@ -326,10 +345,12 @@ func clear_place_targets() -> void:
 ## 攻击瞄准范围：给射程内的格子铺一层淡红底色（只做显示，位于棋子下层）。
 func set_attack_range_cells(cells: Array) -> void:
 	_interaction.set_attack_range_cells(cells)
+	refresh_fatian_highlight()
 
 
 func clear_attack_range_cells() -> void:
 	_interaction.clear_attack_range_cells()
+	refresh_fatian_highlight()
 
 
 func has_attack_range_cells() -> bool:
@@ -366,6 +387,30 @@ func cell_global_rect(cell: Vector2i) -> Rect2:
 ## 格子中心的全局坐标（箭头准星、攻击方向共用）。
 func cell_global_center(cell: Vector2i) -> Vector2:
 	return _interaction.cell_global_center(cell)
+
+
+## 逻辑格 → 该格瓷砖在棋盘本地坐标系的矩形（法相跨格拼接/高亮用，翻转后位置自动正确）。
+func cell_local_rect(cell: Vector2i) -> Rect2:
+	var index: int = _cell_index(cell)
+	if index < 0 or index >= _tiles.size():
+		return Rect2()
+	var tile = _tiles[index]
+	return Rect2(tile.position, tile.size)
+
+
+## 法天象地高亮层：当前形态单位 id（空串 = 无形态，不画绿格/攻击格）。
+func set_fatian_active_id(unit_id: String) -> void:
+	if _fatian_active_id == unit_id:
+		return
+	_fatian_active_id = unit_id
+	if is_instance_valid(_fatian_highlight):
+		_fatian_highlight.refresh()
+
+
+## 转发绿格/攻击格变化给法天象地高亮层（半透明金描边 / 红色细框准星）。
+func refresh_fatian_highlight() -> void:
+	if is_instance_valid(_fatian_highlight):
+		_fatian_highlight.refresh()
 
 
 func unit_global_center(unit_id: String) -> Vector2:

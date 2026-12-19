@@ -31,6 +31,7 @@ extends RefCounted
 ## - 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 const EFFECT_KIND := "protection_shield"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -228,6 +229,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 		or str(target.battle_unit_id) == str(caster.battle_unit_id)):
 		return false
 	if str(target.side) != str(caster.side):
+		return false
+	# B9：画地为牢无法选法天象地猴哥为目标（3×3 即状态标识，形态期间不可套罩）。
+	if FatianRulesDataScript.is_active(target):
 		return false
 	if state.board == null \
 		or state.board.unit_at(target.pos) != str(target.battle_unit_id):

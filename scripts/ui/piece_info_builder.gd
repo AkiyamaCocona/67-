@@ -9,6 +9,7 @@ const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -124,6 +125,14 @@ static func haomao_line_for(unit) -> String:
 			return ""
 
 
+## 法天象地介绍框一行：形态期间显示「法天象地 · 3×3 九宫 · 40 格攻击」，非形态不显示。
+## 只读公开形态字段，不显示隐藏信息（放大层底层血量/挂起额度均不展示）。
+static func fatian_line_for(unit) -> String:
+	if not FatianRulesScript.is_active(unit):
+		return ""
+	return "法天象地 · 3×3 九宫法相 · 面板 ×5 · 40 格攻击"
+
+
 ## 金刚不坏（3★ 被动）介绍框一行：受到的伤害减半（向上取整）。未拥有不显示。
 static func jingang_line_for(unit) -> String:
 	if not STATUS_SEAL_VIEW.has_jingang(unit):
@@ -217,6 +226,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"jingang": STATUS_SEAL_VIEW.has_jingang(unit),
 		"immobilize_line": immobilize_line_for(unit),
 		"haomao_line": haomao_line_for(unit),
+		"fatian_line": fatian_line_for(unit),
 	})
 
 
@@ -336,6 +346,7 @@ static func build(
 		"passive_line": str(opts.get("passive_line", "")),
 		"immobilize_line": str(opts.get("immobilize_line", "")),
 		"haomao_line": str(opts.get("haomao_line", "")),
+		"fatian_line": str(opts.get("fatian_line", "")),
 	}
 
 

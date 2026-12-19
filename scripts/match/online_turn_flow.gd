@@ -29,6 +29,11 @@ signal shield_visual_requested(events: Array)
 ## 客机收到新快照时，如果房主施放/到期/清除了定身术（猴哥 2★），请求本地播放
 ## 结印 → 墨绳 → 黄框/朱印「定」→ 到期解除表现（事件与 state.immobilize_events 一致）。
 signal immobilize_visual_requested(events: Array)
+## 客机收到新快照时，如果房主释放 / 变回 / 移动法天象地（猴哥 3★），请求本地按公开事件
+## 回放九宫占位切换 / 形态动画 / 整片移动表现（事件与 state.fatian_events 一致：
+## fatian_cast / fatian_revert / fatian_move，全是公开信息，无隐藏信息）。
+## 客机只按公开事件回放，不本地执行规则、不预测、不回滚；护罩破裂由 shield_visual_requested 单独回放。
+signal fatian_visual_requested(events: Array)
 ## 客机收到新快照时，房主在伤害管线里结算的公开反伤事件逐条到达（format 24）。
 ## 事件与 state.thorns_events[] 一致：{source_id,target_id,value,damage,jingang_halved,
 ## blocked,hp_lost,cell:{col,row}}；含 3★ 金刚不坏减半标记，全是公开信息。

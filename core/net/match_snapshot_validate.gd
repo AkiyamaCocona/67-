@@ -11,7 +11,8 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.is_empty():
 		return false
-	if not _is_number(snapshot.get("format", null)) or int(snapshot.get("format", 0)) != FORMAT.FORMAT_VERSION:
+	if not _is_number(snapshot.get("format", null)) \
+		or not FORMAT.ACCEPTED_FORMATS.has(int(snapshot.get("format", 0))):
 		return false
 	if not _is_number(snapshot.get("round", null)) or int(snapshot.get("round", 0)) < 1:
 		return false
@@ -158,6 +159,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.has("thorns_events") \
 		and not _is_thorns_events(snapshot.get("thorns_events")):
 		return false
+	# 法天象地（format 25）：可选字段，缺省兼容 format 24；seq >= 0、事件形状校验。
+	if snapshot.has("fatian_seq"):
+		var fatian_seq = snapshot.get("fatian_seq")
+		if not _is_number(fatian_seq) or int(fatian_seq) < 0:
+			return false
+	if snapshot.has("fatian_events") \
+		and not _is_fatian_events(snapshot.get("fatian_events")):
+		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -193,6 +202,20 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if seen_cells.has(cell_key):
 			return false
 		seen_cells[cell_key] = true
+
+	# 法天象地逐格占位表：9 格同 unit_id（须存在于 units），格子不与地面宝器重叠。
+	# format 24 缺省兼容：字段不存在时跳过，仍按 units[].pos 推出占格。
+	if snapshot.has("board_cells"):
+		var board_cells = snapshot.get("board_cells")
+		if not _is_valid_board_cells(board_cells, seen_ids):
+			return false
+		for entry in board_cells:
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var info_cell: Dictionary = entry
+			seen_cells["%d,%d" % [
+				int(info_cell.get("col", 0)), int(info_cell.get("row", 0))
+			]] = true
 
 	if not _is_valid_ground_treasures(
 		snapshot.get("ground_treasures", []), seen_cells
@@ -483,6 +506,9 @@ static func _is_valid_unit(entry: Variant) -> bool:
 	if entry.has("status_seal_order") \
 		and not _is_status_seal_order(entry.get("status_seal_order")):
 		return false
+	# 法天象地形态（format 25）：可选字段，缺省兼容旧快照。
+	if entry.has("fatian") and not _is_fatian_state(entry.get("fatian")):
+		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
 		return false
@@ -712,6 +738,108 @@ static func _is_thorns_events(value: Variant) -> bool:
 			for axis in ["col", "row"]:
 				if not _is_number(cell_info.get(axis, null)):
 					return false
+	return true
+
+
+## 法天象地公开形态：{active, center:{col,row}, mult, footprint_radius, attack_radius}。
+## 缺省兼容：允许缺字段；active=false 时其余字段可忽略。
+static func _is_fatian_state(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var info: Dictionary = value
+	if not info.has("active") or typeof(info.get("active")) != TYPE_BOOL:
+		return false
+	if not bool(info.get("active", false)):
+		return true
+	var center = info.get("center", {})
+	if typeof(center) != TYPE_DICTIONARY:
+		return false
+	var center_dict: Dictionary = center
+	for axis in ["col", "row"]:
+		if not _is_number(center_dict.get(axis, null)):
+			return false
+		if int(center_dict.get(axis, -1)) < 0 or int(center_dict.get(axis, -1)) > 255:
+			return false
+	for key in ["mult", "footprint_radius", "attack_radius"]:
+		if info.has(key):
+			var amount = info.get(key)
+			if not _is_number(amount) or int(amount) < 0:
+				return false
+	return true
+
+
+## 法天象地逐格占用表：数组，每格 {col,row,unit_id,fatian}；unit_id 须在 units 中；
+## 同格不重复；每枚多格单位的 fatian 标记须一致（全部 true 或全部 false）。
+static func _is_valid_board_cells(value: Variant, seen_ids: Dictionary) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	var seen_cells: Dictionary = {}
+	var fatian_flags: Dictionary = {}
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		var col = info.get("col", null)
+		var row = info.get("row", null)
+		if not _is_number(col) or not _is_number(row):
+			return false
+		if int(col) < 0 or int(row) < 0 or int(col) > 255 or int(row) > 255:
+			return false
+		var key := "%d,%d" % [int(col), int(row)]
+		if seen_cells.has(key):
+			return false
+		seen_cells[key] = true
+		var unit_id = info.get("unit_id", null)
+		if typeof(unit_id) != TYPE_STRING or str(unit_id) == "" \
+			or not seen_ids.has(str(unit_id)):
+			return false
+		if info.has("fatian") and typeof(info.get("fatian")) != TYPE_BOOL:
+			return false
+		var flag := bool(info.get("fatian", false))
+		if fatian_flags.has(str(unit_id)) \
+			and bool(fatian_flags[str(unit_id)]) != flag:
+			return false
+		fatian_flags[str(unit_id)] = flag
+	return true
+
+
+## 法天象地公开事件：cast / revert / move；只校验公开身份/坐标字段的形状。
+static func _is_fatian_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		if not FORMAT.FATIAN_EVENT_TYPES.has(str(info.get("type", ""))):
+			return false
+		for key in ["caster_id", "side", "reason"]:
+			if info.has(key) and typeof(info.get(key)) != TYPE_STRING:
+				return false
+		for key in ["center", "from", "to"]:
+			if not info.has(key):
+				continue
+			var cell = info.get(key)
+			if typeof(cell) == TYPE_VECTOR2I:
+				continue
+			if typeof(cell) != TYPE_DICTIONARY:
+				return false
+			var cell_info: Dictionary = cell
+			for axis in ["col", "row"]:
+				if not _is_number(cell_info.get(axis, null)):
+					return false
+		if info.has("mult"):
+			var mult = info.get("mult")
+			if not _is_number(mult) or int(mult) < 0:
+				return false
+		if info.has("gold_cost"):
+			var gold = info.get("gold_cost")
+			if not _is_number(gold) or int(gold) < 0:
+				return false
 	return true
 
 

@@ -14,6 +14,8 @@ const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const HaomaoDataScript := preload("res://core/rules/haomao_rules_data.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
@@ -218,6 +220,22 @@ func piece_skill_entries(unit) -> Array:
 				and action_skill_quota_spent(unit):
 				detail = QUOTA_SPENT_DETAIL
 			available = qishier_code == ""
+		elif FatianRulesScript.is_fatian_ability(ability):
+			# 法天象地（猴哥 3★）：同一按钮随形态切「释放(3金)」/「变回(0金)」；绝不显示「未接入」。
+			cost = 0 if FatianRulesScript.is_active(unit) \
+				else maxi(0, int(ability.get("gold_cost", 0)))
+			kind = "fatian"
+			var active := FatianRulesScript.is_active(unit)
+			var code := ""
+			if active:
+				code = FatianRulesScript.check_revert(state, unit)
+			else:
+				code = FatianRulesScript.check(state, unit, ability)
+			detail = fatian_detail(code, active)
+			if code == FatianRulesScript.ERR_CANNOT_ACT and action_skill_quota_spent(unit):
+				detail = QUOTA_SPENT_DETAIL
+			available = code == ""
+			subtext = fatian_span_text(unit, ability)
 		elif ImmobilizeRulesScript.is_immobilize_ability(ability):
 			# 定身术（猴哥 2★）：数据驱动识别，无「未接入」；3 金 + 行动、每方每回合 1 次。
 			cost = maxi(0, int(ability.get("gold_cost", 0)))
@@ -432,6 +450,35 @@ func shield_status_text(state, shield_info: Dictionary) -> String:
 					else config.get_piece(str(target.def_id))
 			target_name = _m._piece_display_name(data, str(target.def_id))
 	return "我方护罩 · 剩 %d 回合（目标：%s）" % [remaining, target_name]
+
+
+## 法天象地技能行短状态：释放/变回两态，禁用原因用错误码映射，绝不出现「未接入」。
+func fatian_detail(code: String, active: bool) -> String:
+	if code != "":
+		match code:
+			FatianRulesScript.ERR_NOT_ENOUGH_GOLD:
+				return "金币不足"
+			FatianRulesScript.ERR_OCCUPIED:
+				return "周围需 8 格空"
+			FatianRulesScript.ERR_CANNOT_ACT:
+				return "已行动"
+			FatianRulesScript.ERR_ALREADY_TRANSFORMED:
+				return "变身中"
+			FatianRulesScript.ERR_PENDING_MERGE, FatianRulesScript.ERR_PENDING_CHEST:
+				return "请先处理当前选择"
+			FatianRulesScript.ERR_NOT_YOUR_TURN, FatianRulesScript.ERR_PHASE:
+				return "非我方回合"
+			_:
+				return "不可用"
+	return "变回 0 金" if active else "释放 3 金"
+
+
+## 形态期间在技能行下方显示「3×3 法相 · ×5 面板 · 40 格攻击」，非形态不显示。
+func fatian_span_text(unit, _ability: Dictionary) -> String:
+	if not FatianRulesScript.is_active(unit):
+		return ""
+	var mult := FatianDataScript.active_mult(unit)
+	return "3×3 法相 · ×%d 面板 · 40 格攻击" % mult if mult > 0 else "3×3 法相 · 40 格攻击"
 
 
 func enhancement_detail(code: String) -> String:

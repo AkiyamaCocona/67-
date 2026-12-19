@@ -4,7 +4,28 @@
   "name_key": "ability.monkey_enhance_fatiang.name",
   "description_key": "ability.monkey_enhance_fatiang.desc",
   "type": "enhancement",
-  "placeholder": true,
-  "gold_cost": 0,
-  "visual": { "skill": "somersault_cloud" }
+  "gold_cost": 3,
+  "action_cost": "action",
+  "target": { "selector": "self", "global": false },
+  "effects": [
+    {
+      "type": "fatian_form",
+      "amplifier": 5,
+      "rounding": "ceil",
+      "min": 1,
+      "footprint_radius": 1,
+      "attack_radius": 3,
+      "move_radius": 1,
+      "landing": { "radius": 1, "allow_pickup_ground": true },
+      "requires": ["not_transformed", "inner_ring_stepable"],
+      "revert": { "gold_cost": 0, "action_cost": "action" },
+      "ends_on": ["death", "sell", "merge"],
+      "shield_conflict": "break_on_cast",
+      "suspend_action_quotas": true
+    }
+  ],
+  "visual": {
+    "skill": "fatian",
+    "line_key": "ability.monkey_enhance_fatiang.line"
+  }
 }

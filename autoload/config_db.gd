@@ -7,6 +7,7 @@ extends Node
 const DATA_ROOT := "res://data"
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -212,6 +213,7 @@ func _validate() -> void:
 		_validate_action_quota_effects(abilities[id], "ability '%s'" % id)
 		_validate_immobilize_effects(abilities[id], "ability '%s'" % id)
 		_validate_incoming_damage_halve_effects(abilities[id], "ability '%s'" % id)
+		_validate_fatian_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -477,6 +479,61 @@ func _validate_incoming_damage_halve_effects(data: Dictionary, label: String) ->
 			var seal = effect.get("status_seal")
 			if typeof(seal) != TYPE_STRING or str(seal) == "":
 				_error("%s: incoming_damage_halve.status_seal must be a non-empty string" % label)
+
+
+## 法天象地形态效果（猴哥 3★）：effects 中 type=fatian_form 时字段校验。
+## amplifier / min / 三个 radius 必须是 >=1 数字（radius 可 >=0 但展开至少 1）；
+## rounding 仅支持 "ceil"；landing.allow_pickup_ground / suspend_action_quotas 须 bool；
+## revert.gold_cost / revert.action_cost 校验（变回 0 金、耗行动）。
+func _validate_fatian_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	var has_fatian := false
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != FatianRulesDataScript.EFFECT_TYPE:
+			continue
+		has_fatian = true
+		for field in ["amplifier", "min", "footprint_radius", "attack_radius", "move_radius"]:
+			if not effect.has(field):
+				continue
+			var value = effect.get(field)
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				_error("%s: fatian_form.%s must be numeric" % [label, field])
+			elif int(value) < 1:
+				_error("%s: fatian_form.%s must be >= 1" % [label, field])
+		if effect.has("rounding") and str(effect.get("rounding", "")) != "ceil":
+			_error("%s: fatian_form.rounding must be 'ceil'" % label)
+		if effect.has("landing"):
+			var landing = effect.get("landing")
+			if typeof(landing) != TYPE_DICTIONARY:
+				_error("%s: fatian_form.landing must be an object" % label)
+			elif (landing as Dictionary).has("allow_pickup_ground") \
+				and typeof((landing as Dictionary).get("allow_pickup_ground")) != TYPE_BOOL:
+				_error("%s: fatian_form.landing.allow_pickup_ground must be bool" % label)
+		if effect.has("suspend_action_quotas") \
+			and typeof(effect.get("suspend_action_quotas")) != TYPE_BOOL:
+			_error("%s: fatian_form.suspend_action_quotas must be bool" % label)
+		if effect.has("revert"):
+			var revert = effect.get("revert")
+			if typeof(revert) != TYPE_DICTIONARY:
+				_error("%s: fatian_form.revert must be an object" % label)
+			else:
+				var revert_dict: Dictionary = revert
+				if revert_dict.has("gold_cost") \
+					and (typeof(revert_dict.get("gold_cost")) != TYPE_INT \
+						and typeof(revert_dict.get("gold_cost")) != TYPE_FLOAT):
+					_error("%s: fatian_form.revert.gold_cost must be numeric" % label)
+				if revert_dict.has("action_cost") \
+					and str(revert_dict.get("action_cost", "")) != "action":
+					_error("%s: fatian_form.revert.action_cost must be 'action'" % label)
+	if not has_fatian:
+		return
+	if data.has("action_cost") and str(data.get("action_cost", "")) != "action":
+		_error("%s: fatian ability action_cost must be 'action'" % label)
 
 
 ## 通用定身效果（定身术等）：effects 中 type=immobilize 的字段校验。

@@ -21,6 +21,8 @@ const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 const EFFECT_TRANSFORM := "transform"
 const DEFAULT_TURNS := 3
@@ -114,6 +116,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 		return false
 	if bool(target.is_hero) or target.is_transformed():
 		return false
+	# 七十二变互斥②：法天象地单位不可作为七十二变目标（定稿 §2）。
+	if FatianRulesDataScript.is_active(target):
+		return false
 	if state.board == null or state.board.unit_at(target.pos) != target.battle_unit_id:
 		return false
 	# 画地为牢等保护罩：罩内单位不能被任何技能选中（敌我双方均不可选）。
@@ -173,6 +178,9 @@ static func apply(
 	var gold_cost := maxi(0, int(ability.get("gold_cost", 0)))
 	var turns := turns_for(ability)
 
+	# 七十二变互斥③：法天象地期间放七十二变 → 放大层立即撤销（撤层回 1×1、释放 9 格），
+	# 非同回合硬锁，靠行动次数自然约束（定稿 §2 / Q8）。
+	FatianRulesScript.cancel_for_transform(state, caster)
 	# 1) 记录原身完整快照（之后变回按它恢复；伤害只带回变身期间新受的）。
 	var base_snapshot: Dictionary = caster.snapshot_form()
 	# 2) 挂起自己的隐身 / 火眼金睛标记（计时仍由 DurationRules 照常倒计）。

@@ -10,6 +10,7 @@ const STAR_RULES_SCRIPT := preload("res://core/rules/star_rules.gd")
 const KEYWORD_RULES_SCRIPT := preload("res://core/rules/keyword_rules.gd")
 const CLOUD_MOVE_FX_SCRIPT := preload("res://scripts/board/cloud_move_fx.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const FATIAN_DATA := preload("res://core/rules/fatian_rules_data.gd")
 
 var _b = null
 
@@ -353,6 +354,8 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 						new_data,
 						_faction_color_for(new_data, str(new_data.get("faction", unit.faction)))
 					)
+		if view.has_method("set_fatian_form"):
+			view.set_fatian_form(FATIAN_DATA.is_active(unit))
 		if view.has_method("set_transform"):
 			view.set_transform(unit.is_transformed(), unit.transform_remaining_turns())
 		if view.has_method("set_first_strike_ready"):

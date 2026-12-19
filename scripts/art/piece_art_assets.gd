@@ -15,6 +15,8 @@ const TOKEN_KEYS := ["token", "icon"]
 const SHOP_HEAD_KEYS := ["shop_head"]
 const SHOP_BG_KEYS := ["shop_bg"]
 const FULL_KEYS := ["full"]
+## 法天象地整块法相大图（仅猴哥强化使用；缺图回退 showcase_texture）。
+const FATIAN_KEYS := ["fatian"]
 
 ## 4 个用图位置的约定文件名与中文标签（缺图提醒用）。
 const ART_SLOTS := [
@@ -74,6 +76,19 @@ static func showcase_texture(piece: Dictionary) -> Texture2D:
 	if full != null:
 		return full
 	return token_texture(piece)
+
+
+## 法天象地整块法相大图路径：visual.fatian 可覆盖，缺省约定 fatian.png。
+static func fatian_path(piece: Dictionary) -> String:
+	return _resolve_path(piece, FATIAN_KEYS, "fatian.png")
+
+
+## 法天象地法相纹理：缺图回退复用猴哥现有 full.png / token.png（不程序绘制虚影）。
+static func fatian_texture(piece: Dictionary) -> Texture2D:
+	var dedicated := texture_for_path(fatian_path(piece))
+	if dedicated != null:
+		return dedicated
+	return showcase_texture(piece)
 
 
 ## 按 4 个用图位置之一解析路径；key 见 ART_SLOTS（head / shop_bg / token / full）。

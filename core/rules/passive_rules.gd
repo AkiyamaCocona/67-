@@ -16,6 +16,7 @@ extends RefCounted
 ## 纯逻辑：不碰场景树、输入、网络、文件 IO。
 
 const KeywordDrawRulesScript := preload("res://core/rules/keyword_draw_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 const TRIGGER_TURN_END := "on_turn_end"
 const COND_DID_NOT_ACT := "did_not_act_this_turn"
@@ -140,9 +141,16 @@ static func apply_option(unit, option: Dictionary) -> Dictionary:
 		return {}
 	if hp_add > 0:
 		unit.bonuses["hp"] = int(unit.bonuses.get("hp", 0)) + hp_add
-		unit.max_hp += hp_add
-		unit.hp += hp_add
 	if atk_add > 0:
 		unit.bonuses["atk"] = int(unit.bonuses.get("atk", 0)) + atk_add
-		unit.atk += atk_add
+	# 法天象地期间内卷等面板增益写进底层后自动 ×5（定稿 §4）；
+	# 非形态单位沿用原逻辑（最大生命与当前生命同时 +N，不是治疗）。
+	if FatianRulesDataScript.is_active(unit):
+		FatianRulesDataScript.add_panel_bonus(unit, hp_add, atk_add)
+	else:
+		if hp_add > 0:
+			unit.max_hp += hp_add
+			unit.hp += hp_add
+		if atk_add > 0:
+			unit.atk += atk_add
 	return {"hp": hp_add, "atk": atk_add, "roll": int(option.get("roll", 0))}

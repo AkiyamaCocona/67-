@@ -16,6 +16,8 @@ extends RefCounted
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const AIRWALK := "airwalk"
 const AIRWALK_LINE_MAX_BY_STAR := [2, 3, 3]
 const AIRWALK_BOX_STAR := 3
@@ -61,6 +63,19 @@ static func directions_for(unit) -> Array:
 static func reachable_cells(board, unit) -> Dictionary:
 	var result: Dictionary = {}
 	if board == null or unit == null or not unit.is_alive():
+		return result
+
+	# 法天象地：绿格画内圈 8 格（方案乙），候选格的新 3×3 除自身占格外须全空且在盘内。
+	if FatianRulesDataScript.is_active(unit):
+		for candidate in FatianRulesDataScript.inner_ring_for(unit):
+			var footprint: Array[Vector2i] = FatianRulesDataScript.square_cells(
+				candidate,
+				maxi(1, int(FatianRulesDataScript.form_of(unit).get(
+					"footprint_radius", FatianRulesDataScript.DEFAULT_FOOTPRINT_RADIUS
+				)))
+			)
+			if board.can_occupy_cells(unit.battle_unit_id, footprint, true):
+				result[candidate] = true
 		return result
 
 	if str(unit.move_pattern) == AIRWALK:
@@ -205,6 +220,14 @@ static func can_move_to(board, unit, target: Vector2i) -> bool:
 static func move_unit(
 	board, unit, target: Vector2i, abilities: Dictionary = {}, state = null
 ) -> bool:
+	# 法天象地的整片平移走 FatianRules（9 格一起搬、算普通移动、耗行动）。
+	if FatianRulesDataScript.is_active(unit):
+		if state == null:
+			return false
+		var result: Dictionary = FatianRulesScript.move(
+			state, str(unit.battle_unit_id), target
+		)
+		return bool(result.get("ok", false))
 	if not ActionRulesScript.can_move(unit):
 		return false
 	if not can_move_to(board, unit, target):

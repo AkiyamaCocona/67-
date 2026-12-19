@@ -74,6 +74,8 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var transform_seq_before := int(state.transform_seq)
 	var shield_seq_before := int(state.shield_seq)
 	var immobilize_seq_before := int(state.immobilize_seq)
+	# format 25 公开法天象地事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
+	var fatian_seq_before := _snapshot_seq(state, "fatian_seq")
 	# format 24 公开反伤事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var thorns_seq_before := _snapshot_seq(state, "thorns_seq")
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
@@ -121,6 +123,15 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		and int(state.immobilize_seq) > immobilize_seq_before \
 		and not state.immobilize_events.is_empty():
 		_f.immobilize_visual_requested.emit(state.immobilize_events.duplicate(true))
+
+	# 法天象地（format 25）：只在 fatian_seq 增长时按公开事件回放一次（cast/revert/move，
+	# 含护罩破裂标记 shield_broken；护罩破裂本体的表现由 shield_events 单独回放）；
+	# 重赛/新局的首次快照抑制。客机不本地算 ×5 / 当前血折算、不改九宫占位，全部读快照。
+	var fatian_seq_after := _snapshot_seq(state, "fatian_seq")
+	if not suppress_visual \
+		and fatian_seq_after > fatian_seq_before \
+		and not state.fatian_events.is_empty():
+		_f.fatian_visual_requested.emit(state.fatian_events.duplicate(true))
 
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。

@@ -9,6 +9,9 @@ const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
 ## 状态印章登记（纯逻辑）：形态覆盖时合并复制来的印章，不重置真实 unit 的序号。
 const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
+## 法天象地形态层纯数据（×5 临时放大器 / 当前血 N10 比例回写 / 形态字段）。
+## 模型层只存数据、数值换算交给叶子，避免继续膨胀本文件。
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 var battle_unit_id := ""
 var def_id := ""
@@ -78,6 +81,14 @@ var status_seal_order: Dictionary = {}
 ## 印章序号分配器（单调递增，内部字段；不单独进快照，恢复时按 order 最大值对齐）。
 var status_seal_seq := 0
 
+## 法天象地形态（猴哥 3★，2026-12-19 定稿）：
+## fatian_active 为是否处于 3×3 放大形态；中心格恒为 pos。
+## fatian_form 存底层面板/当前血与放大系数（{center, mult, base_atk, base_max_hp,
+## base_hp, saved_quotas, footprint_radius, attack_radius, move_radius}），供撤层整数回退
+## 与快照公开 units[].fatian；客机镜像只读、不本地执行规则。
+var fatian_active := false
+var fatian_form: Dictionary = {}
+
 var alive := true
 var has_acted_this_turn := false
 var entered_board_this_turn := false
@@ -123,6 +134,8 @@ func setup_from_data(
 	haomao_rescue_from_cell = Vector2i.ZERO
 	status_seal_order = {}
 	status_seal_seq = 0
+	fatian_active = false
+	fatian_form = {}
 	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
 	move_pattern = str(data.get("move_pattern", "orthogonal"))
 	damage_bonus = float(data.get("damage_bonus", 0.0))
@@ -207,6 +220,9 @@ func take_damage(amount: int) -> int:
 		HaomaoRulesDataScript.intercept(self)
 		return 0
 	hp -= applied
+	# 法天象地：放大层掉血按比例回写底层当前血（−ceil(D/5)，最低 1）；
+	# 死亡判定仍以放大层实际血为准（上面 hp<=0）。底层仅折算存档。
+	FatianRulesDataScript.on_damage(self, applied)
 	if hp <= 0:
 		pending_death = true
 	var transform_effect := get_timed_effect("transform")
@@ -222,6 +238,9 @@ func heal(amount: int) -> int:
 		return 0
 	var applied := clampi(amount, 0, max_hp - hp)
 	hp += applied
+	# 法天象地：放大层回血按比例回写底层当前血（+ceil(T/5)，最低 1、≤ 底层 M）。
+	# 治疗本身不 ×5，只有底层折算值随放大层等比变化。
+	FatianRulesDataScript.on_heal(self, applied)
 	if hp > 0:
 		pending_death = false
 	var transform_effect := get_timed_effect("transform")

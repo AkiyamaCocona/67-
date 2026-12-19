@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/net/lan_fatian_pair.gd" id="1_fatian"]
+
+[node name="LanFatianPair" type="Node"]
+script = ExtResource("1_fatian")

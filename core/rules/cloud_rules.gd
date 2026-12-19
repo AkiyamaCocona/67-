@@ -26,6 +26,7 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
 const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -96,6 +97,9 @@ static func check(state, caster, ability: Dictionary) -> String:
 		return ERR_NO_CASTER
 	if caster.side != state.active_side:
 		return ERR_NOT_YOUR_TURN
+	# 法天象地 3×3 形态期间筋斗云不可用（定稿 §3 B8）；变回 1×1 后自然恢复。
+	if FatianRulesDataScript.is_active(caster):
+		return ERR_CANNOT_ACT
 	# 不占行动：召唤失调不拦；冻结实现后普通棋子冻结不能放技能（N16）。
 	# 定身术例外：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
 	if ImmobilizeRulesScript.blocks(caster, "free_skill"):

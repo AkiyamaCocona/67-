@@ -24,6 +24,9 @@ func sync_all() -> void:
 	# 救命毫毛：公开 haomao_events 到达即入队回放救回动画（本地/房主/客机同一路径）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_haomao(current_match_state())
+	# 法天象地：公开 fatian_seq/events 与 units[].fatian 对账整块法相（本地/房主/客机同一路径）。
+	if _m._fatian_visuals != null:
+		_m._fatian_visuals.sync(current_match_state())
 	sync_gold()
 	sync_shop_from_state()
 	sync_bench_from_state()

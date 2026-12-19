@@ -22,6 +22,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 const MERGE_COUNT := 3
 const MAX_STAR := 3
@@ -191,6 +192,9 @@ static func _collect_copies(
 			continue
 		# 七十二变变身中的棋子不参与三合（既不能被吃，也不能成为合成结果）。
 		if unit.is_transformed():
+			continue
+		# 法天象地 3×3 形态期间跳过三合、不触发宝箱（定稿 §3 B5）。
+		if FatianRulesDataScript.is_active(unit):
 			continue
 		if str(unit.def_id) != piece_id or int(unit.star) != star:
 			continue

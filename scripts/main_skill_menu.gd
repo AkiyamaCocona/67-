@@ -10,6 +10,7 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
+const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 
 var _m = null
 
@@ -443,10 +444,67 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			)
 		"transform":
 			_m._show_toast("变 身 中 · 剩 %d 回 合" % int(unit.transform_remaining_turns()))
+		"fatian":
+			_cast_fatian(unit, entry)
 		"enhancement":
 			_cast_enhancement(unit, entry)
 		_:
 			pass
+
+
+## 法天象地（猴哥 3★）：同一按钮无 target，本地/房主经 use_enhancement 释放或变回。
+## 合法性、扣金耗行动、公开事件全由核心 FatianRules 权威校验；这里只负责派发与错误提示。
+func _cast_fatian(unit, entry: Dictionary) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var enhancement_id := str(entry.get("id", ""))
+	var ability: Dictionary = config.get_ability(enhancement_id) if config != null else {}
+	var active := FatianRulesScript.is_active(unit)
+	var code := ""
+	if active:
+		code = FatianRulesScript.check_revert(state, unit)
+	else:
+		code = FatianRulesScript.check(state, unit, ability)
+	if code != "":
+		_m._show_toast(_fatian_error_text(code))
+		return
+	var unit_id := str(unit.battle_unit_id)
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) \
+			and not _m._online_turn_flow.request_use_enhancement(unit_id, enhancement_id):
+			_m._show_toast("无 法 展 开 法 相")
+		else:
+			_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_enhancement(
+			unit_id, enhancement_id
+		)
+		if not bool(result.get("ok", false)):
+			_m._show_toast(_fatian_error_text(str(result.get("error_code", ""))))
+		_m._sync_all()
+
+
+func _fatian_error_text(code: String) -> String:
+	match code:
+		FatianRulesScript.ERR_OCCUPIED:
+			return "周 围 8 格 须 可 落 脚"
+		FatianRulesScript.ERR_NOT_ENOUGH_GOLD:
+			return "金 币 不 足"
+		FatianRulesScript.ERR_CANNOT_ACT:
+			return "该 棋 子 本 回 合 已 行 动"
+		FatianRulesScript.ERR_ALREADY_TRANSFORMED:
+			return "七 十 二 变 变 身 中"
+		FatianRulesScript.ERR_NOT_ACTIVE:
+			return "未 处 于 法 相 形 态"
+		FatianRulesScript.ERR_ALREADY_ACTIVE:
+			return "法 相 已 展 开"
+		FatianRulesScript.ERR_NOT_YOUR_TURN, FatianRulesScript.ERR_PHASE:
+			return "现 在 不 是 你 的 回 合"
+		FatianRulesScript.ERR_PENDING_MERGE, FatianRulesScript.ERR_PENDING_CHEST:
+			return "请 先 处 理 当 前 选 择"
+		_:
+			return "无 法 展 开 法 相"
 
 
 ## 猴哥强化（隐身法）：校验后直接施放；不进入选目标。

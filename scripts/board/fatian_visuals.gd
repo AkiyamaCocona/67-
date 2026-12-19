@@ -1,0 +1,235 @@
+extends RefCounted
+
+## 法天象地表现控制器（纯表现层，2026-12-19）：
+## - 从权威/镜像状态的公开字段 units[].fatian / fatian_seq / fatian_events 对账整块法相视图；
+## - 复用 combat_presentation_queue 串行播放 2.4s 切换 / 0.9s 变回；落定帧解锁输入由队列负责；
+## - 绿格金描边与 40 格红框准星只做显示（调用 board 的格子高亮接口，不填充、不遮徽记）；
+## - 客机按公开事件镜像（coder-net 后续接线），不本地执行规则、不预测；
+## - 重赛/返回大厅静默清空。
+
+const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const FormViewScript := preload("res://scripts/board/fatian_form_view.gd")
+const PIECE_ART_ASSETS := preload("res://scripts/art/piece_art_assets.gd")
+
+## cast estimate 2.5s（超时 3s 由队列 TIMEOUT_PAD=1.0 兜底）；revert estimate 1.0s。
+const CAST_ESTIMATE := 2.5
+const REVERT_ESTIMATE := 1.0
+
+var _m = null
+var _bound_state = null
+var _last_seq := 0
+## unit_id -> {node, center}
+var _views: Dictionary = {}
+## 已收到变回事件、动画尚未播完的单位（避免队列排队期间视图被提前回收）。
+var _reverting: Dictionary = {}
+## 当前由法天象地单位驱动的绿格/攻击格（逻辑坐标数组）。
+var _green_cells: Array = []
+var _attack_cells: Array = []
+
+
+func setup(main) -> void:
+	_m = main
+
+
+func reset() -> void:
+	_clear_views()
+	_bound_state = null
+	_last_seq = 0
+	_reverting.clear()
+	_green_cells = []
+	_attack_cells = []
+
+
+func on_client_visual(events: Array) -> void:
+	# 客机镜像：公开事件已随快照应用到状态，这里只触发一次对账播放（幂等靠 seq）。
+	if _m == null or events.is_empty():
+		return
+	if bool(_m.get("_rematch_in_progress")):
+		return
+	var flow = _m.get("_online_turn_flow")
+	if is_instance_valid(flow) and bool(flow.get("_suppress_rematch_visual")):
+		return
+	sync(_m._current_match_state())
+
+
+## 本地/房主：施放命令成功后调用，立即同步（视图出现并开始播放切换动画）。
+func on_cast(result: Dictionary) -> void:
+	if _m == null:
+		return
+	sync(_m._current_match_state())
+
+
+func sync(state) -> void:
+	if _m == null:
+		return
+	var board = _m.get("_board")
+	if state == null or not is_instance_valid(board):
+		return
+	if state != _bound_state:
+		_clear_views()
+		_bound_state = state
+		_last_seq = 0
+
+	var seq := int(state.fatian_seq)
+	var events: Array = []
+	if seq > _last_seq:
+		var raw = state.fatian_events
+		events = (raw as Array).duplicate(true) if typeof(raw) == TYPE_ARRAY else []
+		_last_seq = seq
+	elif seq < _last_seq:
+		_clear_views()
+		_last_seq = 0
+
+	# 事件驱动动画：cast 入队切换，revert 入队变回；move 只刷新位置。
+	for event in events:
+		if typeof(event) != TYPE_DICTIONARY:
+			continue
+		_play_event(event, board)
+
+	var active_ids: Dictionary = {}
+	for unit in state.get_units():
+		if unit == null or not FatianDataScript.is_active(unit):
+			continue
+		var unit_id := str(unit.battle_unit_id)
+		active_ids[unit_id] = true
+		var view = _ensure_view(board, unit, unit_id)
+		_refresh_view(view, unit, board)
+
+	# 已退出形态的单位：变回动画仍在进行时先保留视图，播完（done）后静默回收。
+	# 动画播完时表现队列转空闲会再触发一次 _sync_all，届时统一清理。
+	for unit_id in _views.keys():
+		if active_ids.has(unit_id):
+			continue
+		var node = (_views[unit_id] as Dictionary).get("node", null)
+		var animating: bool = is_instance_valid(node) and node.has_method("is_animating") \
+			and bool(node.is_animating())
+		if _reverting.has(unit_id) or animating:
+			continue
+		if is_instance_valid(node):
+			node.queue_free()
+		_views.erase(unit_id)
+	# 变回动画落定（done）后移除登记，下一轮同步真正回收视图。
+	for unit_id in _reverting.keys():
+		var desc = _views.get(unit_id, null)
+		var node = desc.get("node", null) if desc != null else null
+		if not is_instance_valid(node) or str(node.get("phase")) == "done":
+			_reverting.erase(unit_id)
+
+	_refresh_highlights(board, state)
+
+
+func _play_event(event: Dictionary, board) -> void:
+	var kind := str(event.get("type", ""))
+	var unit_id := str(event.get("caster_id", event.get("unit_id", "")))
+	var view_desc = _views.get(unit_id, null)
+	var node = view_desc.get("node", null) if view_desc != null else null
+	if not is_instance_valid(node):
+		return
+	var combat = _m.get("_combat_visuals")
+	if combat == null:
+		return
+	if kind == "fatian_cast":
+		combat.enqueue_presentation("fatian_cast", func() -> float:
+			if not is_instance_valid(node):
+				return 0.0
+			return node.play_cast()
+		, CAST_ESTIMATE)
+	elif kind == "fatian_revert":
+		# 记录待播变回，动画排队期间视图不被回收；播完在 done 时清理。
+		_reverting[unit_id] = true
+		combat.enqueue_presentation("fatian_revert", func() -> float:
+			if not is_instance_valid(node):
+				_reverting.erase(unit_id)
+				return 0.0
+			return node.play_revert()
+		, REVERT_ESTIMATE)
+
+
+func _ensure_view(board, unit, unit_id: String):
+	var desc = _views.get(unit_id, null)
+	if desc != null and is_instance_valid((desc as Dictionary).get("node", null)):
+		return desc["node"]
+	var node = FormViewScript.new()
+	node.name = "FatianForm"
+	var layer = board.get("_fatian_layer")
+	if not is_instance_valid(layer):
+		layer = board
+	layer.add_child(node)
+	# 法相视图按 3×3 包围盒定位/定尺寸（configure 里设置），用默认左上锚点，
+	# 不能用 FULL_RECT——否则布局时尺寸会被父层覆盖成整块棋盘。
+	_views[unit_id] = {"node": node, "center": Vector2i(-1, -1)}
+	node.play_cast()  # 首次出现先起势（sync 后续事件可能再入队，幂等由 seq 保证）。
+	return node
+
+
+func _refresh_view(view, unit, board) -> void:
+	if not is_instance_valid(view) or not board.has_method("cell_local_rect"):
+		return
+	var center := FatianDataScript.center_of(unit)
+	var cells: Array = []
+	for cell in FatianDataScript.footprint_cells_for(unit):
+		cells.append(board.cell_local_rect(cell))
+	if cells.is_empty():
+		return
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var piece: Dictionary = config.get_piece(str(unit.def_id)) if config != null else {}
+	var texture := PIECE_ART_ASSETS.fatian_texture(piece)
+	var font = _m._kai_font
+	var desc: Dictionary = _views.get(str(unit.battle_unit_id), {})
+	var center_index := 0
+	for i in FatianDataScript.footprint_cells_for(unit):
+		if i == center:
+			center_index = cells.find(board.cell_local_rect(i))
+			break
+	desc["center"] = center
+	_views[str(unit.battle_unit_id)] = desc
+	view.configure(
+		cells, center_index, texture, font,
+		int(unit.hp), int(unit.atk), -1, -1
+	)
+
+
+## 从多个法天象地单位里选出当前应高亮的一个：
+## - 联机按 local_side（客机操作己方），本地/热座按 active_side（当前行动方）；
+## - 没有该侧单位时回退到任一存活形态单位，兼容「只有一个形态单位且属于对方」的场景。
+## 纯函数（只读公开单位 side），供单测直接验证双方共存时的选择。
+static func actionable_fatian_id(unit_ids: Array, state, control_side: String) -> String:
+	var fallback := ""
+	for raw_id in unit_ids:
+		var unit_id := str(raw_id)
+		var unit = state.find_unit(unit_id) if state != null else null
+		if unit == null:
+			continue
+		if str(unit.side) == control_side:
+			return unit_id
+		if fallback == "":
+			fallback = unit_id
+	return fallback
+
+
+## 绿格/攻击格：只对当前可操作方的形态单位生效；半透明金描边不填充、层级令牌之上徽记之下。
+func _refresh_highlights(board, state) -> void:
+	var control_side := str(state.active_side) if state != null else ""
+	if _m != null and bool(_m.get("_online")) and _m._net != null:
+		control_side = str(_m._net.local_side)
+	var caster_id := actionable_fatian_id(_views.keys(), state, control_side)
+	# 高亮层按棋盘公开目标字典直接绘制（绿格/攻击格由移动/攻击手势维护并刷新）。
+	if board.has_method("set_fatian_active_id"):
+		board.set_fatian_active_id(caster_id)
+	_green_cells = []
+	var move = board.get("_move_targets")
+	if caster_id != "" and typeof(move) == TYPE_DICTIONARY and not (move as Dictionary).is_empty():
+		_green_cells = (move as Dictionary).keys()
+	_attack_cells = []
+	var range = board.get("_attack_range_cells")
+	if caster_id != "" and typeof(range) == TYPE_DICTIONARY and not (range as Dictionary).is_empty():
+		_attack_cells = (range as Dictionary).keys()
+	board.refresh_fatian_highlight()
+
+
+func _clear_views() -> void:
+	for key in _views.keys():
+		var node = (_views[key] as Dictionary).get("node", null)
+		if is_instance_valid(node):
+			node.queue_free()
+	_views.clear()

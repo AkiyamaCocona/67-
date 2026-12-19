@@ -42,7 +42,8 @@ ability.monkey_enhance_qishier.name,七十二变,Seventy-Two Transformations
 ability.monkey_enhance_qishier.desc,消耗 3 金与本回合行动：选择棋盘上除自己外的一枚普通棋子（不含英雄、备战席与变身中的棋子），变为其当前状态的复制，持续 3 回合。复制体不参与三合、不视为落盘；变回时只保留变身期间受到的伤害。,
 ability.monkey_enhance_qishier.locked_desc,七十二变（已变身）：正在以「%s」的形态行动，剩余 %d 回合后变回猴哥。变身期间无法再次释放。,
 ability.monkey_enhance_fatiang.name,法天象地,Cosmic Body
-ability.monkey_enhance_fatiang.desc,效果尚未接入。,
+ability.monkey_enhance_fatiang.desc,消耗 3 金与本回合行动：以自身所在格为中心展开 3×3 九宫法相，九格同属一枚棋子并算一枚占用；生命、最大生命与攻击力放大 5 倍（底层面板不变，变回时整数回退）。九格内不可再进入其他棋子或宝器；法相内棋子可普攻与移动，攻击范围扩为以中心为原点的 7×7 去掉自身 3×3 共 40 格（8 向、无视线，嘲讽仍拦普攻、可按稀有度点伤英雄）。再次点击同一按钮可变回 1×1（不耗金、耗行动），落回中心格、释放周围 8 格，变回后可再次展开。展开前置：中心格周围 8 格须可落脚（空格或猴哥可拾取的地面宝器格，先拾取再展开），且未处于七十二变变身；变身中不能展开，展开期间使用七十二变则法相立即消散。三头六臂在法相期间失效、变回后恢复；护罩与法相互斥（展开时已有护罩直接破裂）。,
+ability.monkey_enhance_fatiang.line,法天象地：3 金 + 行动展开 3×3 九宫；面板 ×5、40 格攻击；再点变回 1×1（0 金 + 行动）。,Cosmic Body: 3 gold + action to expand a 3x3 body; x5 panel, 40-cell attacks; click again to revert (0 gold + action).
 ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body
 ability.monkey_enhance_jingang.desc,被动：受到的一切伤害减半（向上取整，最低 1 点）。圣盾与画地为牢护罩优先，罩内伤害为 0 且不触发减半；目涅减伤先减 N，再按本技能减半。普攻（含定海神针真伤）、英雄星级普攻、技能伤害、反伤都吃减半；先减半再判定致命，因此更容易被救命毫毛救下。每次筋斗云只抽当前星级尚未拥有的一项，同名不重复；按当前形态判定，七十二变复制体也能生效，变回恢复。,
 ability.monkey_enhance_haomao.name,救命毫毛,Life-Saving Hair

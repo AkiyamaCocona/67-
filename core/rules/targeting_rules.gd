@@ -8,6 +8,7 @@ extends RefCounted
 ## 宝器可通过 TreasureRules.effective_attack 给有效 rng 加值（形状不变）。
 
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 
 ## 前方 = 朝对手英雄初始位置：player 向上（-1），enemy 向下（+1）。
 const FORWARD_ARC := "forward_arc"
@@ -25,6 +26,10 @@ static func attack_cells(unit, treasures := {}) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if unit == null:
 		return result
+	# 法天象地：8 向切比雪夫 3，40 格 = 7×7 − 自身 3×3（无视线、自身 9 格不阻挡）。
+	var fatian_cells := FatianRulesDataScript.attack_cells_for(unit)
+	if not fatian_cells.is_empty():
+		return fatian_cells
 	var profile: Dictionary = TreasureRulesScript.effective_attack(unit, treasures)
 	var pattern := str(profile.get("attack_pattern", "orthogonal"))
 	var radius := maxi(1, int(profile.get("rng", 1)))
@@ -63,6 +68,8 @@ static func is_in_attack_range(attacker, target, treasures := {}) -> bool:
 static func is_in_attack_range_to_cell(attacker, target_pos: Vector2i, treasures := {}) -> bool:
 	if attacker == null:
 		return false
+	if FatianRulesDataScript.is_active(attacker):
+		return FatianRulesDataScript.in_attack_range(attacker, target_pos)
 	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
 	var pattern := str(profile.get("attack_pattern", "orthogonal"))
 	var radius := maxi(1, int(profile.get("rng", 1)))

@@ -762,7 +762,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 24, "snapshot format 24")
+	assert_eq(int(snapshot.get("format", 0)), 25, "snapshot format 25")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -844,7 +844,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 24, "shield snapshot format 24")
+	assert_eq(int(snapshot.get("format", 0)), 25, "shield snapshot format 25")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1151,7 +1151,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 24, "santou snapshot format 24")
+	assert_eq(int(mid.get("format", 0)), 25, "santou snapshot format 25")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1469,7 +1469,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 24, "immobilize snapshot format 24")
+	assert_eq(int(snapshot.get("format", 0)), 25, "immobilize snapshot format 25")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1641,7 +1641,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 24, "haomao snapshot format 24")
+	assert_eq(int(snapshot.get("format", 0)), 25, "haomao snapshot format 25")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1785,8 +1785,8 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 24, "format 24")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 24 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 25, "format 25")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 25 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
 	assert_eq(
@@ -1796,7 +1796,7 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	)
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 24")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 25")
 	var copied = mirror.find_unit("p_jg")
 	assert_true(copied != null, "unit recreated")
 	if copied != null:
@@ -1824,14 +1824,14 @@ func test_format24_missing_fields_default_and_clear_stale() -> void:
 	state.thorns_events = [{"damage": 1}]
 	var full := SnapshotScript.capture(state)
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 24 fields")
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 25 fields")
 	assert_true(mirror.find_unit("p_jg").status_seal_order.has("jin"), "seeded seal")
 
 	var stripped := full.duplicate(true)
 	_find_unit_info(stripped, "p_jg").erase("status_seal_order")
 	stripped.erase("thorns_seq")
 	stripped.erase("thorns_events")
-	assert_true(SnapshotScript.is_valid(stripped), "missing format 24 fields valid")
+	assert_true(SnapshotScript.is_valid(stripped), "missing format 25 fields valid")
 	assert_true(SnapshotScript.apply(stripped, mirror), "apply stripped snapshot")
 	assert_true(mirror.find_unit("p_jg").status_seal_order.is_empty(), "stale seals cleared")
 	assert_eq(int(mirror.thorns_seq), 0, "stale thorns seq cleared")
@@ -1849,7 +1849,7 @@ func test_format24_invalid_fields_rejected() -> void:
 	state.get_player("player").add_unit(unit)
 	assert_true(state.board.place("p_jg", unit.pos), "place unit")
 	var snapshot := SnapshotScript.capture(state)
-	assert_true(SnapshotScript.is_valid(snapshot), "base format 24 valid")
+	assert_true(SnapshotScript.is_valid(snapshot), "base format 25 valid")
 
 	var bad_seals := snapshot.duplicate(true)
 	_find_unit_info(bad_seals, "p_jg")["status_seal_order"] = {"unknown": 1}
