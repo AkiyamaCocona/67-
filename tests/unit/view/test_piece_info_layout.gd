@@ -202,6 +202,97 @@ func test_trait_row_is_enlarged_without_touching_body_text() -> void:
 	)
 
 
+func test_art_stage_and_token_are_enlarged_with_ratio_preserved() -> void:
+	assert_almost_eq(LAYOUT.PREVIEW, 120.0, 0.01, "preview token edge enlarged 96 to 120")
+	assert_almost_eq(LAYOUT.STAGE, 180.0, 0.01, "art stage edge enlarged 144 to 180")
+	assert_almost_eq(
+		LAYOUT.STAGE / LAYOUT.PREVIEW, 1.5, 0.001,
+		"stage:token stays 1.5 like the old 144:96"
+	)
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_almost_eq(
+		float(Rect2(layout["stage"]).size.x), 180.0, 0.01, "stage uses the enlarged edge"
+	)
+	assert_almost_eq(
+		float(Rect2(layout["preview"]).size.x), 120.0, 0.01, "token uses the enlarged edge"
+	)
+	assert_true(Rect2(layout["stage"]).encloses(Rect2(layout["preview"])), "token stays inside stage")
+
+
+func test_hero_token_enlarged_but_keeps_compact_layout() -> void:
+	var hero_info := _info()
+	hero_info["is_hero"] = true
+	var hero: Dictionary = LAYOUT.compute(
+		_font(), hero_info, Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_almost_eq(
+		float(Rect2(hero["preview"]).size.x), 120.0, 0.01, "hero token matches the enlarged gold frame"
+	)
+	assert_eq(Rect2(hero["stage"]), Rect2(hero["preview"]), "hero keeps stage=preview compact layout")
+
+
+func test_enlarged_art_never_overlaps_text_across_scales() -> void:
+	var info := _info()
+	info["name"] = "墨渊龙将"  # 四字长名，最坏情况
+	for cfg in [
+		{"ui": 0.768, "screen": Vector2(1366, 768)},
+		{"ui": 1.0, "screen": Vector2(1600, 1000)},
+		{"ui": 1.6, "screen": Vector2(2560, 1440)},
+		{"ui": 2.2, "screen": Vector2(2560, 1440)},
+	]:
+		var ui: float = cfg["ui"]
+		var screen: Vector2 = cfg["screen"]
+		var s: float = LAYOUT.scale_for(ui)
+		var layout: Dictionary = LAYOUT.compute(
+			_font(), info, Rect2(100, 100, 80, 80), screen, ui
+		)
+		var stage: Rect2 = layout["stage"]
+		var inner_right: float = float(layout["box"].x) - float(layout["pad"])
+		var label: String = "ui=%f" % ui
+		# 姓名列整段落在面板右内边距内，不被加大的舞台挤出。
+		var name_w: float = _font().get_string_size(
+			"墨渊龙将", HORIZONTAL_ALIGNMENT_LEFT, -1, LAYOUT.name_font_size(s)
+		).x
+		assert_le(
+			float(layout["name_pos"].x) + name_w, inner_right,
+			"name clears the panel right edge at " + label
+		)
+		# 稀有度菱形（含最右一枚半径）不越过面板右内边距。
+		var rarity_right: float = float(layout["rarity_center"].x) \
+			+ 8.4 * s * 2.0 + 3.4 * s
+		assert_le(rarity_right, inner_right, "rarity pips clear the panel at " + label)
+		# 分隔线在整块舞台下方，大图不压属性栏；面板本身不越屏。
+		assert_ge(float(layout["divider"]), stage.end.y, "divider below the stage at " + label)
+		assert_le(float(layout["box"].x), screen.x, "panel fits the screen width at " + label)
+		var chips: Array = layout["chips"]
+		for chip in chips:
+			assert_ge(
+				float(chip["rect"].position.y), stage.end.y,
+				"stat chips stay below the stage at " + label
+			)
+
+
+func test_panel_width_unchanged_and_art_hugs_the_frame() -> void:
+	assert_almost_eq(LAYOUT.WIDTH, 296.0, 0.01, "panel base width restored")
+	assert_almost_eq(LAYOUT.MAX_WIDTH, 400.0, 0.01, "panel max width restored")
+	assert_almost_eq(LAYOUT.ART_INSET, 8.0, 0.01, "art inset nudged right 4 to 8")
+	assert_almost_eq(LAYOUT.PREVIEW_GAP, 4.0, 0.01, "preview gap tightened 6 to 4 to make room")
+	var layout: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0
+	)
+	assert_almost_eq(float(layout["box"].x), 296.0, 0.01, "panel width stays 296 at ui=1")
+	var stage: Rect2 = layout["stage"]
+	assert_almost_eq(stage.position.x, 8.0, 0.01, "art block left edge shifted right 4px")
+	assert_almost_eq(stage.end.x, 188.0, 0.01, "art block right edge shifted right 8px")
+	assert_gt(float(layout["pad"]), stage.position.x, "art inset < text padding")
+	var small: Dictionary = LAYOUT.compute(
+		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1366, 768), 0.768
+	)
+	assert_almost_eq(float(small["box"].x), 250.0, 0.01, "1366 panel width stays at the 250 floor")
+
+
 func test_jingang_passive_line_merges_with_other_state_lines() -> void:
 	var info := _info()
 	info["passive_line"] = "三头六臂 · 被动：移动 1 次、普攻 1 次"

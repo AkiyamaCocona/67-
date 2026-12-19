@@ -7,11 +7,17 @@ const WIDTH := 296.0
 const MIN_WIDTH := 250.0
 const MAX_WIDTH := 400.0
 const PAD := 14.0
-const PREVIEW := 96.0
-## 普通棋子的「立绘舞台」边长：介绍框大图可溢出座位边框，但不越过舞台矩形，
-## 避免压住右侧姓名/稀有度与下方分隔线、数值栏。
-const STAGE := 144.0
-const PREVIEW_GAP := 14.0
+## 立绘整体到框边的左/上内边距，小于文字侧的 PAD(14)。用户反馈「整体往右
+## 移动一点点」后由 4 提到 8（左缘右移 4px、右缘右移 8px），图片尺寸不变，
+## 面板宽度保持不变。
+const ART_INSET := 8.0
+## 普通棋子预览令牌（金框）边长；英雄紧凑布局也用同一尺寸保持一致。
+const PREVIEW := 120.0
+## 普通棋子的「立绘舞台」边长：介绍框大图可溢出座位边框，但不越过舞台矩形。
+## 舞台:令牌 = 180:120 = 1.5，与原 144:96 = 1.5 同比例，二者同步等比放大。
+const STAGE := 180.0
+## 舞台右缘到姓名列的距离：配合 ART_INSET 右移由 6 收到 4，给整体右移让位（原 14）。
+const PREVIEW_GAP := 4.0
 const HEADER_EXTRA := 10.0
 const CHIP_H := 26.0
 const CHIP_GAP := 6.0
@@ -69,6 +75,7 @@ static func compute(
 	ui: float
 ) -> Dictionary:
 	var s := scale_for(ui)
+	# 面板宽度恢复原公式：不随图片内容加宽。
 	var available_w := maxf(MIN_WIDTH, screen.x - MARGIN * s * 2.0)
 	var width := clampf(WIDTH * s, MIN_WIDTH, minf(MAX_WIDTH, available_w))
 	var pad := PAD * s
@@ -76,21 +83,37 @@ static func compute(
 	var body := body_font_size(s)
 	var is_hero := bool(info.get("is_hero", false))
 
-	var preview_size := Vector2(PREVIEW * s, PREVIEW * s)
+	# 图片统一缩放：正常 ui 等于 s；面板宽度不变，高 ui 下按右侧文字的实测
+	# 宽度收缩图片，避免挤掉姓名/稀有度或溢出面板（只缩图片，不加宽面板）。
+	var art_scale := s
+	var name_w := font.get_string_size(
+		str(info.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, name_font_size(s)
+	).x
+	var label_w := font.get_string_size(
+		"稀有度", HORIZONTAL_ALIGNMENT_LEFT, -1, meta_font_size(s)
+	).x
+	var text_w := maxf(name_w, label_w + 32.2 * s)
+	var max_stage := width - pad - ART_INSET * s - PREVIEW_GAP * s - text_w - 2.0 * s
+	if STAGE * art_scale > max_stage:
+		art_scale = maxf(0.5, max_stage / STAGE)
+	var stage_s := STAGE * art_scale
+	var preview_size := Vector2(PREVIEW * art_scale, PREVIEW * art_scale)
+	var art_origin := Vector2(ART_INSET * art_scale, ART_INSET * art_scale)
+
 	var preview: Rect2
 	var stage: Rect2
 	if is_hero:
-		# 英雄暂不走外部图片计划：保持原 96 座位与紧凑头部。
-		preview = Rect2(Vector2(pad, pad), preview_size)
+		# 英雄保持紧凑结构（舞台 = 预览座位、不走外部人物大图），但令牌金框
+		# 随 PREVIEW 常量一并放大，与普通棋子的金框观感一致。
+		preview = Rect2(art_origin, preview_size)
 		stage = preview
 	else:
-		var stage_size := STAGE * s
-		stage = Rect2(Vector2(pad, pad), Vector2(stage_size, stage_size))
+		stage = Rect2(art_origin, Vector2(stage_s, stage_s))
 		preview = Rect2(
 			stage.position + (stage.size - preview_size) * 0.5,
 			preview_size
 		)
-	var name_pos := Vector2(stage.end.x + PREVIEW_GAP * s, pad + 26.0 * s)
+	var name_pos := Vector2(stage.end.x + PREVIEW_GAP * art_scale, pad + 26.0 * s)
 	var meta_pos := Vector2(name_pos.x, pad + 50.0 * s)
 	# 稀有度行：普通棋子先写「稀有度」标签，菱形点排在标签之后，远离左侧大图；
 	# 英雄没有标签，保持原来的「英」字朱印位置。

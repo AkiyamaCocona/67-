@@ -202,6 +202,15 @@ func _run() -> void:
 	if not main._piece_info._preview_full.visible:
 		_fail("monkey_king should use the full image")
 		return
+	# 放大后：立绘舞台（大图）明显大于令牌金框，二者保持 180:120 = 1.5 比例。
+	var stage_size: Vector2 = main._piece_info._preview_full.size
+	var token_size: Vector2 = main._piece_info._preview_piece.size
+	if stage_size.x <= token_size.x:
+		_fail("enlarged art stage must be larger than the token seat")
+		return
+	if absf(stage_size.x / token_size.x - 1.5) > 0.02:
+		_fail("art stage:token ratio should stay 1.5, got %f" % (stage_size.x / token_size.x))
+		return
 	# 大图 + 有词条时不复现印章：预览 PieceView 的 keywords 保持空，且无覆盖层节点。
 	if not main._piece_info._preview_piece.keywords.is_empty():
 		_fail("piece info preview must not carry keyword stamps even with a full image")
