@@ -82,6 +82,7 @@ func sync(state) -> void:
 		return
 	if state != _bound_state:
 		_clear_views()
+		_reverting.clear()
 		_bound_state = state
 		_last_seq = 0
 
@@ -112,30 +113,26 @@ func sync(state) -> void:
 			continue
 		_play_event(event, board)
 
-	# 已退出形态：变回动画未播完时保留视图，队列转空闲后的 _sync_all 统一清理。
+	# 视图对账：只保留仍 active 的单位与变回动画尚未落定的单位。
+	# 一旦 phase=done，立即在本轮回收三视图（大图/徽记/边框），
+	# 不再等下一轮 sync——否则变回 1×1 后边框/HP/ATK/关键词会残留（用户 2026-12-20 反馈）。
 	for unit_id in _views.keys():
 		if active_ids.has(unit_id):
 			continue
-		var node = (_views[unit_id] as Dictionary).get("node", null)
+		var desc := _views[unit_id] as Dictionary
+		var node = desc.get("node", null)
 		var animating: bool = is_instance_valid(node) and node.has_method("is_animating") \
 			and bool(node.is_animating())
-		if _reverting.has(unit_id) or animating:
+		var revert_pending: bool = _reverting.has(unit_id) \
+			and is_instance_valid(node) and str(node.get("phase")) != "done"
+		if animating or revert_pending:
 			continue
-		if is_instance_valid(node):
-			node.queue_free()
-		var badge = (_views[unit_id] as Dictionary).get("badge", null)
-		if is_instance_valid(badge):
-			badge.queue_free()
-		var frame = (_views[unit_id] as Dictionary).get("frame", null)
-		if is_instance_valid(frame):
-			frame.queue_free()
+		for view_key in ["node", "badge", "frame"]:
+			var view = desc.get(view_key, null)
+			if is_instance_valid(view):
+				view.queue_free()
 		_views.erase(unit_id)
-	# 变回动画落定（done）后移除登记，下一轮同步真正回收视图。
-	for unit_id in _reverting.keys():
-		var desc = _views.get(unit_id, null)
-		var node = desc.get("node", null) if desc != null else null
-		if not is_instance_valid(node) or str(node.get("phase")) == "done":
-			_reverting.erase(unit_id)
+		_reverting.erase(unit_id)
 
 	_refresh_highlights(board, state)
 
@@ -182,6 +179,8 @@ func _ensure_view(board, unit, unit_id: String):
 	var frame = FrameViewScript.new()
 	frame.name = "FatianFrame"
 	frame.z_index = ArtScript.Z_HIGHLIGHT
+	# 变回 1×1 时由 FormView 统一隐藏/恢复徽记层与外边框，避免残留。
+	node.bind_overlays(badge, frame)
 	var layer = board.get("_fatian_layer")
 	if not is_instance_valid(layer):
 		layer = board
@@ -275,7 +274,13 @@ func _refresh_highlights(board, state) -> void:
 	var control_side := str(state.active_side) if state != null else ""
 	if _m != null and bool(_m.get("_online")) and _m._net != null:
 		control_side = str(_m._net.local_side)
-	var caster_id := actionable_fatian_id(_views.keys(), state, control_side)
+	# 变回中的单位已不是法天象地：不能继续驱动绿格/攻击格，否则 1×1 时仍残留高亮。
+	var active_view_ids: Array = []
+	for unit_id in _views.keys():
+		var unit = state.find_unit(unit_id) if state != null else null
+		if unit != null and FatianDataScript.is_active(unit):
+			active_view_ids.append(unit_id)
+	var caster_id := actionable_fatian_id(active_view_ids, state, control_side)
 	# 高亮层按棋盘公开目标字典直接绘制（绿格/攻击格由移动/攻击手势维护并刷新）。
 	if board.has_method("set_fatian_active_id"):
 		board.set_fatian_active_id(caster_id)

@@ -76,6 +76,32 @@ func test_revert_reverse_timeline() -> void:
 	view.free()
 
 
+func test_revert_hides_badge_and_frame_overlays() -> void:
+	# 变回 1×1 后，3×3 边框与中心 HP/ATK/关键词徽记必须同整块法相一起隐藏；
+	# 同单位再次展开应恢复显隐（2026-12-20 残留 bug 回归）。
+	var view := FormView.new()
+	view.configure(_nine_cells(), 4, null, null, 60, 60)
+	var badge := BadgeView.new()
+	badge.configure(_nine_cells(), 4, null, {})
+	var frame := Control.new()
+	view.bind_overlays(badge, frame)
+	view.play_cast()
+	assert_true(badge.visible and frame.visible, "展开时徽记/边框应可见")
+	view.advance(2.5)
+	view.play_revert()
+	assert_true(badge.visible and frame.visible, "变回动画中徽记/边框仍应可见")
+	view.advance(0.95)
+	assert_eq(str(view.get("phase")), "done")
+	assert_false(view.visible, "变回后整块法相应隐藏")
+	assert_false(badge.visible, "变回后中心徽记（HP/ATK/关键词）必须隐藏")
+	assert_false(frame.visible, "变回后 3×3 外边框必须隐藏")
+	view.play_cast()
+	assert_true(badge.visible and frame.visible, "再次展开应恢复徽记/边框显隐")
+	view.free()
+	badge.free()
+	frame.free()
+
+
 func test_path_budgets() -> void:
 	var view := FormView.new()
 	view.configure(_nine_cells(), 4, null, null, 60, 60)

@@ -386,6 +386,31 @@ func _run() -> void:
 	if view.get("phase") != "done":
 		_fail("revert should finish at 0.9s")
 		return
+	# 变回 1×1 后：整块法相 + 3×3 边框 + 中心 HP/ATK/关键词徽记必须一起消失
+	# （用户 2026-12-20 反馈：边框/攻击力生命值/关键词残留）。
+	var badge_after = _find_badge(layer)
+	var frame_after = _find_frame(layer)
+	if is_instance_valid(view) and bool(view.get("visible")):
+		_fail("fatian form must be hidden after revert")
+		return
+	if is_instance_valid(badge_after) and bool(badge_after.get("visible")):
+		_fail("center HP/ATK/keyword badges must be hidden after revert")
+		return
+	if is_instance_valid(frame_after) and bool(frame_after.get("visible")):
+		_fail("3x3 footprint frame must be hidden after revert")
+		return
+	if str(board.get("_fatian_active_id")) != "":
+		_fail("revert must clear fatian active id (green/attack cells would linger)")
+		return
+	# 对账后三视图应立即回收，不再等下一轮 sync。
+	main._sync_all()
+	await process_frame
+	if not main._fatian_visuals._views.is_empty():
+		_fail("fatian views must be reclaimed on the sync after revert settles")
+		return
+	if is_instance_valid(form) or is_instance_valid(badge_after) or is_instance_valid(frame_after):
+		_fail("fatian form/badge/frame nodes must be freed after revert settles")
+		return
 
 	# --- 6) reset 静默清理 ---
 	main._combat_visuals.reset()

@@ -40,6 +40,11 @@ var _rune_points: PackedVector2Array = PackedVector2Array()
 var _thunder_points: Array = []
 var _flash_points: PackedVector2Array = PackedVector2Array()
 
+## 中心徽记层 / 3×3 外边框：法相是整块大图 + 两个独立视图叠加而成的。
+## 变回 1×1（phase=done）时必须一起隐藏，否则边框/HP/ATK/关键词印章残留（用户 2026-12-20 反馈）。
+var _badge = null
+var _frame = null
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -76,6 +81,27 @@ func configure(
 	queue_redraw()
 
 
+## 绑定同单位的徽记层与外边框（_revert 落定时一并隐藏，_cast 时一并恢复）。
+func bind_overlays(badge, frame) -> void:
+	_badge = badge
+	_frame = frame
+
+
+## 与整块法相同显隐，避免变回后边框/HP/ATK/关键词仍覆盖 1×1 普通棋子。
+func _set_overlays_visible(value: bool) -> void:
+	if is_instance_valid(_badge):
+		_badge.visible = value
+		if not value:
+			_badge.queue_redraw()
+	if is_instance_valid(_frame):
+		_frame.visible = value
+		# 边框在 active 态会逐帧呼吸；隐藏时一并停帧，恢复显隐时由其 _draw 重新决定。
+		if not value:
+			_frame.set_process(false)
+		else:
+			_frame.queue_redraw()
+
+
 ## 配置纹理（状态同步时贴图可能晚到）。
 func set_texture(texture: Texture2D) -> void:
 	_texture = texture
@@ -96,6 +122,8 @@ func play_cast() -> float:
 	elapsed = 0.0
 	visible = true
 	visible_form = true
+	# 同单位再次展开时复用视图：恢复边框/徽记层显隐（上次变回已隐藏）。
+	_set_overlays_visible(true)
 	_precompute_paths()
 	_refresh_process()
 	queue_redraw()
@@ -133,6 +161,9 @@ func advance(delta: float) -> void:
 			elapsed = REVERT_TIME
 			phase = "done"
 			visible = false
+			# 变回落定：边框/HP/ATK/关键词印章是独立视图，必须同整块法相一起隐藏，
+			# 否则变回 1×1 后仍覆盖普通棋子（用户 2026-12-20 反馈）。
+			_set_overlays_visible(false)
 	# active 为静态落定态：不推进时间、不逐帧呼吸（0040）；仅保留 transition 的 queue_redraw。
 	_refresh_process()
 	queue_redraw()
