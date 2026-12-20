@@ -566,12 +566,21 @@ func current_skill_entries() -> Array:
 	return []
 
 
-## 技能主所在的屏幕矩形：英雄取所在格，普通棋子取单位格。
+## 技能主所在的屏幕矩形：英雄取所在格，普通棋子按 footprint 包围盒（多格单位如法天象地
+## 3×3 不再让技能栏 / 宝器栏从中心单格展开压住大图）；单格单位回退原 unit.pos 单格，零回归。
 func actor_global_rect(unit) -> Rect2:
 	if not is_instance_valid(_m._board) or unit == null:
 		return Rect2()
 	if _m._skill_actor_kind == "hero":
 		return _m._board.cell_global_rect(_m._board.hero_cell(_m._skill_side))
+	var state = _m._current_match_state()
+	var cells: Array = (
+		state.board.footprint_of(str(unit.get("battle_unit_id"))) if state != null else []
+	)
+	if not cells.is_empty():
+		var box: Rect2 = _m._board.footprint_global_rect(cells)
+		if box.size.x > 0.0 and box.size.y > 0.0:
+			return box
 	return _m._board.cell_global_rect(unit.pos)
 
 

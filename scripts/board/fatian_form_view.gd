@@ -1,15 +1,10 @@
 extends Control
 
-## 法天象地整块法相视图（2026-12-19 定稿 decisions/0039 §11）：
-## - 一整块跨 3×3 的法相（不是 9 个小猴），外部图 fatian.png cover 铺九宫（缺图回退猴哥
-##   现有 token/full，由 PieceArtAssets.fatian_texture 提供）；
-## - 切换动画 2.4s 四段 + 变回 0.9s 反向；进程驱动（advance / _process，不依赖 Tween）；
-##   符文/雷纹/金光点路径预计算（性能预算：金光点 ≤24 / 符文 ≤12 / 云雷 ≤8 / 墨浪 ≤2）；
-## - 中心格 HP/ATK / 状态印章 / 关键词印章由独立徽记层（FatianBadgeView）绘制，
-##   本视图只画整块法相与动画特效；180° 只翻格位、图案文字不旋转。
-## - 落定后常驻呼吸光已去掉（decisions/0040）：第 4 段一次性 ramp + 四角云纹保留在 cast/revert
-##   动画内，active 只画静态法相，不再逐帧 sin / queue_redraw。
-## 纯表现：不读规则、不改状态、不拦截输入。
+## 法天象地整块法相视图（decisions/0039 §11 / 0040）：一整块跨 3×3 法相（fatian.png cover 铺九宫，
+## 缺图回退猴哥 token/full）；2.4s 四段切换 + 0.9s 变回，进程驱动；符文/雷纹/金光点路径预计算。
+## 中心 HP/ATK + 状态/关键词印章由独立徽记层（FatianBadgeView）绘制，本视图只画整块法相与特效；
+## 落定后不常驻呼吸光（第 4 段一次性 ramp + 四角云纹保留在 cast/revert）。
+## 纯表现：不读规则、不改状态、不拦输入；180° 只翻格位、图案文字不旋转。
 
 const ART := preload("res://scripts/art/fatian_art.gd")
 const PIECE_ART_ASSETS := preload("res://scripts/art/piece_art_assets.gd")
@@ -22,7 +17,6 @@ const P3_END := 1.75
 ## 极轻震 ≤2px（只在第 3 段涟漪隆起时）。
 const SHAKE_MAX := 2.0
 
-## hidden / cast / active / revert / done
 var phase := "hidden"
 var elapsed := 0.0
 var visible_form := true
@@ -32,6 +26,7 @@ var _center_index := 0
 var _texture: Texture2D = null
 var _font: Font = null
 var _hp := 0
+var _max_hp := 0
 var _atk := 0
 var _base_hp := -1
 var _base_atk := -1
@@ -40,8 +35,7 @@ var _rune_points: PackedVector2Array = PackedVector2Array()
 var _thunder_points: Array = []
 var _flash_points: PackedVector2Array = PackedVector2Array()
 
-## 中心徽记层 / 3×3 外边框：法相是整块大图 + 两个独立视图叠加而成的。
-## 变回 1×1（phase=done）时必须一起隐藏，否则边框/HP/ATK/关键词印章残留（用户 2026-12-20 反馈）。
+## 徽记层 / 3×3 外边框：变回 1×1（phase=done）时同整块法相一起隐藏，避免残留。
 var _badge = null
 var _frame = null
 
@@ -55,7 +49,7 @@ func _ready() -> void:
 ## cells 为 9 个格在本层坐标系下的矩形（中心格在 center_index）；视图铺满其包围盒。
 func configure(
 	cells: Array, center_index: int, texture: Texture2D, font: Font,
-	hp: int, atk: int, base_hp := -1, base_atk := -1
+	hp: int, atk: int, base_hp := -1, base_atk := -1, max_hp := -1
 ) -> void:
 	var box := Rect2()
 	for i in cells.size():
@@ -77,6 +71,7 @@ func configure(
 	_atk = atk
 	_base_hp = base_hp
 	_base_atk = base_atk
+	_max_hp = maxi(1, max_hp) if max_hp > 0 else maxi(1, hp)
 	_precompute_paths()
 	queue_redraw()
 
@@ -102,18 +97,18 @@ func _set_overlays_visible(value: bool) -> void:
 			_frame.queue_redraw()
 
 
-## 配置纹理（状态同步时贴图可能晚到）。
 func set_texture(texture: Texture2D) -> void:
 	_texture = texture
 	queue_redraw()
 
 
 ## 状态同步刷新中心徽记数值（不打断动画）。
-func set_stats(hp: int, atk: int, base_hp := -1, base_atk := -1) -> void:
+func set_stats(hp: int, atk: int, base_hp := -1, base_atk := -1, max_hp := -1) -> void:
 	_hp = hp
 	_atk = atk
 	_base_hp = base_hp
 	_base_atk = base_atk
+	_max_hp = maxi(1, max_hp) if max_hp > 0 else maxi(1, hp)
 	queue_redraw()
 
 
@@ -148,7 +143,6 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 
-## 逐帧推进（公开供测试/外部驱动）。
 func advance(delta: float) -> void:
 	if phase == "cast":
 		elapsed += delta
@@ -255,8 +249,7 @@ func _revert_params(t: float) -> Array:
 	return [1.0 - k, lerpf(1.0, 0.60, k)]
 
 
-## 四段实际绘制：符文/墨浪 → 法相虚影+经文云雷 → 金砖莲台 → 爆闪+描金云纹+一次性 ramp。
-## 不绘制任何「法」字（2026-12-20 第二轮用户确认删除程序绘制的字）。
+## 四段绘制：符文/墨浪 → 法相虚影+经文云雷 → 金砖莲台 → 爆闪+描金云纹+一次性 ramp；不画「法」字。
 func _draw_form(form_rect: Rect2, alpha: float, scale: float, t: float) -> void:
 	if phase == "cast" or phase == "revert":
 		_draw_phase_runes(t, alpha)

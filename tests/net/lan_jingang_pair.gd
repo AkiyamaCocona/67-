@@ -470,7 +470,7 @@ func _start_flow() -> void:
 
 func _on_attack_visual(
 	attacker_id: String, target_id: String, damage: int, _ranged: bool, _bonus: int,
-	attack_fx: String, true_damage: bool
+	attack_fx: String, true_damage: bool, _target_cell: Vector2i = Vector2i(-1, -1)
 ) -> void:
 	_client_attack_visuals.append({
 		"attacker": attacker_id,

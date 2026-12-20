@@ -37,6 +37,9 @@ class BeforeUnit:
 
 
 var _f = null
+## 客机已回放到的公开攻击事件序号（从原始快照 dict 读取，与镜像 state 无关）。
+## 重赛首帧按新快照 seq 重置，避免旧局序号压住新局。
+var _attack_seq_seen := 0
 
 
 ## flow 是 online_turn_flow.gd 实例。
@@ -90,6 +93,9 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var immobilize_seq_before := int(state.immobilize_seq)
 	# format 25 公开法天象地事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var fatian_seq_before := _snapshot_seq(state, "fatian_seq")
+	# format 27 公开攻击事件：直接从房主快照 dict 读取（事件权威，与镜像 state 无关）；
+	# 旧快照（26）/未落地字段缺省为 0，不报错、不回放，回退 HP 差反推（中心格）现状。
+	var attack_seq_before := _attack_seq_seen
 	# format 24 公开反伤事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var thorns_seq_before := _snapshot_seq(state, "thorns_seq")
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
@@ -149,20 +155,39 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 
 	# 先反推并播放攻击动画，再 _refresh()；否则死亡普通棋子的视图会先被移除，
 	# 弹道/伤害数字就找不到命中位置。
+	#
+	# format 27：房主为每次攻击命令写一条公开事件 {attacker_id,target_id,target_cell}，
+	# 客机只在 attack_seq 增长时按事件逐条回放，命中格 = 事件携带的 footprint 格
+	# （玩家点的那一格，全程保真，不抹成中心/最近格）。伤害等表现信息事件不带，
+	# 仍走 HP 差反推（_infer_attack_visual）取得，不与事件重复推断、不本地执行规则。
+	# format 26 / 旧快照无 attack_seq / attack_events → 回退 HP 差反推，target_cell
+	# 传哨兵 Vector2i(-1,-1)，表现层按单位中心格播放（现状）。
+	var attack_seq_after := _snapshot_seq(snapshot, "attack_seq")
+	var attack_events: Array = []
+	if not suppress_visual and attack_seq_after > attack_seq_before:
+		var raw_events = snapshot.get("attack_events")
+		attack_events = raw_events if typeof(raw_events) == TYPE_ARRAY else []
+	# 追平已回放序号：重赛首帧按新快照 seq 重置；否则取较大值防止重复快照重播。
+	_attack_seq_seen = attack_seq_after if suppress_visual else maxi(_attack_seq_seen, attack_seq_after)
+
 	if not suppress_visual and not ability_played:
-		var inferred := _infer_attack_visual(state, units_before, acted_before)
-		if not inferred.is_empty():
-			_f.last_client_attack_immune_units = \
-				(inferred.get("shield_immune", []) as Array).duplicate()
-			_f.attack_visual_requested.emit(
-				str(inferred.get("attacker", "")),
-				str(inferred.get("target", "")),
-				int(inferred.get("damage", 0)),
-				bool(inferred.get("ranged", false)),
-				int(inferred.get("huoyan_bonus", 0)),
-				str(inferred.get("attack_fx", "")),
-				bool(inferred.get("true_damage", false))
-			)
+		var primary_cell := Vector2i(-1, -1)
+		if not attack_events.is_empty() and typeof(attack_events[0]) == TYPE_DICTIONARY:
+			primary_cell = _event_target_cell(attack_events[0])
+		# 攻击多格单位（法天象地 3×3）时，射程按玩家点的 footprint 格判定，
+		# 反推也用同一格，否则攻击者够得到点击格却够不到单位中心 → 伤害反推失败。
+		var inferred := _infer_attack_visual(state, units_before, acted_before, primary_cell)
+		if not attack_events.is_empty():
+			for raw in attack_events:
+				if typeof(raw) != TYPE_DICTIONARY:
+					continue
+				var event: Dictionary = raw
+				var per_event := inferred.duplicate()
+				per_event["attacker"] = str(event.get("attacker_id", inferred.get("attacker", "")))
+				per_event["target"] = str(event.get("target_id", inferred.get("target", "")))
+				_emit_attack_visual(per_event, _event_target_cell(event))
+		elif not inferred.is_empty():
+			_emit_attack_visual(inferred, Vector2i(-1, -1))
 
 	# format 24 反伤（含金刚不坏减半）：按 seq 增长逐条分发公开事件，排在攻击表现之后。
 	# 每次攻击最多产出一条反伤事件、随快照按 seq 逐条到达客机（不按 unit_id 去重）；
@@ -186,7 +211,43 @@ func _snapshot_seq(state, field: String) -> int:
 	return int(raw) if raw != null else 0
 
 
-func _infer_attack_visual(state, units_before: Dictionary, acted_before: Dictionary) -> Dictionary:
+## 一条攻击表现的分发：最后一层 target_cell 是玩家点的 footprint 格（Vector2i），
+## 哨兵由表现层回退到单位中心格。伤害等字段由 HP 差反推得到，事件不改规则结果。
+func _emit_attack_visual(inferred: Dictionary, target_cell: Vector2i) -> void:
+	_f.last_client_attack_immune_units = \
+		(inferred.get("shield_immune", []) as Array).duplicate()
+	_f.attack_visual_requested.emit(
+		str(inferred.get("attacker", "")),
+		str(inferred.get("target", "")),
+		int(inferred.get("damage", 0)),
+		bool(inferred.get("ranged", false)),
+		int(inferred.get("huoyan_bonus", 0)),
+		str(inferred.get("attack_fx", "")),
+		bool(inferred.get("true_damage", false)),
+		target_cell
+	)
+
+
+## 公开攻击事件的 target_cell（{"col":int,"row":int}）→ Vector2i。
+## 缺字段 / 非法形状回退哨兵，表现层按单位中心格播放（兼容旧事件）。
+func _event_target_cell(event: Dictionary) -> Vector2i:
+	var raw = event.get("target_cell", null)
+	if typeof(raw) != TYPE_DICTIONARY:
+		return Vector2i(-1, -1)
+	var cell: Dictionary = raw
+	var col = cell.get("col", null)
+	var row = cell.get("row", null)
+	if typeof(col) != TYPE_INT and typeof(col) != TYPE_FLOAT:
+		return Vector2i(-1, -1)
+	if typeof(row) != TYPE_INT and typeof(row) != TYPE_FLOAT:
+		return Vector2i(-1, -1)
+	return Vector2i(int(col), int(row))
+
+
+func _infer_attack_visual(
+	state, units_before: Dictionary, acted_before: Dictionary,
+	target_cell := Vector2i(-1, -1)
+) -> Dictionary:
 	var treasures: Dictionary = _f.director.treasures if _f != null and _f.director != null else {}
 	var live_ids: Dictionary = {}
 	for attacker in state.get_units():
@@ -197,7 +258,7 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 		if not _attacked_this_snapshot(attacker, live_id, units_before, acted_before):
 			continue
 		var inferred := _infer_attack_from(
-			attacker, live_id, state, units_before, treasures, false
+			attacker, live_id, state, units_before, treasures, false, target_cell
 		)
 		if not inferred.is_empty():
 			return inferred
@@ -212,7 +273,7 @@ func _infer_attack_visual(state, units_before: Dictionary, acted_before: Diction
 			continue
 		var proxy = _before_unit(attacker_id, before_info)
 		var inferred := _infer_attack_from(
-			proxy, attacker_id, state, units_before, treasures, true
+			proxy, attacker_id, state, units_before, treasures, true, target_cell
 		)
 		if not inferred.is_empty():
 			return inferred
@@ -235,7 +296,7 @@ func _attacked_this_snapshot(
 ## 避免把同时消失的目标误当初攻击者反向配对。
 func _infer_attack_from(
 	attacker, attacker_id: String, state, units_before: Dictionary, treasures: Dictionary,
-	require_live_target: bool
+	require_live_target: bool, target_cell := Vector2i(-1, -1)
 ) -> Dictionary:
 	var attacker_info: Dictionary = units_before.get(attacker_id, {})
 	for target_id in units_before:
@@ -251,7 +312,10 @@ func _infer_attack_from(
 		var after_hp := int(after.hp) if after != null else 0
 		if after != null and after_hp >= before_hp:
 			continue
-		var target_pos: Vector2i = target_info.get("pos", Vector2i.ZERO)
+		# 多格单位（法天象地）：公开事件给了玩家点的 footprint 格，射程按该格判；
+		# 缺省哨兵时退回单位中心格（旧行为）。
+		var target_pos: Vector2i = target_cell if target_cell != Vector2i(-1, -1) \
+			else target_info.get("pos", Vector2i.ZERO)
 		if not TargetingRulesScript.is_in_attack_range_to_cell(attacker, target_pos, treasures):
 			continue
 		var damage := maxi(0, before_hp - maxi(0, after_hp))

@@ -33,6 +33,9 @@ var _last_haomao_seq := 0
 var _last_haomao_key := ""
 ## 战斗表现队列：攻击/技能/火眼金睛串行播放，避免动画重叠与数值乱序。
 var _queue = null
+## 本地/房主刚提交的攻击指定格：unit_attacked 信号未带 target_cell 时兜底，
+## 保证命中特效落在玩家点击的 footprint 格；提交失败立即清掉，不污染下一次攻击。
+var _pending_attack_cell := Vector2i(-1, -1)
 
 
 ## main 是 main.gd 实例；棋盘、备战席与各流程都借用它。
@@ -230,13 +233,18 @@ func on_unit_attacked(
 	huoyan_bonus := 0,
 	true_damage := false,
 	_damage_cut := 0,
-	attack_fx := ""
+	attack_fx := "",
+	target_cell = Vector2i(-1, -1)
 ) -> void:
 	_m._cancel_result_wait()
 	var immune_units: Array = _current_immune_units()
+	var cell := _public_cell(target_cell)
+	if cell == Vector2i(-1, -1):
+		cell = _pending_attack_cell
+	_pending_attack_cell = Vector2i(-1, -1)
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, _target_hp, huoyan_bonus,
-		true_damage, attack_fx, immune_units
+		true_damage, attack_fx, immune_units, cell
 	)
 	_m._sync_all()
 
@@ -270,7 +278,8 @@ func on_client_attack_visual(
 	ranged: bool,
 	huoyan_bonus := 0,
 	attack_fx := "",
-	true_damage := false
+	true_damage := false,
+	target_cell = Vector2i(-1, -1)
 ) -> void:
 	_m._cancel_result_wait()
 	var target_hp := -1
@@ -289,7 +298,7 @@ func on_client_attack_visual(
 		online_flow.last_client_attack_immune_units = []
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
-		true_damage, attack_fx, immune_units
+		true_damage, attack_fx, immune_units, _public_cell(target_cell)
 	)
 	_m._sync_all()
 
@@ -331,7 +340,8 @@ func _enqueue_attack(
 	huoyan_bonus: int,
 	true_damage := false,
 	attack_fx := "",
-	shield_immune: Array = []
+	shield_immune: Array = [],
+	target_cell := Vector2i(-1, -1)
 ) -> void:
 	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
 	if hold:
@@ -344,6 +354,10 @@ func _enqueue_attack(
 		if not is_instance_valid(_m._board):
 			return 0.0
 		var duration: float = 0.0
+		# 命中格只经 board 的 meta 传给 FX 层（不改 board.play_attack 签名），
+		# 哨兵时不设，旧路径与假棋盘保持完全一致；board_combat_fx 读后立即清除。
+		if target_cell != Vector2i(-1, -1):
+			_m._board.set_meta("attack_target_cell", target_cell)
 		# 兼容旧测试假棋盘：无免疫时保持原 8 参调用。
 		if immune.is_empty():
 			duration = _m._board.play_attack(
@@ -461,7 +475,7 @@ func on_haomao_rescue(event: Dictionary, seq: int) -> void:
 	var unit_id := str(event.get("unit_id", ""))
 	if unit_id == "":
 		return
-	var from_cell := _haomao_cell(event.get("from_cell"))
+	var from_cell := _public_cell(event.get("from_cell"))
 	if from_cell == Vector2i(-1, -1):
 		return
 	var bench_index := int(event.get("bench_index", -1))
@@ -487,8 +501,9 @@ func on_haomao_rescue(event: Dictionary, seq: int) -> void:
 	, 1.0)
 
 
-## 公开事件的 from_cell：本地为 Vector2i，快照往返后可能是 [col,row] 或 {col,row}。
-func _haomao_cell(raw) -> Vector2i:
+## 公开事件的格子（from_cell / target_cell）：本地为 Vector2i，
+## 快照往返后可能是 [col,row] 或 {col,row}；哨兵 (-1,-1) 表示未指定。
+func _public_cell(raw) -> Vector2i:
 	if typeof(raw) == TYPE_VECTOR2I:
 		return raw
 	if raw is Array and (raw as Array).size() >= 2:
@@ -769,10 +784,10 @@ func can_attack_now() -> bool:
 	return _m._can_place_now()
 
 
-func on_attack_requested(attacker_id: String, target_id: String) -> void:
+func on_attack_requested(attacker_id: String, target_id: String, target_cell: Vector2i) -> void:
 	if not can_attack_now():
 		return
-	commit_unit_attack(attacker_id, target_id)
+	commit_unit_attack(attacker_id, target_id, target_cell)
 
 
 ## 玩家试图绕过嘲讽：闪一下射程内的嘲讽棋子，并在目标旁提示；3 秒冷却。
@@ -826,15 +841,27 @@ func on_target_blocked_by_shield(target_id: String) -> void:
 	_m._show_toast_at(SHIELD_BLOCKED_TEXT, local)
 
 
-func commit_unit_attack(attacker_id: String, target_id: String) -> bool:
+func commit_unit_attack(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> bool:
+	# 本地/房主：unit_attacked 信号若尚未带 target_cell，由这里缓存兜底命中落点。
+	_pending_attack_cell = target_cell
 	if _m._online:
 		if not is_instance_valid(_m._online_turn_flow):
+			_pending_attack_cell = Vector2i(-1, -1)
 			return false
-		return _m._online_turn_flow.request_attack_unit(attacker_id, target_id)
+		var sent: bool = _m._online_turn_flow.request_attack_unit(
+			attacker_id, target_id, target_cell
+		)
+		if not sent:
+			_pending_attack_cell = Vector2i(-1, -1)
+		return sent
 	if not is_instance_valid(_m._local_turn_flow):
+		_pending_attack_cell = Vector2i(-1, -1)
 		return false
-	var result: Dictionary = _m._local_turn_flow.attack_unit(attacker_id, target_id)
+	var result: Dictionary = _m._local_turn_flow.attack_unit(attacker_id, target_id, target_cell)
 	if not bool(result.get("ok", false)):
+		_pending_attack_cell = Vector2i(-1, -1)
 		_m._show_toast(attack_error_text(str(result.get("error_code", ""))))
 		_m._sync_all()
 		return false

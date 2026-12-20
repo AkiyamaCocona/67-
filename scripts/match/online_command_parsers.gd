@@ -118,7 +118,22 @@ static func parse_attack(payload: Dictionary) -> Dictionary:
 	var target_id := str(payload.get("target", ""))
 	if attacker_id == "" or target_id == "" or attacker_id == target_id:
 		return {}
-	return {"attacker": attacker_id, "target": target_id}
+	# target_cell 是玩家悬停/点击的那枚 footprint 格（公开棋盘坐标）。
+	# 逻辑层用 Vector2i，命令负载用 {"col":int,"row":int}；缺字段 / 非法形状回退哨兵
+	# Vector2i(-1,-1)，让房主按单位中心格走旧行为（兼容老客户端）。真正的射程 /
+	# footprint 合法性由房主 core AttackRules 校验，这里只做形状收窄。
+	var target_cell := Vector2i(-1, -1)
+	if payload.has("target_cell") and typeof(payload["target_cell"]) == TYPE_DICTIONARY:
+		var cell: Dictionary = payload["target_cell"]
+		var col = cell.get("col", null)
+		var row = cell.get("row", null)
+		if _is_number(col) and _is_number(row):
+			target_cell = Vector2i(int(col), int(row))
+	return {
+		"attacker": attacker_id,
+		"target": target_id,
+		"target_cell": target_cell,
+	}
 
 
 static func parse_ability(payload: Dictionary) -> Dictionary:

@@ -1,6 +1,6 @@
 extends Node
 
-## 局域网猴哥 3★ 强化「法天象地」双进程协议验收（format 26，含持定海神针场景）：
+## 局域网猴哥 3★ 强化「法天象地」双进程协议验收（format 27，含持定海神针场景）：
 ##   godot --headless --path . res://tests/net/lan_fatian_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_fatian_pair.tscn -- --role=client --delay=1.0
 ## 2026-12-20 实测反馈变更（decisions/0040）：施法者持定海神针，房主展开写入
@@ -14,9 +14,12 @@ extends Node
 ##   3) 客机按 fatian_seq 增长逐条收到 fatian_visual_requested（cast/move/revert 三条不漏播）；
 ##   4) 整片移动（中心平移 1 格，fatian_move）→ 客机快照中心/占位随行；
 ##   5) 同一按钮变回 1×1（fatian_revert）→ 客机见 9 格释放；
-##   6) 敌方回合客机伪造 use_enhancement（带伪造 gold/active/fatian 字段）与 move_unit
+##   6) 敌方回合客机用 rng=1 普通棋子攻击法天象地，target_cell=玩家点的 footprint 格
+##      (3,4)（距中心切比雪夫 2，只有按该格判射程才合法）；房主公开攻击事件带同一格，
+##      客机按事件在该格播攻击动画（dmg 反推亦按该格判射程）、不本地执行规则；
+##   7) 敌方回合客机伪造 use_enhancement（带伪造 gold/active/fatian 字段）与 move_unit
 ##      被房主拒绝并回权威快照，不扣金/不改形态/不加事件；
-##   7) 断线 v1 不重连：客机先退出、房主按权威状态完成即通过。
+##   8) 断线 v1 不重连：客机先退出、房主按权威状态完成即通过。
 ## 打印 LAN_FATIAN_OK。
 
 const DEFAULT_PORT := 27038
@@ -29,11 +32,16 @@ const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const SnapshotFormatScript := preload("res://core/net/match_snapshot_format.gd")
 
 const FATIAN_ID := "monkey_enhance_fatiang"
 const HUADI_ID := "monkey_enhance_huadi"
 const TREASURE_ID := "dinghai_shenzhen"
 const P_FATIAN := "player_fatian"
+## rng=1 敌方普通棋子：位于 (3,3)，只够到法天象地 footprint 的 (3,4)，
+## 距中心 (3,5) 切比雪夫 2 打不到——用来验证「按玩家点的 footprint 格判射程」。
+const E_ATTACKER := "enemy_melee"
+const ATTACK_CELL := Vector2i(3, 4)
 
 ## 中心格 3×3（列 2–4 / 行 4–6）与移动后 3×3（列 3–5 / 行 4–6）重叠 6 格，
 ## 仅自身可覆盖；棋盘无其它单位/地面宝器，故内圈 8 格全可踩、移动合法。
@@ -68,8 +76,14 @@ var _host_revert := false
 var _host_end3 := false
 var _host_next_wait := 0.0
 var _host_finish_wait := 0.0
+var _host_attack_checked := false
 
 # 客机阶段
+var _client_attacked := false
+var _client_attack_checked := false
+var _client_attack_wait := 0.0
+var _client_attack_visuals: Array = []
+var _client_saw_attack_event := false
 var _client_saw_setup := false
 var _client_saw_shield := false
 var _client_saw_cast := false
@@ -166,6 +180,37 @@ func _host_tick(state, delta: float) -> void:
 		_host_next_wait += delta
 		if _host_next_wait > 0.5:
 			_host_next_wait = 0.0
+			# 敌方按 footprint 格攻击已由房主执行：公开攻击事件须保真携带该格。
+			if not _host_attack_checked:
+				_host_attack_checked = true
+				var raw_seq := SnapshotFormatScript.attack_seq_of(state)
+				var raw_events := SnapshotFormatScript.attack_events_of(state)
+				if raw_seq != 1 or raw_events.is_empty():
+					_fail("host attack_event missing (attack_seq=%s)" % str(raw_seq))
+					return
+				var ev: Dictionary = raw_events[0]
+				if str(ev.get("attacker_id", "")) != E_ATTACKER \
+					or str(ev.get("target_id", "")) != P_FATIAN:
+					_fail("host attack_event ids mismatch: %s" % str(ev))
+					return
+				# 房主权威态的逻辑层事件 target_cell 是 Vector2i（客机镜像快照里是字典）。
+				var cell = ev.get("target_cell", null)
+				var cell_vec := Vector2i(-1, -1)
+				if typeof(cell) == TYPE_VECTOR2I:
+					cell_vec = cell
+				elif typeof(cell) == TYPE_DICTIONARY:
+					cell_vec = Vector2i(
+						int((cell as Dictionary).get("col", -1)),
+						int((cell as Dictionary).get("row", -1))
+					)
+				if cell_vec != ATTACK_CELL:
+					_fail("host attack_event target_cell must be clicked footprint cell: %s" % str(cell))
+					return
+				var caster = state.find_unit(P_FATIAN)
+				if caster == null or caster.hp >= caster.max_hp:
+					_fail("host fatian caster should have taken attack damage")
+					return
+				print("LAN_FATIAN_HOST_ATTACK_EVENT cell=%s" % str(ATTACK_CELL))
 			_host_move = true
 			var result: Dictionary = _flow.director.move_unit(P_FATIAN, MOVE_TO)
 			if not bool(result.get("ok", false)):
@@ -321,6 +366,24 @@ func _add_unit(state) -> void:
 			_fail("fatian inner ring must be clear, found %s" % str(cell))
 			return
 
+	# 敌方 rng=1 普通棋子：用于「敌人打法天象地按悬停格判射程」场景。
+	var enemy = BattleUnitScript.new()
+	enemy.setup_from_data(
+		E_ATTACKER, "ink_blade", {
+			"stats": {"hp": 20, "atk": 2, "mov": 1, "rng": 1},
+			"attack_pattern": "orthogonal", "rarity": 1,
+			"abilities": ["basic_attack"],
+		},
+		"enemy", Vector2i(3, 3), 1
+	)
+	enemy.entry_seq = state.next_entry_seq()
+	enemy.entered_board_this_turn = false
+	enemy.summoned_this_turn = false
+	state.get_player("enemy").add_unit(enemy)
+	if not state.board.place(E_ATTACKER, Vector2i(3, 3)):
+		_fail("host could not place enemy melee attacker")
+		return
+
 
 ## 直接注入一条公开护罩（等价于快照恢复），用于验证护罩互斥 B9：
 ## 施法前已套罩 → 变法天象地时罩破裂（reason fatian_form）。
@@ -384,6 +447,20 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 				return
 		if format >= 26:
 			_client_saw_format26 = true
+		# format 27：公开攻击事件含 target_cell（玩家点的 footprint 格，无隐藏信息）。
+		if format >= 27:
+			if not snapshot.has("attack_seq") \
+				or typeof(snapshot.get("attack_events")) != TYPE_ARRAY:
+				_fail("format 27 snapshot missing attack_seq/attack_events")
+				return
+			for raw in (snapshot.get("attack_events", []) as Array):
+				if typeof(raw) != TYPE_DICTIONARY:
+					continue
+				var ev: Dictionary = raw
+				if not ev.has("attacker_id") or not ev.has("target_id") \
+					or typeof(ev.get("target_cell")) != TYPE_DICTIONARY:
+					_fail("format 27 attack_event shape mismatch: %s" % str(ev))
+					return
 	var units = snapshot.get("units", [])
 	if typeof(units) != TYPE_ARRAY:
 		return
@@ -417,6 +494,22 @@ func _on_fatian_visual(events: Array) -> void:
 		_fatian_spy.on_fatian_visual(events)
 	for raw in events:
 		_client_visual_events.append((raw as Dictionary).duplicate(true))
+
+
+## 客机按公开攻击事件回放：末参 target_cell = 玩家点的 footprint 格（Vector2i），
+## 哨兵 Vector2i(-1,-1) 表示旧快照无事件、按中心格回退（本场景不应出现）。
+func _on_attack_visual(
+	attacker_id: String, target_id: String, damage: int, ranged: bool, _bonus: int,
+	attack_fx: String, true_damage: bool, target_cell: Vector2i
+) -> void:
+	_client_attack_visuals.append({
+		"attacker": attacker_id, "target": target_id, "damage": damage,
+		"ranged": ranged, "attack_fx": attack_fx, "true_damage": true_damage,
+		"target_cell": target_cell,
+	})
+	print("LAN_FATIAN_CLIENT_ATTACK_VISUAL_CB attacker=%s target=%s dmg=%d cell=%s" % [
+		attacker_id, target_id, damage, str(target_cell)
+	])
 
 
 func _client_tick(state, delta: float) -> void:
@@ -483,9 +576,56 @@ func _client_tick(state, delta: float) -> void:
 			return
 		print("LAN_FATIAN_CLIENT_SAW_CAST seq=1 cells=9 shield_broken radius=4 attack=72")
 
+	# 敌方回合：客机（enemy）用 rng=1 普通棋子攻击法天象地，target_cell = 玩家点的
+	# footprint 格 (3,4)（距中心 (3,5) 切比雪夫 2，只有按该格判射程才合法）。
+	# 走完整命令通道：客机发 attack_unit → 房主 core 校验执行 → 公开事件带同一格广播。
+	if _client_saw_cast and not _client_attacked and state.active_side == "enemy":
+		_client_attacked = true
+		if state.find_unit(E_ATTACKER) == null:
+			_fail("client mirror missing enemy melee attacker")
+			return
+		if not _flow.request_attack_unit(E_ATTACKER, P_FATIAN, ATTACK_CELL):
+			_fail("client could not send footprint-cell attack_unit")
+			return
+		print("LAN_FATIAN_CLIENT_ATTACK_SENT cell=%s" % str(ATTACK_CELL))
+		return
+
+	# 收到公开攻击事件后，客机按事件同一格回放攻击动画（不本地执行规则）。
+	if _client_attacked and not _client_attack_checked:
+		_client_attack_wait += delta
+		if _client_attack_wait > 0.8:
+			_client_attack_checked = true
+			if _client_attack_visuals.size() != 1:
+				_fail("client expected exactly one attack visual, got %d"
+					% _client_attack_visuals.size())
+				return
+			var got: Dictionary = _client_attack_visuals[0]
+			if str(got.get("attacker", "")) != E_ATTACKER \
+				or str(got.get("target", "")) != P_FATIAN:
+				_fail("client attack visual ids mismatch: %s" % str(got))
+				return
+			if got.get("target_cell") != ATTACK_CELL:
+				_fail("client must play attack on clicked footprint cell, got %s"
+					% str(got.get("target_cell")))
+				return
+			var raw_seq := SnapshotFormatScript.attack_seq_of(state)
+			var raw_events := SnapshotFormatScript.attack_events_of(state)
+			if raw_seq != 1 or raw_events.is_empty():
+				_fail("client missing public attack_event (attack_seq=%s)" % str(raw_seq))
+				return
+			var cell = (raw_events[0] as Dictionary).get("target_cell", null)
+			if typeof(cell) != TYPE_DICTIONARY \
+				or int((cell as Dictionary).get("col", -1)) != ATTACK_CELL.x \
+				or int((cell as Dictionary).get("row", -1)) != ATTACK_CELL.y:
+				_fail("client attack_event target_cell not clicked cell: %s" % str(cell))
+				return
+			_client_saw_attack_event = true
+			print("LAN_FATIAN_CLIENT_ATTACK_VISUAL cell=%s seq=1" % str(ATTACK_CELL))
+			return
+
 	# 敌方回合：客机伪造 use_enhancement（带伪造 gold/active/fatian 字段）与 move_unit。
 	# parser 只取 caster/enhancement/target；sender 归属 + caster.side==active_side 双重拦截。
-	if _client_saw_cast and not _client_forged and state.active_side == "enemy":
+	if _client_attack_checked and not _client_forged and state.active_side == "enemy":
 		_client_forged = true
 		if not NetSession.send_match_command("use_enhancement", {
 			"caster": P_FATIAN,
@@ -611,6 +751,7 @@ func _start_flow() -> void:
 	if _role == "client":
 		_fatian_spy = FatianSpy.new()
 		_flow.fatian_visual_requested.connect(_on_fatian_visual)
+		_flow.attack_visual_requested.connect(_on_attack_visual)
 	if not _flow.setup(_board):
 		_fail("online turn flow setup failed")
 		return

@@ -6,7 +6,9 @@ extends Control
 ## - 松开在别处 / 右键 / Esc → 取消，不移动。
 ## 只做输入编排和目标预览；是否合法由 AttackRules 校验，执行由 main/导演负责。
 
-signal attack_requested(attacker_id: String, target_id: String)
+## target_cell = 玩家松手时鼠标真正悬停的格子（多格单位如法天象地的 footprint 格）。
+## 逻辑层一律用 Vector2i；命令/事件边界才转 {col,row}。哨兵 (-1,-1) = 未指定。
+signal attack_requested(attacker_id: String, target_id: String, target_cell: Vector2i)
 ## 松手的目标本来合法，但射程内有生效嘲讽：给 UI 解释原因，不发起攻击。
 signal attack_blocked_by_taunt(attacker_id: String, target_id: String)
 ## 松手落在被保护罩（画地为牢）包裹的单位上：不发起攻击，罩框亮一下 + 小字提示。
@@ -74,6 +76,8 @@ func finish_aim_at(global_pos: Vector2) -> bool:
 		return false
 	var attacker_id := _candidate_id
 	var info := _target_info(global_pos)
+	# 保真：从悬停格一路带到房主/客机，绝不吸附到单位中心或系统另挑的格。
+	var target_cell: Vector2i = info.get("cell", Vector2i(-1, -1))
 	var target_id := ""
 	var taunt_blocked := false
 	var shield_blocked := false
@@ -95,7 +99,7 @@ func finish_aim_at(global_pos: Vector2) -> bool:
 			attack_blocked_by_taunt.emit(attacker_id, target_id)
 			attack_cancelled.emit()
 			return false
-		attack_requested.emit(attacker_id, target_id)
+		attack_requested.emit(attacker_id, target_id, target_cell)
 		return true
 	attack_cancelled.emit()
 	return false
@@ -184,8 +188,10 @@ func _target_info(global_pos: Vector2) -> Dictionary:
 	var attacker = _state.find_unit(_candidate_id)
 	var target = _state.find_unit(target_id)
 	var shield_blocked := target != null and ProtectionShieldRulesScript.blocks_targeting(target)
+	# 按「鼠标当前悬停的这一格」判合法：多格单位（法天象地 footprint）里只有该格
+	# 在射程内才亮准星/可攻击；同一单位别的格在射程内也不自动吸附、不替玩家选格。
 	var valid := not shield_blocked \
-		and AttackRulesScript.can_attack(_state, attacker, target, _treasures)
+		and AttackRulesScript.can_attack(_state, attacker, target, _treasures, cell)
 	var taunt_blocked := false
 	if not valid and not shield_blocked:
 		taunt_blocked = AttackRulesScript.blocked_by_taunt(_state, attacker, target, _treasures)

@@ -218,7 +218,13 @@ func menu_context(state, side: String, actor: Dictionary) -> Dictionary:
 		title = _m._piece_display_name(
 			_m._skill_entries.piece_data(str(unit.def_id)), str(unit.def_id)
 		)
-		anchor = _m._board.cell_global_rect(unit.pos)
+		# 多格单位（法天象地 3×3 等）按 footprint 包围盒定位技能栏 / 宝器栏，
+		# 不再从中心单格展开压住大图；取不到 footprint 时回退原 unit.pos 单格。
+		var cells: Array = state.board.footprint_of(str(unit.get("battle_unit_id")))
+		if not cells.is_empty():
+			anchor = _m._board.footprint_global_rect(cells)
+		if anchor.size.x <= 0.0 or anchor.size.y <= 0.0:
+			anchor = _m._board.cell_global_rect(unit.pos)
 	return {
 		"kind": kind,
 		"unit_id": unit_id,

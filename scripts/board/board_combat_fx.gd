@@ -49,11 +49,19 @@ func play_attack(
 	bonus_damage := 0,
 	true_damage := false,
 	attack_fx := "",
-	shield_immune: Array = []
+	shield_immune: Array = [],
+	target_cell := Vector2i(-1, -1)
 ) -> float:
+	# 命中格由表现层经 board meta 传入（不改 board.play_attack 签名）；读后立即清除，
+	# 避免未指定格的下一次攻击吃到上一次的残留。哨兵时仍沿用单位中心（1×1 零回归）。
+	if _b != null and _b.has_meta("attack_target_cell"):
+		var raw = _b.get_meta("attack_target_cell")
+		if target_cell == Vector2i(-1, -1) and raw is Vector2i:
+			target_cell = raw
+		_b.remove_meta("attack_target_cell")
 	return UNIT_ATTACK_FX_SCRIPT.play(
 		_b, attacker_id, target_id, damage, ranged, target_hp, bonus_damage,
-		true_damage, attack_fx, shield_immune
+		true_damage, attack_fx, shield_immune, target_cell
 	)
 
 

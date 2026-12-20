@@ -277,6 +277,158 @@ func test_hero_death_still_ends_match_immediately() -> void:
 	assert_eq(str(state.phase), MatchFlowScript.PHASE_MATCH_END)
 
 
+# --- 敌方攻击法天象地：apply_attack 按悬停格判定 / 保真 / 非法不扣不耗 ---
+# 法天象地目标中心 (4,1)，footprint = 列 3..5 × 行 0..2（9 格同 id）。
+# 玩家攻击者 (1,1) rng=2 any：到中心切比雪夫 3（超程），最近 footprint 格 (3,1) 距离 2（在程内）。
+
+func _fatian_enemy(state, center := Vector2i(4, 1), unit_id := "e_fatian"):
+	var target = BattleUnitScript.new()
+	target.setup_from_data(unit_id, "monkey_king", {
+		"is_hero": false,
+		"rarity": 3,
+		"attack_pattern": "any",
+		"stats": {"hp": 12, "atk": 3, "mov": 2, "rng": 1},
+	}, "enemy", center, 3)
+	target.entry_seq = state.next_entry_seq()
+	target.fatian_active = true
+	target.fatian_form = {
+		"active": true, "center": center, "mult": 5,
+		"base_atk": 3, "base_max_hp": 12, "base_hp": 12,
+		"footprint_radius": 1, "attack_radius": 3,
+	}
+	state.get_player("enemy").add_unit(target)
+	state.board.place(unit_id, center)
+	var cells: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			cells.append(center + Vector2i(dx, dy))
+	assert_true(state.board.place_footprint(unit_id, cells), "place fatian footprint")
+	return target
+
+
+func _ranged_attacker(state, pos := Vector2i(1, 1), unit_id := "p_attacker"):
+	_add_unit(state, "player", unit_id, pos, 70, 12, 2, "any")
+	return state.find_unit(unit_id)
+
+
+func test_apply_attack_fatian_hovers_in_range_footprint_cell() -> void:
+	var state = _state()
+	var target = _fatian_enemy(state)
+	var attacker = _ranged_attacker(state)
+	assert_true(AttackRulesScript.can_attack(state, attacker, target, {}, Vector2i(3, 1)))
+	assert_false(AttackRulesScript.can_attack(state, attacker, target, {}, Vector2i(4, 1)))
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "p_attacker", "e_fatian", {}, {}, null, Vector2i(3, 1)
+	)
+	assert_true(bool(result.get("ok", false)), "hovered in-range cell attacks: %s" % str(result.get("error_code", "")))
+	assert_eq(int(result.get("damage", 0)), 12, "normal ATK damage")
+	assert_eq(int(target.hp), 0, "fatian target loses ATK damage (12 hp -> 0)")
+	assert_true(attacker.has_acted_this_turn, "attack consumes action")
+	assert_eq(result.get("target_cell"), Vector2i(3, 1), "result keeps hovered cell")
+	var event: Dictionary = result.events[0]
+	assert_eq(event.get("target_cell"), Vector2i(3, 1), "event keeps hovered cell, not center")
+
+
+func test_apply_attack_fatian_center_nonfootprint_and_out_of_range_rejected() -> void:
+	for cell in [Vector2i(4, 1), Vector2i(2, 1), Vector2i(5, 1)]:
+		var state = _state()
+		var target = _fatian_enemy(state)
+		var attacker = _ranged_attacker(state)
+		var result: Dictionary = AttackRulesScript.apply_attack(
+			state, "p_attacker", "e_fatian", {}, {}, null, cell
+		)
+		assert_false(bool(result.get("ok", false)), "illegal cell %s rejected" % str(cell))
+		assert_eq(str(result.get("error_code", "")), AttackRulesScript.ERR_OUT_OF_RANGE)
+		assert_eq(int(target.hp), 12, "no damage on illegal cell")
+		assert_false(attacker.has_acted_this_turn, "illegal cell does not consume action")
+
+
+func test_apply_attack_fatian_taunt_shield_stealth_not_regressed() -> void:
+	# 嘲讽：射程内另一枚带嘲讽的敌方棋子拦截，绕过它打 footprint 格被拒。
+	var state = _state()
+	var target = _fatian_enemy(state)
+	var attacker = _ranged_attacker(state)
+	var taunter = BattleUnitScript.new()
+	taunter.setup_from_data("e_taunt", "ink_blade", {
+		"is_hero": false, "rarity": 1, "attack_pattern": "any",
+		"stats": {"hp": 20, "atk": 4, "mov": 2, "rng": 1},
+	}, "enemy", Vector2i(2, 2))
+	taunter.set_keyword("taunt", 1)
+	state.get_player("enemy").add_unit(taunter)
+	state.board.place("e_taunt", taunter.pos)
+	var taunt_result: Dictionary = AttackRulesScript.apply_attack(
+		state, "p_attacker", "e_fatian", {}, {}, null, Vector2i(3, 1)
+	)
+	assert_false(bool(taunt_result.get("ok", false)), "taunt blocks non-taunt footprint attack")
+	assert_eq(str(taunt_result.get("error_code", "")), AttackRulesScript.ERR_TAUNT)
+	assert_eq(int(target.hp), 12, "taunt-blocked attack deals no damage")
+
+	# 护罩：罩内单位不能被任何普攻直接选中。
+	var shield_state = _state()
+	var shield_target = _fatian_enemy(shield_state)
+	_ranged_attacker(shield_state)
+	shield_target.add_timed_effect(
+		"protection_shield", "player", 5,
+		{"caster_id": "p_caster", "cell": shield_target.pos}
+	)
+	var shield_result: Dictionary = AttackRulesScript.apply_attack(
+		shield_state, "p_attacker", "e_fatian", {}, {}, null, Vector2i(3, 1)
+	)
+	assert_false(bool(shield_result.get("ok", false)), "shield blocks footprint attack")
+	assert_eq(str(shield_result.get("error_code", "")), AttackRulesScript.ERR_INVALID_TARGET)
+
+	# 隐身 / 火眼真视：无真视不能指向，有真视可指向悬停格。
+	var stealth_state = _state()
+	var stealth_target = _fatian_enemy(stealth_state)
+	var stealth_attacker = _ranged_attacker(stealth_state)
+	stealth_target.add_timed_effect("stealth", "enemy", 3)
+	assert_false(
+		AttackRulesScript.can_attack(stealth_state, stealth_attacker, stealth_target, {}, Vector2i(3, 1)),
+		"stealth target not directly targetable"
+	)
+	stealth_attacker.add_trait("truesight")
+	assert_true(
+		AttackRulesScript.can_attack(stealth_state, stealth_attacker, stealth_target, {}, Vector2i(3, 1)),
+		"huoyan truesight restores targetability on hovered cell"
+	)
+
+
+func test_apply_attack_fatian_hero_attacker_uses_hovered_cell() -> void:
+	var state = _state()
+	var target = _fatian_enemy(state)
+	var hero = state.get_hero("player")
+	state.board.move(hero.pos, Vector2i(2, 1))
+	hero.pos = Vector2i(2, 1)
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "player_hero", "e_fatian", {}, {}, null, Vector2i(3, 1)
+	)
+	assert_true(bool(result.get("ok", false)), "hero attacks hovered footprint cell: %s" % str(result.get("error_code", "")))
+	assert_eq(int(result.get("damage", 0)), 3, "hero damage = shop level (unchanged)")
+	assert_eq(result.get("target_cell"), Vector2i(3, 1), "hero attack keeps hovered cell")
+
+
+func test_attack_event_target_cell_for_plain_1x1_and_no_cell() -> void:
+	var state = _state()
+	_add_unit(state, "enemy", "e_blade", Vector2i(2, 3))
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, "player_hero", "e_blade"
+	)
+	assert_true(bool(result.get("ok", false)), "1x1 attack without target_cell still succeeds")
+	assert_eq(result.get("target_cell"), Vector2i(2, 3), "no-cell fallback records target center")
+	var event: Dictionary = result.events[0]
+	assert_eq(event.get("target_cell"), Vector2i(2, 3), "1x1 event records target center")
+	assert_eq(int(state.get_meta("attack_seq", 0)), 1, "attack seq increments once")
+
+	var attacker = state.find_unit("player_hero")
+	attacker.begin_turn()
+	var second: Dictionary = AttackRulesScript.apply_attack(
+		state, "player_hero", "e_blade", {}, {}, null, Vector2i(2, 3)
+	)
+	assert_true(bool(second.get("ok", false)), "second attack command succeeds")
+	assert_eq(int(state.get_meta("attack_seq", 0)), 2, "each attack command increments seq once")
+	assert_eq(second.get("target_cell"), Vector2i(2, 3), "second event keeps its target cell")
+
+
 func test_attack_range_cells_cover_board_only_and_ignore_occupants() -> void:
 	var state = _state()
 	_add_unit(state, "player", "player_corner", Vector2i(0, 0), 70, 12, 1, "any")

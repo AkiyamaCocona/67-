@@ -276,7 +276,7 @@ func test_attack_gesture_reports_shield_block_without_submitting() -> void:
 		func(aid: String, tid: String) -> void: blocked.append([aid, tid])
 	)
 	gesture.attack_requested.connect(
-		func(aid: String, tid: String) -> void: requested.append([aid, tid])
+		func(aid: String, tid: String, _cell: Vector2i = Vector2i(-1, -1)) -> void: requested.append([aid, tid])
 	)
 	gesture._candidate_id = attacker.battle_unit_id
 	gesture._aiming = true

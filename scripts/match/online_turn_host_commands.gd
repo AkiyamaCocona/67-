@@ -296,8 +296,11 @@ func on_command_received(side: String, command: String, payload: Dictionary) -> 
 		if attack_payload.is_empty():
 			resync_client()
 			return
+		# target_cell 透传给房主 AttackRules 校验：目标 footprint 内 / 射程内才合法；
+		# 缺字段时 parse_attack 回退哨兵 → 房主按单位中心格走旧行为。
+		var target_cell: Vector2i = attack_payload.get("target_cell", Vector2i(-1, -1))
 		var attack_result: Dictionary = _f.director.attack_unit(
-			str(attack_payload["attacker"]), str(attack_payload["target"])
+			str(attack_payload["attacker"]), str(attack_payload["target"]), target_cell
 		)
 		if not bool(attack_result.get("ok", false)):
 			resync_client()

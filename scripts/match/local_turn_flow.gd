@@ -243,8 +243,10 @@ func choose_chest_reward(index: int, choice_index: int) -> Dictionary:
 	return _commands.choose_chest_reward(index, choice_index)
 
 
-func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
-	return _commands.attack_unit(attacker_id, target_id)
+func attack_unit(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	return _commands.attack_unit(attacker_id, target_id, target_cell)
 
 
 func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:

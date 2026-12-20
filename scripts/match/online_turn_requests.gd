@@ -232,20 +232,28 @@ func request_choose_chest_reward(index: int, choice_index: int) -> bool:
 
 
 ## 任意单位攻击：房主直接执行并广播；客机只发 attack_unit 命令。
-func request_attack_unit(attacker_id: String, target_id: String) -> bool:
+## target_cell = 玩家悬停/点击的那枚 footprint 格（Vector2i）；哨兵 Vector2i(-1,-1)
+## 表示未指定 → 房主按单位中心格回退旧行为。载荷里编码为 {"col","row"} 字典。
+func request_attack_unit(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> bool:
 	if attacker_id == "" or target_id == "" or attacker_id == target_id:
 		return false
 	if not _f._can_request(ActionGateRulesScript.CMD_ATTACK):
 		return false
 	if _f._host:
-		var result: Dictionary = _f.director.attack_unit(attacker_id, target_id)
+		var result: Dictionary = _f.director.attack_unit(attacker_id, target_id, target_cell)
 		if not bool(result.get("ok", false)):
 			return false
 		return _after_host_action()
-	return _send_with(_f.COMMAND_ATTACK_UNIT, {
+	var payload := {
 		"attacker": attacker_id,
 		"target": target_id,
-	})
+	}
+	# 未指定时省略字段：兼容旧客户端/旧房主，房主 parse_attack 回退哨兵。
+	if target_cell != Vector2i(-1, -1):
+		payload["target_cell"] = {"col": int(target_cell.x), "row": int(target_cell.y)}
+	return _send_with(_f.COMMAND_ATTACK_UNIT, payload)
 
 
 ## 英雄主动技能：房主直接执行并广播；客机只发 use_ability 命令。

@@ -83,8 +83,11 @@ func _fail(error_code: String) -> Dictionary:
 
 
 ## 任意单位攻击任意合法目标：只校验/执行/发信号，不碰视图或网络。
+## target_cell = 玩家悬停/点击的那枚 footprint 格；哨兵 Vector2i(-1,-1) 回退单位中心格。
 ## 英雄死亡会在这里立即触发 match_ended，不等结束回合。
-func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
+func attack_unit(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
 	var state = _d.state
 	if state == null:
 		return {"ok": false, "error_code": AttackRulesScript.ERR_NO_MATCH, "events": []}
@@ -99,7 +102,7 @@ func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
 	if attacker != null:
 		attack_fx = TreasureRulesScript.attack_fx_id(attacker, _d.treasures)
 	var result: Dictionary = AttackRulesScript.apply_attack(
-		state, attacker_id, target_id, _d.treasures, _d.abilities, _d.effect_rng
+		state, attacker_id, target_id, _d.treasures, _d.abilities, _d.effect_rng, target_cell
 	)
 	if not bool(result.get("ok", false)):
 		return result

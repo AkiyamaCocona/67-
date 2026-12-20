@@ -269,8 +269,10 @@ func move_unit(unit_id: String, target: Vector2i) -> Dictionary:
 	return _combat.move_unit(unit_id, target)
 
 
-func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
-	return _combat.attack_unit(attacker_id, target_id)
+func attack_unit(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	return _combat.attack_unit(attacker_id, target_id, target_cell)
 
 
 func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:

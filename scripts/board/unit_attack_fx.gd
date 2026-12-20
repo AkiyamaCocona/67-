@@ -24,6 +24,14 @@ const SHAKE_OFFSET := 3.0
 const MELEE_IMPACT_TIME := 0.09
 
 
+## 命中落点格：指定格有效就用它（法天象地 footprint 里玩家点的那格，保真），
+## 哨兵 (-1,-1) 回退单位中心 —— 普通 1×1 与所有旧调用路径零回归。
+static func resolved_target_cell(target_cell, fallback := Vector2i(-1, -1)) -> Vector2i:
+	if target_cell is Vector2i and target_cell != Vector2i(-1, -1):
+		return target_cell
+	return fallback
+
+
 static func play(
 	board,
 	attacker_id: String,
@@ -34,7 +42,8 @@ static func play(
 	bonus_damage := 0,
 	true_damage := false,
 	attack_fx := "",
-	shield_immune: Array = []
+	shield_immune: Array = [],
+	target_cell := Vector2i(-1, -1)
 ) -> float:
 	if board == null:
 		return 0.0
@@ -42,7 +51,13 @@ static func play(
 	if not is_instance_valid(attacker):
 		return 0.0
 	var target = board.unit_view(target_id)
+	var impact_cell := resolved_target_cell(target_cell)
 	var target_global: Vector2 = board.unit_global_center(target_id)
+	# 多格单位（法天象地）按玩家点击的 footprint 格落点，不吸附到单位中心。
+	if impact_cell != Vector2i(-1, -1):
+		var cell_center: Vector2 = board.cell_global_center(impact_cell)
+		if cell_center != Vector2.ZERO:
+			target_global = cell_center
 	if target_global == Vector2.ZERO:
 		return 0.0
 	var target_local: Vector2 = board.get_global_transform().affine_inverse() * target_global
@@ -51,6 +66,11 @@ static func play(
 	if direction == Vector2.ZERO:
 		direction = Vector2.RIGHT
 	var target_size := minf(target.size.x, target.size.y) if is_instance_valid(target) else 72.0
+	# 命中格尺寸取该格矩形；没有指定格时完全沿用单位视图，保证 1×1 零回归。
+	if impact_cell != Vector2i(-1, -1) and board.has_method("cell_global_rect"):
+		var cell_rect: Rect2 = board.cell_global_rect(impact_cell)
+		if cell_rect.size.x > 0.0 and cell_rect.size.y > 0.0:
+			target_size = minf(cell_rect.size.x, cell_rect.size.y)
 	var death: bool = target_hp == 0 \
 		and is_instance_valid(target) \
 		and target.has_method("play_death")

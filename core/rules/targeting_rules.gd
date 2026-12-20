@@ -103,11 +103,35 @@ static func _forward_arc_cells(unit, radius := 1) -> Array[Vector2i]:
 	return result
 
 
-static func can_attack_unit(attacker, target, treasures := {}) -> bool:
+## 攻击指定格是否合法（敌方攻击多格法天象地单位时，按玩家悬停/点击的 footprint 格判射程）。
+## cell 必须确属 target 当前 footprint（board.unit_at(cell) == target.battle_unit_id），
+## 逐格判定：不按单位中心、不做「任一格在程内即整体命中」、不自动吸附最近格。
+## 嘲讽 / 护罩 / 隐身 / 真视等过滤由 AttackRules 的单位级逻辑负责，本函数只做 footprint + 射程。
+static func can_attack_cell(state, attacker, target, cell: Vector2i, treasures := {}) -> bool:
+	if state == null or attacker == null or target == null:
+		return false
+	var board = state.board
+	if board == null or not board.is_inside(cell):
+		return false
+	if str(board.unit_at(cell)) != str(target.battle_unit_id):
+		return false
+	# is_in_attack_range_to_cell 已支持任意目标格；「攻击者是法天象地」分支保持不动。
+	return is_in_attack_range_to_cell(attacker, cell, treasures)
+
+
+## target_cell = Vector2i(-1,-1) 哨兵 = 未指定：回退旧「单位中心格」行为，
+## 保证 1×1 单位与所有未传参的内部调用完全不变。
+static func can_attack_unit(
+	attacker, target, treasures := {}, target_cell := Vector2i(-1, -1)
+) -> bool:
 	if attacker == null or target == null:
 		return false
 	if attacker.side == target.side:
 		return false
+	if target_cell != Vector2i(-1, -1):
+		if not attacker.is_alive() or not target.is_alive():
+			return false
+		return is_in_attack_range_to_cell(attacker, target_cell, treasures)
 	return is_in_attack_range(attacker, target, treasures)
 
 

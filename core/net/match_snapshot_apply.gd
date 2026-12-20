@@ -112,6 +112,14 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var thorns_events = snapshot.get("thorns_events", [])
 	state.thorns_events = thorns_events.duplicate(true) \
 		if typeof(thorns_events) == TYPE_ARRAY else []
+	# 攻击（format 27）：公开事件只做镜像回放；缺省字段回落 seq 0 / 空事件（覆盖即清残留），
+	# 客机不本地执行规则 / 不预测 / 不回滚。
+	var attack_events = snapshot.get("attack_events", [])
+	FORMAT.set_attack_events(
+		state,
+		maxi(0, int(snapshot.get("attack_seq", 0))),
+		attack_events if typeof(attack_events) == TYPE_ARRAY else []
+	)
 	# 法天象地（format 25）：公开事件只做镜像回放，客机不本地执行规则。
 	state.fatian_seq = maxi(0, int(snapshot.get("fatian_seq", 0)))
 	var fatian_events = snapshot.get("fatian_events", [])

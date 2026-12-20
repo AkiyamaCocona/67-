@@ -101,6 +101,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 反伤（公开）：含减半后数值；无新隐藏信息。
 		"thorns_seq": int(state.thorns_seq),
 		"thorns_events": state.thorns_events.duplicate(true),
+		# 攻击（format 27）：每次攻击命令一条公开事件，target_cell 由逻辑层 Vector2i
+		# 转成公开 {col,row}，全程保真；房主权威写入，无新隐藏信息。
+		"attack_seq": FORMAT.attack_seq_of(state),
+		"attack_events": _capture_attack_events(state),
 		# 法天象地（format 25）：公开事件 + 逐格占位表（9 格同 unit_id + fatian 标记），
 		# 无新隐藏信息；客机按公开字段镜像 3×3 占位与形态动画，不本地执行规则。
 		"fatian_seq": int(state.fatian_seq),
@@ -228,6 +232,23 @@ static func _capture_shop_slots(slots: Array) -> Array:
 			})
 		else:
 			out.append({})
+	return out
+
+
+## 攻击公开事件（format 27）：逻辑层 Vector2i → 公开 {col,row}；每次攻击一条。
+static func _capture_attack_events(state) -> Array:
+	var out: Array = []
+	for raw in FORMAT.attack_events_of(state):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var cell_raw = info.get(FORMAT.ATTACK_CELL_FIELD, null)
+		var cell: Vector2i = cell_raw if typeof(cell_raw) == TYPE_VECTOR2I else Vector2i(-1, -1)
+		out.append({
+			"attacker_id": str(info.get("attacker_id", "")),
+			"target_id": str(info.get("target_id", "")),
+			FORMAT.ATTACK_CELL_FIELD: {"col": cell.x, "row": cell.y},
+		})
 	return out
 
 

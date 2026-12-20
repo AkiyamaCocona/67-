@@ -221,13 +221,14 @@ func _refresh_view(view, unit, board) -> void:
 	_views[str(unit.battle_unit_id)] = desc
 	view.configure(
 		cells, center_index, texture, font,
-		int(unit.hp), int(unit.atk), -1, -1
+		int(unit.hp), int(unit.atk), -1, -1, int(unit.max_hp)
 	)
-	# 中心徽记层：公开 hp/atk + 状态印章顺序 + 关键词层数（decisions/0040）。
+	# 中心徽记层：公开 hp/max_hp/atk + 状态印章顺序 + 关键词层数（decisions/0040）。
+	# max_hp 用于 HP 角标满血白 / 受伤红；base_hp/base_atk 仍 -1、不显加成绿字。
 	var badge = desc.get("badge", null)
 	if is_instance_valid(badge):
 		badge.configure(cells, center_index, font, pal)
-		badge.set_stats(int(unit.hp), int(unit.atk), -1, -1)
+		badge.set_stats(int(unit.hp), int(unit.atk), -1, -1, int(unit.max_hp))
 		badge.set_seals(_status_keys_for(unit))
 		var raw_kw: Variant = unit.get("keyword_stacks")
 		badge.set_keywords(

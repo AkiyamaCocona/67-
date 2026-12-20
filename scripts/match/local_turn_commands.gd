@@ -126,11 +126,14 @@ func choose_chest_reward(index: int, choice_index: int) -> Dictionary:
 
 
 ## 当前行动方任意单位攻击合法目标；本地/热座直接由导演执行。
-func attack_unit(attacker_id: String, target_id: String) -> Dictionary:
+## target_cell = 玩家悬停/点击的那枚 footprint 格；哨兵回退单位中心格。
+func attack_unit(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
 	var err := _gate_error(ActionGateRulesScript.CMD_ATTACK)
 	if err != "":
 		return {"ok": false, "error_code": err, "events": []}
-	return _director.attack_unit(attacker_id, target_id)
+	return _director.attack_unit(attacker_id, target_id, target_cell)
 
 
 ## 当前行动方英雄释放主动技能；本地/热座直接由导演执行。

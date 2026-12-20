@@ -393,6 +393,25 @@ func cell_global_rect(cell: Vector2i) -> Rect2:
 	return _interaction.cell_global_rect(cell)
 
 
+## 多格单位占格（法天象地 3×3 等）的全局包围盒；介绍框 / 技能栏 / 宝器栏锚点共用。
+## 纯视图坐标映射：遍历 cell_global_rect 求并集，跳过空矩形；空数组返回空 Rect2。
+func footprint_global_rect(cells: Array) -> Rect2:
+	var box := Rect2()
+	var has_cell := false
+	for c in cells:
+		if not (c is Vector2i):
+			continue
+		var r := cell_global_rect(c)
+		if r.size.x <= 0.0 or r.size.y <= 0.0:
+			continue
+		if not has_cell:
+			box = r
+			has_cell = true
+		else:
+			box = box.merge(r)
+	return box
+
+
 ## 格子中心的全局坐标（箭头准星、攻击方向共用）。
 func cell_global_center(cell: Vector2i) -> Vector2:
 	return _interaction.cell_global_center(cell)

@@ -20,6 +20,10 @@ const KeywordsScript = preload("res://scripts/art/keyword_stamps.gd")
 const ActiveGlowScript = preload("res://scripts/art/active_glow.gd")
 const PieceArtAssets = preload("res://scripts/art/piece_art_assets.gd")
 const StarRulesScript = preload("res://core/rules/star_rules.gd")
+## 敌方攻击法天象地按悬停 footprint 格判定（用户 2026-12-20 拍板）。
+const AttackGestureScript = preload("res://scripts/match/attack_gesture.gd")
+
+const ENEMY_AIM_ID := "enemy_aim_attacker"
 
 const SCREEN := Vector2(1600, 1000)
 const FATIAN_ID := "monkey_enhance_fatiang"
@@ -171,6 +175,26 @@ func _run() -> void:
 	if not (badge.get("_keywords") as Dictionary).has("first_strike"):
 		_fail("center keyword stamp layer should be present")
 		return
+	# 第三轮表现：max_hp 透传、两枚角标走默认徽记脚本（专属子节点）、视图 1.3× 等比。
+	if int(badge.get("_max_hp")) != 60:
+		_fail("center badge should receive amplified max_hp 60, got %s" % str(badge.get("_max_hp")))
+		return
+	var hp_corner = badge.get("_hp_corner")
+	var atk_corner = badge.get("_atk_corner")
+	if not is_instance_valid(hp_corner) or not is_instance_valid(atk_corner):
+		_fail("HP/ATK corner badges should be dedicated child canvases")
+		return
+	if str(hp_corner.get("kind")) != "hp" or str(atk_corner.get("kind")) != "atk":
+		_fail("corner badges must route to default hp_badge / atk_badge draw scripts")
+		return
+	if int(hp_corner.get("max_value")) != 60 or int(hp_corner.get("value")) != 60:
+		_fail("HP corner should read full 60/60 (full-white), got %s/%s" % [
+			str(hp_corner.get("value")), str(hp_corner.get("max_value"))
+		])
+		return
+	if not is_equal_approx(float(BadgeArtScript.BADGE_SCALE), 1.3):
+		_fail("badge scale must be 1.3 (upper bound)")
+		return
 	if view.get("_breath") != null or bool(view.is_processing()):
 		_fail("settled fatian must not keep per-frame breathing")
 		return
@@ -292,6 +316,55 @@ func _run() -> void:
 	main._sync_all()
 	await process_frame
 
+	# --- 2e) 敌方 rng=1 攻击法天象地：只有悬停的 footprint 格在射程内才亮准星/可打 ---
+	# 用独立手势实例，只接自己的断言 lambda，避免真提交攻击污染后续编排。
+	if _add_enemy_attacker(main, config) == null:
+		return
+	state.active_side = "enemy"
+	main._sync_all()
+	await process_frame
+	var aim_gesture = AttackGestureScript.new()
+	host.add_child(aim_gesture)
+	var aim_arrow := AimArrow.new()
+	aim_gesture.setup(board, state, aim_arrow, func() -> bool: return true, func() -> void: pass, {})
+	var requests: Array = []
+	aim_gesture.attack_requested.connect(
+		func(aid: String, tid: String, cell: Vector2i) -> void: requests.append([aid, tid, cell])
+	)
+	var edge_cell := Vector2i(MONKEY_CELL.x, MONKEY_CELL.y - 1)  # 九宫上沿，距攻击者 1
+	var edge_global: Vector2 = board.cell_global_center(edge_cell)
+	aim_gesture._candidate_id = ENEMY_AIM_ID
+	aim_gesture._aiming = true
+	aim_gesture._update_aim(edge_global)
+	if not aim_arrow.last_valid or not aim_arrow.last_center.is_equal_approx(edge_global):
+		_fail("hovering an in-range footprint cell must show reticle at that exact cell")
+		return
+	if not aim_gesture.finish_aim_at(edge_global):
+		_fail("release on in-range footprint cell must submit attack")
+		return
+	if requests.size() != 1 or requests[0][2] != edge_cell:
+		_fail("target_cell must be preserved from click, got %s" % str(requests))
+		return
+	# 同一单位中心格距攻击者 2（rng=1 射程外）：别的格在射程内也不亮准星、不提交、不吸附。
+	aim_gesture._candidate_id = ENEMY_AIM_ID
+	aim_gesture._aiming = true
+	aim_gesture._update_aim(board.cell_global_center(MONKEY_CELL))
+	if aim_arrow.last_valid:
+		_fail("hovering out-of-range center cell must not show reticle")
+		return
+	if aim_gesture.finish_aim_at(board.cell_global_center(MONKEY_CELL)):
+		_fail("out-of-range cell must not submit attack")
+		return
+	if requests.size() != 1:
+		_fail("no extra attack request should come from an out-of-range cell")
+		return
+	aim_gesture.free()
+	aim_arrow.free()
+	state.active_side = "player"
+	monkey.has_acted_this_turn = false
+	main._sync_all()
+	await process_frame
+
 	# --- 2d) 本地 move_unit 成功后：九宫 footprint / 整块法相视图立刻到新位，不等结束回合 ---
 	# 回归用：对手端（客机按快照 on_client_visual）早已实时；这里覆盖操作方本地增量刷新漏调。
 	var visuals = main._fatian_visuals
@@ -349,6 +422,22 @@ func _run() -> void:
 	if detail_active != "变回 0 金" or detail_active.contains("未接入"):
 		_fail("fatian detail should read 变回 0 金 while in form, got '%s'" % detail_active)
 		return
+	# 技能栏 / 宝器栏锚点按 3×3 footprint 包围盒，不再从中心单格展开压住大图。
+	var fp_cells: Array = state.board.footprint_of(MONKEY_ID)
+	if fp_cells.size() != 9:
+		_fail("fatian unit should hold a 9-cell footprint")
+		return
+	var fp_box: Rect2 = board.footprint_global_rect(fp_cells)
+	var actor_rect: Rect2 = main._skill_entries.actor_global_rect(monkey)
+	if not actor_rect.is_equal_approx(fp_box):
+		_fail("skill anchor must use the whole footprint box, got %s vs %s" % [
+			str(actor_rect), str(fp_box)
+		])
+		return
+	var menu_rect: Rect2 = main._skill_menu.panel_global_rect()
+	if menu_rect.intersects(fp_box):
+		_fail("skill menu panel must not overlap the 3x3 footprint")
+		return
 	main._close_skill_menu(false)
 	await process_frame
 
@@ -357,6 +446,14 @@ func _run() -> void:
 	board._tiles[tile_index].mouse_entered.emit()
 	await process_frame
 	var info: Dictionary = main._piece_info.current_info()
+	# 介绍框锚点同样按 3×3 footprint 包围盒（纯视图坐标映射，不压住大图）。
+	var info_anchor: Rect2 = main._piece_info_wiring.call("_anchor")
+	var fp_box_info: Rect2 = board.footprint_global_rect(state.board.footprint_of(MONKEY_ID))
+	if not info_anchor.is_equal_approx(fp_box_info):
+		_fail("piece info anchor must use footprint box, got %s vs %s" % [
+			str(info_anchor), str(fp_box_info)
+		])
+		return
 	if str(info.get("fatian_line", "")) == "":
 		_fail("piece info should show fatian_line while in form")
 		return
@@ -424,6 +521,40 @@ func _run() -> void:
 
 	print("main fatian check: OK")
 	quit(0)
+
+
+## 敌方 rng=1 攻击者：放在法天象地九宫上沿之外一格，(3,4) 在射程内、中心 (3,5) 不在。
+func _add_enemy_attacker(main, config):
+	var state = main._current_match_state()
+	var unit = BattleUnitScript.new()
+	unit.setup_from_data(
+		ENEMY_AIM_ID, "ink_blade", config.get_piece("ink_blade"), "enemy",
+		Vector2i(MONKEY_CELL.x, MONKEY_CELL.y - 2), 1
+	)
+	unit.entry_seq = state.next_entry_seq()
+	unit.entered_board_this_turn = false
+	unit.summoned_this_turn = false
+	unit.has_acted_this_turn = false
+	state.get_player("enemy").add_unit(unit)
+	if not state.board.place(ENEMY_AIM_ID, unit.pos):
+		_fail("failed to place enemy aiming attacker at %s" % str(unit.pos))
+		return null
+	return unit
+
+
+class AimArrow extends Control:
+	var last_valid := false
+	var last_center := Vector2.ZERO
+
+	func begin(_from: Vector2, _edge: Callable = Callable()) -> void:
+		pass
+
+	func set_aim(_to: Vector2, valid: bool, center := Vector2.ZERO, _rect := Rect2()) -> void:
+		last_valid = valid
+		last_center = center
+
+	func stop() -> void:
+		pass
 
 
 func _add_unit(main, config):

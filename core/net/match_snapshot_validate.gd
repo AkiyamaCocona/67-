@@ -159,6 +159,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.has("thorns_events") \
 		and not _is_thorns_events(snapshot.get("thorns_events")):
 		return false
+	# 攻击（format 27）：可选字段，缺省兼容 format 26；seq >= 0、事件形状校验。
+	if snapshot.has("attack_seq"):
+		var attack_seq = snapshot.get("attack_seq")
+		if not _is_number(attack_seq) or int(attack_seq) < 0:
+			return false
+	if snapshot.has("attack_events") \
+		and not _is_attack_events(snapshot.get("attack_events")):
+		return false
 	# 法天象地（format 25）：可选字段，缺省兼容 format 24；seq >= 0、事件形状校验。
 	if snapshot.has("fatian_seq"):
 		var fatian_seq = snapshot.get("fatian_seq")
@@ -703,6 +711,33 @@ static func _is_status_seal_order(value: Variant) -> bool:
 			return false
 		if int(entries[key]) < 0:
 			return false
+	return true
+
+
+## 攻击公开事件（format 27）：每条 {attacker_id, target_id, target_cell:{col,row}}。
+## 缺省字段兼容（不执行规则、不引入隐藏信息），target_cell 为公开棋盘坐标。
+static func _is_attack_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		for key in FORMAT.ATTACK_STRING_FIELDS:
+			if info.has(key) and typeof(info.get(key)) != TYPE_STRING:
+				return false
+		if info.has(FORMAT.ATTACK_CELL_FIELD):
+			var cell = info.get(FORMAT.ATTACK_CELL_FIELD)
+			if typeof(cell) == TYPE_VECTOR2I:
+				continue
+			if typeof(cell) != TYPE_DICTIONARY:
+				return false
+			var cell_info: Dictionary = cell
+			for axis in ["col", "row"]:
+				if not _is_number(cell_info.get(axis, null)):
+					return false
 	return true
 
 

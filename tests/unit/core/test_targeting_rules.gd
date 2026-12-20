@@ -1,6 +1,8 @@
 extends "res://tests/test_case.gd"
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
+const MatchStateScript = preload("res://core/model/match_state.gd")
+const BoardStateScript = preload("res://core/model/board_state.gd")
 const TargetingRulesScript = preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript = preload("res://core/rules/treasure_rules.gd")
 
@@ -57,6 +59,106 @@ func test_can_attack_unit() -> void:
 
 	target.pos = Vector2i(5, 5)
 	assert_false(TargetingRulesScript.can_attack_unit(attacker, target))
+
+
+# --- 敌方攻击法天象地：按悬停 footprint 格逐格判射程（target_cell 全程保真） ---
+
+func _state_with_fatian_target(center := Vector2i(3, 3)) -> Dictionary:
+	var state = MatchStateScript.new()
+	state.board = BoardStateScript.new()
+	state.board.setup(8, 8)
+	# 法天象地目标（enemy）中心 center，footprint = center ±1（9 格同 id）。
+	var target = _unit(center, "any", 1)
+	target.side = "enemy"
+	target.battle_unit_id = "e_fatian"
+	target.fatian_active = true
+	target.fatian_form = {
+		"active": true, "center": center, "mult": 5,
+		"footprint_radius": 1, "attack_radius": 3,
+	}
+	state.board.place(target.battle_unit_id, center)
+	var footprint: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			footprint.append(center + Vector2i(dx, dy))
+	assert_true(state.board.place_footprint(target.battle_unit_id, footprint), "place footprint")
+	return {"state": state, "target": target, "footprint": footprint}
+
+
+func test_can_attack_cell_judges_hovered_footprint_cell() -> void:
+	var fixture := _state_with_fatian_target(Vector2i(3, 3))
+	var state = fixture.state
+	var target = fixture.target
+	# rng=2（any）攻击者中心在 (0,3)：到目标中心切比雪夫 3 = 超程；
+	# 最近 footprint 格 (2,3) 距离 2 = 在程内。
+	var attacker = _unit(Vector2i(0, 3), "any", 2)
+	assert_false(
+		TargetingRulesScript.can_attack_cell(state, attacker, target, Vector2i(3, 3)),
+		"center out of range -> false"
+	)
+	assert_true(
+		TargetingRulesScript.can_attack_cell(state, attacker, target, Vector2i(2, 3)),
+		"in-range footprint cell -> true"
+	)
+	assert_true(
+		TargetingRulesScript.can_attack_cell(state, attacker, target, Vector2i(2, 2)),
+		"another in-range footprint cell -> true"
+	)
+	assert_false(
+		TargetingRulesScript.can_attack_cell(state, attacker, target, Vector2i(4, 3)),
+		"footprint cell still out of range -> false"
+	)
+	assert_false(
+		TargetingRulesScript.can_attack_cell(state, attacker, target, Vector2i(1, 3)),
+		"non-footprint cell -> false"
+	)
+
+
+func test_can_attack_cell_hover_out_of_range_not_rescued_by_other_cell() -> void:
+	var fixture := _state_with_fatian_target(Vector2i(3, 3))
+	var state = fixture.state
+	var target = fixture.target
+	# 悬停 (4,3) 在程外；即便同单位 (2,3) 在程内，也不自动吸附 / 不整体命中。
+	var attacker = _unit(Vector2i(0, 3), "any", 2)
+	assert_false(
+		TargetingRulesScript.can_attack_cell(state, attacker, target, Vector2i(4, 3)),
+		"hovered out-of-range cell false despite another in-range cell"
+	)
+
+
+func test_can_attack_unit_target_cell_override_and_sentinel() -> void:
+	var fixture := _state_with_fatian_target(Vector2i(3, 3))
+	var target = fixture.target
+	var attacker = _unit(Vector2i(0, 3), "any", 2)
+	assert_false(TargetingRulesScript.can_attack_unit(attacker, target), "sentinel uses center -> out of range")
+	assert_true(
+		TargetingRulesScript.can_attack_unit(attacker, target, {}, Vector2i(2, 3)),
+		"explicit in-range cell -> true"
+	)
+	assert_false(
+		TargetingRulesScript.can_attack_unit(attacker, target, {}, Vector2i(4, 3)),
+		"explicit out-of-range cell -> false"
+	)
+
+
+func test_hero_attacker_uses_hovered_cell_too() -> void:
+	var fixture := _state_with_fatian_target(Vector2i(3, 3))
+	var state = fixture.state
+	var target = fixture.target
+	var hero = BattleUnitScript.new()
+	hero.setup_from_data("h_attacker", "hero", {
+		"is_hero": true, "rarity": 0, "attack_pattern": "any",
+		"stats": {"hp": 30, "atk": 10, "mov": 1, "rng": 2},
+	}, "player", Vector2i(0, 3))
+	assert_true(hero.is_hero, "hero attacker")
+	assert_true(
+		TargetingRulesScript.can_attack_cell(state, hero, target, Vector2i(2, 3)),
+		"hero can attack hovered in-range footprint cell"
+	)
+	assert_false(
+		TargetingRulesScript.can_attack_cell(state, hero, target, Vector2i(3, 3)),
+		"hero center out of range still false"
+	)
 
 
 # --- 前方三格（forward_arc） ---

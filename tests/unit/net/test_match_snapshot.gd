@@ -762,7 +762,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 26, "snapshot format 26")
+	assert_eq(int(snapshot.get("format", 0)), 27, "snapshot format 27")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -844,7 +844,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 26, "shield snapshot format 26")
+	assert_eq(int(snapshot.get("format", 0)), 27, "shield snapshot format 27")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1151,7 +1151,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 26, "santou snapshot format 26")
+	assert_eq(int(mid.get("format", 0)), 27, "santou snapshot format 27")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1469,7 +1469,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 26, "immobilize snapshot format 26")
+	assert_eq(int(snapshot.get("format", 0)), 27, "immobilize snapshot format 27")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1641,7 +1641,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 26, "haomao snapshot format 26")
+	assert_eq(int(snapshot.get("format", 0)), 27, "haomao snapshot format 27")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1785,8 +1785,8 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 26, "format 26")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 26 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 27, "format 27")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 27 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
 	assert_eq(
@@ -1836,6 +1836,83 @@ func test_format24_missing_fields_default_and_clear_stale() -> void:
 	assert_true(mirror.find_unit("p_jg").status_seal_order.is_empty(), "stale seals cleared")
 	assert_eq(int(mirror.thorns_seq), 0, "stale thorns seq cleared")
 	assert_eq(mirror.thorns_events.size(), 0, "stale thorns events cleared")
+
+
+# ---------------------------------------------------------------------------
+# 格式 27：攻击公开事件 attack_seq / attack_events（target_cell 保真，无新隐藏信息）
+# ---------------------------------------------------------------------------
+
+func test_format27_attack_events_roundtrip_with_target_cell() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	state.set_meta("attack_seq", 3)
+	state.set_meta("attack_events", [{
+		"attacker_id": "p_attacker",
+		"target_id": "e_fatian",
+		"target_cell": Vector2i(3, 1),
+	}])
+	var snapshot: Dictionary = SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("format", 0)), 27, "snapshot format 27")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 27 snapshot valid")
+	assert_eq(int(snapshot.get("attack_seq", 0)), 3, "attack seq captured")
+	var events: Array = snapshot.get("attack_events", [])
+	assert_eq(events.size(), 1, "one attack event captured")
+	var event: Dictionary = events[0]
+	assert_eq(str(event.get("attacker_id", "")), "p_attacker", "attacker id")
+	assert_eq(str(event.get("target_id", "")), "e_fatian", "target id")
+	assert_eq(event.get("target_cell", {}), {"col": 3, "row": 1}, "target_cell Vector2i -> {col,row}")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 27")
+	assert_eq(int(mirror.get_meta("attack_seq", 0)), 3, "attack seq mirrored")
+	var mirrored_events: Array = mirror.get_meta("attack_events", [])
+	assert_eq(mirrored_events.size(), 1, "attack events mirrored")
+	assert_eq(
+		(mirrored_events[0] as Dictionary).get("target_cell", {}),
+		{"col": 3, "row": 1},
+		"mirrored event keeps public target_cell"
+	)
+
+
+func test_format27_missing_fields_default_and_compatible_with_26() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	state.set_meta("attack_seq", 2)
+	state.set_meta("attack_events", [{"attacker_id": "a", "target_id": "e", "target_cell": Vector2i(1, 1)}])
+	var full := SnapshotScript.capture(state)
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 27 fields")
+	assert_eq(int(mirror.get_meta("attack_seq", 0)), 2, "seeded seq")
+
+	# format 26 及更早：无 attack_seq / attack_events，仍须合法并回落 seq 0 / 空事件。
+	var stripped := full.duplicate(true)
+	stripped.erase("attack_seq")
+	stripped.erase("attack_events")
+	stripped["format"] = 26
+	assert_true(SnapshotScript.is_valid(stripped), "format 26 (no attack fields) valid")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 26 snapshot")
+	assert_eq(int(mirror.get_meta("attack_seq", 0)), 0, "stale attack seq cleared")
+	assert_eq((mirror.get_meta("attack_events", []) as Array).size(), 0, "stale attack events cleared")
+
+
+func test_format27_default_no_events_and_invalid_fields_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var snapshot: Dictionary = SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("attack_seq", 0)), 0, "no attack -> seq 0")
+	assert_eq((snapshot.get("attack_events", []) as Array).size(), 0, "no attack -> empty events")
+
+	var bad_seq := snapshot.duplicate(true)
+	bad_seq["attack_seq"] = -1
+	assert_false(SnapshotScript.is_valid(bad_seq), "negative attack_seq rejected")
+	var bad_events := snapshot.duplicate(true)
+	bad_events["attack_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array attack events rejected")
+	var bad_cell := snapshot.duplicate(true)
+	bad_cell["attack_events"] = [{
+		"attacker_id": "a", "target_id": "e", "target_cell": {"col": "x", "row": 1},
+	}]
+	assert_false(SnapshotScript.is_valid(bad_cell), "malformed target_cell rejected")
 
 
 func test_format24_invalid_fields_rejected() -> void:

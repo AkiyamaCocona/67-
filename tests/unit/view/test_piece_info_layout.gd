@@ -69,6 +69,26 @@ func test_anchor_side_is_never_covered_when_room_exists() -> void:
 	)
 
 
+func test_wide_footprint_anchor_no_overlap_gap_and_center_tail() -> void:
+	# 多格单位（法天象地 3×3）的 anchor 是 3 格宽矩形：面板不能压住它、gap 按
+	# anchor 边缘算、金色小菱形仍指 anchor 竖直中心；单格单位落点保持原样。
+	var anchor := Rect2(400, 300, 270, 270)
+	var box := Vector2(300, 320)
+	var result: Dictionary = LAYOUT.rect_for(anchor, box, Vector2(1600, 1000), 1.0)
+	var rect: Rect2 = result["rect"]
+	assert_false(rect.intersects(anchor), "panel must not overlap the 3-cell footprint")
+	assert_eq(str(result["side"]), "right", "left-of-center footprint opens to the right")
+	assert_almost_eq(rect.position.x, anchor.end.x + LAYOUT.GAP, 0.001,
+		"gap must be measured from the footprint right edge")
+	var tail_y: float = float(result["tail_y"])
+	assert_almost_eq(rect.position.y + tail_y, anchor.get_center().y, 0.001,
+		"gold tail must still point at the anchor vertical center")
+	# 单格单位零回归：仍按原 unit.pos 单格放置。
+	var one: Dictionary = LAYOUT.rect_for(Rect2(600, 400, 80, 80), box, Vector2(1600, 1000), 1.0)
+	assert_almost_eq((one["rect"] as Rect2).position.x, 680.0 + LAYOUT.GAP, 0.001,
+		"single-cell anchor keeps the original placement")
+
+
 func test_box_is_large_and_grows_with_bonus_lines() -> void:
 	var layout: Dictionary = LAYOUT.compute(
 		_font(), _info(), Rect2(100, 100, 80, 80), Vector2(1600, 1000), 1.0

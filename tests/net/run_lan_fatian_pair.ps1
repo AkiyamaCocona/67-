@@ -1,4 +1,4 @@
-# 法天象地（3★ 猴哥强化，format 26，持定海神针攻击吃宝器射程）同步双进程协议验收
+# 法天象地（3★ 猴哥强化，format 27，持定海神针攻击吃宝器射程 + 敌方按 footprint 格攻击）同步双进程协议验收
 # 用法：pwsh -File tests/net/run_lan_fatian_pair.ps1
 # 可选：-Godot "F:\godot\Godot_v4.7-stable_win64_console.exe"
 

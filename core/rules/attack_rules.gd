@@ -35,6 +35,12 @@ const ERR_NO_TARGET := "ERR_NO_TARGET"
 const ERR_INVALID_TARGET := "ERR_INVALID_TARGET"
 const ERR_TAUNT := "ERR_TAUNT"
 
+## 攻击公开事件在 MatchState 上的存储键（set_meta / get_meta）。
+## 用 meta 而非新增 MatchState 字段，是为遵守本轮文件边界（core/model 由他人维护）；
+## match_snapshot_format / _capture / _apply 使用完全相同的字面值。
+const ATTACK_EVENTS_META := "attack_events"
+const ATTACK_SEQ_META := "attack_seq"
+
 
 ## 该单位现在能否开始一次攻击（不要求范围内一定存在目标）。
 ## 瞄准箭头即使没有目标也要能拉出来，因此这里只检查行动权。
@@ -88,7 +94,8 @@ static func _legal_attack_targets(state, attacker, treasures := {}) -> Dictionar
 		# 隐身法：不能被敌方直接指向；火眼金睛 truesight 例外。
 		if StealthRulesScript.blocks_targeting(attacker.side, target, attacker):
 			continue
-		if not TargetingRulesScript.can_attack_unit(attacker, target, treasures):
+		# 逐格判射程：多格法天象地目标的每个 footprint 格单独判定，1×1 单位 cell == target.pos。
+		if not TargetingRulesScript.can_attack_unit(attacker, target, treasures, cell):
 			continue
 		result[cell] = target_id
 	return result
@@ -129,10 +136,16 @@ static func _taunt_cells_of(state, targets: Dictionary) -> Dictionary:
 
 
 ## 攻击是否合法。UI 的准星和房主的命令校验共用这一套。
-static func can_attack(state, attacker, target, treasures := {}) -> bool:
+## target_cell = Vector2i(-1,-1) 哨兵时回退旧的「单位是否有任一合法格」行为；
+## 指定格时只认该 footprint 格（嘲讽/护罩/隐身已在 attack_targets 里过滤）。
+static func can_attack(
+	state, attacker, target, treasures := {}, target_cell := Vector2i(-1, -1)
+) -> bool:
 	if target == null:
 		return false
 	var allowed := attack_targets(state, attacker, treasures)
+	if target_cell != Vector2i(-1, -1):
+		return str(allowed.get(target_cell, "")) == str(target.battle_unit_id)
 	return allowed.values().has(str(target.battle_unit_id))
 
 
@@ -184,7 +197,8 @@ static func apply_attack(
 	target_id: String,
 	treasures := {},
 	abilities := {},
-	rng = null
+	rng = null,
+	target_cell := Vector2i(-1, -1)
 ) -> Dictionary:
 	if state == null:
 		return _fail(ERR_NO_MATCH)
@@ -208,12 +222,25 @@ static func apply_attack(
 		return _fail(ERR_WRONG_SIDE)
 	if ProtectionShieldRulesScript.blocks_targeting(target):
 		return _fail(ERR_INVALID_TARGET)
-	if not TargetingRulesScript.can_attack_unit(attacker, target, treasures):
+	# 射程 / 悬停格校验：指定 target_cell 时逐格判定（必须属于目标 footprint 且在攻击者射程内，
+	# 不抹中心、不吸附最近格）；哨兵时回退旧的「单位中心格」行为，1×1 与内部调用不变。
+	var has_cell := target_cell != Vector2i(-1, -1)
+	if has_cell:
+		if not TargetingRulesScript.can_attack_cell(
+			state, attacker, target, target_cell, treasures
+		):
+			return _fail(ERR_OUT_OF_RANGE)
+	elif not TargetingRulesScript.can_attack_unit(attacker, target, treasures):
 		return _fail(ERR_OUT_OF_RANGE)
-	# 嘲讽：射程内有可攻击的嘲讽者时不能打别人。
+	# 嘲讽：射程内有可攻击的嘲讽者时不能打别人；指定格时只认该格的合法集合。
 	var allowed := attack_targets(state, attacker, treasures)
-	if not allowed.values().has(target.battle_unit_id):
+	if has_cell:
+		if str(allowed.get(target_cell, "")) != str(target.battle_unit_id):
+			return _fail(ERR_TAUNT)
+	elif not allowed.values().has(target.battle_unit_id):
 		return _fail(ERR_TAUNT)
+	# 本次事件所记的格：指定格保真；未指定时取目标中心格（1×1 即自身所在格）。
+	var event_cell: Vector2i = target_cell if has_cell else Vector2i(target.pos)
 
 	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
 	# 真伤：持有定海神针的普通棋子普通攻击（七十二变挂起时为 false）；
@@ -236,6 +263,7 @@ static func apply_attack(
 		"type": "unit_attack",
 		"attacker_id": attacker_id,
 		"target_id": target_id,
+		"target_cell": Vector2i(event_cell),
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,
@@ -284,11 +312,22 @@ static func apply_attack(
 	# 记录本次普攻；风怒的第二次攻击靠 attacks_made 判定。
 	attacker.mark_attack()
 
+	# 攻击公开事件（format 27）：房主唯一权威，每次攻击命令记一条（风怒两击 = 两次命令 / 两条事件），
+	# 沿用 thorns 的「覆盖 + seq 递增」纪律供快照 / 客机逐条回放。
+	# target_cell 全程保真：逻辑层 Vector2i → capture 时转公开 {col,row}，不抹中心、不吸附最近格。
+	state.set_meta(ATTACK_EVENTS_META, [{
+		"attacker_id": attacker_id,
+		"target_id": target_id,
+		"target_cell": Vector2i(event_cell),
+	}])
+	state.set_meta(ATTACK_SEQ_META, maxi(0, int(state.get_meta(ATTACK_SEQ_META, 0))) + 1)
+
 	return {
 		"ok": true,
 		"error_code": "",
 		"attacker_id": attacker_id,
 		"target_id": target_id,
+		"target_cell": Vector2i(event_cell),
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,

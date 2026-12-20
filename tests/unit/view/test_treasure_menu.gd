@@ -41,6 +41,23 @@ func test_default_sits_left_of_piece() -> void:
 	menu.free()
 
 
+func test_wide_footprint_anchor_no_overlap_with_skill_panel() -> void:
+	# 法天象地 3×3 footprint 作为 anchor（3 格宽）：宝器栏贴其左侧，不压大图；
+	# 技能栏同开时两面板互不相压（布局入口保持原样，只换更宽的 anchor）。
+	var anchor := Rect2(500.0, 360.0, 270.0, 270.0)
+	var metrics: Dictionary = Layout.metrics(anchor, Vector2(1600, 1000), 1.0)
+	var panel: Rect2 = metrics["panel"]
+	assert_false(panel.intersects(anchor), "treasure panel must not overlap the 3-cell footprint")
+	assert_eq(str(metrics["side"]), "left", "wide anchor still opens treasure panel to the left")
+	# 技能栏按同一 footprint anchor 落到右侧；宝器栏在左侧，两者不重叠。
+	var skill_rect := Rect2(782.0, 340.0, 210.0, 220.0)
+	var both: Dictionary = Layout.metrics(anchor, Vector2(1600, 1000), 1.0, skill_rect, true)
+	assert_false((both["panel"] as Rect2).intersects(skill_rect),
+		"treasure and skill panels must not overlap when both open")
+	assert_false((both["panel"] as Rect2).intersects(anchor),
+		"treasure panel still clear of the footprint with skill panel open")
+
+
 func test_left_edge_stacks_above_skill_panel() -> void:
 	var anchor := Rect2(20.0, 420.0, 80.0, 80.0)
 	var skill_rect := Rect2(112.0, 370.0, 210.0, 180.0)

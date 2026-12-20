@@ -4,6 +4,9 @@ extends Control
 ## 客机只发命令并应用快照。房主广播完整单位 + 玩家公开状态快照。
 
 ## 客机收到快照后，请求本地播放一次攻击动画（不参与规则）。
+## target_cell = 房主公开攻击事件里玩家点的 footprint 格（Vector2i）；
+## 哨兵 Vector2i(-1,-1) = 旧快照无事件 / 未指定 → 按单位中心格回退旧行为。
+## 新注入的 damage/ranged/... 由 HP 差反推；格信息只从公开事件读取，不本地猜。
 signal attack_visual_requested(
 	attacker_id: String,
 	target_id: String,
@@ -11,7 +14,8 @@ signal attack_visual_requested(
 	ranged: bool,
 	huoyan_bonus: int,
 	attack_fx: String,
-	true_damage: bool
+	true_damage: bool,
+	target_cell: Vector2i
 )
 ## 客机收到新快照时，如果房主发生了三合，请求本地播放一次合成动画。
 signal merge_visual_requested(events: Array)
@@ -234,8 +238,10 @@ func request_choose_chest_reward(index: int, choice_index: int) -> bool:
 	return _requests.request_choose_chest_reward(index, choice_index)
 
 
-func request_attack_unit(attacker_id: String, target_id: String) -> bool:
-	return _requests.request_attack_unit(attacker_id, target_id)
+func request_attack_unit(
+	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
+) -> bool:
+	return _requests.request_attack_unit(attacker_id, target_id, target_cell)
 
 
 func request_use_ability(caster_id: String, ability_id: String, target_id: String) -> bool:
