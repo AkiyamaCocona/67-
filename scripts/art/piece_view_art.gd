@@ -10,6 +10,7 @@ const HIT_FEEDBACK := preload("res://scripts/art/hit_feedback.gd")
 const BUFF_FEEDBACK := preload("res://scripts/art/buff_feedback.gd")
 const KEYWORD_STAMPS := preload("res://scripts/art/keyword_stamps.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 
 static var _badge_font_resource: SystemFont
 
@@ -91,6 +92,9 @@ static func draw_foreground(view: Control, banner: bool) -> void:
 			ATK_BADGE.draw(view, view.size, view.atk, badge_font(), view.base_atk)
 	if not banner and view.transform:
 		_draw_transform_seal(view, rect, view.transform_turns, badge_font())
+	# 身外化身分身：右上朱印「分」+ 淡墨描边，压在最上层；不进状态印章容器。
+	if not banner and view.shenwai:
+		SHENWAI_ART.draw_token_seal(view, rect, badge_font())
 
 
 ## 七十二变朱印：左上角朱砂小印「变 N」+ 淡金描边，压在最上层保持可读。

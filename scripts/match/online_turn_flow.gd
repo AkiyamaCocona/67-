@@ -38,6 +38,11 @@ signal immobilize_visual_requested(events: Array)
 ## fatian_cast / fatian_revert / fatian_move，全是公开信息，无隐藏信息）。
 ## 客机只按公开事件回放，不本地执行规则、不预测、不回滚；护罩破裂由 shield_visual_requested 单独回放。
 signal fatian_visual_requested(events: Array)
+## 客机收到新快照时，如果房主召唤 / 自动移动 / 自动攻击 / 消散了身外化身（猴哥 3★），
+## 请求本地按公开事件回放（与快照 shenwai_events[] 一致：shenwai_summon / shenwai_move /
+## shenwai_attack / shenwai_dispel，全公开、无隐藏信息）。客机只按事件回放，不本地执行规则、
+## 不掷骰 / 不预测 / 不回滚；180° 只翻显示格位、不旋转图案文字。
+signal shenwai_visual_requested(events: Array)
 ## 客机收到新快照时，房主在伤害管线里结算的公开反伤事件逐条到达（format 24）。
 ## 事件与 state.thorns_events[] 一致：{source_id,target_id,value,damage,jingang_halved,
 ## blocked,hp_lost,cell:{col,row}}；含 3★ 金刚不坏减半标记，全是公开信息。

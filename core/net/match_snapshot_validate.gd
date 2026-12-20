@@ -175,6 +175,14 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.has("fatian_events") \
 		and not _is_fatian_events(snapshot.get("fatian_events")):
 		return false
+	# 身外化身（format 28）：可选字段，缺省兼容 format 27；seq >= 0、事件形状校验。
+	if snapshot.has("shenwai_seq"):
+		var shenwai_seq = snapshot.get("shenwai_seq")
+		if not _is_number(shenwai_seq) or int(shenwai_seq) < 0:
+			return false
+	if snapshot.has("shenwai_events") \
+		and not _is_shenwai_events(snapshot.get("shenwai_events")):
+		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -210,6 +218,17 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if seen_cells.has(cell_key):
 			return false
 		seen_cells[cell_key] = true
+
+	# 身外化身（format 28）：分身的施法者若也在快照里，必须与分身同阵营（错误 side 拒绝）。
+	# 施法者已阵亡/离场（不在快照）时不拦，兼容召唤者死亡后分身残留的局面。
+	for entry in units:
+		var caster_id := str(entry.get("shenwai_caster_id", ""))
+		if caster_id == "" or caster_id == str(entry.get("id", "")):
+			continue
+		if unit_entries.has(caster_id) \
+			and str((unit_entries[caster_id] as Dictionary).get("side", "")) \
+				!= str(entry.get("side", "")):
+			return false
 
 	# 法天象地逐格占位表：9 格同 unit_id（须存在于 units），格子不与地面宝器重叠。
 	# format 24 缺省兼容：字段不存在时跳过，仍按 units[].pos 推出占格。
@@ -517,6 +536,17 @@ static func _is_valid_unit(entry: Variant) -> bool:
 	# 法天象地形态（format 25）：可选字段，缺省兼容旧快照。
 	if entry.has("fatian") and not _is_fatian_state(entry.get("fatian")):
 		return false
+	# 身外化身（format 28）：两个可选公开字段，缺省兼容 format 27。
+	for field in FORMAT.SHENWAI_UNIT_STRING_FIELDS:
+		if entry.has(field) \
+			and (typeof(entry.get(field)) != TYPE_STRING \
+				or str(entry.get(field)).length() > 64):
+			return false
+	for field in FORMAT.SHENWAI_UNIT_NUMERIC_FIELDS:
+		if entry.has(field):
+			var amount = entry.get(field)
+			if not _is_number(amount) or int(amount) < 0:
+				return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:
 		return false
@@ -875,6 +905,95 @@ static func _is_fatian_events(value: Variant) -> bool:
 			var gold = info.get("gold_cost")
 			if not _is_number(gold) or int(gold) < 0:
 				return false
+	return true
+
+
+## 身外化身公开事件（format 28）：四类固定类型；只校验公开字段形状与取值，
+## 缺省字段兼容（不执行规则、不引入隐藏信息）。召唤内 clone_id 不允许重复。
+static func _is_shenwai_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > 64:
+		return false
+	var summon_clone_ids: Dictionary = {}
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		var event_type := str(info.get("type", ""))
+		if not FORMAT.SHENWAI_EVENT_TYPES.has(event_type):
+			return false
+		match event_type:
+			"shenwai_summon":
+				if info.has("caster_id") and typeof(info.get("caster_id")) != TYPE_STRING:
+					return false
+				if info.has("count"):
+					var count = info.get("count")
+					if not _is_number(count) or int(count) < 0 or int(count) > 4:
+						return false
+				var clones = info.get("clones", [])
+				if typeof(clones) != TYPE_ARRAY or (clones as Array).size() > 4:
+					return false
+				for raw_clone in clones:
+					if typeof(raw_clone) != TYPE_DICTIONARY:
+						return false
+					var clone: Dictionary = raw_clone
+					var clone_id = clone.get("unit_id", null)
+					if typeof(clone_id) != TYPE_STRING or str(clone_id) == "" \
+						or str(clone_id).length() > 64:
+						return false
+					if summon_clone_ids.has(str(clone_id)):
+						return false
+					summon_clone_ids[str(clone_id)] = true
+					if not _is_shenwai_cell(clone.get("cell", null)):
+						return false
+					for key in ["atk", "max_hp"]:
+						var amount = clone.get(key, null)
+						if not _is_number(amount) or int(amount) < 0:
+							return false
+			"shenwai_move":
+				if typeof(info.get("clone_id", null)) != TYPE_STRING \
+					or str(info.get("clone_id", "")).length() > 64:
+					return false
+				if not _is_shenwai_cell(info.get("from", null)) \
+					or not _is_shenwai_cell(info.get("to", null)):
+					return false
+			"shenwai_attack":
+				for key in ["clone_id", "target_id"]:
+					if typeof(info.get(key, null)) != TYPE_STRING \
+						or str(info.get(key, "")).length() > 64:
+						return false
+				if not _is_shenwai_cell(info.get("target_cell", null)):
+					return false
+				var damage = info.get("damage", null)
+				if not _is_number(damage) or int(damage) < 0:
+					return false
+				if typeof(info.get("target_died", null)) != TYPE_BOOL:
+					return false
+			"shenwai_dispel":
+				if typeof(info.get("clone_id", null)) != TYPE_STRING \
+					or str(info.get("clone_id", "")).length() > 64:
+					return false
+				if typeof(info.get("reason", null)) != TYPE_STRING:
+					return false
+	return true
+
+
+## 身外化身事件格子：Vector2i 或 {col,row}，必须在 8×8 棋盘内（越界拒绝）。
+static func _is_shenwai_cell(value: Variant) -> bool:
+	if typeof(value) == TYPE_VECTOR2I:
+		var cell: Vector2i = value
+		return cell.x >= 0 and cell.y >= 0 \
+			and cell.x <= FORMAT.SHENWAI_CELL_MAX and cell.y <= FORMAT.SHENWAI_CELL_MAX
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var cell: Dictionary = value
+	for axis in ["col", "row"]:
+		if not _is_number(cell.get(axis, null)):
+			return false
+		var amount := int(cell.get(axis, -1))
+		if amount < 0 or amount > FORMAT.SHENWAI_CELL_MAX:
+			return false
 	return true
 
 

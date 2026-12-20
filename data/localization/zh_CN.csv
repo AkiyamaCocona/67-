@@ -48,6 +48,11 @@ ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body
 ability.monkey_enhance_jingang.desc,被动：受到的一切伤害减半（向上取整，最低 1 点）。圣盾与画地为牢护罩优先，罩内伤害为 0 且不触发减半；目涅减伤先减 N，再按本技能减半。普攻（含定海神针真伤）、英雄星级普攻、技能伤害、反伤都吃减半；先减半再判定致命，因此更容易被救命毫毛救下。每次筋斗云只抽当前星级尚未拥有的一项，同名不重复；按当前形态判定，七十二变复制体也能生效，变回恢复。,
 ability.monkey_enhance_haomao.name,救命毫毛,Life-Saving Hair
 ability.monkey_enhance_haomao.desc,被动：一次性免死。只有猴哥本人且是该技能原持有者时生效；受到会使生命降为 0 的伤害时，本次伤害完全抹掉、生命回满（含加成），并立即移到己方备战席空格（下排从左到右、上排从左到右，跳过锁格/占用格），不消耗金币或行动、不触发三合/宝箱，再上阵带召唤失调。圣盾优先挡下时不触发；反伤致死同样触发。触发后本局永久「已失效」；备战席无空格时正常死亡（含亡语）。七十二变复制来的该技能从获得起「无效果」，不触发也不消耗。救下不触发定海神针亡语、不结束其此前施加给别人的护罩；隐身/火眼标记/变身/定身/护罩清空，行动记录重置。激活时若为变身形态，救回的是原身猴哥（原身加成/强化/关键词，复制体变化丢弃）。,
+piece.monkey_king_clone.name,身外化身,Clone
+piece.monkey_king_clone.desc,猴哥以毫毛吹出的分身；不可操控，己方回合开始自动前进、回合结束自动攻击。,
+ability.monkey_enhance_shenwaihuashen.name,身外化身,Outside-Body Avatar
+ability.monkey_enhance_shenwaihuashen.desc,消耗 5 金与本回合行动，每己方回合至多 1 次。释放前提：猴哥为中心 5×5（25 格，切比雪夫 ≤2）内敌方棋盘单位（含英雄、敌方分身）至少 4 个，己方场上没有存活分身，且猴哥不在法天象地形态。在猴哥周围 8 格（切比雪夫恰好 1）的空格中随机召唤至多 4 个分身，空格不足则按实际数量召唤（0 格则失败不扣金）。分身图片与猴哥相同，召唤时锁定属性：攻击 = ceil(猴哥当前攻击/2)、最大生命 = ceil(猴哥当前最大生命/2)、满血；rarity=1、无技能/词条/宝器/强化/隐身。分身不可被玩家操控移动或主动攻击，不计棋盘上限、不参与三合/宝箱、不可出售，死亡永久移除。己方回合开始分身朝对手方向正交前进 1 格（越界/被占/地面宝器/护罩格则不动）；己方回合结束以自身为中心 5×5 随机选一枚敌方单位自动攻击（含英雄按 rarity 点数，受嘲讽拦截、隐身与护罩不可选），走普通攻击伤害管线，每个分身每回合 1 次。施法猴哥死亡/出售/三合离场时其名下分身立即消散。,
+ability.monkey_enhance_shenwaihuashen.line,身外化身：5 金 + 行动，25 格内 ≥4 敌且场上无己方分身时，在周围 8 格随机召唤至多 4 个半属性分身；分身自动前进与攻击。,Outside-Body Avatar: 5 gold + action; with 4+ enemies in the 5x5 and no friendly clones, summon up to 4 half-stat clones in the 8 surrounding cells; clones advance and attack automatically.
 
 status.burn.name,灼烧,Burn
 status.burn.desc,每回合结束受到法术伤害。,

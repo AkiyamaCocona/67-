@@ -12,6 +12,7 @@ const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
+const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 
 
 static func faction_name(config, piece: Dictionary) -> String:
@@ -46,7 +47,7 @@ static func resolve(
 			var unit = state.find_unit(str(source.get("unit_id", "")))
 			if unit == null or not unit.is_alive():
 				return {}
-			return for_unit(config, unit)
+			return for_unit(config, unit, state)
 		"bench":
 			var player = state.get_player(display_side)
 			if player == null:
@@ -138,6 +139,24 @@ static func fatian_line_for(unit) -> String:
 	return "法天象地 · 3×3 九宫法相 · 面板 ×5 · %d 格攻击" % cells
 
 
+## 身外化身分身介绍框一行：由 XXX 召唤 · 攻 N / 血 N。
+## 只读公开 shenwai_caster_id 与面板数值，不显示隐藏信息。
+static func shenwai_line_for(config, unit, state = null) -> String:
+	if not SHENWAI_ART.is_clone(unit):
+		return ""
+	var caster_id := SHENWAI_ART.caster_id_of(unit)
+	var caster_name := caster_id
+	if state != null and config != null and state.has_method("find_unit"):
+		var caster = state.find_unit(caster_id)
+		if caster != null:
+			var data: Dictionary = config.get_hero(str(caster.def_id)) \
+				if bool(caster.get("is_hero")) else config.get_piece(str(caster.def_id))
+			caster_name = TEXT.localized_name(data, str(caster.def_id))
+	return "身外化身 · 由 %s 召唤 · 攻 %d / 血 %d" % [
+		caster_name, int(unit.atk), int(unit.max_hp)
+	]
+
+
 ## 金刚不坏（3★ 被动）介绍框一行：受到的伤害减半（向上取整）。未拥有不显示。
 static func jingang_line_for(unit) -> String:
 	if not STATUS_SEAL_VIEW.has_jingang(unit):
@@ -186,7 +205,7 @@ static func _join_text(parts: Array, sep: String) -> String:
 	return out
 
 
-static func for_unit(config, unit) -> Dictionary:
+static func for_unit(config, unit, state = null) -> Dictionary:
 	var piece: Dictionary = {}
 	if config != null:
 		piece = config.get_hero(str(unit.def_id)) if bool(unit.is_hero) \
@@ -232,6 +251,7 @@ static func for_unit(config, unit) -> Dictionary:
 		"immobilize_line": immobilize_line_for(unit),
 		"haomao_line": haomao_line_for(unit),
 		"fatian_line": fatian_line_for(unit),
+		"shenwai_line": shenwai_line_for(config, unit, state),
 	})
 
 
@@ -352,6 +372,7 @@ static func build(
 		"immobilize_line": str(opts.get("immobilize_line", "")),
 		"haomao_line": str(opts.get("haomao_line", "")),
 		"fatian_line": str(opts.get("fatian_line", "")),
+		"shenwai_line": str(opts.get("shenwai_line", "")),
 	}
 
 

@@ -64,6 +64,15 @@ var thorns_seq := 0
 ## 联机 format 25 快照携带供客机镜像 3×3 占位/形态动画，无新隐藏信息）。
 var fatian_events: Array = []
 var fatian_seq := 0
+## 本局全量身外化身公开事件累积数组（按发生顺序 append：summon / move / attack / dispel）；
+## 由 ShenwaiRules 写入，shenwai_seq == shenwai_events.size()（单调递增）。
+## 联机 format 28 快照携带供客机镜像表现，无隐藏信息；开局 / 重赛 / 返回清 []。
+var shenwai_events: Array = []
+var shenwai_seq := 0
+## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
+var shenwai_clone_seq := 0
+## 每方最近一次成功施放身外化身的己方回合序号（房主权威，每己方回合至多 1 次）。
+var shenwai_cast_turn: Dictionary = {}
 ## 全局入场序号分配器（炉石式回合结束 / 持续效果结算顺序）。
 var entry_seq_counter := 0
 ## 友方区域（部署区）行范围：side -> Vector2i(first_row, last_row)，含首尾。
@@ -113,6 +122,10 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	thorns_seq = 0
 	fatian_events = []
 	fatian_seq = 0
+	shenwai_events = []
+	shenwai_seq = 0
+	shenwai_clone_seq = 0
+	shenwai_cast_turn = {}
 	entry_seq_counter = 0
 	deployment = _deployment_from_data(board_data)
 

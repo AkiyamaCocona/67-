@@ -11,6 +11,8 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
+const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 
 var _m = null
 
@@ -102,6 +104,9 @@ func skill_owner_at_global(global_pos: Vector2) -> Dictionary:
 		return {}
 	var unit = state.find_unit(unit_id)
 	if unit == null or unit.is_hero or not unit.is_alive():
+		return {}
+	# 身外化身分身不可被玩家操控：右键不开技能栏（介绍框仍可悬停）。
+	if SHENWAI_ART.is_clone(unit):
 		return {}
 	if str(unit.side) != str(state.active_side) or str(unit.side) != _m._display_side():
 		return {}
@@ -462,6 +467,8 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			_m._show_toast("变 身 中 · 剩 %d 回 合" % int(unit.transform_remaining_turns()))
 		"fatian":
 			_cast_fatian(unit, entry)
+		"shenwai":
+			_cast_shenwai(unit, entry)
 		"enhancement":
 			_cast_enhancement(unit, entry)
 		_:
@@ -523,12 +530,54 @@ func _fatian_error_text(code: String) -> String:
 			return "无 法 展 开 法 相"
 
 
+## 身外化身（猴哥 3★）：无 target，核心校验后走 use_enhancement 释放。
+## 与法天象地同构；失败不扣金不耗行动，绝不提示「效果还未接入」。
+func _cast_shenwai(unit, entry: Dictionary) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var enhancement_id := str(entry.get("id", ""))
+	var ability: Dictionary = config.get_ability(enhancement_id) if config != null else {}
+	var code := SHENWAI_HELPER.check(state, unit, ability)
+	if code != "":
+		if code == "ERR_CANNOT_ACT" and _quota_skill_spent(unit):
+			_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+		else:
+			_m._show_toast(_shenwai_error_text(code, state, unit))
+		return
+	var unit_id := str(unit.battle_unit_id)
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) \
+			and not _m._online_turn_flow.request_use_enhancement(unit_id, enhancement_id):
+			_m._show_toast("无 法 施 放 身 外 化 身")
+		else:
+			_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_enhancement(
+			unit_id, enhancement_id
+		)
+		if not bool(result.get("ok", false)):
+			var err_code := str(result.get("error_code", ""))
+			if err_code == "ERR_CANNOT_ACT" and _quota_skill_spent(unit):
+				_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+			else:
+				_m._show_toast(_shenwai_error_text(err_code, state, unit))
+		_m._sync_all()
+
+
+func _shenwai_error_text(code: String, state = null, unit = null) -> String:
+	return SHENWAI_HELPER.detail(code, state, unit)
+
+
 ## 猴哥强化（隐身法）：校验后直接施放；不进入选目标。
 func _cast_enhancement(unit, entry: Dictionary) -> void:
 	var state = _m._current_match_state()
 	var config = _m.get_node_or_null("/root/ConfigDB")
 	var enhancement_id := str(entry.get("id", ""))
 	var ability: Dictionary = config.get_ability(enhancement_id) if config != null else {}
+	if SHENWAI_HELPER.is_shenwai_ability(ability):
+		_cast_shenwai(unit, entry)
+		return
 	if QishierRulesScript.is_transform_ability(ability):
 		_m._show_toast("变 身 中 · 不 能 再 次 释 放")
 		return

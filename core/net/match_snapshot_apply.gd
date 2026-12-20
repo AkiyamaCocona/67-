@@ -120,6 +120,14 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		maxi(0, int(snapshot.get("attack_seq", 0))),
 		attack_events if typeof(attack_events) == TYPE_ARRAY else []
 	)
+	# 身外化身（format 28）：公开事件只做镜像回放；缺省字段回落 seq 0 / 空事件（覆盖即清残留），
+	# 客机不本地掷骰 / 不算伤害 / 不预测 / 不回滚。
+	var shenwai_events = snapshot.get("shenwai_events", [])
+	FORMAT.set_shenwai_events(
+		state,
+		maxi(0, int(snapshot.get("shenwai_seq", 0))),
+		shenwai_events if typeof(shenwai_events) == TYPE_ARRAY else []
+	)
 	# 法天象地（format 25）：公开事件只做镜像回放，客机不本地执行规则。
 	state.fatian_seq = maxi(0, int(snapshot.get("fatian_seq", 0)))
 	var fatian_events = snapshot.get("fatian_events", [])
@@ -302,6 +310,12 @@ static func _apply_unit(info: Dictionary, unit, state) -> void:
 	_apply_action_quotas(unit, info.get("action_quotas", {}))
 	# 法天象地（format 25）：先清后按公开字段镜像形态（客机不本地执行规则）。
 	_apply_fatian(unit, info)
+	# 身外化身（format 28）：先清后按可选公开字段恢复；缺字段回落空 / 0（清镜像残留）。
+	# 客机只读分身身份供「分」印表现，不执行规则、不改变自动行动。
+	for field in FORMAT.SHENWAI_UNIT_STRING_FIELDS:
+		FORMAT.set_shenwai_unit_field(unit, field, str(info.get(field, "")))
+	for field in FORMAT.SHENWAI_UNIT_NUMERIC_FIELDS:
+		FORMAT.set_shenwai_unit_field(unit, field, maxi(0, int(info.get(field, 0))))
 	# 客机镜像只重建当前形态的公开持续效果（不执行规则；宿主快照覆盖）。
 	unit.timed_effects.clear()
 	unit._timed_effect_serial = 0

@@ -19,6 +19,11 @@ const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+## 身外化身规则由 coder-core 并行提供；用路径动态加载，缺失时静默跳过，避免影响其它强化分派。
+## 约定接口（跨路共享契约，见 decisions/0042 §10.2）：
+##   ShenwaiRules.is_shenwai_ability(ability) -> bool
+##   ShenwaiRules.apply(state, caster_id, ability, rng, pieces) -> Dictionary
+const SHENWAI_RULES_PATH := "res://core/rules/shenwai_rules.gd"
 
 var _d = null
 
@@ -270,6 +275,18 @@ func use_enhancement(
 			return FatianRulesScript.revert(state, unit_id)
 		# 传宝器配置让展开瞬间的有效攻击半径吃到定海神针射程加成（快照带有效值）。
 		return FatianRulesScript.apply(state, unit_id, ability, _d.treasures)
+
+	# 身外化身（猴哥 3★，format 28）：无 target，房主按数据效果分派召唤；随机格只用房主
+	# effect_rng（客机不本地掷骰 / 不预测 / 不回滚）。规则本体由 ShenwaiRules 权威校验执行，
+	# 这里只做薄接线；核心规则缺失时本分支不命中，走末尾 ERR_NO_EFFECT、不影响其它强化。
+	# 通过 load + 动态调用避免核心文件并行落地前的 parse 错误。
+	if ResourceLoader.exists(SHENWAI_RULES_PATH):
+		var shenwai_rules = load(SHENWAI_RULES_PATH)
+		if bool(shenwai_rules.call("is_shenwai_ability", ability)):
+			var shenwai_result: Dictionary = shenwai_rules.call(
+				"apply", state, unit_id, ability, _d.effect_rng, _d.pieces
+			)
+			return shenwai_result
 
 	# 画地为牢等通用保护罩强化：带 target（友方单位 id）；扣金/耗行动/合法性与事件由核心负责。
 	if ProtectionShieldRulesScript.is_shield_ability(ability):

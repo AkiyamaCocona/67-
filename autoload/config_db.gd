@@ -8,6 +8,7 @@ const DATA_ROOT := "res://data"
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const ShenwaiRulesDataScript := preload("res://core/rules/shenwai_rules_data.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -214,6 +215,7 @@ func _validate() -> void:
 		_validate_immobilize_effects(abilities[id], "ability '%s'" % id)
 		_validate_incoming_damage_halve_effects(abilities[id], "ability '%s'" % id)
 		_validate_fatian_effects(abilities[id], "ability '%s'" % id)
+		_validate_shenwai_clone_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -234,7 +236,12 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 		_error("%s: unknown faction '%s'" % [label, faction_id])
 
 	var ability_list: Array = data.get("abilities", [])
-	if ability_list.is_empty():
+	# 仅召唤物（如身外化身分身）允许空 abilities：它的自动行为由效果规则驱动，
+	# 不进入玩家的技能栏 / 普攻命令体系。
+	var flags = data.get("flags", {})
+	var summon_only: bool = typeof(flags) == TYPE_DICTIONARY \
+		and bool((flags as Dictionary).get("summon_only", false))
+	if ability_list.is_empty() and not summon_only:
 		_error("%s: abilities must not be empty" % label)
 	for ability_id in ability_list:
 		if not abilities.has(str(ability_id)):
@@ -589,6 +596,55 @@ func _validate_immobilize_effects(data: Dictionary, label: String) -> void:
 			for field in ["global", "include_hero"]:
 				if target.has(field) and typeof(target.get(field)) != TYPE_BOOL:
 					_error("%s: immobilize target.%s must be bool" % [label, field])
+
+
+## 身外化身效果（猴哥 3★）：effects 中 type=shenwai_clones 时字段校验。
+## 数字必须为 >=1；布尔字段必须为 bool；clone_def_id 必须指向已定义的棋子。
+func _validate_shenwai_clone_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	var has_shenwai := false
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != ShenwaiRulesDataScript.EFFECT_TYPE:
+			continue
+		has_shenwai = true
+		for field in [
+			"enemy_threshold", "count_radius", "summon_radius",
+			"max_clones", "hp_divisor", "atk_divisor"
+		]:
+			if not effect.has(field):
+				continue
+			var value = effect.get(field)
+			if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+				_error("%s: shenwai_clones.%s must be numeric" % [label, field])
+			elif int(value) < 1:
+				_error("%s: shenwai_clones.%s must be >= 1" % [label, field])
+		if effect.has("rounding") and str(effect.get("rounding", "")) != "ceil":
+			_error("%s: shenwai_clones.rounding must be 'ceil'" % label)
+		for field in [
+			"once_per_turn", "one_batch_per_side", "forbid_fatian",
+			"attack_include_hero", "attack_include_clone", "attack_exclude_stealth",
+			"attack_exclude_shield", "honor_taunt"
+		]:
+			if effect.has(field) and typeof(effect.get(field)) != TYPE_BOOL:
+				_error("%s: shenwai_clones.%s must be bool" % [label, field])
+		if effect.has("move_blocked_by") and typeof(effect.get("move_blocked_by")) != TYPE_ARRAY:
+			_error("%s: shenwai_clones.move_blocked_by must be an array" % label)
+		if effect.has("forward_step_by_side") \
+			and typeof(effect.get("forward_step_by_side")) != TYPE_DICTIONARY:
+			_error("%s: shenwai_clones.forward_step_by_side must be an object" % label)
+		if effect.has("clone_def_id"):
+			var def_id := str(effect.get("clone_def_id", ""))
+			if def_id == "" or not pieces.has(def_id):
+				_error("%s: shenwai_clones.clone_def_id '%s' is not defined" % [label, def_id])
+	if not has_shenwai:
+		return
+	if data.has("action_cost") and str(data.get("action_cost", "")) != "action":
+		_error("%s: shenwai ability action_cost must be 'action'" % label)
 
 
 ## 筋斗云强化池：enhancement_pools 的星级键 1/2/3，条目必须是已定义的强化。

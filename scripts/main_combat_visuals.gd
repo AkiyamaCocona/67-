@@ -7,6 +7,7 @@ const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_queue.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
 const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
@@ -62,6 +63,9 @@ func reset() -> void:
 	var fatian_visuals = _m.get("_fatian_visuals")
 	if fatian_visuals != null:
 		fatian_visuals.reset()
+	var shenwai_visuals = _m.get("_shenwai_visuals")
+	if shenwai_visuals != null:
+		shenwai_visuals.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("set_fatian_active_id"):
 		_m._board.set_fatian_active_id("")
 	_last_shield_hint_msec = -SHIELD_HINT_COOLDOWN_MS
@@ -844,6 +848,15 @@ func on_target_blocked_by_shield(target_id: String) -> void:
 func commit_unit_attack(
 	attacker_id: String, target_id: String, target_cell := Vector2i(-1, -1)
 ) -> bool:
+	# 身外化身分身不可由玩家操控攻击（自动攻击由核心在回合结束执行）。
+	var state = null
+	if _m != null and _m.has_method("_current_match_state"):
+		state = _m._current_match_state()
+	var attacker = null
+	if typeof(state) == TYPE_OBJECT and state.has_method("find_unit"):
+		attacker = state.find_unit(attacker_id)
+	if attacker != null and SHENWAI_ART.is_clone(attacker):
+		return false
 	# 本地/房主：unit_attacked 信号若尚未带 target_cell，由这里缓存兜底命中落点。
 	_pending_attack_cell = target_cell
 	if _m._online:

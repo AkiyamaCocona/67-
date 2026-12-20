@@ -1,0 +1,37 @@
+{
+  "id": "monkey_enhance_shenwaihuashen",
+  "schema_version": 1,
+  "name_key": "ability.monkey_enhance_shenwaihuashen.name",
+  "description_key": "ability.monkey_enhance_shenwaihuashen.desc",
+  "type": "enhancement",
+  "gold_cost": 5,
+  "action_cost": "action",
+  "target": { "selector": "self" },
+  "effects": [
+    {
+      "type": "shenwai_clones",
+      "clone_def_id": "monkey_king_clone",
+      "enemy_threshold": 4,
+      "count_radius": 2,
+      "summon_radius": 1,
+      "max_clones": 4,
+      "hp_divisor": 2,
+      "atk_divisor": 2,
+      "rounding": "ceil",
+      "once_per_turn": true,
+      "one_batch_per_side": true,
+      "forbid_fatian": true,
+      "forward_step_by_side": { "player": -1, "enemy": 1 },
+      "move_blocked_by": ["bounds", "occupied", "ground_treasure", "protection_shield"],
+      "attack_include_hero": true,
+      "attack_include_clone": true,
+      "attack_exclude_stealth": true,
+      "attack_exclude_shield": true,
+      "honor_taunt": true
+    }
+  ],
+  "visual": {
+    "skill": "shenwaihuashen",
+    "line_key": "ability.monkey_enhance_shenwaihuashen.line"
+  }
+}

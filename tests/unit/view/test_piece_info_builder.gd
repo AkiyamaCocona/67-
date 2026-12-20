@@ -248,3 +248,45 @@ func test_damage_cut_row_prefers_runtime_stacks_then_star_fallback() -> void:
 	assert_eq(str(fallback_three["trait_rows"][0]["name"]), "减伤 6", "3★ star fallback")
 	var desc := str(fallback_three["trait_rows"][0]["desc"])
 	assert_true(desc != "", "damage_cut description is localized")
+
+
+class ShenwaiLikeUnit extends RefCounted:
+	var battle_unit_id: String = ""
+	var def_id: String = ""
+	var shenwai_caster_id: String = ""
+	var is_hero: bool = false
+	var atk: int = 6
+	var max_hp: int = 6
+
+
+class ShenwaiLikeState extends RefCounted:
+	var caster = null
+
+	func find_unit(id: String):
+		if caster != null and str(caster.battle_unit_id) == id:
+			return caster
+		return null
+
+
+func test_shenwai_line_uses_localized_caster_name_without_hardcode() -> void:
+	# S2：施法者名字必须来自本地化表（zh_CN.csv:12），不得硬编码棋子 id / 中文。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for localized name")
+
+	var caster := ShenwaiLikeUnit.new()
+	caster.battle_unit_id = "caster_1"
+	caster.def_id = "monkey_king"
+	var clone := ShenwaiLikeUnit.new()
+	clone.battle_unit_id = "clone_1"
+	clone.def_id = "monkey_king_clone"
+	clone.shenwai_caster_id = "caster_1"
+	var state := ShenwaiLikeState.new()
+	state.caster = caster
+
+	var line := str(BUILDER.shenwai_line_for(config, clone, state))
+	assert_true(line.contains("由 猴哥 召唤"),
+		"shenwai_line must show localized caster name 猴哥, got '%s'" % line)
+	assert_true(line.contains("攻 6 / 血 6"), "shenwai_line shows locked panel stats")
+	TranslationServer.set_locale(previous_locale)

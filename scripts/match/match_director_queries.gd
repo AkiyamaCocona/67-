@@ -7,6 +7,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionWindowScript := preload("res://core/rules/action_window.gd")
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 
 var _d = null
 
@@ -35,6 +36,9 @@ func highlightable_unit_ids() -> Array:
 		return ids
 	for unit in state.get_units():
 		if unit == null or not unit.is_alive() or unit.side != state.active_side:
+			continue
+		# 身外化身分身不可操控：不进绿框高亮集合（介绍框 still 可 hover）。
+		if SHENWAI_ART.is_clone(unit):
 			continue
 		var unit_id := str(unit.battle_unit_id)
 		if ids.has(unit_id):
@@ -72,7 +76,15 @@ func hoverable_unit_ids() -> Array:
 		or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS \
 		or state.is_pending_merge():
 		return []
-	return _unit_ids_for_active_side()
+	var ids := _unit_ids_for_active_side()
+	# 分身保留 hover（介绍框可悬停），但不点亮边框 / 不接收点击。
+	var state_units = state.get_units() if state != null else []
+	for unit in state_units:
+		if unit == null or not unit.is_alive() or unit.side != state.active_side:
+			continue
+		if SHENWAI_ART.is_clone(unit):
+			ids.append(str(unit.battle_unit_id))
+	return ids
 
 
 ## 可操作单位 = 正常可行动 ∪ 还能追加普攻的单位（风怒第二击 / 移动后攻击 /
@@ -82,9 +94,13 @@ func _unit_ids_for_active_side() -> Array:
 	var actionable: Array = ActionWindowScript.get_actionable_units(state.get_units(), state.active_side)
 	var ids: Array = []
 	for unit in actionable:
+		# 分身不是玩家可操控单位：不进可行动 / 绿框集合，长按不进攻击。
+		if unit != null and SHENWAI_ART.is_clone(unit):
+			continue
 		ids.append(unit.battle_unit_id)
 	for unit in state.get_units():
-		if unit == null or not unit.is_alive() or unit.side != state.active_side:
+		if unit == null or not unit.is_alive() or unit.side != state.active_side \
+			or SHENWAI_ART.is_clone(unit):
 			continue
 		var unit_id := str(unit.battle_unit_id)
 		if ids.has(unit_id):

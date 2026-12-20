@@ -4,6 +4,8 @@ extends RefCounted
 ## 由 online_turn_flow.gd 持有，直接接 NetSession.match_command_received。
 
 const PARSERS := preload("res://scripts/match/online_command_parsers.gd")
+## 分身识别只走公开绑定字段（shenwai_caster_id），不按 def_id 硬编码；与核心 is_clone 同口径。
+const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 
 var _f = null
 
@@ -92,6 +94,12 @@ func on_command_received(side: String, command: String, payload: Dictionary) -> 
 	if command == _f.COMMAND_MOVE_UNIT:
 		var parsed: Dictionary = PARSERS.parse_move(payload)
 		if parsed.is_empty():
+			resync_client()
+			return
+		# 身外化身是不可操控的自动单位：任何经命令通道的 move_unit 一律拒绝，
+		# 防止伪造命令把分身当普通棋子移动（读公开 shenwai_caster_id 判 is_clone，不硬编码 id）。
+		var moving_unit = state.find_unit(str(parsed["unit_id"]))
+		if ShenwaiRulesScript.is_clone(moving_unit):
 			resync_client()
 			return
 		var result: Dictionary = _f.director.move_unit(str(parsed["unit_id"]), parsed["cell"])

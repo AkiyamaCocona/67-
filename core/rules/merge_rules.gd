@@ -23,6 +23,7 @@ const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 
 const MERGE_COUNT := 3
 const MAX_STAR := 3
@@ -248,8 +249,13 @@ static func _remove_copy(state, player, copy: Dictionary) -> void:
 			state.board.remove_at(unit.pos)
 		player.remove_unit(unit.battle_unit_id)
 		state.clear_marks_targeting(unit.battle_unit_id)
+		# 身外化身：施法猴哥被三合吃掉（unit_id 消失）→ 其名下分身立即消散。
+		ShenwaiRulesScript.dispel_for_caster(state, unit.battle_unit_id, "caster_merge")
 	else:
+		var bench_unit_id: String = str(player.bench_unit_id(int(copy.get("index", -1))))
 		player.set_bench_piece(int(copy.get("index", -1)), "")
+		if bench_unit_id != "":
+			ShenwaiRulesScript.dispel_for_caster(state, bench_unit_id, "caster_merge")
 
 
 static func _place_merged(

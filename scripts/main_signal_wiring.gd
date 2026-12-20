@@ -31,6 +31,9 @@ func wire_state_updates() -> void:
 		# 法天象地：本地/热座移动成功后立刻对账九宫/法相视图（不必等结束回合全量 sync）。
 		if _m._fatian_visuals != null:
 			local_director.unit_moved.connect(_m._fatian_visuals.on_unit_moved)
+		# 身外化身：本地/热座分身自动移动/攻击后刷新最近格位（seq 幂等，不重播）。
+		if _m._shenwai_visuals != null:
+			local_director.unit_moved.connect(_m._shenwai_visuals.on_unit_moved)
 		local_director.unit_skill_used.connect(_m._combat_visuals.on_unit_skill_used)
 		local_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		local_director.cloud_used.connect(_m._cloud_wiring.on_used)
@@ -47,6 +50,9 @@ func wire_state_updates() -> void:
 		# 客机不本地提交移动、无 unit_moved，仍走 fatian_visual_requested → on_client_visual。
 		if _m._fatian_visuals != null:
 			online_director.unit_moved.connect(_m._fatian_visuals.on_unit_moved)
+		# 身外化身：房主执行分身自动行为后刷新最近格位。
+		if _m._shenwai_visuals != null:
+			online_director.unit_moved.connect(_m._shenwai_visuals.on_unit_moved)
 		online_director.unit_skill_used.connect(_m._combat_visuals.on_unit_skill_used)
 		online_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		online_director.cloud_used.connect(_m._cloud_wiring.on_used)
@@ -63,6 +69,16 @@ func wire_state_updates() -> void:
 		# 法天象地：客机按公开 fatian_events 回放整块法相表现（不本地执行规则）。
 		if _m._fatian_visuals != null:
 			_m._online_turn_flow.fatian_visual_requested.connect(_m._fatian_visuals.on_client_visual)
+		# 身外化身：客机按公开 shenwai_events 回放召唤/移动/攻击/消散（不本地执行规则）。
+		# coder-net 尚未落地该信号时安全跳过，避免本地/单机流程构建失败。
+		if _m._shenwai_visuals != null \
+			and _m._online_turn_flow.has_signal("shenwai_visual_requested") \
+			and not _m._online_turn_flow.shenwai_visual_requested.is_connected(
+				_m._shenwai_visuals.on_client_visual
+			):
+			_m._online_turn_flow.shenwai_visual_requested.connect(
+				_m._shenwai_visuals.on_client_visual
+			)
 		# 定身术：客机按公开 immobilize_events 回放结印/墨绳/黄框表现（不本地执行规则）。
 		# UI 侧 _combat_visuals.bind_immobilize_signals() 已接线；这里做幂等兜底，
 		# 避免流程构建顺序导致漏接（is_connected 防重复，缺控制器时安全跳过）。

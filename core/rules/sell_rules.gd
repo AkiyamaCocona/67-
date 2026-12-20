@@ -19,6 +19,7 @@ const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 
 const SOURCE_BOARD := "board"
 const SOURCE_BENCH := "bench"
@@ -75,6 +76,8 @@ static func sell_unit(
 		state.board.remove_at(cell)
 	player.remove_unit(unit.battle_unit_id)
 	state.clear_marks_targeting(unit.battle_unit_id)
+	# 身外化身：施法猴哥被出售（unit_id 消失）→ 其名下分身立即消散。
+	ShenwaiRulesScript.dispel_for_caster(state, unit.battle_unit_id, "caster_sell")
 
 	var gold := maxi(0, int(sell_gold))
 	player.gold += gold
@@ -114,7 +117,11 @@ static func sell_bench(
 		return _fail(ERR_NOT_SELLABLE, SOURCE_BENCH)
 
 	var star: int = clampi(player.bench_star(bench_index), 1, 3)
+	# 身在备战席的施法猴哥（如救命毫毛救回）保留原 unit_id，清格前读出用于消散分身。
+	var bench_unit_id: String = str(player.bench_unit_id(bench_index))
 	player.set_bench_piece(bench_index, "")
+	if bench_unit_id != "":
+		ShenwaiRulesScript.dispel_for_caster(state, bench_unit_id, "caster_sell")
 
 	var gold := maxi(0, int(sell_gold))
 	player.gold += gold

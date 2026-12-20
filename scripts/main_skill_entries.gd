@@ -17,6 +17,7 @@ const HaomaoDataScript := preload("res://core/rules/haomao_rules_data.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
 
@@ -164,8 +165,18 @@ func piece_skill_entries(unit) -> Array:
 		if EnhancementRulesScript.is_action_quota_ability(ability):
 			entries.append(passive_quota_entry(ability, str(enhancement_id), desc))
 			continue
+		# 身外化身（猴哥 3★ 第 4 强化）：主动无 target，5 金 + 行动。
+		# 必须显式分支，否则 main_skill_menu 的兜底会误报「效果还未接入」。
+		if SHENWAI_HELPER.is_shenwai_ability(ability):
+			cost = SHENWAI_HELPER.COST
+			kind = "shenwai"
+			var shenwai_code := SHENWAI_HELPER.check(state, unit, ability)
+			detail = SHENWAI_HELPER.detail(shenwai_code, state, unit)
+			if shenwai_code == "ERR_CANNOT_ACT" and action_skill_quota_spent(unit):
+				detail = QUOTA_SPENT_DETAIL
+			available = shenwai_code == ""
 		# 隐身法 / 火眼金睛 / 七十二变等已接入的强化显示费用、状态与标记对象。
-		if ProtectionShieldRulesScript.is_shield_ability(ability):
+		elif ProtectionShieldRulesScript.is_shield_ability(ability):
 			# 画地为牢（数据驱动：任何 protection_shield 主动强化；绝不显示「未接入」）。
 			# 己方已有罩时禁用并显示「罩剩N」；完整状态放在悬停描述末尾；敌方罩不写进己方栏。
 			cost = maxi(0, int(ability.get("gold_cost", 0)))

@@ -18,6 +18,9 @@ var def_id := ""
 var side := ""
 var faction := ""
 var is_hero := false
+## 是否可被七十二变复制（读 data/pieces flags.copyable，缺省 true）。
+## 身外化身分身等临时召唤物为 false，不可作七十二变目标。
+var copyable := true
 var pos := Vector2i.ZERO
 
 var hp := 0
@@ -89,6 +92,11 @@ var status_seal_seq := 0
 var fatian_active := false
 var fatian_form: Dictionary = {}
 
+## 身外化身分身绑定（猴哥 3★，2026-12-20）：施法猴哥 unit_id 与召唤时的己方回合序号。
+## 普通单位缺省 "" / 0；随快照 units[] 公开（format 28），客机只读用于「分」印表现。
+var shenwai_caster_id := ""
+var shenwai_born_turn := 0
+
 var alive := true
 var has_acted_this_turn := false
 var entered_board_this_turn := false
@@ -121,6 +129,9 @@ func setup_from_data(
 	side = p_side
 	pos = p_pos
 	is_hero = bool(data.get("is_hero", false))
+	var flags_raw = data.get("flags", {})
+	var flags: Dictionary = flags_raw if typeof(flags_raw) == TYPE_DICTIONARY else {}
+	copyable = bool(flags.get("copyable", true))
 	faction = str(data.get("faction", ""))
 	rarity = int(data.get("rarity", 1))
 	star = clampi(int(p_star), 1, 3)
@@ -136,6 +147,8 @@ func setup_from_data(
 	status_seal_seq = 0
 	fatian_active = false
 	fatian_form = {}
+	shenwai_caster_id = ""
+	shenwai_born_turn = 0
 	attack_pattern = str(data.get("attack_pattern", "orthogonal"))
 	move_pattern = str(data.get("move_pattern", "orthogonal"))
 	damage_bonus = float(data.get("damage_bonus", 0.0))
@@ -466,6 +479,7 @@ func snapshot_form() -> Dictionary:
 	return {
 		"def_id": def_id,
 		"faction": faction,
+		"copyable": bool(copyable),
 		"hp": hp,
 		"max_hp": max_hp,
 		"atk": atk,
@@ -493,6 +507,9 @@ func snapshot_form() -> Dictionary:
 		"action_quotas": action_quotas.duplicate(true),
 		# 状态印章：复制到目标形态时，目标已登记的印章按进入形态时追加。
 		"status_seal_order": status_seal_order.duplicate(true),
+		# 分身绑定随形态复制 / 还原（分身本身不可作七十二变目标，普通猴哥为空串）。
+		"shenwai_caster_id": str(shenwai_caster_id),
+		"shenwai_born_turn": int(shenwai_born_turn),
 	}
 
 
@@ -500,6 +517,7 @@ func snapshot_form() -> Dictionary:
 func apply_form_snapshot(snap: Dictionary) -> void:
 	def_id = str(snap.get("def_id", def_id))
 	faction = str(snap.get("faction", faction))
+	copyable = bool(snap.get("copyable", copyable))
 	hp = int(snap.get("hp", hp))
 	max_hp = maxi(1, int(snap.get("max_hp", max_hp)))
 	atk = int(snap.get("atk", atk))
@@ -533,6 +551,9 @@ func apply_form_snapshot(snap: Dictionary) -> void:
 	var raw_quotas = snap.get("action_quotas", action_quotas)
 	action_quotas = raw_quotas.duplicate(true) \
 		if typeof(raw_quotas) == TYPE_DICTIONARY else {}
+	# 分身绑定跟形态快照走；分身不可作七十二变目标，普通单位为空串 / 0。
+	shenwai_caster_id = str(snap.get("shenwai_caster_id", shenwai_caster_id))
+	shenwai_born_turn = int(snap.get("shenwai_born_turn", shenwai_born_turn))
 	# 状态印章顺序表跟真实 unit_id：不因变身清空 / 重置；复制来的按序号追加，
 	# 变回时原身快照里已有的键幂等跳过，当前形态没有的状态仍保留序号。
 	var incoming_seals = snap.get("status_seal_order", {})

@@ -11,6 +11,7 @@ const KEYWORD_RULES_SCRIPT := preload("res://core/rules/keyword_rules.gd")
 const CLOUD_MOVE_FX_SCRIPT := preload("res://scripts/board/cloud_move_fx.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const FATIAN_DATA := preload("res://core/rules/fatian_rules_data.gd")
+const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 
 var _b = null
 
@@ -27,6 +28,9 @@ var view_side := "player"
 var unit_tweens: Dictionary = {}
 ## 上一帧同步时的单位属性 {unit_id: {hp: max_hp, atk}}，用于检测永久增益并播飘字。
 var last_unit_stats: Dictionary = {}
+## 身外化身分身 unit_id 集合：只做显示/输入门禁，不参与规则。分身永不接收点击、永不亮绿框，
+## 但保留 hover 以便介绍框悬停（规格 §9「不可操控 UI」）。
+var shenwai_clone_ids: Dictionary = {}
 
 
 ## board 是 board.gd 实例；布局与节点都借用它。
@@ -54,9 +58,11 @@ func set_actionable_units(unit_ids: Array, highlight_ids: Array = []) -> void:
 		if not is_instance_valid(view) or not view.has_method("set_active"):
 			continue
 		var reverting: bool = _b._transform_reverts.has(unit_id)
-		view.set_active(false if reverting else unit_ids.has(unit_id))
+		# 分身不可操控：即使导演误把它列入可行动集合，也不亮绿框、不接收左键。
+		var clone: bool = shenwai_clone_ids.has(unit_id)
+		view.set_active(false if reverting or clone else unit_ids.has(unit_id))
 		if view.has_method("set_highlighted"):
-			view.set_highlighted(false if reverting else highlighted.has(unit_id))
+			view.set_highlighted(false if reverting or clone else highlighted.has(unit_id))
 
 
 ## 宝箱强制选择期间：只保留 hover 放大，不点亮可行动边框、不接收点击。
@@ -65,7 +71,8 @@ func set_hoverable_units(unit_ids: Array) -> void:
 		var view = unit_views[unit_id]
 		if not is_instance_valid(view) or not view.has_method("set_hoverable"):
 			continue
-		view.set_hoverable(unit_ids.has(unit_id))
+		# 分身保留 hover（介绍框可悬停），但 active=false 使左键点击仍被 piece_input 拒绝。
+		view.set_hoverable(shenwai_clone_ids.has(unit_id) or unit_ids.has(unit_id))
 
 
 func refresh_unit_borders() -> void:
@@ -324,6 +331,7 @@ func sync_hero_cells(cells: Dictionary) -> void:
 ## 英雄沿用英雄视图；普通棋子用矢量令牌视图。只改显示，不碰规则状态。
 func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 	var seen: Dictionary = {}
+	var next_clones: Dictionary = {}
 	for unit in units:
 		if unit == null:
 			continue
@@ -331,6 +339,10 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 		if unit_id == "":
 			continue
 		seen[unit_id] = true
+		# 身外化身分身：只读公开 shenwai_caster_id 判定，令牌画「分」印。
+		var is_clone: bool = SHENWAI_ART.is_clone(unit)
+		if is_clone:
+			next_clones[unit_id] = true
 		if _b._dying_units.has(unit_id) or _b._transform_reverts.has(unit_id):
 			continue
 		# 数值表现锁定期间只同步非数值信息；HP/ATK 由命中帧的表现写入。
@@ -358,6 +370,14 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 			view.set_fatian_form(FATIAN_DATA.is_active(unit))
 		if view.has_method("set_transform"):
 			view.set_transform(unit.is_transformed(), unit.transform_remaining_turns())
+		if view.has_method("set_shenwai"):
+			view.set_shenwai(is_clone)
+		if is_clone:
+			# 分身不受召唤失调约束，不画右上沙漏（与右上「分」印让位）。
+			if view.has_method("set_sick"):
+				view.set_sick(false)
+			if view.has_method("set_interactive"):
+				view.set_interactive(false)
 		if view.has_method("set_first_strike_ready"):
 			view.set_first_strike_ready(
 				KEYWORD_RULES_SCRIPT.has_first_strike(unit)
@@ -413,11 +433,13 @@ func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 	for unit_id in last_unit_stats.keys():
 		if not seen.has(unit_id):
 			last_unit_stats.erase(unit_id)
+	shenwai_clone_ids = next_clones
 
 
 ## 重赛时清空增益检测缓存，避免复用的单位 id 误飘字。
 func clear_stat_gain_cache() -> void:
 	last_unit_stats.clear()
+	shenwai_clone_ids.clear()
 
 
 func piece_config(def_id: String) -> Dictionary:

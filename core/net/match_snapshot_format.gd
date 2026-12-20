@@ -3,12 +3,12 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 27
-## format 27 对 26 缺省兼容：旧快照（format 26 及更早）仍可通过校验并 apply。
-## 本版只新增顶层公开 attack_seq / attack_events[]（每次攻击一条，带 target_cell 公开坐标），
-## 字段结构其余不变、无新隐藏信息；format 26 及更早无该字段时按 seq 0 / 空事件回落，
-## 客机对旧快照回退 HP 差反推（由表现层实现）。
-const ACCEPTED_FORMATS := [26, 27]
+const FORMAT_VERSION := 28
+## format 28 对 27 缺省兼容：旧快照（format 27 及更早）仍可通过校验并 apply。
+## 本版新增顶层公开 shenwai_seq / shenwai_events[]（身外化身召唤/移动/自动攻击/消散），
+## 分身并入 units[]，新增两个可选公开字段 shenwai_caster_id / shenwai_born_turn；
+## 字段结构其余不变、无新隐藏信息；format 27 及更早无这些字段时按 seq 0 / 空事件 / 字段缺省回落。
+const ACCEPTED_FORMATS := [27, 28]
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -36,6 +36,19 @@ const ATTACK_CELL_FIELD := "target_cell"
 ## 攻击事件在 MatchState 上的存储键（set_meta/get_meta，与 AttackRules 同字面值）。
 const ATTACK_EVENTS_META := "attack_events"
 const ATTACK_SEQ_META := "attack_seq"
+## 身外化身公开事件（format 28）：召唤 / 移动 / 自动攻击 / 消散，均为公开棋盘信息，无隐藏信息。
+const SHENWAI_EVENT_TYPES := [
+	"shenwai_summon", "shenwai_move", "shenwai_attack", "shenwai_dispel"
+]
+## 身外化身分身并入 units[]：施法者 unit_id（string）与召唤时己方回合序号（int）两个可选公开字段。
+const SHENWAI_UNIT_STRING_FIELDS := ["shenwai_caster_id"]
+const SHENWAI_UNIT_NUMERIC_FIELDS := ["shenwai_born_turn"]
+## 身外化身事件在 MatchState 上的存储键（set_meta/get_meta；与 ShenwaiRules 同一套字面值）。
+## 核心若把 shenwai_seq / shenwai_events 暴露成真实属性，读写函数优先用属性、否则回落到 meta。
+const SHENWAI_EVENTS_META := "shenwai_events"
+const SHENWAI_SEQ_META := "shenwai_seq"
+## 身外化身事件格子的 8×8 棋盘坐标上界（含 0）；越界格在校验层拒绝。
+const SHENWAI_CELL_MAX := 7
 ## 反伤公开事件字段分组（校验器从这里取，避免字段表漂移）。
 const THORNS_STRING_FIELDS := ["source_id", "target_id"]
 const THORNS_NUMERIC_FIELDS := ["value", "damage", "hp_lost"]
@@ -90,3 +103,62 @@ static func set_attack_events(state, seq: int, events: Array) -> void:
 		return
 	state.set_meta(ATTACK_EVENTS_META, events.duplicate(true))
 	state.set_meta(ATTACK_SEQ_META, maxi(0, seq))
+
+
+## 身外化身公开事件镜像读写：核心可能用真实属性或 meta 存同一份数据，两种都认。
+## 缺省 / 非法形状回落空事件 / seq 0，兼容 format 27 及更早快照。
+static func shenwai_events_of(state) -> Array:
+	if state == null:
+		return []
+	var value = null
+	if "shenwai_events" in state:
+		value = state.get("shenwai_events")
+	else:
+		value = state.get_meta(SHENWAI_EVENTS_META, [])
+	return value if value is Array else []
+
+
+static func shenwai_seq_of(state) -> int:
+	if state == null:
+		return 0
+	var value = null
+	if "shenwai_seq" in state:
+		value = state.get("shenwai_seq")
+	else:
+		value = state.get_meta(SHENWAI_SEQ_META, 0)
+	if value == null:
+		return 0
+	return maxi(0, int(value))
+
+
+static func set_shenwai_events(state, seq: int, events: Array) -> void:
+	if state == null:
+		return
+	var copy := events.duplicate(true)
+	var safe_seq := maxi(0, seq)
+	# 真实属性存在时写属性（客机镜像 UI 直接读），meta 同时写保证跨层一致。
+	if "shenwai_events" in state:
+		state.set("shenwai_events", copy)
+	if "shenwai_seq" in state:
+		state.set("shenwai_seq", safe_seq)
+	state.set_meta(SHENWAI_EVENTS_META, copy)
+	state.set_meta(SHENWAI_SEQ_META, safe_seq)
+
+
+## 分身身份字段读写：核心 BattleUnit 暴露真实属性时走属性，否则退回 meta，
+## 兼容核心尚未落地属性的阶段（客机镜像/测试不报错，最终仍以真实属性为准）。
+static func shenwai_unit_field_of(unit, field: String) -> Variant:
+	if unit == null:
+		return null
+	if field in unit:
+		return unit.get(field)
+	return unit.get_meta(field, null)
+
+
+static func set_shenwai_unit_field(unit, field: String, value: Variant) -> void:
+	if unit == null:
+		return
+	if field in unit:
+		unit.set(field, value)
+	else:
+		unit.set_meta(field, value)

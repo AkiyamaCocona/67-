@@ -1,0 +1,41 @@
+{
+  "id": "monkey_king_clone",
+  "schema_version": 1,
+  "name_key": "piece.monkey_king_clone.name",
+  "description_key": "piece.monkey_king_clone.desc",
+  "faction": "zoo",
+  "class": "warrior",
+  "rarity": 1,
+  "cost": 0,
+  "stats": {
+    "hp": 1,
+    "atk": 1,
+    "mov": 1,
+    "rng": 2
+  },
+  "tags": ["animal", "monkey", "melee", "summon"],
+  "traits": [],
+  "abilities": [],
+  "attack_pattern": "any",
+  "move_pattern": "orthogonal",
+  "ai_role": "summon",
+  "visual": {
+    "motif": "monkey",
+    "theme": "wukong",
+    "token": "res://assets/art/pieces/zoo/monkey_king/token.png",
+    "token_bg": "#f5f1e6",
+    "shop_head": "res://assets/art/pieces/zoo/monkey_king/head.png",
+    "shop_bg": "res://assets/art/pieces/zoo/monkey_king/shop_bg.png",
+    "full": "res://assets/art/pieces/zoo/monkey_king/full.png",
+    "icon": "res://assets/art/pieces/zoo/monkey_king/icon.png",
+    "portrait": "res://assets/art/pieces/zoo/monkey_king/portrait.png"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": false,
+    "shop_eligible": false,
+    "sellable": false,
+    "benchable": false,
+    "summon_only": true
+  }
+}

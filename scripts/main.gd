@@ -48,6 +48,7 @@ const SANDBOX_WAREHOUSE_WIRING_SCRIPT := preload("res://scripts/main_sandbox_war
 const COMBAT_VISUALS_SCRIPT := preload("res://scripts/main_combat_visuals.gd")
 const PROTECTION_SHIELD_VISUALS_SCRIPT := preload("res://scripts/board/protection_shield_visuals.gd")
 const FATIAN_VISUALS_SCRIPT := preload("res://scripts/board/fatian_visuals.gd")
+const SHENWAI_VISUALS_SCRIPT := preload("res://scripts/board/shenwai_visuals.gd")
 const STATE_SYNC_SCRIPT := preload("res://scripts/main_state_sync.gd")
 const GUARDS_SCRIPT := preload("res://scripts/main_guards.gd")
 const INPUT_ROUTER_SCRIPT := preload("res://scripts/main_input_router.gd")
@@ -166,6 +167,8 @@ var _combat_visuals = null
 var _shield_visuals = null
 ## 法天象地表现控制器：整块法相/切换动画/绿格描边/攻击范围高亮（按宝器有效射程，无宝器 40 / 持定海神针 72），按公开状态与事件回放。
 var _fatian_visuals = null
+## 身外化身表现控制器：召唤/移动/攻击/消散按公开事件回放，seq 幂等。
+var _shenwai_visuals = null
 ## 状态同步。
 var _state_sync = null
 ## 操作守卫与界面杂项。

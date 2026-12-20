@@ -59,6 +59,8 @@ static func ready(view) -> void:
 	view._shield_visuals.setup(view)
 	view._fatian_visuals = view.FATIAN_VISUALS_SCRIPT.new()
 	view._fatian_visuals.setup(view)
+	view._shenwai_visuals = view.SHENWAI_VISUALS_SCRIPT.new()
+	view._shenwai_visuals.setup(view)
 	view._state_sync = view.STATE_SYNC_SCRIPT.new()
 	view._state_sync.setup(view)
 	view._guards = view.GUARDS_SCRIPT.new()

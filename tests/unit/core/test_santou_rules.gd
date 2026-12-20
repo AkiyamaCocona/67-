@@ -206,8 +206,9 @@ func test_config_santou_data_and_two_star_pool() -> void:
 	assert_eq(pools.get("2", []), [SANTS_ID, "monkey_enhance_dingshen", HUADI_ID],
 		"2-star pool still santou / dingshen / huadi")
 	assert_eq(pools.get("3", []),
-		["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao"],
-		"3-star pool unchanged")
+		["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao",
+			"monkey_enhance_shenwaihuashen"],
+		"3-star pool has four enhancements")
 	assert_false(bool(db.get_ability("monkey_enhance_dingshen").get("placeholder", false)),
 		"dingshen is implemented (immobilize)")
 

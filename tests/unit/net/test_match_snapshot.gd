@@ -4,6 +4,7 @@ const MatchStateScript = preload("res://core/model/match_state.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")
 const SnapshotScript = preload("res://core/net/match_snapshot.gd")
+const FormatScript = preload("res://core/net/match_snapshot_format.gd")
 const QishierRulesScript = preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript = preload("res://core/rules/protection_shield_rules.gd")
 const MovementRulesScript = preload("res://core/rules/movement_rules.gd")
@@ -762,7 +763,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 27, "snapshot format 27")
+	assert_eq(int(snapshot.get("format", 0)), 28, "snapshot format 28")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -844,7 +845,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 27, "shield snapshot format 27")
+	assert_eq(int(snapshot.get("format", 0)), 28, "shield snapshot format 28")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1151,7 +1152,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 27, "santou snapshot format 27")
+	assert_eq(int(mid.get("format", 0)), 28, "santou snapshot format 28")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1469,7 +1470,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 27, "immobilize snapshot format 27")
+	assert_eq(int(snapshot.get("format", 0)), 28, "immobilize snapshot format 28")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1641,7 +1642,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 27, "haomao snapshot format 27")
+	assert_eq(int(snapshot.get("format", 0)), 28, "haomao snapshot format 28")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1785,8 +1786,8 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 27, "format 27")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 27 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 28, "format 28")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 28 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
 	assert_eq(
@@ -1852,7 +1853,7 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 		"target_cell": Vector2i(3, 1),
 	}])
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 27, "snapshot format 27")
+	assert_eq(int(snapshot.get("format", 0)), 28, "snapshot format 28")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 27 snapshot valid")
 	assert_eq(int(snapshot.get("attack_seq", 0)), 3, "attack seq captured")
 	var events: Array = snapshot.get("attack_events", [])
@@ -1874,25 +1875,40 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 	)
 
 
-func test_format27_missing_fields_default_and_compatible_with_26() -> void:
+func test_format27_missing_fields_default_and_compatible_with_28() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	state.set_meta("attack_seq", 2)
 	state.set_meta("attack_events", [{"attacker_id": "a", "target_id": "e", "target_cell": Vector2i(1, 1)}])
+	FormatScript.set_shenwai_events(state, 2, [{
+		"type": "shenwai_summon", "caster_id": "a", "count": 1,
+		"clones": [{
+			"unit_id": "c1", "cell": Vector2i(3, 4), "atk": 2, "max_hp": 3
+		}],
+	}])
 	var full := SnapshotScript.capture(state)
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 27 fields")
-	assert_eq(int(mirror.get_meta("attack_seq", 0)), 2, "seeded seq")
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 28 fields")
+	assert_eq(int(mirror.get_meta("attack_seq", 0)), 2, "seeded attack seq")
+	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 2, "seeded shenwai seq")
 
-	# format 26 及更早：无 attack_seq / attack_events，仍须合法并回落 seq 0 / 空事件。
+	# format 27（ACCEPTED 下界）：无 shenwai_seq / shenwai_events / 分身字段，仍须合法并回落 seq 0 / 空事件。
 	var stripped := full.duplicate(true)
-	stripped.erase("attack_seq")
-	stripped.erase("attack_events")
-	stripped["format"] = 26
-	assert_true(SnapshotScript.is_valid(stripped), "format 26 (no attack fields) valid")
-	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 26 snapshot")
-	assert_eq(int(mirror.get_meta("attack_seq", 0)), 0, "stale attack seq cleared")
-	assert_eq((mirror.get_meta("attack_events", []) as Array).size(), 0, "stale attack events cleared")
+	stripped.erase("shenwai_seq")
+	stripped.erase("shenwai_events")
+	for entry in stripped.get("units", []):
+		if typeof(entry) == TYPE_DICTIONARY:
+			(entry as Dictionary).erase("shenwai_caster_id")
+			(entry as Dictionary).erase("shenwai_born_turn")
+	stripped["format"] = 27
+	assert_true(SnapshotScript.is_valid(stripped), "format 27 (no shenwai fields) valid")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 27 snapshot")
+	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
+	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
+	# format 26 已被 [27,28] 拒收。
+	var too_old := stripped.duplicate(true)
+	too_old["format"] = 26
+	assert_false(SnapshotScript.is_valid(too_old), "format 26 rejected by ACCEPTED [27,28]")
 
 
 func test_format27_default_no_events_and_invalid_fields_rejected() -> void:
@@ -1937,3 +1953,171 @@ func test_format24_invalid_fields_rejected() -> void:
 	var bad_events := snapshot.duplicate(true)
 	bad_events["thorns_events"] = {}
 	assert_false(SnapshotScript.is_valid(bad_events), "non-array thorns events rejected")
+
+
+# ---------------------------------------------------------------------------
+# 格式 28：身外化身公开事件 shenwai_seq / shenwai_events[] + 分身 units[] 公开字段
+# ---------------------------------------------------------------------------
+
+func _shenwai_snapshot(state) -> Dictionary:
+	var caster := BattleUnitScript.new()
+	caster.setup_from_data("p_caster", "monkey_king", {
+		"rarity": 3,
+		"stats": {"hp": 12, "atk": 12, "mov": 2, "rng": 1},
+	}, "player", Vector2i(3, 6), 3)
+	caster.entry_seq = state.next_entry_seq()
+	state.get_player("player").add_unit(caster)
+	assert_true(state.board.place("p_caster", caster.pos), "place caster")
+
+	var clone := BattleUnitScript.new()
+	clone.setup_from_data("shenwai_p_caster_1", "monkey_king_clone", {
+		"rarity": 1,
+		"stats": {"hp": 6, "atk": 6, "mov": 1, "rng": 1},
+	}, "player", Vector2i(2, 6), 3)
+	clone.entry_seq = state.next_entry_seq()
+	clone.shenwai_caster_id = "p_caster"
+	clone.shenwai_born_turn = 1
+	state.get_player("player").add_unit(clone)
+	assert_true(state.board.place(clone.battle_unit_id, clone.pos), "place clone")
+
+	FormatScript.set_shenwai_events(state, 4, [
+		{
+			"type": "shenwai_summon", "caster_id": "p_caster", "count": 1,
+			"clones": [{
+				"unit_id": "shenwai_p_caster_1", "cell": Vector2i(2, 6),
+				"atk": 6, "max_hp": 6
+			}],
+		},
+		{
+			"type": "shenwai_move", "clone_id": "shenwai_p_caster_1",
+			"from": Vector2i(2, 6), "to": Vector2i(2, 5),
+		},
+		{
+			"type": "shenwai_attack", "clone_id": "shenwai_p_caster_1",
+			"target_id": "e_hero", "target_cell": Vector2i(3, 3),
+			"damage": 3, "target_died": false,
+		},
+		{
+			"type": "shenwai_dispel", "clone_id": "shenwai_p_caster_1",
+			"reason": "caster_death",
+		},
+	])
+	return SnapshotScript.capture(state)
+
+
+func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var snapshot := _shenwai_snapshot(state)
+	assert_eq(int(snapshot.get("format", 0)), 28, "snapshot format 28")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 28 snapshot valid")
+	assert_eq(int(snapshot.get("shenwai_seq", 0)), 4, "shenwai seq captured")
+	var events: Array = snapshot.get("shenwai_events", [])
+	assert_eq(events.size(), 4, "four public shenwai events captured")
+	# 逻辑层 Vector2i → 公开 {col,row}，全程保真。
+	var summon: Dictionary = events[0]
+	assert_eq(str(summon.get("type", "")), "shenwai_summon", "summon type")
+	assert_eq(str(summon.get("caster_id", "")), "p_caster", "summon caster id")
+	assert_eq(int(summon.get("count", 0)), 1, "summon count")
+	var clones: Array = summon.get("clones", [])
+	assert_eq(clones.size(), 1, "one clone info")
+	assert_eq((clones[0] as Dictionary).get("cell", {}), {"col": 2, "row": 6}, "clone cell → {col,row}")
+	var move: Dictionary = events[1]
+	assert_eq(move.get("from", {}), {"col": 2, "row": 6}, "move from {col,row}")
+	assert_eq(move.get("to", {}), {"col": 2, "row": 5}, "move to {col,row}")
+	var attack: Dictionary = events[2]
+	assert_eq(attack.get("target_cell", {}), {"col": 3, "row": 3}, "attack target_cell {col,row}")
+	assert_eq(int(attack.get("damage", 0)), 3, "attack damage")
+	assert_false(bool(attack.get("target_died", true)), "attack target_died")
+	assert_eq(str((events[3] as Dictionary).get("reason", "")), "caster_death", "dispel reason")
+
+	# 分身字段并入 units[]。
+	var clone_info := _find_unit_info(snapshot, "shenwai_p_caster_1")
+	assert_eq(str(clone_info.get("shenwai_caster_id", "")), "p_caster", "clone caster id public")
+	assert_eq(int(clone_info.get("shenwai_born_turn", 0)), 1, "clone born turn public")
+	assert_eq(str(_find_unit_info(snapshot, "p_caster").get("shenwai_caster_id", "")), "", "normal unit default")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 28")
+	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 4, "shenwai seq mirrored")
+	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 4, "shenwai events mirrored")
+	var mirrored_event: Dictionary = FormatScript.shenwai_events_of(mirror)[0]
+	assert_eq((mirrored_event.get("clones", []) as Array)[0].get("cell", {}),
+		{"col": 2, "row": 6}, "mirrored event keeps public cell")
+	var mirrored_clone = mirror.find_unit("shenwai_p_caster_1")
+	assert_eq(str(mirrored_clone.shenwai_caster_id), "p_caster", "mirror clone caster id")
+	assert_eq(int(mirrored_clone.shenwai_born_turn), 1, "mirror clone born turn")
+	assert_eq(str(mirror.find_unit("p_caster").shenwai_caster_id), "", "mirror normal unit default")
+
+
+func test_format28_missing_fields_default_and_clear_stale() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var snapshot := _shenwai_snapshot(state)
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with format 28 fields")
+	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 4, "seeded seq")
+	assert_eq(str(mirror.find_unit("shenwai_p_caster_1").shenwai_caster_id), "p_caster", "seeded field")
+
+	# 旧快照（format 27）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
+	var legacy := snapshot.duplicate(true)
+	legacy["format"] = 27
+	legacy.erase("shenwai_seq")
+	legacy.erase("shenwai_events")
+	for entry in legacy.get("units", []):
+		if typeof(entry) == TYPE_DICTIONARY:
+			(entry as Dictionary).erase("shenwai_caster_id")
+			(entry as Dictionary).erase("shenwai_born_turn")
+	# format 27 快照仍含分身单位（def_id=clone），字段缺省合法。
+	assert_true(SnapshotScript.is_valid(legacy), "format 27 snapshot valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "apply format 27 snapshot")
+	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
+	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
+	assert_eq(str(mirror.find_unit("shenwai_p_caster_1").shenwai_caster_id), "", "stale caster id cleared")
+	assert_eq(int(mirror.find_unit("shenwai_p_caster_1").shenwai_born_turn), 0, "stale born turn cleared")
+
+
+func test_format28_invalid_fields_rejected() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var snapshot := _shenwai_snapshot(state)
+
+	var bad_seq := snapshot.duplicate(true)
+	bad_seq["shenwai_seq"] = -1
+	assert_false(SnapshotScript.is_valid(bad_seq), "negative shenwai_seq rejected")
+	var bad_events := snapshot.duplicate(true)
+	bad_events["shenwai_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array shenwai events rejected")
+	var bad_type := snapshot.duplicate(true)
+	(bad_type["shenwai_events"] as Array)[1]["type"] = "unknown_event"
+	assert_false(SnapshotScript.is_valid(bad_type), "unknown shenwai event type rejected")
+
+	# 重复 clone unit_id：同一召唤事件内两条相同 id 拒绝。
+	var duplicate := snapshot.duplicate(true)
+	var summon: Dictionary = (duplicate["shenwai_events"] as Array)[0]
+	var clone_copy: Dictionary = (summon["clones"] as Array)[0].duplicate(true)
+	(summon["clones"] as Array).append(clone_copy)
+	assert_false(SnapshotScript.is_valid(duplicate), "duplicate clone unit_id rejected")
+
+	# 越界格：召唤落点 col=8 越出 8×8 棋盘，拒绝。
+	var outside := snapshot.duplicate(true)
+	var out_summon: Dictionary = (outside["shenwai_events"] as Array)[0]
+	((out_summon["clones"] as Array)[0] as Dictionary)["cell"] = {"col": 8, "row": 6}
+	assert_false(SnapshotScript.is_valid(outside), "out-of-board shenwai cell rejected")
+	var negative := snapshot.duplicate(true)
+	var neg_summon: Dictionary = (negative["shenwai_events"] as Array)[0]
+	((neg_summon["clones"] as Array)[0] as Dictionary)["cell"] = {"col": -1, "row": 6}
+	assert_false(SnapshotScript.is_valid(negative), "negative shenwai cell rejected")
+
+	# 错误 side：分身的施法者若在快照里，必须同阵营。
+	var wrong_side := snapshot.duplicate(true)
+	_find_unit_info(wrong_side, "p_caster")["side"] = "enemy"
+	assert_false(SnapshotScript.is_valid(wrong_side), "caster side mismatch rejected")
+
+	# 分身字段类型错误。
+	var bad_field := snapshot.duplicate(true)
+	_find_unit_info(bad_field, "shenwai_p_caster_1")["shenwai_born_turn"] = -3
+	assert_false(SnapshotScript.is_valid(bad_field), "negative shenwai_born_turn rejected")
+	var bad_field2 := snapshot.duplicate(true)
+	_find_unit_info(bad_field2, "shenwai_p_caster_1")["shenwai_caster_id"] = 99
+	assert_false(SnapshotScript.is_valid(bad_field2), "non-string shenwai_caster_id rejected")

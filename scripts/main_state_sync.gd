@@ -30,6 +30,9 @@ func sync_all() -> void:
 	# 法天象地：公开 fatian_seq/events 与 units[].fatian 对账整块法相（本地/房主/客机同一路径）。
 	if _m._fatian_visuals != null:
 		_m._fatian_visuals.sync(current_match_state())
+	# 身外化身：公开 shenwai_seq/events 与 units[].shenwai_caster_id 对账（seq 幂等）。
+	if _m._shenwai_visuals != null:
+		_m._shenwai_visuals.sync(current_match_state())
 	sync_gold()
 	sync_shop_from_state()
 	sync_bench_from_state()

@@ -110,6 +110,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"fatian_seq": int(state.fatian_seq),
 		"fatian_events": state.fatian_events.duplicate(true),
 		"board_cells": _capture_board_cells(state.board),
+		# 身外化身（format 28）：公开分身召唤/移动/自动攻击/消散事件，
+		# 逻辑层格子 Vector2i → 公开 {col,row}、全程保真；房主权威写入，无新隐藏信息。
+		"shenwai_seq": FORMAT.shenwai_seq_of(state),
+		"shenwai_events": _capture_shenwai_events(state),
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -252,6 +256,60 @@ static func _capture_attack_events(state) -> Array:
 	return out
 
 
+## 身外化身公开事件（format 28）：逻辑层格子 Vector2i / {col,row} → 统一 {col,row}；
+## 四类事件字段以 decisions/0042 §8 为准，全部公开棋盘信息，无隐藏信息。
+static func _capture_shenwai_events(state) -> Array:
+	var out: Array = []
+	for raw in FORMAT.shenwai_events_of(state):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var event_type := str(info.get("type", ""))
+		if not FORMAT.SHENWAI_EVENT_TYPES.has(event_type):
+			continue
+		var captured: Dictionary = {"type": event_type}
+		match event_type:
+			"shenwai_summon":
+				captured["caster_id"] = str(info.get("caster_id", ""))
+				var clones: Array = []
+				for raw_clone in info.get("clones", []):
+					if typeof(raw_clone) != TYPE_DICTIONARY:
+						continue
+					var clone: Dictionary = raw_clone
+					clones.append({
+						"unit_id": str(clone.get("unit_id", "")),
+						"cell": _shenwai_cell(clone.get("cell", null)),
+						"atk": int(clone.get("atk", 0)),
+						"max_hp": int(clone.get("max_hp", 0)),
+					})
+				captured["clones"] = clones
+				captured["count"] = int(info.get("count", clones.size()))
+			"shenwai_move":
+				captured["clone_id"] = str(info.get("clone_id", ""))
+				captured["from"] = _shenwai_cell(info.get("from", null))
+				captured["to"] = _shenwai_cell(info.get("to", null))
+			"shenwai_attack":
+				captured["clone_id"] = str(info.get("clone_id", ""))
+				captured["target_id"] = str(info.get("target_id", ""))
+				captured["target_cell"] = _shenwai_cell(info.get("target_cell", null))
+				captured["damage"] = int(info.get("damage", 0))
+				captured["target_died"] = bool(info.get("target_died", false))
+			"shenwai_dispel":
+				captured["clone_id"] = str(info.get("clone_id", ""))
+				captured["reason"] = str(info.get("reason", ""))
+		out.append(captured)
+	return out
+
+
+## 身外化身事件格子：Vector2i 或 {col,row} 都收敛为公开 {col,row}。
+static func _shenwai_cell(raw) -> Dictionary:
+	if typeof(raw) == TYPE_DICTIONARY:
+		var info: Dictionary = raw
+		return {"col": int(info.get("col", -1)), "row": int(info.get("row", -1))}
+	var cell: Vector2i = raw if typeof(raw) == TYPE_VECTOR2I else Vector2i(-1, -1)
+	return {"col": cell.x, "row": cell.y}
+
+
 ## 逐格占用表（format 25）：法天象地 9 格写同一 unit_id，带 fatian 标记；
 ## 地面宝器仍由 ground_treasures[] 单独携带，不在此表。格子按 row/col 排序保证确定性。
 static func _capture_board_cells(board) -> Array:
@@ -275,6 +333,21 @@ static func _capture_board_cells(board) -> Array:
 			"fatian": board.has_footprint(unit_id),
 		})
 	return out
+
+
+## 身外化身公开字段：核心属性不存在时回落 meta / 缺省值，避免旧模型报错。
+static func _shenwai_string_field(unit, field: String) -> String:
+	var value = FORMAT.shenwai_unit_field_of(unit, field)
+	if value == null:
+		return ""
+	return str(value)
+
+
+static func _shenwai_number_field(unit, field: String) -> int:
+	var value = FORMAT.shenwai_unit_field_of(unit, field)
+	if value == null:
+		return 0
+	return int(value)
 
 
 static func _capture_unit(unit) -> Dictionary:
@@ -337,6 +410,12 @@ static func _capture_unit(unit) -> Dictionary:
 	}
 	if unit.is_transformed():
 		info["transform"] = unit.transform_info()
+	# 身外化身（format 28）：分身施法者 unit_id / 召唤时己方回合序号（均公开）；
+	# 普通单位缺省空串 / 0，分身由核心在召唤时填入。字段名从 FORMAT 共享常量取。
+	for field in FORMAT.SHENWAI_UNIT_STRING_FIELDS:
+		info[field] = _shenwai_string_field(unit, field)
+	for field in FORMAT.SHENWAI_UNIT_NUMERIC_FIELDS:
+		info[field] = _shenwai_number_field(unit, field)
 	return info
 
 

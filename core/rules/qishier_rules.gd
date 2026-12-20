@@ -116,6 +116,9 @@ static func can_target(state, caster, target, ability: Dictionary) -> bool:
 		return false
 	if bool(target.is_hero) or target.is_transformed():
 		return false
+	# 临时召唤物（如身外化身分身）按 data.flags.copyable=false 不可被复制。
+	if not bool(target.copyable):
+		return false
 	# 七十二变互斥②：法天象地单位不可作为七十二变目标（定稿 §2）。
 	if FatianRulesDataScript.is_active(target):
 		return false

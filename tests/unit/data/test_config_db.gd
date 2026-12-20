@@ -355,7 +355,8 @@ func test_jingang_ability_data_and_validation() -> void:
 	var pool3: Array = db.get_ability("monkey_somersault_cloud") \
 		.get("enhancement_pools", {}).get("3", [])
 	assert_true(pool3.has("monkey_enhance_jingang"), "jingang in 3-star cloud pool")
-	assert_eq(pool3.size(), 3, "3-star pool keeps three slots")
+	assert_eq(pool3.size(), 4, "3-star pool has four slots after shenwai enhancement")
+	assert_true(pool3.has("monkey_enhance_shenwaihuashen"), "shenwai in 3-star cloud pool")
 
 	# 校验器拒绝非法 effect（不改真实数据）。
 	var bad_rounding = _new_db()
@@ -371,3 +372,43 @@ func test_jingang_ability_data_and_validation() -> void:
 	db.free()
 	bad_rounding.free()
 	bad_min.free()
+
+
+func test_shenwai_clone_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads shenwai data")
+	assert_true(db.pieces.has("monkey_king_clone"), "clone piece data exists")
+	var clone: Dictionary = db.pieces.get("monkey_king_clone", {})
+	assert_eq(int(clone.get("rarity", 0)), 1, "clone rarity 1")
+	assert_true((clone.get("abilities", []) as Array).is_empty(), "clone has no abilities")
+	assert_true((clone.get("traits", []) as Array).is_empty(), "clone has no traits")
+	assert_eq(
+		str(clone.get("visual", {}).get("motif", "")), "monkey", "clone reuses monkey art"
+	)
+	assert_true(bool(clone.get("flags", {}).get("summon_only", false)), "clone is summon-only")
+	assert_false(bool(clone.get("flags", {}).get("sellable", true)), "clone not sellable")
+	assert_true(db.abilities.has("monkey_enhance_shenwaihuashen"), "shenwai ability exists")
+	var ability: Dictionary = db.get_ability("monkey_enhance_shenwaihuashen")
+	assert_false(bool(ability.get("placeholder", false)), "shenwai implemented")
+	assert_eq(int(ability.get("gold_cost", 0)), 5, "5 gold")
+	assert_eq(str(ability.get("action_cost", "")), "action", "consumes action")
+	var effect: Dictionary = (ability.get("effects", []) as Array)[0]
+	assert_eq(str(effect.get("type", "")), "shenwai_clones", "generic shenwai effect")
+	assert_eq(int(effect.get("enemy_threshold", 0)), 4, "at least four enemies")
+	assert_eq(int(effect.get("summon_radius", 0)), 1, "summon ring radius 1")
+	assert_eq(int(effect.get("count_radius", 0)), 2, "count radius 2")
+	assert_eq(int(effect.get("max_clones", 0)), 4, "at most four clones")
+	assert_eq(str(effect.get("clone_def_id", "")), "monkey_king_clone", "clone def id")
+
+	# 校验器拒绝非法数字 / 布尔 / action_cost / clone_def_id。
+	var bad = _new_db()
+	bad._validate_shenwai_clone_effects({
+		"action_cost": "none",
+		"effects": [{
+			"type": "shenwai_clones", "enemy_threshold": 0, "max_clones": -1,
+			"rounding": "floor", "honor_taunt": "yes", "clone_def_id": "not_a_piece"
+		}],
+	}, "bad")
+	assert_gt(float(bad.errors.size()), 4.0, "invalid shenwai data rejected")
+	db.free()
+	bad.free()

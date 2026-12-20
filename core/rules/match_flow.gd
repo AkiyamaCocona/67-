@@ -20,6 +20,7 @@ const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
+const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -32,12 +33,18 @@ const SIDE_ENEMY := "enemy"
 const SIDES := [SIDE_PLAYER, SIDE_ENEMY]
 
 
-static func start_match(state, economy: Dictionary = {}) -> void:
+static func start_match(state, economy: Dictionary = {}, abilities: Dictionary = {}) -> void:
 	state.first_side = state.active_side
 	state.round = 1
 	state.winner = ""
 	state.turns_completed_this_round.clear()
 	state.phase = PHASE_TURN_START
+	# 重赛 / 开局：清空分身与公开事件（施法者身份随对局重置）。
+	ShenwaiRulesScript.clear_all(state, "rematch")
+	state.shenwai_events = []
+	state.shenwai_seq = 0
+	state.shenwai_clone_seq = 0
+	state.shenwai_cast_turn = {}
 
 	for side in SIDES:
 		var player = state.get_player(side)
@@ -47,10 +54,10 @@ static func start_match(state, economy: Dictionary = {}) -> void:
 			player.last_immobilized_unit_id = ""
 			player.last_immobilized_turn_index = 0
 
-	begin_turn(state, economy)
+	begin_turn(state, economy, abilities)
 
 
-static func begin_turn(state, economy: Dictionary = {}) -> void:
+static func begin_turn(state, economy: Dictionary = {}, abilities: Dictionary = {}) -> void:
 	state.phase = PHASE_TURN_ACTIONS
 	# 持续效果（隐身 / 标记 / 七十二变）不再在 begin_turn 倒计；
 	# 统一由 end_turn 的 DurationRules.tick_turn_end 按拥有者相对规则结算。
@@ -62,6 +69,11 @@ static func begin_turn(state, economy: Dictionary = {}) -> void:
 	player.protection_shield_casts_this_turn = 0
 	for unit in state.units_by_entry(state.active_side):
 		unit.begin_turn()
+
+	# 身外化身：己方回合开始按 entry_seq 升序自动前进（不消耗行动、不置 moved）。
+	ShenwaiRulesScript.record_events(
+		state, ShenwaiRulesScript.auto_move(state, str(state.active_side), abilities)
+	)
 
 	if not economy.is_empty():
 		player.own_turn_index += 1
@@ -103,6 +115,11 @@ static func end_turn(
 	# 回合结束被动（硕根「内卷」等）：在英雄胜负检查之前结算。
 	var passive_events: Array = PassiveRulesScript.resolve_turn_end(
 		state, side, abilities, rng
+	)
+	# 身外化身：回合结束被动之后、持续效果倒计之前，分身按 entry_seq 升序自动攻击。
+	# 房主 effect_rng 掷目标；不写 attack_events[]，只写顶层 shenwai_events[]。
+	ShenwaiRulesScript.record_events(
+		state, ShenwaiRulesScript.auto_attack(state, side, rng, abilities)
 	)
 	# 持续效果统一倒计（拥有者相对，只扣拥有者对手方的效果）：
 	# 位于回合结束被动之后、死亡检查之前。
@@ -158,7 +175,7 @@ static func end_turn(
 	else:
 		state.active_side = other_side(state.active_side)
 
-	begin_turn(state, economy)
+	begin_turn(state, economy, abilities)
 	events.append({"type": "turn_start", "side": state.active_side, "round": state.round})
 	return _ok(state, events)
 
@@ -180,7 +197,8 @@ static func resolve_deaths(
 
 		var unit_ids: Array = player.units.keys()
 		for unit_id in unit_ids:
-			var unit = player.units[unit_id]
+			# 身外化身消散会在批次中移除分身，id 可能已失效 → 用 get 安全读取。
+			var unit = player.units.get(unit_id, null)
 			if unit == null or unit.is_alive():
 				continue
 
@@ -204,6 +222,8 @@ static func resolve_deaths(
 			unit.alive = false
 			unit.pending_death = false
 			state.clear_marks_targeting(unit.battle_unit_id)
+			# 身外化身：施法猴哥真正死亡 → 其名下分身立即消散（不返池 / 不爆宝器）。
+			ShenwaiRulesScript.dispel_for_caster(state, unit.battle_unit_id, "caster_death")
 			if not deathrattle.is_empty():
 				state.board.place_ground_treasure(
 					str(deathrattle.get("treasure_id", "")),
@@ -220,6 +240,8 @@ static func check_match_end(
 	state, abilities: Dictionary = {}, treasures: Dictionary = {}, rng = null
 ) -> String:
 	resolve_deaths(state, abilities, treasures, rng)
+	# 兜底：出售 / 三合等入口让施法者 unit_id 消失时，清理孤儿分身。
+	ShenwaiRulesScript.dispel_orphans(state)
 	var winner: String = state.check_hero_winner()
 	if winner != "":
 		state.winner = winner

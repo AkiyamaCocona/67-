@@ -425,9 +425,9 @@ func test_format26_snapshot_backward_compat_radius3_forty_cells() -> void:
 	var host_fatian := _fatian_entry(snapshot)
 	assert_eq(int(host_fatian.get("attack_radius", 0)), 3, "no treasure -> radius 3")
 
-	# 旧 format 26 快照（结构相同、attack_radius=3，无 format 27 攻击事件）仍通过校验并 apply。
+	#  ACCEPTED 已为 [27,28]：format 27 快照（结构相同、attack_radius=3，无攻击事件）仍通过校验并 apply。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 26
+	legacy["format"] = 27
 	legacy.erase("attack_seq")
 	legacy.erase("attack_events")
 	for entry in legacy.get("units", []):
@@ -435,7 +435,7 @@ func test_format26_snapshot_backward_compat_radius3_forty_cells() -> void:
 			and str((entry as Dictionary).get("id", "")) == CASTER_ID:
 			var fatian: Dictionary = (entry as Dictionary).get("fatian", {})
 			fatian["attack_radius"] = 3
-	assert_true(SnapshotScript.is_valid(legacy), "format 26 snapshot still valid")
+	assert_true(SnapshotScript.is_valid(legacy), "format 27 snapshot still valid")
 	var mirror = _state()
 	var parts = _mirror_flow(mirror)
 	var apply = parts[1]
@@ -615,9 +615,9 @@ func test_legacy_attack_without_events_falls_back_to_center_cell() -> void:
 		host, ATTACKER_ID, TARGET_ID, {}
 	) as Dictionary).get("ok", false)), "host attack ok")
 	var captured := SnapshotScript.capture(host)
-	# 构造真正的旧快照：format 26 且无 format 27 公开攻击事件。
+	# 构造真正的旧快照：format 27 且无 format 27 公开攻击事件（缺省兼容）。
 	var after := captured.duplicate(true)
-	after["format"] = 26
+	after["format"] = 27
 	after.erase("attack_seq")
 	after.erase("attack_events")
 

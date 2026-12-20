@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 online_turn_flow.gd 持有，直接接 NetSession.match_snapshot_received。
 
 const SNAPSHOT_SCRIPT := preload("res://core/net/match_snapshot.gd")
+const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
@@ -98,6 +99,8 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var attack_seq_before := _attack_seq_seen
 	# format 24 公开反伤事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var thorns_seq_before := _snapshot_seq(state, "thorns_seq")
+	# format 28 身外化身公开事件：旧快照（27）/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
+	var shenwai_seq_before := FORMAT.shenwai_seq_of(state)
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
@@ -143,6 +146,23 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		and int(state.immobilize_seq) > immobilize_seq_before \
 		and not state.immobilize_events.is_empty():
 		_f.immobilize_visual_requested.emit(state.immobilize_events.duplicate(true))
+
+	# 身外化身（format 28）：房主快照里的 shenwai_events 是**本局全量累积数组**，
+	# shenwai_seq == 其长度（每条 +1、单调）。客机只在 seq 增长时回放**新切片**
+	# [seq_before:seq_after]，绝不把整段历史事件重播；同 seq 重复快照不重播，重赛首帧抑制。
+	# 事件全公开（summon/move/attack/dispel）、无隐藏信息；客机不本地掷骰 / 不算伤害 /
+	# 不改分身状态、不预测 / 不回滚。事件格是公开 {col,row}，全程保真。
+	var shenwai_seq_after := FORMAT.shenwai_seq_of(state)
+	if not suppress_visual and shenwai_seq_after > shenwai_seq_before:
+		var raw_shenwai = snapshot.get("shenwai_events")
+		var all_events: Array = raw_shenwai if typeof(raw_shenwai) == TYPE_ARRAY else []
+		var start := clampi(shenwai_seq_before, 0, all_events.size())
+		var end := clampi(shenwai_seq_after, start, all_events.size())
+		if end > start:
+			var new_events: Array = []
+			for i in range(start, end):
+				new_events.append((all_events[i] as Dictionary).duplicate(true))
+			_f.shenwai_visual_requested.emit(new_events)
 
 	# 法天象地（format 25）：只在 fatian_seq 增长时按公开事件回放一次（cast/revert/move，
 	# 含护罩破裂标记 shield_broken；护罩破裂本体的表现由 shield_events 单独回放）；

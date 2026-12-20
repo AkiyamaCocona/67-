@@ -170,6 +170,7 @@ static func compute(
 	var immobilize_line := str(info.get("immobilize_line", ""))
 	var haomao_line := str(info.get("haomao_line", ""))
 	var fatian_line := str(info.get("fatian_line", ""))
+	var shenwai_line := str(info.get("shenwai_line", ""))
 	var passive_line := str(info.get("passive_line", ""))
 	if immobilize_line != "":
 		passive_line = passive_line + ("；" if passive_line != "" else "") + immobilize_line
@@ -177,6 +178,8 @@ static func compute(
 		passive_line = passive_line + ("；" if passive_line != "" else "") + haomao_line
 	if fatian_line != "":
 		passive_line = passive_line + ("；" if passive_line != "" else "") + fatian_line
+	if shenwai_line != "":
+		passive_line = passive_line + ("；" if passive_line != "" else "") + shenwai_line
 	var has_passive := passive_line != ""
 	var passive_top := divider + transform_extra + shield_extra + SECTION_GAP * s
 	var passive_h := 0.0
@@ -300,6 +303,7 @@ static func compute(
 		"immobilize_text": immobilize_line,
 		"haomao_text": haomao_line,
 		"fatian_text": fatian_line,
+		"shenwai_text": shenwai_line,
 		"chips": chips,
 		"skill_divider": skill_divider,
 		"skill_title_pos": Vector2(pad, skill_title_y),

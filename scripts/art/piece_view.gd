@@ -66,6 +66,8 @@ var badges_visible := true
 var token_art_visible := true
 ## 法天象地：中心格令牌由跨九宫的整块法相视图统一绘制，本视图不再画令牌/徽记/边框。
 var fatian_form := false
+## 身外化身分身：令牌复用猴哥图，右上朱印「分」+ 淡墨描边（纯表现，不可操控）。
+var shenwai := false
 
 ## 悬停/按下交互组件；缩放与鼠标状态由它持有。
 var _input := INPUT.new()
@@ -264,6 +266,14 @@ func set_jingang(value: bool) -> void:
 	if jingang == value:
 		return
 	jingang = value
+	queue_redraw()
+
+
+## 身外化身分身：右上朱印「分」+ 淡墨描边；纯表现，不参与规则 / 不接管输入。
+func set_shenwai(value: bool) -> void:
+	if shenwai == value:
+		return
+	shenwai = value
 	queue_redraw()
 
 
