@@ -81,7 +81,9 @@ func _draw() -> void:
 		var phase := str(_form.get("phase"))
 		if phase == "hidden" or phase == "cast" or phase == "done":
 			return
+	# box = 整块 3×3 包围盒（本视图本地坐标），center_cell = 中心格；
+	# HP/ATK 画在整个外框下角、关键词在左上、状态印章仍留中心。
 	BADGE_ART.draw_center_badges(
-		self, _cells[_center_index], _hp, _atk, _font,
+		self, Rect2(Vector2.ZERO, size), _cells[_center_index], _hp, _atk, _font,
 		_base_hp, _base_atk, _status_keys, _keywords, _pal, _sick
 	)

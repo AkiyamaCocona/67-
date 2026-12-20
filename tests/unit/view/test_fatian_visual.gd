@@ -11,6 +11,10 @@ extends TestCase
 const Art := preload("res://scripts/art/fatian_art.gd")
 const FormView := preload("res://scripts/board/fatian_form_view.gd")
 const BadgeView := preload("res://scripts/board/fatian_badge_view.gd")
+const BadgeArt := preload("res://scripts/art/fatian_badge_art.gd")
+const FrameArt := preload("res://scripts/art/fatian_frame_art.gd")
+const Keywords := preload("res://scripts/art/keyword_stamps.gd")
+const ActiveGlow := preload("res://scripts/art/active_glow.gd")
 const FatianVisuals := preload("res://scripts/board/fatian_visuals.gd")
 const FatianData := preload("res://core/rules/fatian_rules_data.gd")
 const PieceInfoBuilder := preload("res://scripts/ui/piece_info_builder.gd")
@@ -136,6 +140,66 @@ func test_attack_cell_count_from_public_radius() -> void:
 	assert_true(PieceInfoBuilder.fatian_line_for(fake).contains("40 格攻击")
 		and entries.fatian_span_text(fake, {}).contains("40 格攻击"),
 		"无宝器 R=3 仍应动态显示 40 格")
+
+
+func test_no_fa_glyph_drawn() -> void:
+	# 第二轮用户确认：fatian.png 未自带「法」字，程序绘制的字应彻底删除（法相图案本身保留）。
+	assert_false((Art as GDScript).get_source_code().contains("draw_fa_glyph"),
+		"fatian_art.gd 不应残留「法」字绘制函数")
+	assert_false((FormView as GDScript).get_source_code().contains("draw_fa_glyph"),
+		"整块法相视图不应调用「法」字绘制")
+	assert_false((Art as GDScript).get_source_code().contains("func draw_fa_glyph"),
+		"程序绘制的「法」字方法应不存在")
+
+
+func test_badges_outer_corners_and_keywords_top_left() -> void:
+	# HP/ATK 移到整个 3×3 外框下角；关键词竖排左上；状态印章仍在中心格。
+	var box := Rect2(0.0, 0.0, 270.0, 270.0)
+	var cell := 90.0
+	var center := Rect2(90.0, 90.0, 90.0, 90.0)
+	var centers: Dictionary = BadgeArt.badge_centers(box, cell)
+	var atk: Vector2 = centers["atk"]
+	var hp: Vector2 = centers["hp"]
+	assert_true(atk.x < cell and atk.y > cell * 2.0, "ATK 应在整体 3×3 外框左下角")
+	assert_true(hp.x > cell * 2.0 and hp.y > cell * 2.0, "HP 应在整体 3×3 外框右下角")
+	assert_true(atk.y > center.end.y and hp.y > center.end.y, "徽记应在中心格之外")
+	var origin: Vector2 = BadgeArt.keyword_origin(box, cell)
+	assert_true(origin.x < cell and origin.y < cell, "关键词应从 3×3 左上角开始")
+	var seal: Vector2 = BadgeArt.status_seal_anchor(center, cell)
+	assert_true(center.has_point(seal), "状态印章应仍在中心格（用户明确例外）")
+	var cs: Array = Keywords.column_centers(origin, cell, 4)
+	assert_eq(cs.size(), 4, "关键词应能纵向堆叠多枚")
+	var pitch: float = (cs[1] as Vector2).y - (cs[0] as Vector2).y
+	for i in range(cs.size()):
+		assert_almost_eq((cs[i] as Vector2).x, origin.x, 0.001, "关键词竖排 x 应一致")
+		if i > 0:
+			assert_almost_eq((cs[i] as Vector2).y - (cs[i - 1] as Vector2).y, pitch, 0.001,
+				"关键词应等距向下堆叠")
+	var ids: Array = Keywords.column_keyword_ids({
+		"first_strike": 1, "taunt": 1, "thorns": 2,
+	})
+	assert_eq(ids, ["taunt", "thorns", "first_strike"], "关键词沿用固定顺序")
+
+
+func test_landing_outline_breathing_distinct_from_piece_frame() -> void:
+	# 落点格加强：加粗描边 + 柔光呼吸 + 轻微半透明填充；周期与棋子可行动绿框不同。
+	assert_true(FrameArt.MOVE_FILL_ALPHA > 0.0, "落点格应有轻微半透明填充")
+	assert_false(is_equal_approx(FrameArt.MOVE_BREATH_PERIOD, ActiveGlow.AURA_PERIOD),
+		"落点呼吸周期应区别于普通棋子可行动绿框，避免语义混淆")
+	assert_true(FrameArt.move_breathe(FrameArt.MOVE_BREATH_PERIOD * 0.5)
+		> FrameArt.move_breathe(0.0), "落点格应随时间呼吸变亮")
+	assert_true((FrameArt as GDScript).get_source_code().contains("static func draw_move_outline"))
+
+
+func test_footprint_frame_state_colors() -> void:
+	# 3×3 整圈外边框：可行动绿 / 敌方红 / 其余金；静态纯函数、可断言。
+	var green: Color = FrameArt.frame_color("active", 0.0)
+	var red: Color = FrameArt.frame_color("enemy", 0.0)
+	var gold: Color = FrameArt.frame_color("gold", 0.0)
+	assert_true(green.g > green.r and green.g > green.b, "可行动外框应着绿色")
+	assert_true(red.r > red.g and red.r > red.b, "敌方外框应着红色")
+	assert_true(gold.r > gold.b and gold.g > gold.b, "其余外框应着金色")
+	assert_true((FrameArt as GDScript).get_source_code().contains("static func draw_footprint_frame"))
 
 
 func test_multi_fatian_highlight_picks_actionable_side() -> void:

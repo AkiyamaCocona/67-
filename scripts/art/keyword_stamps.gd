@@ -278,6 +278,48 @@ static func draw(
 		_draw_overflow_stamp(canvas, rect, s, overflow_slot(sick), pal, sick)
 
 
+## 竖向单列关键词印章（法天象地 3×3 左上角用，origin 为第一枚中心）：
+## 按固定 ORDER 顺序、等距向下堆叠；不改普通令牌两列布局；最多 7 枚（固定顺序全集）。
+## 180° 翻转只由调用方翻格位，本函数不旋转印章文字。
+static func draw_column(
+	canvas: CanvasItem, origin: Vector2, s: float,
+	keywords: Dictionary, pal: Dictionary
+) -> void:
+	if s < 36.0 or typeof(keywords) != TYPE_DICTIONARY:
+		return
+	var ids := column_keyword_ids(keywords)
+	if ids.is_empty():
+		return
+	var font := seal_font()
+	var centers := column_centers(origin, s, ids.size())
+	for i in ids.size():
+		var keyword_id: String = ids[i]
+		_draw_stamp_at(
+			canvas, centers[i], s, i, keyword_id,
+			int(keywords.get(keyword_id, 1)), pal, font
+		)
+
+
+## 竖排可见关键词 id：沿用 ORDER 固定顺序，全量展示（3×3 高度容得下 7 枚）。
+static func column_keyword_ids(keywords: Dictionary) -> Array:
+	var ids: Array = []
+	if typeof(keywords) != TYPE_DICTIONARY:
+		return ids
+	for keyword_id in ORDER:
+		if int(keywords.get(keyword_id, 0)) > 0:
+			ids.append(str(keyword_id))
+	return ids
+
+
+## 竖排第 i 枚中心（origin 为第一枚中心）；行距固定，纯几何、供测试断言。
+static func column_centers(origin: Vector2, s: float, count: int) -> Array:
+	var out: Array = []
+	var pitch := s * (STAMP_PITCH[0] + 0.01)
+	for i in range(maxi(0, count)):
+		out.append(origin + Vector2(0.0, pitch * float(i)))
+	return out
+
+
 static func _draw_stamp(
 	canvas: CanvasItem,
 	rect: Rect2,
@@ -289,7 +331,20 @@ static func _draw_stamp(
 	font: Font,
 	sick := false
 ) -> void:
-	var center := stamp_center(rect, s, index, sick)
+	_draw_stamp_at(canvas, stamp_center(rect, s, index, sick), s, index, keyword_id, stacks, pal, font)
+
+
+## 与 _draw_stamp 同一印面，但直接给定中心（法天象地 3×3 左上角竖排用）。
+static func _draw_stamp_at(
+	canvas: CanvasItem,
+	center: Vector2,
+	s: float,
+	index: int,
+	keyword_id: String,
+	stacks: int,
+	pal: Dictionary,
+	font: Font
+) -> void:
 	var side := STAMP_SIZE * s
 	# 红框（含内圈金线/描边/投影）整体旋转成菱形 + 手盖小倾斜。
 	canvas.draw_set_transform(center, stamp_angle(index), Vector2.ONE)

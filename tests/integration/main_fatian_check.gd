@@ -14,6 +14,10 @@ const FatianDataScript = preload("res://core/rules/fatian_rules_data.gd")
 const FatianRulesScript = preload("res://core/rules/fatian_rules.gd")
 const FatianFormViewScript = preload("res://scripts/board/fatian_form_view.gd")
 const ArtScript = preload("res://scripts/art/fatian_art.gd")
+const BadgeArtScript = preload("res://scripts/art/fatian_badge_art.gd")
+const FrameArtScript = preload("res://scripts/art/fatian_frame_art.gd")
+const KeywordsScript = preload("res://scripts/art/keyword_stamps.gd")
+const ActiveGlowScript = preload("res://scripts/art/active_glow.gd")
 const PieceArtAssets = preload("res://scripts/art/piece_art_assets.gd")
 const StarRulesScript = preload("res://core/rules/star_rules.gd")
 
@@ -175,6 +179,95 @@ func _run() -> void:
 		_fail("z order must be form < highlight < badges, got %d/%d/%d" % [
 			int(view.get("z_index")), int(highlight.get("z_index")), int(badge.get("z_index"))
 		])
+		return
+
+	# --- 2b2) 2026-12-20 第二轮表现：去「法」字 / 徽记外框角 / 关键词左上 / 3×3 外框 ---
+	if (ArtScript as GDScript).get_source_code().contains("draw_fa_glyph") \
+		or (FatianFormViewScript as GDScript).get_source_code().contains("draw_fa_glyph"):
+		_fail("program-drawn 「法」 glyph must be removed")
+		return
+	var cell_size: float = float(badge.size.x) / 3.0
+	var box := Rect2(Vector2.ZERO, badge.size)
+	var centers: Dictionary = BadgeArtScript.badge_centers(box, cell_size)
+	var atk_c: Vector2 = centers["atk"]
+	var hp_c: Vector2 = centers["hp"]
+	if not (atk_c.x < cell_size and atk_c.y > cell_size * 2.0
+		and hp_c.x > cell_size * 2.0 and hp_c.y > cell_size * 2.0):
+		_fail("ATK/HP badges must sit at whole 3x3 outer bottom-left/right corners, atk=%s hp=%s" % [
+			str(atk_c), str(hp_c)
+		])
+		return
+	var kw_origin: Vector2 = BadgeArtScript.keyword_origin(box, cell_size)
+	if not (kw_origin.x < cell_size and kw_origin.y < cell_size):
+		_fail("keyword stamps must start at 3x3 top-left corner")
+		return
+	var kw_centers: Array = KeywordsScript.column_centers(kw_origin, cell_size, 4)
+	var pitch_y: float = (kw_centers[1] as Vector2).y - (kw_centers[0] as Vector2).y
+	for i in range(kw_centers.size()):
+		if not is_equal_approx((kw_centers[i] as Vector2).x, kw_origin.x) \
+			or (i > 0 and not is_equal_approx(
+				(kw_centers[i] as Vector2).y - (kw_centers[i - 1] as Vector2).y, pitch_y)):
+			_fail("keyword stamps must stack vertically at equal pitch")
+			return
+	var center_rect: Rect2 = (badge.get("_cells") as Array)[int(badge.get("_center_index"))]
+	if not center_rect.has_point(BadgeArtScript.status_seal_anchor(center_rect, cell_size)):
+		_fail("status seals must stay in the center cell")
+		return
+	var frame = _find_frame(layer)
+	if not is_instance_valid(frame):
+		_fail("3x3 footprint frame view should exist")
+		return
+	if int(frame.get("mouse_filter")) != Control.MOUSE_FILTER_IGNORE:
+		_fail("fatian frame layer must ignore mouse")
+		return
+	if not is_equal_approx(float(frame.get("rotation")), 0.0) \
+		or not is_equal_approx((frame.get("scale") as Vector2).x, 1.0) \
+		or not is_equal_approx((frame.get("scale") as Vector2).y, 1.0):
+		_fail("3x3 frame must not rotate/flip its drawing on 180-degree view")
+		return
+	if not (int(frame.get("z_index")) > int(view.get("z_index"))
+		and int(frame.get("z_index")) < int(badge.get("z_index"))):
+		_fail("frame z must sit between form and badges")
+		return
+	await process_frame
+	if str(frame.get("_state")) != "active":
+		_fail("own actionable fatian frame should color green/active, got '%s'" % str(frame.get("_state")))
+		return
+	var token_view = board.unit_view(MONKEY_ID)
+	token_view.set_enemy(true)
+	if str(frame.call("_resolve_state")) != "enemy":
+		_fail("enemy fatian frame should color red")
+		return
+	token_view.set_enemy(false)
+	token_view.set_active(false)
+	token_view.set_highlighted(false)
+	if str(frame.call("_resolve_state")) != "gold":
+		_fail("non-actionable own fatian frame should color gold")
+		return
+	main._sync_all()
+	await process_frame
+	var green: Color = FrameArtScript.frame_color("active", 0.0)
+	var red: Color = FrameArtScript.frame_color("enemy", 0.0)
+	var gold: Color = FrameArtScript.frame_color("gold", 0.0)
+	if not (green.g > green.r and red.r > red.g and gold.r > gold.b):
+		_fail("frame colors must map active/enemy/idle to green/red/gold")
+		return
+	if not (FrameArtScript.MOVE_FILL_ALPHA > 0.0
+		and not is_equal_approx(FrameArtScript.MOVE_BREATH_PERIOD, ActiveGlowScript.AURA_PERIOD)
+		and FrameArtScript.move_breathe(FrameArtScript.MOVE_BREATH_PERIOD * 0.5)
+			> FrameArtScript.move_breathe(0.0)):
+		_fail("landing cells must have fill and breathing distinct from piece frame")
+		return
+	# 落点格存在时才逐帧呼吸，清空后停帧（不空耗、不碰输入锁）。
+	board.set_move_targets([MONKEY_CELL])
+	await process_frame
+	if not highlight.is_processing():
+		_fail("landing cells should drive breathing process")
+		return
+	board.clear_move_targets()
+	await process_frame
+	if highlight.is_processing():
+		_fail("no landing cells should stop per-frame breathing")
 		return
 
 	# --- 2c) 左键点非中心 8 格也选中整体单位 + 释放当回合移动 toast ---
@@ -393,6 +486,16 @@ func _find_badge(node) -> Object:
 		return node
 	for child in node.get_children():
 		var found = _find_badge(child)
+		if found != null:
+			return found
+	return null
+
+
+func _find_frame(node) -> Object:
+	if node.name == "FatianFrame":
+		return node
+	for child in node.get_children():
+		var found = _find_frame(child)
 		if found != null:
 			return found
 	return null

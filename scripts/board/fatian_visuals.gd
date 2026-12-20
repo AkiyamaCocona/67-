@@ -3,14 +3,14 @@ extends RefCounted
 ## 法天象地表现控制器（纯表现层，2026-12-19）：
 ## - 从权威/镜像状态的公开字段 units[].fatian / fatian_seq / fatian_events 对账整块法相视图；
 ## - 复用 combat_presentation_queue 串行播放 2.4s 切换 / 0.9s 变回；落定帧解锁输入由队列负责；
-## - 绿格金描边与攻击范围红框准星（按宝器有效射程 R，无宝器 40 / 持定海神针 72）只做显示
-##   （调用 board 的格子高亮接口，不填充、不遮徽记）；
-## - 客机按公开事件镜像（coder-net 后续接线），不本地执行规则、不预测；
-## - 重赛/返回大厅静默清空。
+## - 绿格（加粗描边+柔光呼吸+淡填充）与攻击范围红框准星（宝器射程 R：40/72）只做显示；
+## - 3×3 整圈外边框按棋盘单位视图公开显示标记着色（可行动绿/敌方红/其余金）；
+## - 客机按公开事件镜像，不本地执行规则、不预测；重赛/返回大厅静默清空。
 
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const FormViewScript := preload("res://scripts/board/fatian_form_view.gd")
 const BadgeViewScript := preload("res://scripts/board/fatian_badge_view.gd")
+const FrameViewScript := preload("res://scripts/board/fatian_frame_view.gd")
 const ArtScript := preload("res://scripts/art/fatian_art.gd")
 const PIECE_ART_ASSETS := preload("res://scripts/art/piece_art_assets.gd")
 const PIECE_ART := preload("res://scripts/art/piece_art.gd")
@@ -95,9 +95,8 @@ func sync(state) -> void:
 		_clear_views()
 		_last_seq = 0
 
-	# 先按公开状态建好视图（_ensure_view 只创建/定位，不直接起播动画），
-	# 再按公开事件入队播放：cast 因此走 combat_presentation_queue，展开期队列 busy、输入锁生效；
-	# revert 时视图已存在、同样走队列，两者不双播、不与对方的入队逻辑冲突。
+	# 先建好视图（_ensure_view 只创建/定位），再按公开事件入队播放：cast/revert 都走
+	# combat_presentation_queue，展开期队列 busy、输入锁生效，两者不双播。
 	var active_ids: Dictionary = {}
 	for unit in state.get_units():
 		if unit == null or not FatianDataScript.is_active(unit):
@@ -113,8 +112,7 @@ func sync(state) -> void:
 			continue
 		_play_event(event, board)
 
-	# 已退出形态的单位：变回动画仍在进行时先保留视图，播完（done）后静默回收。
-	# 动画播完时表现队列转空闲会再触发一次 _sync_all，届时统一清理。
+	# 已退出形态：变回动画未播完时保留视图，队列转空闲后的 _sync_all 统一清理。
 	for unit_id in _views.keys():
 		if active_ids.has(unit_id):
 			continue
@@ -128,6 +126,9 @@ func sync(state) -> void:
 		var badge = (_views[unit_id] as Dictionary).get("badge", null)
 		if is_instance_valid(badge):
 			badge.queue_free()
+		var frame = (_views[unit_id] as Dictionary).get("frame", null)
+		if is_instance_valid(frame):
+			frame.queue_free()
 		_views.erase(unit_id)
 	# 变回动画落定（done）后移除登记，下一轮同步真正回收视图。
 	for unit_id in _reverting.keys():
@@ -177,15 +178,19 @@ func _ensure_view(board, unit, unit_id: String):
 	badge.name = "FatianBadges"
 	badge.z_index = ArtScript.Z_BADGES
 	badge.bind_form(node)
+	# 3×3 整圈外边框：按状态着色；z 与绿格同为 Z_HIGHLIGHT，低于徽记层。
+	var frame = FrameViewScript.new()
+	frame.name = "FatianFrame"
+	frame.z_index = ArtScript.Z_HIGHLIGHT
 	var layer = board.get("_fatian_layer")
 	if not is_instance_valid(layer):
 		layer = board
 	layer.add_child(node)
 	# 徽记层在绿格高亮（board.gd 内 z=Z_HIGHLIGHT）之上、整块法相大图之上。
 	layer.add_child(badge)
-	# 法相视图按 3×3 包围盒定位/定尺寸（configure 里设置），用默认左上锚点，
-	# 不能用 FULL_RECT——否则布局时尺寸会被父层覆盖成整块棋盘。
-	_views[unit_id] = {"node": node, "badge": badge, "center": Vector2i(-1, -1)}
+	layer.add_child(frame)
+	# 三视图按 3×3 包围盒定位（configure 内），用默认左上锚点，不能 FULL_RECT。
+	_views[unit_id] = {"node": node, "badge": badge, "frame": frame, "center": Vector2i(-1, -1)}
 	# 不在这里直接 play_cast()：cast 动画统一由 sync 的公开事件入队，走表现队列并锁输入。
 	return node
 
@@ -230,6 +235,10 @@ func _refresh_view(view, unit, board) -> void:
 			raw_kw if typeof(raw_kw) == TYPE_DICTIONARY else {},
 			bool(unit.get("entered_board_this_turn"))
 		)
+	# 3×3 外边框按棋盘单位视图的公开显示标记实时着色（敌方红/可行动绿/其余金）。
+	var frame = desc.get("frame", null)
+	if is_instance_valid(frame):
+		frame.configure(cells, board, str(unit.battle_unit_id))
 
 
 ## 状态印章键（定身 / 金刚不坏）：只读公开字段与 unit 状态，与棋盘令牌同口径。
@@ -284,7 +293,7 @@ func _refresh_highlights(board, state) -> void:
 func _clear_views() -> void:
 	for key in _views.keys():
 		var desc := _views[key] as Dictionary
-		for view_key in ["node", "badge"]:
+		for view_key in ["node", "badge", "frame"]:
 			var node = desc.get(view_key, null)
 			if is_instance_valid(node):
 				node.queue_free()

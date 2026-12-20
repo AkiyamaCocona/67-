@@ -224,7 +224,8 @@ func _revert_params(t: float) -> Array:
 	return [1.0 - k, lerpf(1.0, 0.60, k)]
 
 
-## 四段实际绘制：符文/墨浪 → 法相虚影+经文云雷 → 金砖莲台+法字 → 爆闪+描金云纹+呼吸光环。
+## 四段实际绘制：符文/墨浪 → 法相虚影+经文云雷 → 金砖莲台 → 爆闪+描金云纹+一次性 ramp。
+## 不绘制任何「法」字（2026-12-20 第二轮用户确认删除程序绘制的字）。
 func _draw_form(form_rect: Rect2, alpha: float, scale: float, t: float) -> void:
 	if phase == "cast" or phase == "revert":
 		_draw_phase_runes(t, alpha)
@@ -237,8 +238,8 @@ func _draw_form(form_rect: Rect2, alpha: float, scale: float, t: float) -> void:
 	if phase == "cast" or phase == "revert":
 		_draw_phase_fx(t, alpha, form_rect)
 	# 第 4 段一次性 ramp + 四角云纹在 _draw_phase_fx(t>=P3_END) 内；落定 active 不再常驻呼吸。
+	# 不再绘制「法」字（fatian.png 自身不含，第二轮按用户要求删掉程序绘制）。
 	# HP/ATK + 状态印章 + 关键词印章由独立徽记层绘制（层级：法相大图 < 绿格 < 徽记层）。
-	ART.draw_fa_glyph(self, _cells[_center_index], _font, 1.0, alpha * 0.85)
 
 
 func _draw_phase_runes(t: float, alpha: float) -> void:

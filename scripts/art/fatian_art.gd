@@ -1,13 +1,14 @@
 extends RefCounted
 
-## 法天象地整块法相绘制（纯表现层，2026-12-19 定稿 decisions/0039 §11）：
+## 法天象地整块法相绘制（纯表现层，2026-12-19 定稿 decisions/0039 §11；2026-12-20 第二轮表现调整）：
 ## - 一整块跨 3×3 的巨大法相（不是 9 个小猴）：外部图 fatian.png 等比 cover 铺九宫，
 ##   缺图回退复用猴哥 token.png / full.png（同现 PagodaArtAssets 的 showcase_texture）；
 ## - 程序绘制保留：金色符文圈 / 金莲墨浪 / 金甲法相虚影 / 经文绕体 / 云雷 / 金砖莲台 /
-##   「法」字金纹 / 金光爆闪 / 双线描金四角云纹 / 第 4 段一次性 ramp 光环 / 绿格金色描边 /
+##   金光爆闪 / 双线描金四角云纹 / 第 4 段一次性 ramp 光环 /
 ##   攻击范围红框准星（按宝器有效射程 R：无宝器 40 / 持定海神针 72；落定后无持续呼吸光）；
-## - 中心格的 HP/ATK（字号随形态放大）+ 状态/关键词印章由独立徽记层绘制（fatian_badge_art.gd），
-##   本脚本只画整块法相与动画特效；180° 只翻格位、图案文字不旋转。
+## - 不再绘制任何「法」字（用户确认 fatian.png 未自带、字为程序所画，第二轮已删除）；
+## - HP/ATK 在外框下角、关键词在左上、状态印章留中心，均由独立徽记层绘制（fatian_badge_art.gd）；
+## - 移动落点格描边与 3×3 整圈外边框（可行动绿呼吸 / 敌方红 / 其余金）拆到 fatian_frame_art.gd。
 ## 纯静态绘制：不读规则、不改状态、不碰输入。所有点数/路径由调用方预计算传入（性能预算）。
 
 ## 法天象地层内部相对 z（父层 FatianLayer z879；z_as_relative 默认 true）：
@@ -22,7 +23,6 @@ const GOLD_DEEP := Color("#6d5427")
 const INK := Color("#242b24")
 const PAPER := Color("#f3ecd7")
 const RED := Color("#a64230")
-const JADE := Color("#3fbf63")
 const SHADOW := Color(0.04, 0.03, 0.02, 0.55)
 
 
@@ -151,21 +151,6 @@ static func draw_lotus_brick(canvas: CanvasItem, cell: Rect2, phase: float, alph
 	)
 
 
-## 「法」字金纹：中心格上方的大字（程序绘制成笔画，不旋转）。
-static func draw_fa_glyph(canvas: CanvasItem, rect: Rect2, font: Font, phase: float, alpha := 1.0) -> void:
-	if rect.size.x <= 12.0 or font == null:
-		return
-	var size := maxi(10, int(rect.size.x * 0.30 * lerpf(0.7, 1.0, clampf(phase, 0.0, 1.0))))
-	var text := "法"
-	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, size).x
-	var pos := rect.get_center() + Vector2(-tw * 0.5,
-		(font.get_ascent(size) - font.get_descent(size)) * 0.5 - rect.size.y * 0.02)
-	canvas.draw_string(font, pos + Vector2(1.5, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		size, Color(0.1, 0.07, 0.02, 0.7 * alpha))
-	canvas.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
-		Color(GOLD_LIGHT.r, GOLD_LIGHT.g, GOLD_LIGHT.b, alpha))
-
-
 ## 金光爆闪：0.08s 不白屏的金色径向亮纹（金光点 ≤24 由调用方传入）。
 static func draw_flash(
 	canvas: CanvasItem, rect: Rect2, phase: float, points: PackedVector2Array, alpha := 1.0
@@ -183,17 +168,6 @@ static func draw_flash(
 		var d := (pt - center).normalized()
 		canvas.draw_line(pt, pt + d * rect.size.x * (0.05 + 0.08 * p),
 			Color(GOLD_LIGHT.r, GOLD_LIGHT.g, GOLD_LIGHT.b, a), 2.0, true)
-
-
-## 绿格：半透明金色描边、不填充（令牌之上、徽记之下、不遮 HP/ATK）。
-static func draw_move_outline(canvas: CanvasItem, cell: Rect2, alpha := 1.0) -> void:
-	if cell.size.x <= 4.0:
-		return
-	var inner := cell.grow(-cell.size.x * 0.05)
-	canvas.draw_style_box(
-		_ring_box(Color(GOLD_LIGHT.r, GOLD_LIGHT.g, GOLD_LIGHT.b, 0.78 * alpha),
-			maxf(1.6, cell.size.x * 0.016), int(cell.size.x * 0.05)), inner
-	)
 
 
 ## 攻击范围高亮（格数按公开 attack_radius：(2R+1)²−9，无宝器 40 / 持定海神针 72）：
