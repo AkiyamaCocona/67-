@@ -159,8 +159,10 @@ func _show_attack_range(attacker_id: String) -> void:
 	var attacker = _state.find_unit(attacker_id)
 	if attacker == null:
 		return
+	# 传 owner 供法天象地高亮层判门控：只有形态单位自己的攻击格才叠特殊红格。
 	_board.set_attack_range_cells(
-		AttackRulesScript.attack_range_cells(_state, attacker, _treasures)
+		AttackRulesScript.attack_range_cells(_state, attacker, _treasures),
+		attacker_id
 	)
 
 

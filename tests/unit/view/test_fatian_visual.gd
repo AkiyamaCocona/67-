@@ -13,6 +13,7 @@ const FormView := preload("res://scripts/board/fatian_form_view.gd")
 const BadgeView := preload("res://scripts/board/fatian_badge_view.gd")
 const BadgeArt := preload("res://scripts/art/fatian_badge_art.gd")
 const FrameArt := preload("res://scripts/art/fatian_frame_art.gd")
+const HighlightView := preload("res://scripts/board/fatian_highlight_view.gd")
 const Keywords := preload("res://scripts/art/keyword_stamps.gd")
 const ActiveGlow := preload("res://scripts/art/active_glow.gd")
 const FatianVisuals := preload("res://scripts/board/fatian_visuals.gd")
@@ -228,13 +229,41 @@ func test_badges_outer_corners_and_keywords_top_left() -> void:
 
 
 func test_landing_outline_breathing_distinct_from_piece_frame() -> void:
-	# 落点格加强：加粗描边 + 柔光呼吸 + 轻微半透明填充；周期与棋子可行动绿框不同。
-	assert_true(FrameArt.MOVE_FILL_ALPHA > 0.0, "落点格应有轻微半透明填充")
+	# 2026-12-21 简化后：不填充、去柔光、细描边、淡呼吸；周期仍区别于棋子可行动绿框。
+	assert_almost_eq(float(FrameArt.MOVE_FILL_ALPHA), 0.0, 0.001,
+		"落点格不应填充（回到 decisions/0039「不填充」口径）")
+	assert_almost_eq(float(FrameArt.MOVE_CORNER_LEN), 0.12, 0.001,
+		"四角括号应缩短到 0.12（不删除，保留引导性）")
+	assert_almost_eq(FrameArt.move_breathe(0.0), 0.92, 0.001, "呼吸下限应为 0.92")
+	assert_almost_eq(FrameArt.move_breathe(FrameArt.MOVE_BREATH_PERIOD * 0.5), 1.0, 0.001,
+		"呼吸上限应为 1.0")
 	assert_false(is_equal_approx(FrameArt.MOVE_BREATH_PERIOD, ActiveGlow.AURA_PERIOD),
 		"落点呼吸周期应区别于普通棋子可行动绿框，避免语义混淆")
 	assert_true(FrameArt.move_breathe(FrameArt.MOVE_BREATH_PERIOD * 0.5)
 		> FrameArt.move_breathe(0.0), "落点格应随时间呼吸变亮")
-	assert_true((FrameArt as GDScript).get_source_code().contains("static func draw_move_outline"))
+	var src := (FrameArt as GDScript).get_source_code()
+	assert_true(src.contains("static func draw_move_outline"))
+	assert_false(src.contains("for i in range(2)"), "两层柔光循环应删除")
+	assert_true(src.contains("maxf(1.5, s * 0.020)"), "描边应收细到 maxf(1.5, s*0.020)")
+	assert_true(src.contains("JADE_LIGHT"), "四角括号色相保持 JADE 系，不变色")
+
+
+func test_fatian_landing_owner_gate() -> void:
+	# 门控纯函数：只有「非空 owner = 当前形态单位」才叠特殊样式；普通棋子/无归属一律不叠。
+	var active := "player_monkey_fatian"
+	assert_true(HighlightView.should_draw_fatian_landing(active, active),
+		"形态单位自己的落点应叠特殊样式")
+	assert_false(HighlightView.should_draw_fatian_landing("", active),
+		"无归属（筋斗云/测试直设）不应叠特殊样式")
+	assert_false(HighlightView.should_draw_fatian_landing("p_plain", active),
+		"普通棋子的落点不应叠形态特殊样式")
+	assert_false(HighlightView.should_draw_fatian_landing(active, ""),
+		"无形态单位时不应叠特殊样式")
+	assert_false(HighlightView.should_draw_fatian_landing("p_plain", "other_fatian"),
+		"owner 与形态单位不一致不应叠特殊样式")
+	var src := (HighlightView as GDScript).get_source_code()
+	assert_true(src.contains("static func should_draw_fatian_landing"),
+		"门控应为可单测的静态纯函数，不塞进 _draw")
 
 
 func test_footprint_frame_state_colors() -> void:
@@ -573,7 +602,7 @@ class AimBoard extends Control:
 	func cancel_unit_press(_unit_id: String) -> void:
 		pass
 
-	func set_attack_range_cells(_list: Array) -> void:
+	func set_attack_range_cells(_list: Array, _owner_id := "") -> void:
 		pass
 
 	func clear_attack_range_cells() -> void:

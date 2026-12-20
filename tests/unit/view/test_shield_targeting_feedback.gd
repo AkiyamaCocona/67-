@@ -52,7 +52,7 @@ class FakeBoard extends Control:
 	func cancel_unit_press(_unit_id: String) -> void:
 		pass
 
-	func set_attack_range_cells(_cells: Array) -> void:
+	func set_attack_range_cells(_cells: Array, _owner_id := "") -> void:
 		pass
 
 	func clear_attack_range_cells() -> void:

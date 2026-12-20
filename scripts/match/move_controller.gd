@@ -46,7 +46,8 @@ func select(unit_id: String) -> bool:
 
 	selected_unit_id = unit_id
 	if _board != null:
-		_board.set_move_targets(cells.keys())
+		# 传 owner 供法天象地高亮层判门控：只有形态单位自己的落点才叠特殊样式。
+		_board.set_move_targets(cells.keys(), unit_id)
 	return true
 
 

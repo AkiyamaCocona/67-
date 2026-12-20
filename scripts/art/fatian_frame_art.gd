@@ -18,11 +18,14 @@ const JADE_LIGHT := Color("#8fe0a0")
 
 ## 落点格呼吸周期 1.2s，不同于 active_glow 的 1.8s（棋子可行动指示），避免语义混淆。
 const MOVE_BREATH_PERIOD := 1.2
-const MOVE_FILL_ALPHA := 0.12
-const MOVE_CORNER_LEN := 0.22
+## 2026-12-21 全套砍：不填充（回到 decisions/0039「不填充」口径）、去柔光循环、
+## 描边收细、呼吸幅度减半、四角括号缩短并降 alpha；色相保持 JADE #3fbf63 不变。
+const MOVE_FILL_ALPHA := 0.0
+const MOVE_CORNER_LEN := 0.12
+const MOVE_CORNER_ALPHA := 0.70
 
 
-## 移动落点格：整格加粗描边 + 柔光呼吸 + 轻微半透明填充 + 四角准星括号。
+## 移动落点格（2026-12-21 简化后）：一圈细翠绿描边 + 淡呼吸 + 短四角准星括号，不填充、无柔光。
 ## 在法相大图之上绘制（层级由调用方 z 序保证），仍不遮 HP/ATK 与印章。
 static func draw_move_outline(canvas: CanvasItem, cell: Rect2, alpha := 1.0, time := 0.0) -> void:
 	if cell.size.x <= 4.0:
@@ -31,30 +34,26 @@ static func draw_move_outline(canvas: CanvasItem, cell: Rect2, alpha := 1.0, tim
 	var breathe := move_breathe(time)
 	var inner := cell.grow(-s * 0.06)
 	var tint := Color(JADE.r, JADE.g, JADE.b, 0.92 * alpha * breathe)
-	# 轻微半透明填充：让落点在法相大图上「亮」起来，但仍透出底下图案。
-	canvas.draw_style_box(_round_box(Color(tint.r, tint.g, tint.b,
-		MOVE_FILL_ALPHA * alpha * breathe), int(s * 0.10)), inner)
-	# 柔光呼吸：两层向外递减的淡翠绿光带，不画实心粗块。
-	for i in range(2):
-		var grow := s * (0.02 + 0.028 * float(i)) * (0.94 + 0.06 * breathe)
-		var glow := Color(JADE_LIGHT.r, JADE_LIGHT.g, JADE_LIGHT.b,
-			(0.34 - 0.14 * float(i)) * alpha * breathe)
-		canvas.draw_style_box(_ring_box(glow, maxf(1.0, s * 0.04), int(s * 0.10)), inner.grow(grow))
-	# 加粗描边：贴格一圈明显翠绿实线。
-	canvas.draw_style_box(_ring_box(tint, maxf(2.2, s * 0.040), int(s * 0.09)), inner)
+	# 不填充（MOVE_FILL_ALPHA=0）：落点只留一圈细描边，不再在法相大图上铺色。
+	if MOVE_FILL_ALPHA > 0.0:
+		canvas.draw_style_box(_round_box(Color(tint.r, tint.g, tint.b,
+			MOVE_FILL_ALPHA * alpha * breathe), int(s * 0.10)), inner)
+	# 细描边：一圈翠绿实线，去掉原两层柔光循环；线宽由 maxf(2.2, s*0.040) 收细。
+	canvas.draw_style_box(_ring_box(tint, maxf(1.5, s * 0.020), int(s * 0.09)), inner)
 	_draw_landing_corners(canvas, inner, s, alpha * breathe)
 
 
-## 落点格呼吸系数（0.85..1.0）；周期与棋子可行动辉光不同，纯 sin、无随机/全局状态。
+## 落点格呼吸系数（0.92..1.0，幅度减半）；周期与棋子可行动辉光不同，纯 sin、无随机/全局状态。
 static func move_breathe(time := 0.0) -> float:
 	var pulse := 0.5 - 0.5 * cos(TAU * time / MOVE_BREATH_PERIOD)
-	return 0.85 + 0.15 * pulse
+	return 0.92 + 0.08 * pulse
 
 
 ## 四角准星括号：整格落点语义的视觉标记，区别于棋子贴身霓虹绿框（180° 只翻格位不旋转）。
 static func _draw_landing_corners(canvas: CanvasItem, inner: Rect2, s: float, alpha: float) -> void:
 	var len := s * MOVE_CORNER_LEN
-	var col := Color(JADE_LIGHT.r, JADE_LIGHT.g, JADE_LIGHT.b, 0.95 * clampf(alpha, 0.0, 1.0))
+	var col := Color(JADE_LIGHT.r, JADE_LIGHT.g, JADE_LIGHT.b,
+		MOVE_CORNER_ALPHA * clampf(alpha, 0.0, 1.0))
 	var w := maxf(1.8, s * 0.028)
 	var l := inner.position
 	var r := inner.end

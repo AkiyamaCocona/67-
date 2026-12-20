@@ -276,14 +276,17 @@ func _run() -> void:
 	if not (green.g > green.r and red.r > red.g and gold.r > gold.b):
 		_fail("frame colors must map active/enemy/idle to green/red/gold")
 		return
-	if not (FrameArtScript.MOVE_FILL_ALPHA > 0.0
+	if not (is_equal_approx(float(FrameArtScript.MOVE_FILL_ALPHA), 0.0)
+		and is_equal_approx(float(FrameArtScript.MOVE_CORNER_LEN), 0.12)
+		and is_equal_approx(FrameArtScript.move_breathe(0.0), 0.92)
 		and not is_equal_approx(FrameArtScript.MOVE_BREATH_PERIOD, ActiveGlowScript.AURA_PERIOD)
 		and FrameArtScript.move_breathe(FrameArtScript.MOVE_BREATH_PERIOD * 0.5)
 			> FrameArtScript.move_breathe(0.0)):
-		_fail("landing cells must have fill and breathing distinct from piece frame")
+		_fail("landing cells must be unfilled with simplified corner/breath distinct from piece frame")
 		return
 	# 落点格存在时才逐帧呼吸，清空后停帧（不空耗、不碰输入锁）。
-	board.set_move_targets([MONKEY_CELL])
+	# 传 owner = 形态单位：特殊样式生效，才驱动呼吸。
+	board.set_move_targets([MONKEY_CELL], MONKEY_ID)
 	await process_frame
 	if not highlight.is_processing():
 		_fail("landing cells should drive breathing process")
@@ -292,6 +295,48 @@ func _run() -> void:
 	await process_frame
 	if highlight.is_processing():
 		_fail("no landing cells should stop per-frame breathing")
+		return
+
+	# --- 2b3) 门控回归（2026-12-21）：己方有法天象地 + 选普通棋子，不叠特殊样式 ---
+	# 形态单位仍是当前可操作方（_fatian_active_id == MONKEY_ID），用普通棋子 owner 设落点：
+	# 普通 jade_tile 绿格照常亮（_move_targets 非空），但特殊层不画（_landing_drawn==0）。
+	board.set_move_targets([MONKEY_CELL], "p_plain_check")
+	await process_frame
+	if (board.get("_move_targets") as Dictionary).is_empty():
+		_fail("normal piece move targets should still light the plain jade tiles")
+		return
+	if int(highlight.get("_landing_drawn")) != 0:
+		_fail("normal piece must NOT overlay fatian landing style, got %d"
+			% int(highlight.get("_landing_drawn")))
+		return
+	board.clear_move_targets()
+	await process_frame
+	# owner == 形态单位才叠特殊样式。
+	board.set_move_targets([MONKEY_CELL], MONKEY_ID)
+	await process_frame
+	if int(highlight.get("_landing_drawn")) == 0:
+		_fail("fatian caster's own move targets must draw the fatian landing style")
+		return
+	board.clear_move_targets()
+	await process_frame
+	# 红色攻击格同性质：普通棋子瞄准不叠特殊红格，形态单位瞄准才叠。
+	board.set_attack_range_cells([MONKEY_CELL], "p_plain_check")
+	await process_frame
+	if int(highlight.get("_attack_drawn")) != 0:
+		_fail("normal piece must NOT overlay fatian attack style, got %d"
+			% int(highlight.get("_attack_drawn")))
+		return
+	board.clear_attack_range_cells()
+	await process_frame
+	board.set_attack_range_cells([MONKEY_CELL], MONKEY_ID)
+	await process_frame
+	if int(highlight.get("_attack_drawn")) == 0:
+		_fail("fatian caster's own attack range must draw the fatian attack style")
+		return
+	board.clear_attack_range_cells()
+	await process_frame
+	if str(board.get("_move_target_owner_id")) != "" or str(board.get("_attack_range_owner_id")) != "":
+		_fail("clearing targets must also clear their owners")
 		return
 
 	# --- 2c) 左键点非中心 8 格也选中整体单位 + 释放当回合移动 toast ---

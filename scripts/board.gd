@@ -158,9 +158,14 @@ var _haomao_suppressed: Dictionary = {}
 ## 定身状态对账：unit_id -> 剩余完整回合数；用于识别到期/移除并只播一次解除表现。
 var _immobilized_prev: Dictionary = {}
 var _move_targets: Dictionary = {}
+## 纯表现：当前移动落点归属单位 id（空串 = 无归属，如筋斗云/测试直设）。
+## 法天象地特殊落点样式只在「归属单位 = 当前形态单位」时叠加，普通棋子不误叠。
+var _move_target_owner_id: String = ""
 var _place_targets: Dictionary = {}
 var _skill_targets: Dictionary = {}
 var _attack_range_cells: Dictionary = {}
+## 纯表现：当前攻击瞄准范围归属单位 id；红色特殊攻击格同样按 owner 门控。
+var _attack_range_owner_id: String = ""
 var _popups = null
 var _combat_fx = null
 
@@ -329,12 +334,15 @@ func set_hero_stars(stars_by_side: Dictionary) -> void:
 
 
 ## 显示一组可移动目标格（逻辑坐标）；绿色覆盖只做显示。
-func set_move_targets(cells: Array) -> void:
+## owner_id 为发起该次移动选择的单位（纯表现门控用，不改规则/坐标）；缺省空串表示无归属。
+func set_move_targets(cells: Array, owner_id := "") -> void:
+	_move_target_owner_id = owner_id
 	_interaction.set_move_targets(cells)
 	refresh_fatian_highlight()
 
 
 func clear_move_targets() -> void:
+	_move_target_owner_id = ""
 	_interaction.clear_move_targets()
 	refresh_fatian_highlight()
 
@@ -352,12 +360,15 @@ func clear_place_targets() -> void:
 
 
 ## 攻击瞄准范围：给射程内的格子铺一层淡红底色（只做显示，位于棋子下层）。
-func set_attack_range_cells(cells: Array) -> void:
+## owner_id 为攻击者（纯表现门控用），缺省空串表示无归属。
+func set_attack_range_cells(cells: Array, owner_id := "") -> void:
+	_attack_range_owner_id = owner_id
 	_interaction.set_attack_range_cells(cells)
 	refresh_fatian_highlight()
 
 
 func clear_attack_range_cells() -> void:
+	_attack_range_owner_id = ""
 	_interaction.clear_attack_range_cells()
 	refresh_fatian_highlight()
 

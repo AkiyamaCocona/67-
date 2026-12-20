@@ -62,7 +62,7 @@ class FakeBoard extends Control:
 	var move_targets: Array = []
 	var clear_count := 0
 
-	func set_move_targets(cells) -> void:
+	func set_move_targets(cells, _owner_id := "") -> void:
 		move_targets = Array(cells)
 
 	func clear_move_targets() -> void:
