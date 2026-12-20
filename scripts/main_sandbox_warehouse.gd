@@ -7,11 +7,25 @@ const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 var _m = null
+var _context_panel_open := false
 
 
 ## main 是 main.gd 实例。
 func setup(main) -> void:
 	_m = main
+
+
+## 技能栏/宝器栏开着期间整体封锁沙盒仓库：页签 + 浮层内所有控件（含棋子行拖拽）。
+## 不看遮挡——只要面板开着就全封，关闭后全部恢复。开合切换式，无每帧轮询。
+func set_context_panel_open(open: bool) -> void:
+	if open == _context_panel_open:
+		return
+	_context_panel_open = open
+	if is_instance_valid(_m._warehouse_tab):
+		_m._warehouse_tab.mouse_filter = Control.MOUSE_FILTER_IGNORE \
+			if open else Control.MOUSE_FILTER_STOP
+	if is_instance_valid(_m._warehouse):
+		_m._warehouse.set_input_blocked(open)
 
 
 func build() -> void:
@@ -71,6 +85,8 @@ func _apply_tab_style() -> void:
 func toggle() -> void:
 	if not is_instance_valid(_m._warehouse):
 		return
+	# 与 KEY_G 同一约定：页签点击先收技能栏/宝器栏，再开合仓库。
+	_m._dismiss_skill_menu()
 	if _m._warehouse.is_open():
 		_m._warehouse.close_panel()
 	else:

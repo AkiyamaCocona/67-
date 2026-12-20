@@ -186,6 +186,7 @@ func open_menu(actor: Dictionary) -> bool:
 			_m.size,
 			_m._skill_ui()
 		)
+	set_context_panel_open(true)
 	return true
 
 
@@ -237,6 +238,14 @@ func close_menu(animate := true) -> void:
 	_m._skill_side = ""
 	_m._skill_actor_kind = ""
 	_m._skill_unit_id = ""
+	set_context_panel_open(false)
+
+
+## 主动面板开合时切换「沙盒仓库整体封锁」；状态以菜单实际可见性为准，
+## 覆盖 hide_menu 的各条直接收起路径。开合切换式，无每帧轮询。
+func set_context_panel_open(open: bool) -> void:
+	if _m._sandbox_wiring != null:
+		_m._sandbox_wiring.set_context_panel_open(open)
 
 
 ## 键盘/外部浮层用：技能栏或宝器栏开着则关闭并返回 true。
@@ -297,6 +306,7 @@ func sync_menu() -> void:
 			_m._treasure_menu.reposition(
 				treasure, anchor, skill_rect, skill_showing, _m.size, _m._skill_ui()
 			)
+	set_context_panel_open(_any_menu_showing())
 
 
 ## 瞄准中若回合/待处理状态/设置变化，立即退出，避免对着过期目标释放。

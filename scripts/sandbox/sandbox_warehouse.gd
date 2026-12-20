@@ -25,6 +25,8 @@ var _side := "player"
 var _immediate := false
 var _interactive := true
 var _built := false
+var _input_blocked := false
+var _saved_mouse_filters := {}
 
 var _panel: Panel
 var _inner: Panel
@@ -221,6 +223,39 @@ func set_interactive(value: bool) -> void:
 	for button in _star_buttons + _side_buttons + [_immediate_button, _clear_button]:
 		if is_instance_valid(button):
 			(button as Button).disabled = not value
+
+
+## 技能栏/宝器栏展开时整体封锁仓库：递归把面板、滚动区、棋子行、所有按钮的
+## mouse_filter 置 IGNORE（Godot 的 mouse_filter 不会从父节点继承给子节点），
+## 同时禁用拖拽入口作逻辑双保险；关闭菜单后逐个恢复原值。切换式，无每帧轮询。
+func set_input_blocked(blocked: bool) -> void:
+	if blocked == _input_blocked:
+		return
+	_input_blocked = blocked
+	var controls: Array = []
+	_collect_controls(self, controls)
+	if blocked:
+		_saved_mouse_filters.clear()
+		for control in controls:
+			if is_instance_valid(control):
+				_saved_mouse_filters[control.get_instance_id()] = int(control.mouse_filter)
+				control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# 即便某个控件的 mouse_filter 被后续重建，拖拽入口也不会发信号。
+		set_interactive(false)
+	else:
+		for id in _saved_mouse_filters.keys():
+			var node := instance_from_id(id) as Control
+			if is_instance_valid(node):
+				node.mouse_filter = int(_saved_mouse_filters[id])
+		_saved_mouse_filters.clear()
+		set_interactive(true)
+
+
+func _collect_controls(node: Node, out: Array) -> void:
+	for child in node.get_children():
+		if child is Control:
+			out.append(child)
+		_collect_controls(child, out)
 
 
 func _refresh_choices() -> void:
