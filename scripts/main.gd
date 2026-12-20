@@ -164,7 +164,7 @@ var _sandbox_wiring = null
 var _combat_visuals = null
 ## 保护罩（画地为牢）表现控制器：护罩挂接/刻度珠/收拢淡出/拦截与免疫反馈。
 var _shield_visuals = null
-## 法天象地表现控制器：整块法相/切换动画/绿格描边/40 格高亮，按公开状态与事件回放。
+## 法天象地表现控制器：整块法相/切换动画/绿格描边/攻击范围高亮（按宝器有效射程，无宝器 40 / 持定海神针 72），按公开状态与事件回放。
 var _fatian_visuals = null
 ## 状态同步。
 var _state_sync = null

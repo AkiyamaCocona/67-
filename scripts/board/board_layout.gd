@@ -22,6 +22,7 @@ func build_tiles() -> void:
 			tile.grid_position = Vector2i(col, row)
 			tile.dark_tile = (row + col) % 2 == 1
 			tile.clicked.connect(_b._on_tile_clicked)
+			tile.press_started.connect(_b._on_tile_press_started)
 			tile.mouse_entered.connect(_b._on_tile_hovered.bind(tile.grid_position))
 			tile.mouse_exited.connect(_b._on_tile_unhovered.bind(tile.grid_position))
 			_b._grid_layer.add_child(tile)

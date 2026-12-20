@@ -309,8 +309,9 @@ static func _capture_unit(unit) -> Dictionary:
 		"haomao_state": HaomaoRulesScript.state_of(unit),
 		# 状态印章容器（公开；跟真实 unit_id，不随七十二变形态重置）。
 		"status_seal_order": _capture_status_seals(unit),
-		# 法天象地形态（format 25）：是否激活 / 中心格 / 放大系数 / 几何半径，
-		# 全部公开、无隐藏信息；当前血与面板值已体现在 unit.hp/max_hp/atk。
+		# 法天象地形态（format 26）：是否激活 / 中心格 / 放大系数 / 几何半径，
+		# attack_radius 为含宝器加成的有效值；全部公开、无隐藏信息（base_attack_radius 不入快照）。
+		# 当前血与面板值已体现在 unit.hp/max_hp/atk。
 		"fatian": FatianRulesDataScript.public_state(unit),
 	}
 	if unit.is_transformed():

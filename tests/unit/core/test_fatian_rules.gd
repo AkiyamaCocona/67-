@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## 法天象地（2026-12-19 定稿，台账 §0–§11 / decisions/0039）核心单测：
-## 释放前置 / ×5 放大器与当前血 N10 折算 / 变回 / 9 格占位 / 平移 / 40 格攻击 /
-## 护罩与七十二变互斥 / 三头六臂挂起恢复 / 内卷面板增益 / 出售 / 救命毫毛 / 快照 format 25。
+## 释放前置 / ×5 放大器与当前血 N10 折算 / 变回 / 9 格占位 / 平移 / 40 格攻击（含宝器射程加成 → 72 格）/
+## 护罩与七十二变互斥 / 三头六臂挂起恢复 / 内卷面板增益 / 出售 / 救命毫毛 / 快照 format 26。
 
 const MatchStateScript = preload("res://core/model/match_state.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
@@ -26,6 +26,7 @@ const SnapshotScript = preload("res://core/net/match_snapshot.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 
 const FATIAN_ID := "monkey_enhance_fatiang"
 const QISHIER_ID := "monkey_enhance_qishier"
@@ -155,9 +156,24 @@ func _monkey(state, pos: Vector2i, side := "player", unit_id := "p_monkey", star
 	return monkey
 
 
-func _cast(state, monkey) -> Dictionary:
+func _treasures() -> Dictionary:
+	return {
+		"dinghai_shenzhen": {
+			"id": "dinghai_shenzhen",
+			"unique": true,
+			"effects": [{
+				"type": "attack_modifier",
+				"range_bonus": 1,
+				"ignore_taunt": true,
+				"damage_type": "true",
+			}],
+		},
+	}
+
+
+func _cast(state, monkey, treasures: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = FatianRulesScript.apply(
-		state, monkey.battle_unit_id, _ability()
+		state, monkey.battle_unit_id, _ability(), treasures
 	)
 	assert_true(
 		bool(result.get("ok", false)),
@@ -524,6 +540,116 @@ func test_attack_range_is_forty_cells_excluding_own_footprint() -> void:
 	assert_true(TargetingRulesScript.is_in_attack_range_to_cell(monkey, Vector2i(3, 1)), "hero at 3 range")
 
 
+# ---------------------------------------------------------------------------
+# 法天象地攻击范围吃宝器射程加成（2026-12-20 用户拍板 5a/5b/5c/5d）
+# ---------------------------------------------------------------------------
+
+func test_attack_radius_without_treasure_is_forty_cells() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	_cast(state, monkey, treasures)
+	assert_eq(int((monkey.fatian_form as Dictionary).get("attack_radius", 0)), 3, "base radius 3")
+	assert_eq(int((monkey.fatian_form as Dictionary).get("base_attack_radius", 0)), 3, "base recorded")
+	var cells: Array[Vector2i] = TargetingRulesScript.attack_cells(monkey, treasures)
+	assert_eq(cells.size(), (2 * 3 + 1) * (2 * 3 + 1) - 3 * 3, "(2R+1)^2 - 3x3 = 40")
+
+
+func test_attack_radius_with_dinghai_uses_formula_not_handwritten_number() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	monkey.equip_treasure("dinghai_shenzhen")
+	_cast(state, monkey, treasures)
+	var form: Dictionary = monkey.fatian_form
+	assert_eq(int(form.get("attack_radius", 0)), 4, "effective radius = 3 + range_bonus 1")
+	assert_eq(int(form.get("base_attack_radius", 0)), 3, "base radius retained for recompute")
+	var cells: Array[Vector2i] = TargetingRulesScript.attack_cells(monkey, treasures)
+	var r := int(form.get("attack_radius", 0))
+	assert_eq(cells.size(), (2 * r + 1) * (2 * r + 1) - 3 * 3, "(2R+1)^2 - 3x3 = 72")
+	assert_eq(cells.size(), 72, "chebyshev 4 ring: 81 - 9 = 72, not the 78 typo")
+	assert_true(cells.has(Vector2i(7, 4)), "chebyshev 4 included")
+	assert_false(cells.has(Vector2i(8, 4)), "chebyshev 5 excluded")
+	for cell in _footprint_cells(Vector2i(3, 4)):
+		assert_false(cells.has(cell), "own 3x3 not a target")
+	assert_true(
+		TargetingRulesScript.is_in_attack_range_to_cell(monkey, Vector2i(7, 4), treasures),
+		"in-range check uses effective radius"
+	)
+	assert_false(
+		TargetingRulesScript.is_in_attack_range_to_cell(monkey, Vector2i(8, 4), treasures),
+		"out-of-range at chebyshev 5"
+	)
+
+
+func test_attack_radius_recomputes_from_base_when_treasure_equipped_later() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	_cast(state, monkey, treasures)  # 展开时无宝器
+	monkey.equip_treasure("dinghai_shenzhen")
+	var cells: Array[Vector2i] = TargetingRulesScript.attack_cells(monkey, treasures)
+	assert_eq(cells.size(), 72, "host recomputes base 3 + current treasure bonus 1")
+
+
+func test_treasure_ignore_taunt_applies_in_fatian_form() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	monkey.equip_treasure("dinghai_shenzhen")
+	_cast(state, monkey, treasures)
+	var taunter = _add_unit(state, "enemy", "e_taunt", _blade_def(), Vector2i(3, 2))
+	taunter.set_keyword("taunt", 1)
+	var other = _add_unit(state, "enemy", "e_other", _blade_def(), Vector2i(3, 1))
+	MatchFlowScript.begin_turn(state)
+	assert_true(TreasureRulesScript.attack_ignores_taunt(monkey, treasures), "ignore taunt flag set")
+	assert_true(AttackRulesScript.taunt_targets(state, monkey, treasures).is_empty(), "no taunt block")
+	var targets: Dictionary = AttackRulesScript.attack_targets(state, monkey, treasures)
+	assert_true(targets.values().has("e_taunt"), "taunter still a legal target")
+	assert_true(targets.values().has("e_other"), "non-taunter also targetable with dinghai")
+	# 对照：无宝器时嘲讽照常拦截（定稿 §9）。
+	var plain = _state()
+	var plain_monkey = _monkey(plain, Vector2i(3, 4))
+	_cast(plain, plain_monkey)
+	var plain_taunter = _add_unit(plain, "enemy", "e_taunt", _blade_def(), Vector2i(3, 2))
+	plain_taunter.set_keyword("taunt", 1)
+	_add_unit(plain, "enemy", "e_other", _blade_def(), Vector2i(3, 1))
+	MatchFlowScript.begin_turn(plain)
+	assert_eq(AttackRulesScript.attack_targets(plain, plain_monkey).size(), 1, "taunt blocks without treasure")
+
+
+func test_treasure_true_damage_applies_in_fatian_form() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	monkey.equip_treasure("dinghai_shenzhen")
+	_cast(state, monkey, treasures)
+	assert_true(TreasureRulesScript.attack_has_true_damage(monkey, treasures), "true damage flag in form")
+	var target = _add_unit(state, "enemy", "e_true", _blade_def(), Vector2i(4, 2))
+	target.set_keyword("damage_cut", 4)
+	MatchFlowScript.begin_turn(state)
+	var result: Dictionary = AttackRulesScript.apply_attack(
+		state, monkey.battle_unit_id, target.battle_unit_id, treasures
+	)
+	assert_true(bool(result.get("ok", false)), "attack ok: " + str(result.get("error_code", "")))
+	assert_true(bool(result.get("true_damage", false)), "true_damage reported")
+	# 真伤跳过 damage_cut：面板 atk 60 全额结算，不被减到 56。
+	assert_eq(int(result.get("damage", 0)), 60, "true damage ignores damage_cut")
+
+
+func test_treasure_not_suspended_in_fatian_form() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	monkey.equip_treasure("dinghai_shenzhen")
+	_cast(state, monkey, treasures)
+	assert_eq(monkey.active_treasure_id(), "dinghai_shenzhen", "treasure active during form")
+	assert_eq(int((monkey.fatian_form as Dictionary).get("attack_radius", 0)), 4, "bonus applied")
+	MatchFlowScript.begin_turn(state)
+	assert_true(bool((FatianRulesScript.revert(state, monkey.battle_unit_id)).get("ok", false)), "revert ok")
+	assert_eq(monkey.active_treasure_id(), "dinghai_shenzhen", "treasure still active after revert")
+
+
 func test_taunt_blocks_attacks_and_hero_uses_rarity_damage() -> void:
 	var state = _state()
 	var monkey = _monkey(state, Vector2i(3, 4))
@@ -648,15 +774,15 @@ func test_santou_suspended_and_restored_without_rollback_of_used_categories() ->
 
 
 # ---------------------------------------------------------------------------
-# 快照 format 25
+# 快照 format 26
 # ---------------------------------------------------------------------------
 
-func test_snapshot_format25_fatian_roundtrip_and_backward_compat() -> void:
+func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	var state = _state()
 	var monkey = _monkey(state, Vector2i(3, 4))
 	_cast(state, monkey)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 25, "format 25")
+	assert_eq(int(snap.get("format", 0)), 26, "format 26")
 	assert_true(SnapshotScript.is_valid(snap), "snapshot valid")
 	var fatian_info: Dictionary = {}
 	# units 顺序按 players 字典：英雄先，monkey 在后；用 id 精确查。
@@ -669,24 +795,58 @@ func test_snapshot_format25_fatian_roundtrip_and_backward_compat() -> void:
 	assert_eq(int(snap.get("fatian_seq", 0)), 1, "cast event seq")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snap, mirror), "apply format 25")
+	assert_true(SnapshotScript.apply(snap, mirror), "apply format 26")
 	var copied = mirror.find_unit(monkey.battle_unit_id)
 	assert_true(copied.fatian_active, "mirror fatian active")
 	assert_eq(copied.atk, 60, "mirror amplified panel")
 	assert_eq(mirror.board.unit_at(Vector2i(3, 4)), monkey.battle_unit_id, "mirror center")
 	assert_eq(mirror.board.unit_at(Vector2i(2, 4)), monkey.battle_unit_id, "mirror ring")
 
-	# format 24→25 缺省兼容：旧快照缺新字段仍可通过校验并 apply。
+	# format 25→26 缺省兼容：旧快照缺新字段仍可通过校验并 apply。
 	var old := snap.duplicate(true)
-	old["format"] = 24
+	old["format"] = 25
 	old.erase("fatian")
 	old.erase("board_cells")
 	old.erase("fatian_seq")
 	old.erase("fatian_events")
 	for entry in old.get("units", []):
 		entry.erase("fatian")
-	assert_true(SnapshotScript.is_valid(old), "format 24 snapshot still valid")
-	assert_true(SnapshotScript.apply(old, mirror), "format 24 snapshot still applies")
+	assert_true(SnapshotScript.is_valid(old), "format 25 snapshot still valid")
+	assert_true(SnapshotScript.apply(old, mirror), "format 25 snapshot still applies")
+
+
+func test_snapshot_format26_carries_effective_attack_radius_without_double_count() -> void:
+	var state = _state()
+	var monkey = _monkey(state, Vector2i(3, 4))
+	var treasures := _treasures()
+	monkey.equip_treasure("dinghai_shenzhen")
+	_cast(state, monkey, treasures)
+	var snap: Dictionary = SnapshotScript.capture(state)
+	assert_eq(int(snap.get("format", 0)), 26, "format 26")
+	var info: Dictionary = {}
+	for entry in snap.get("units", []):
+		if str(entry.get("id", "")) == monkey.battle_unit_id:
+			info = entry.get("fatian", {})
+	assert_eq(int(info.get("attack_radius", 0)), 4, "snapshot carries effective radius 4")
+	assert_false(info.has("base_attack_radius"), "base radius not public")
+	assert_true(SnapshotScript.is_valid(snap), "format 26 snapshot valid")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snap, mirror), "apply format 26")
+	var copied = mirror.find_unit(monkey.battle_unit_id)
+	assert_eq(int((copied.fatian_form as Dictionary).get("attack_radius", 0)), 4, "mirror effective radius")
+	# 客机 form 无 base_attack_radius，按快照有效值算高亮/命中，不重复叠加宝器加成。
+	assert_eq(TargetingRulesScript.attack_cells(copied, treasures).size(), 72, "client uses effective value only")
+	assert_true(
+		TargetingRulesScript.is_in_attack_range_to_cell(copied, Vector2i(7, 4), treasures),
+		"client range check uses effective value"
+	)
+
+	# 25 缺省兼容：字段结构未变，仅语义变化，format 25 快照照常通过。
+	var old := snap.duplicate(true)
+	old["format"] = 25
+	assert_true(SnapshotScript.is_valid(old), "format 25 snapshot still valid")
+	assert_true(SnapshotScript.apply(old, mirror), "format 25 snapshot still applies")
 
 
 func test_snapshot_rejects_invalid_fatian_state_and_board_cells() -> void:

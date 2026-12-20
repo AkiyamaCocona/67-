@@ -74,6 +74,12 @@ static func effective_attack(unit, treasures: Dictionary) -> Dictionary:
 	}
 
 
+## 宝器提供的普攻射程加成（attack_modifier.range_bonus）；无宝器 / 七十二变挂起 / 英雄返回 0。
+## 供法天象地等形态按「形态基础射程 + 宝器加成」算有效攻击半径（数据驱动，不写死数值）。
+static func attack_range_bonus(unit, treasures: Dictionary) -> int:
+	return maxi(0, int(attack_modifier(unit, treasures).get("range_bonus", 0)))
+
+
 ## 普通攻击是否无视嘲讽（宝器 attack_modifier.ignore_taunt）。
 static func attack_ignores_taunt(unit, treasures: Dictionary) -> bool:
 	return bool(effective_attack(unit, treasures).get("ignore_taunt", false))

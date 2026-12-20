@@ -5,7 +5,10 @@ extends Control
 ##   现有 token/full，由 PieceArtAssets.fatian_texture 提供）；
 ## - 切换动画 2.4s 四段 + 变回 0.9s 反向；进程驱动（advance / _process，不依赖 Tween）；
 ##   符文/雷纹/金光点路径预计算（性能预算：金光点 ≤24 / 符文 ≤12 / 云雷 ≤8 / 墨浪 ≤2）；
-## - 中心格 HP/ATK 只画一次、字号随形态放大；180° 只翻格位、图案文字不旋转。
+## - 中心格 HP/ATK / 状态印章 / 关键词印章由独立徽记层（FatianBadgeView）绘制，
+##   本视图只画整块法相与动画特效；180° 只翻格位、图案文字不旋转。
+## - 落定后常驻呼吸光已去掉（decisions/0040）：第 4 段一次性 ramp + 四角云纹保留在 cast/revert
+##   动画内，active 只画静态法相，不再逐帧 sin / queue_redraw。
 ## 纯表现：不读规则、不改状态、不拦截输入。
 
 const ART := preload("res://scripts/art/fatian_art.gd")
@@ -32,7 +35,6 @@ var _hp := 0
 var _atk := 0
 var _base_hp := -1
 var _base_atk := -1
-var _breath := 0.0
 
 var _rune_points: PackedVector2Array = PackedVector2Array()
 var _thunder_points: Array = []
@@ -131,15 +133,13 @@ func advance(delta: float) -> void:
 			elapsed = REVERT_TIME
 			phase = "done"
 			visible = false
-	elif phase == "active":
-		elapsed += delta
-	_breath = 0.5 + 0.5 * sin(elapsed * 2.4)
+	# active 为静态落定态：不推进时间、不逐帧呼吸（0040）；仅保留 transition 的 queue_redraw。
 	_refresh_process()
 	queue_redraw()
 
 
 func _refresh_process() -> void:
-	set_process(phase == "cast" or phase == "revert" or phase == "active")
+	set_process(phase == "cast" or phase == "revert")
 
 
 func _precompute_paths() -> void:
@@ -236,10 +236,8 @@ func _draw_form(form_rect: Rect2, alpha: float, scale: float, t: float) -> void:
 	ART.draw_form_image(self, scaled, _texture, alpha)
 	if phase == "cast" or phase == "revert":
 		_draw_phase_fx(t, alpha, form_rect)
-	if phase == "active":
-		ART.draw_halo(self, form_rect, _breath, 0.9)
-		ART.draw_corner_clouds(self, form_rect, 0.9)
-	_draw_center_badges(alpha)
+	# 第 4 段一次性 ramp + 四角云纹在 _draw_phase_fx(t>=P3_END) 内；落定 active 不再常驻呼吸。
+	# HP/ATK + 状态印章 + 关键词印章由独立徽记层绘制（层级：法相大图 < 绿格 < 徽记层）。
 	ART.draw_fa_glyph(self, _cells[_center_index], _font, 1.0, alpha * 0.85)
 
 
@@ -274,13 +272,3 @@ func _draw_phase_fx(t: float, alpha: float, form_rect: Rect2) -> void:
 		ART.draw_corner_clouds(self, form_rect, alpha)
 		if t < P3_END + 0.08 or phase == "revert":
 			ART.draw_flash(self, form_rect, k, _flash_points, alpha)
-
-
-func _draw_center_badges(alpha: float) -> void:
-	if phase == "cast" and elapsed < CAST_TIME - 0.001:
-		return
-	ART.draw_center_badges(
-		self, _cells[_center_index], _hp, _atk, _font, _base_hp, _base_atk
-	)
-	if alpha < 0.0:
-		return

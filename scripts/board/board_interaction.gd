@@ -167,6 +167,16 @@ func on_piece_press_started(unit_id: String) -> void:
 	_b.unit_press_started.emit(unit_id)
 
 
+## 瓷砖按下（法天象地非中心格）：按 footprint 命中整体单位，转发长按攻击计时；
+## 中心格由 mouse_filter=STOP 的棋子视图先消费，不会重复到这里。
+func on_tile_press_started(index: int) -> void:
+	if _b._locked or not _b._move_targets.is_empty():
+		return
+	var unit_id := unit_id_at_cell(_b._tiles[index].grid_position)
+	if unit_id != "":
+		_b.unit_press_started.emit(unit_id)
+
+
 ## 左键松开：短按才选中棋子并显示绿色移动格。
 func on_unit_view_pressed(unit_id: String) -> void:
 	if _b._locked:
@@ -174,6 +184,7 @@ func on_unit_view_pressed(unit_id: String) -> void:
 	if not _b._move_targets.is_empty():
 		_b.selection_cancelled.emit()
 		return
+	_b.maybe_notify_fatian_blocked(unit_id, _b._units.unit_cell(unit_id))
 	_b.unit_pressed.emit(unit_id)
 
 
@@ -190,8 +201,11 @@ func on_tile_unhovered(cell: Vector2i) -> void:
 		_b.unit_hover_ended.emit(unit_id)
 
 
-## 该格上的单位 id（英雄/普通棋子）；空格返回空串。只读显示数据。
+## 该格单位 id：优先 state.board.unit_at（footprint，0040），回退视图单格表。
 func unit_id_at_cell(cell: Vector2i) -> String:
+	var unit = _b.unit_for_cell(cell)
+	if unit != null:
+		return str(unit.battle_unit_id)
 	for unit_id in _b._units.unit_cells:
 		if _b._units.unit_cells[unit_id] == cell:
 			return str(unit_id)
@@ -240,6 +254,14 @@ func on_tile_clicked(index: int) -> void:
 			_b.move_target_pressed.emit(cell)
 		else:
 			_b.selection_cancelled.emit()
+		return
+
+	# 九宫任一格命中整体单位（0040）：走长按/短按既有流程，当回合已行动则弹 toast。
+	var cell: Vector2i = _b._tiles[index].grid_position
+	var unit_id := unit_id_at_cell(cell)
+	if unit_id != "":
+		_b.maybe_notify_fatian_blocked(unit_id, cell)
+		_b.unit_pressed.emit(unit_id)
 		return
 
 	# Clicking the already-selected tile toggles it off; clicking another tile

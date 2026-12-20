@@ -129,7 +129,7 @@ static func can_cast(state, caster, ability: Dictionary) -> bool:
 # 释放
 # ---------------------------------------------------------------------------
 
-static func apply(state, caster_id: String, ability: Dictionary) -> Dictionary:
+static func apply(state, caster_id: String, ability: Dictionary, treasures: Dictionary = {}) -> Dictionary:
 	if state == null:
 		return fail(ERR_NO_MATCH)
 	var caster = state.find_unit(caster_id)
@@ -151,7 +151,8 @@ static func apply(state, caster_id: String, ability: Dictionary) -> Dictionary:
 	var picked: Array = side["picked"]
 	var events: Array = side["events"]
 
-	DataScript.activate(caster, effect)
+	# 展开瞬间先拾取内圈宝器（_cast_side_effects 已在上方执行），再按当前宝器算有效攻击半径。
+	DataScript.activate(caster, effect, treasures)
 	state.board.place_footprint(caster_id, cells)
 	var gold_cost := _spend_gold(state, caster, ability)
 	var event := _build_cast_event(

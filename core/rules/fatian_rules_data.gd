@@ -10,6 +10,8 @@ extends RefCounted
 ## 不碰场景树 / 输入 / 网络 / 文件 IO / 随机；不按棋子 def_id 判断机制，
 ## 所有系数从强化 effects 读取（缺省兼容）。
 
+const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+
 const ENHANCEMENT_ID := "monkey_enhance_fatiang"
 const EFFECT_TYPE := "fatian_form"
 
@@ -61,6 +63,20 @@ static func footprint_radius(effect: Dictionary = {}) -> int:
 
 static func attack_radius(effect: Dictionary = {}) -> int:
 	return maxi(1, int(effect.get("attack_radius", DEFAULT_ATTACK_RADIUS)))
+
+
+## 形态有效攻击半径（含宝器射程加成；2026-12-20 用户确认「法天象地攻击范围吃宝器射程加成」）。
+## - 房主：form 存 base_attack_radius（形态基础值）+ attack_radius（展开时含宝器的有效值）。
+##   传 treasures 时按「基础 + 当前宝器加成」重算，形态期宝器变化也同步（不写死 3）。
+## - 客机：快照只公开有效 attack_radius、不带 base_attack_radius；不传 treasures 时直接读有效值，
+##   不重复叠加宝器加成（客机不本地执行规则）。
+static func effective_attack_radius(unit, treasures: Dictionary = {}) -> int:
+	var form := form_of(unit)
+	var stored := maxi(1, int(form.get("attack_radius", DEFAULT_ATTACK_RADIUS)))
+	if treasures.is_empty() or not form.has("base_attack_radius"):
+		return stored
+	var base := maxi(1, int(form.get("base_attack_radius", stored)))
+	return base + TreasureRulesScript.attack_range_bonus(unit, treasures)
 
 
 static func move_radius(effect: Dictionary = {}) -> int:
@@ -118,7 +134,7 @@ static func active_mult(unit) -> int:
 
 ## 展开放大层：记录底层面板/当前血、挂起独立行动额度，再把面板与当前血整数 ×mult。
 ## 调用前必须完成全部合法性校验（含护罩破裂、地面宝器拾取）。
-static func activate(unit, effect: Dictionary = {}) -> void:
+static func activate(unit, effect: Dictionary = {}, treasures: Dictionary = {}) -> void:
 	if unit == null:
 		return
 	var mult := amplifier(effect)
@@ -128,6 +144,9 @@ static func activate(unit, effect: Dictionary = {}) -> void:
 	var saved_quotas: Dictionary = {}
 	if typeof(unit.action_quotas) == TYPE_DICTIONARY:
 		saved_quotas = (unit.action_quotas as Dictionary).duplicate(true)
+	# 攻击半径含宝器射程加成（定海神针 range_bonus +1）：base 留底供房主重算，
+	# attack_radius 存展开瞬间的有效值供快照直接公开（客机不重复叠加）。
+	var base_attack_r := attack_radius(effect)
 	unit.fatian_form = {
 		"active": true,
 		"center": Vector2i(unit.pos),
@@ -137,7 +156,8 @@ static func activate(unit, effect: Dictionary = {}) -> void:
 		"base_hp": base_hp,
 		"saved_quotas": saved_quotas,
 		"footprint_radius": footprint_radius(effect),
-		"attack_radius": attack_radius(effect),
+		"attack_radius": base_attack_r + TreasureRulesScript.attack_range_bonus(unit, treasures),
+		"base_attack_radius": base_attack_r,
 		"move_radius": move_radius(effect),
 	}
 	unit.fatian_active = true
@@ -261,13 +281,14 @@ static func inner_ring_for(unit) -> Array[Vector2i]:
 	return ring_cells(center, maxi(1, int(form.get("move_radius", DEFAULT_MOVE_RADIUS))))
 
 
-## 形态攻击格 = 7×7 − 自身 3×3 = 40 格（默认）；自身 9 格不是目标也不阻挡。
-static func attack_cells_for(unit) -> Array[Vector2i]:
+## 形态攻击格 = (2R+1)² − 自身 3×3（默认 R=3 → 49−9=40）；自身 9 格不是目标也不阻挡。
+## R 含宝器有效射程加成（5a）：持定海神针 R=4 → 81−9=72。
+static func attack_cells_for(unit, treasures: Dictionary = {}) -> Array[Vector2i]:
 	if not is_active(unit):
 		return []
 	var form := form_of(unit)
 	var center := center_of(unit)
-	var attack_r := maxi(1, int(form.get("attack_radius", DEFAULT_ATTACK_RADIUS)))
+	var attack_r := effective_attack_radius(unit, treasures)
 	var foot_r := maxi(1, int(form.get("footprint_radius", DEFAULT_FOOTPRINT_RADIUS)))
 	var result: Array[Vector2i] = []
 	for dy in range(-attack_r, attack_r + 1):
@@ -313,21 +334,22 @@ static func record_events(state, events: Array) -> void:
 	state.fatian_seq = int(state.fatian_seq) + 1
 
 
-## 目标格是否在形态 40 格攻击范围内（切比雪夫：foot_r < d <= attack_r）。
+## 目标格是否在形态攻击范围内（切比雪夫：foot_r < d <= attack_r，attack_r 含宝器加成）。
 ## 自身 3×3 不是目标也不阻挡（本项目无视线）。
-static func in_attack_range(unit, target_pos: Vector2i) -> bool:
+static func in_attack_range(unit, target_pos: Vector2i, treasures: Dictionary = {}) -> bool:
 	if not is_active(unit):
 		return false
 	var form := form_of(unit)
 	var delta := target_pos - center_of(unit)
 	var dist := maxi(absi(delta.x), absi(delta.y))
 	var foot_r := maxi(1, int(form.get("footprint_radius", DEFAULT_FOOTPRINT_RADIUS)))
-	var attack_r := maxi(1, int(form.get("attack_radius", DEFAULT_ATTACK_RADIUS)))
+	var attack_r := effective_attack_radius(unit, treasures)
 	return dist > foot_r and dist <= attack_r
 
 
-## 快照捕获用的公开形态数据（无隐藏信息：放大系数/中心/底层次序不入，只入面板状态）。
-static func public_state(unit) -> Dictionary:
+## 快照捕获用的公开形态数据（无隐藏信息：放大系数/中心/底层次序/base_attack_radius 不入，
+## 只入面板状态）。format 26 起 attack_radius 是有宝器加成的有效值，客机按该值算高亮/命中。
+static func public_state(unit, treasures: Dictionary = {}) -> Dictionary:
 	if unit == null:
 		return {"active": false, "center": {"col": 0, "row": 0}, "mult": 0}
 	if not is_active(unit):
@@ -339,5 +361,5 @@ static func public_state(unit) -> Dictionary:
 		"center": {"col": center.x, "row": center.y},
 		"mult": maxi(1, int(form.get("mult", DEFAULT_AMPLIFIER))),
 		"footprint_radius": maxi(1, int(form.get("footprint_radius", DEFAULT_FOOTPRINT_RADIUS))),
-		"attack_radius": maxi(1, int(form.get("attack_radius", DEFAULT_ATTACK_RADIUS))),
+		"attack_radius": effective_attack_radius(unit, treasures),
 	}

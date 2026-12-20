@@ -16,6 +16,8 @@ signal unit_hover_ended(unit_id: String)
 signal shield_immune_pulse(unit_id: String)
 ## 公开状态里某单位定身从 >0 变为 0：只做到期墨屑淡出表现（本地/房主/客机同一路径）。
 signal immobilize_state_ended(unit_id: String, cell: Vector2i)
+## 法天象地单位在释放当回合（已耗行动）被左键尝试移动：只弹「本回合已行动」toast，不改规则。
+signal fatian_press_blocked(unit_id: String)
 
 const BoardStyle := preload("res://scripts/board/board_style.gd")
 const BoardCoordinates := preload("res://scripts/board/board_coordinates.gd")
@@ -38,6 +40,8 @@ const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const BoardCombatFx := preload("res://scripts/board/board_combat_fx.gd")
 const GROUND_TREASURES_SCRIPT := preload("res://scripts/board/board_ground_treasures.gd")
 const FATIAN_HIGHLIGHT_SCRIPT := preload("res://scripts/board/fatian_highlight_view.gd")
+const FatianArtScript := preload("res://scripts/art/fatian_art.gd")
+const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 
 const DEFAULT_BOARD_ID := "standard_8x8"
@@ -122,6 +126,9 @@ var _ground_treasure_layer: Control
 var _fatian_layer: Control
 var _fatian_highlight: Control
 var _fatian_active_id := ""
+## 左键按 footprint 命中单位：由 main 注入 cell -> BattleUnit 解析器（公开 state.board.unit_at）。
+## 未注入时回退到视图 unit_cells 单格表（不影响旧调用/单测）。
+var _unit_resolver: Callable = Callable()
 var _fx_layer: Control
 var _tiles: Array = []
 var _coordinates = null
@@ -225,6 +232,8 @@ func _ready() -> void:
 	_fatian_highlight = FATIAN_HIGHLIGHT_SCRIPT.new()
 	_fatian_highlight.name = "FatianHighlight"
 	_fatian_highlight.setup(self)
+	# decisions/0040：绿格描边提到整块法相大图（Z_FORM=0）之上、中心徽记层（Z_BADGES=2）之下。
+	_fatian_highlight.z_index = FatianArtScript.Z_HIGHLIGHT
 	_fatian_layer.add_child(_fatian_highlight)
 
 	_fx_layer = Control.new()
@@ -396,6 +405,33 @@ func cell_local_rect(cell: Vector2i) -> Rect2:
 		return Rect2()
 	var tile = _tiles[index]
 	return Rect2(tile.position, tile.size)
+
+
+## 注入 cell -> 单位解析器（由 main 绑定 state.board.unit_at + find_unit，仅供显示/命中）。
+func set_unit_resolver(resolver: Callable) -> void:
+	_unit_resolver = resolver
+
+
+## 逻辑格上的单位（走 footprint：法天象地 9 格都返回同一单位）；未注入解析器返回 null。
+func unit_for_cell(cell: Vector2i):
+	if _unit_resolver.is_valid():
+		return _unit_resolver.call(cell)
+	return null
+
+
+## 逻辑格上的单位 id（优先 footprint 解析，回退视图单格表；实现在 interaction 里）。
+func unit_id_for_cell(cell: Vector2i) -> String:
+	return _interaction.unit_id_at_cell(cell) if _interaction != null else ""
+
+
+## 释放法天象地当回合尝试移动：只提示已行动，不改规则、不消耗任何资源。
+func maybe_notify_fatian_blocked(unit_id: String, cell: Vector2i) -> void:
+	var unit = unit_for_cell(cell)
+	if unit == null or str(unit.battle_unit_id) != unit_id:
+		return
+	if not FatianDataScript.is_active(unit) or not bool(unit.get("has_acted_this_turn")):
+		return
+	fatian_press_blocked.emit(unit_id)
 
 
 ## 法天象地高亮层：当前形态单位 id（空串 = 无形态，不画绿格/攻击格）。
@@ -868,6 +904,10 @@ func _on_hero_press_started(side: String) -> void:
 
 func _on_hero_pressed(side: String) -> void:
 	_interaction.on_hero_pressed(side)
+
+
+func _on_tile_press_started(index: int) -> void:
+	_interaction.on_tile_press_started(index)
 
 
 func _on_tile_clicked(index: int) -> void:

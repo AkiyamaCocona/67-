@@ -10,6 +10,7 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 
 
@@ -125,12 +126,16 @@ static func haomao_line_for(unit) -> String:
 			return ""
 
 
-## 法天象地介绍框一行：形态期间显示「法天象地 · 3×3 九宫 · 40 格攻击」，非形态不显示。
-## 只读公开形态字段，不显示隐藏信息（放大层底层血量/挂起额度均不展示）。
+## 法天象地介绍框一行：形态期间显示「法天象地 · 3×3 九宫 · N 格攻击」，非形态不显示。
+## 攻击格按公开形态 attack_radius（含宝器有效射程，decisions/0040）算 =(2R+1)²−3×3：
+## 无宝器 R=3 → 40 格、持定海神针 R=4 → 72 格；不写死「40」。只读公开字段，不显示隐藏信息。
 static func fatian_line_for(unit) -> String:
 	if not FatianRulesScript.is_active(unit):
 		return ""
-	return "法天象地 · 3×3 九宫法相 · 面板 ×5 · 40 格攻击"
+	var form := FatianDataScript.form_of(unit)
+	var radius := maxi(1, int(form.get("attack_radius", 3)))
+	var cells := (2 * radius + 1) * (2 * radius + 1) - 9
+	return "法天象地 · 3×3 九宫法相 · 面板 ×5 · %d 格攻击" % cells
 
 
 ## 金刚不坏（3★ 被动）介绍框一行：受到的伤害减半（向上取整）。未拥有不显示。

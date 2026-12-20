@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 客机法天象地公开事件消费链路（format 25）：
+## 客机法天象地公开事件消费链路（format 26；format 25/26 字段结构相同）：
 ## - 旧快照无 fatian_seq / fatian_events → 缺省为 0，不报错、不回放；
 ## - 只在 fatian_seq 增长时按公开事件逐条分发一次（cast/move/revert 三条不吞）；
 ## - 同一 seq 的重复快照不重播；重赛进行中不回放。
@@ -12,9 +12,12 @@ const MatchStateScript := preload("res://core/model/match_state.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 
 const FATIAN_ID := "monkey_enhance_fatiang"
 const CASTER_ID := "p_fatian"
+const TREASURE_ID := "dinghai_shenzhen"
 const CENTER := Vector2i(3, 5)
 const MOVE_TO := Vector2i(4, 5)
 
@@ -72,6 +75,32 @@ func _fatian_ability() -> Dictionary:
 			"move_radius": 1,
 		}],
 	}
+
+
+## 宝器配置（与 config.treasures 同结构）；持定海神针 range_bonus=1 → 有效射程 R=4。
+func _treasures() -> Dictionary:
+	return {
+		TREASURE_ID: {
+			"id": TREASURE_ID,
+			"unique": true,
+			"effects": [{
+				"type": "attack_modifier",
+				"range_bonus": 1,
+				"ignore_taunt": true,
+				"damage_type": "true",
+			}],
+		},
+	}
+
+
+## 取快照中施法者的公开 fatian 形态字段（format 26 attack_radius = 含宝器有效值）。
+func _fatian_entry(snapshot: Dictionary) -> Dictionary:
+	for entry in snapshot.get("units", []):
+		if typeof(entry) == TYPE_DICTIONARY \
+			and str((entry as Dictionary).get("id", "")) == CASTER_ID:
+			var raw = (entry as Dictionary).get("fatian", {})
+			return raw if typeof(raw) == TYPE_DICTIONARY else {}
+	return {}
 
 
 func _hero_def() -> Dictionary:
@@ -234,3 +263,103 @@ func test_rematch_suppresses_dispatch() -> void:
 	newer2["fatian_events"] = [{"type": "fatian_revert"}]
 	apply.on_snapshot_received(newer2)
 	assert_eq(flow.received.size(), 2, "dispatch resumes after rematch")
+
+
+## format 26（decisions/0040）：客机按快照的 attack_radius 有效值算高亮/命中，
+## 不本地叠加宝器加成（form 无 base_attack_radius），R=4 → (2R+1)²−9 = 72 格。
+func test_format26_client_attack_range_from_snapshot_no_double_count() -> void:
+	var host_state = _state()
+	MatchFlowScript.start_match(host_state)
+	_make_caster(host_state)
+	var caster = host_state.find_unit(CASTER_ID)
+	caster.equip_treasure(TREASURE_ID)
+	var treasures := _treasures()
+	var cast_result: Dictionary = FatianRulesScript.apply(
+		host_state, CASTER_ID, _fatian_ability(), treasures
+	)
+	assert_true(bool(cast_result.get("ok", false)), "fatian cast with treasure ok")
+	var snapshot := SnapshotScript.capture(host_state)
+	assert_eq(int(snapshot.get("format", 0)), 26, "snapshot format is 26")
+	var host_fatian := _fatian_entry(snapshot)
+	assert_eq(int(host_fatian.get("attack_radius", 0)), 4, "host writes effective radius 4")
+	assert_false(host_fatian.has("base_attack_radius"), "base radius not in snapshot")
+
+	var mirror = _state()
+	var parts = _mirror_flow(mirror)
+	var flow = parts[0]
+	var apply = parts[1]
+	apply.on_snapshot_received(snapshot)
+	assert_eq(flow.received.size(), 1, "cast event dispatched once")
+
+	var mirrored = mirror.find_unit(CASTER_ID)
+	var form: Dictionary = mirrored.fatian_form
+	assert_eq(int(form.get("attack_radius", 0)), 4, "mirror reads radius 4 from snapshot")
+	assert_false(form.has("base_attack_radius"), "mirror has no base radius (no local recompute)")
+
+	# 客机攻击格 = (2R+1)²−9，R 取快照有效值 4 → 72；传/不传 treasures 都不双算。
+	assert_eq(
+		TargetingRulesScript.attack_cells(mirrored, treasures).size(), 72,
+		"client attack cells 72 with treasures dict (no double count)"
+	)
+	assert_eq(
+		TargetingRulesScript.attack_cells(mirrored, {}).size(), 72,
+		"client attack cells 72 without treasures dict"
+	)
+	# 客机攻击高亮走与 attack_gesture 相同的 AttackRules 路径（按 8×8 棋盘裁剪）。
+	var highlight: Array[Vector2i] = AttackRulesScript.attack_range_cells(
+		mirror, mirrored, treasures
+	)
+	var highlight_no_treasure: Array[Vector2i] = AttackRulesScript.attack_range_cells(
+		mirror, mirrored, {}
+	)
+	assert_eq(
+		highlight.size(), highlight_no_treasure.size(),
+		"client highlight identical with/without treasures (no double count)"
+	)
+	assert_gt(highlight.size(), 0.0, "client highlight non-empty")
+	# (7,5) 距中心 dx=4：仅 R=4 命中，R=3 不命中 → 命中判定读快照有效值。
+	var far := Vector2i(7, 5)
+	assert_true(
+		TargetingRulesScript.is_in_attack_range_to_cell(mirrored, far, treasures),
+		"client range check uses effective radius 4"
+	)
+	assert_true(highlight.has(far), "radius-4-only cell appears in client highlight")
+
+
+## format 25 缺省兼容：字段结构未变，仅 attack_radius 语义变化。
+## 旧快照 attack_radius=3 即使客机带宝器配置也保持 40 格（不本地补加成）。
+func test_format25_snapshot_backward_compat_radius3_forty_cells() -> void:
+	var host_state = _state()
+	MatchFlowScript.start_match(host_state)
+	_make_caster(host_state)
+	var cast_result: Dictionary = FatianRulesScript.apply(
+		host_state, CASTER_ID, _fatian_ability()
+	)
+	assert_true(bool(cast_result.get("ok", false)), "fatian cast ok (no treasure)")
+	var snapshot := SnapshotScript.capture(host_state)
+	var host_fatian := _fatian_entry(snapshot)
+	assert_eq(int(host_fatian.get("attack_radius", 0)), 3, "no treasure -> radius 3")
+
+	# 旧 format 25 快照（结构相同、attack_radius=3）仍通过校验并 apply。
+	var legacy := snapshot.duplicate(true)
+	legacy["format"] = 25
+	for entry in legacy.get("units", []):
+		if typeof(entry) == TYPE_DICTIONARY \
+			and str((entry as Dictionary).get("id", "")) == CASTER_ID:
+			var fatian: Dictionary = (entry as Dictionary).get("fatian", {})
+			fatian["attack_radius"] = 3
+	assert_true(SnapshotScript.is_valid(legacy), "format 25 snapshot still valid")
+	var mirror = _state()
+	var parts = _mirror_flow(mirror)
+	var apply = parts[1]
+	apply.on_snapshot_received(legacy)
+	var mirrored = mirror.find_unit(CASTER_ID)
+	assert_eq(
+		int((mirrored.fatian_form as Dictionary).get("attack_radius", 0)), 3,
+		"legacy snapshot radius 3 applied"
+	)
+	assert_eq(
+		TargetingRulesScript.attack_cells(mirrored, _treasures()).size(), 40,
+		"legacy snapshot + treasures stays 40 cells (no local bonus)"
+	)
+

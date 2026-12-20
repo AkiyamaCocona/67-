@@ -2,6 +2,8 @@ extends Control
 class_name JadeTile
 
 signal clicked(index: int)
+## 左键按下（松开才发 clicked）：供法天象地九宫非中心格转发长按攻击计时。
+signal press_started(index: int)
 
 const TILE_SHADER := preload("res://shaders/jade_tile.gdshader")
 const MURAL_SHADER := preload("res://shaders/dunhuang_tile.gdshader")
@@ -242,6 +244,7 @@ func _gui_input(event: InputEvent) -> void:
 			pressing = true
 			grab_focus()
 			_refresh_state(0.06)
+			press_started.emit(index)
 			accept_event()
 		elif pressing:
 			pressing = false

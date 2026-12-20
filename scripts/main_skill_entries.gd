@@ -473,12 +473,19 @@ func fatian_detail(code: String, active: bool) -> String:
 	return "变回 0 金" if active else "释放 3 金"
 
 
-## 形态期间在技能行下方显示「3×3 法相 · ×5 面板 · 40 格攻击」，非形态不显示。
+## 形态期间技能行下方「3×3 法相 · ×5 面板 · N 格攻击」，非形态不显示。
+## 攻击格按公开形态 attack_radius（含宝器有效射程，decisions/0040）算 =(2R+1)²−3×3，
+## 不写死「40」（无宝器 40 / 持定海神针 72）。
 func fatian_span_text(unit, _ability: Dictionary) -> String:
 	if not FatianRulesScript.is_active(unit):
 		return ""
 	var mult := FatianDataScript.active_mult(unit)
-	return "3×3 法相 · ×%d 面板 · 40 格攻击" % mult if mult > 0 else "3×3 法相 · 40 格攻击"
+	var radius := maxi(1, int(FatianDataScript.form_of(unit).get("attack_radius", 3)))
+	var cells := (2 * radius + 1) * (2 * radius + 1) - 9
+	var span := "%d 格攻击" % cells
+	if mult > 0:
+		return "3×3 法相 · ×%d 面板 · %s" % [mult, span]
+	return "3×3 法相 · %s" % span
 
 
 func enhancement_detail(code: String) -> String:

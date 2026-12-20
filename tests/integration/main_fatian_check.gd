@@ -11,9 +11,11 @@ extends SceneTree
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const FatianDataScript = preload("res://core/rules/fatian_rules_data.gd")
+const FatianRulesScript = preload("res://core/rules/fatian_rules.gd")
 const FatianFormViewScript = preload("res://scripts/board/fatian_form_view.gd")
 const ArtScript = preload("res://scripts/art/fatian_art.gd")
 const PieceArtAssets = preload("res://scripts/art/piece_art_assets.gd")
+const StarRulesScript = preload("res://core/rules/star_rules.gd")
 
 const SCREEN := Vector2(1600, 1000)
 const FATIAN_ID := "monkey_enhance_fatiang"
@@ -77,7 +79,7 @@ func _run() -> void:
 	await process_frame
 
 	# --- 2) 施加形态（模拟核心 apply 后的公开状态），驱动同步 ---
-	_activate_form(monkey)
+	_activate_form(monkey, state)
 	state.fatian_seq = 1
 	state.fatian_events = [{
 		"type": "fatian_cast", "caster_id": MONKEY_ID, "side": "player",
@@ -87,6 +89,14 @@ func _run() -> void:
 	}]
 	main._sync_all()
 	await process_frame
+
+	# 展开期：cast 走表现队列 → 队列 busy、棋盘锁、can_place_now 为 false（A8 全锁）。
+	if not main._combat_visuals.is_busy():
+		_fail("cast should enter the presentation queue")
+		return
+	if not board.is_locked() or main._can_place_now():
+		_fail("cast presentation should lock board and can_place_now")
+		return
 
 	# 整块法相视图在专门层里，跨 3×3。
 	var layer = board.get("_fatian_layer")
@@ -128,10 +138,109 @@ func _run() -> void:
 	if view.get("phase") != "active":
 		_fail("cast should settle to active at 2.4s")
 		return
-	# 落定后中心 HP/ATK 只画一次（由 art 的 draw_center_badges 单独绘制）。
+	# 落定帧：队列空闲后自动解锁输入，can_place_now 恢复 true；形态保持 active、不双播。
+	await _wait_until(func() -> bool: return not main._combat_visuals.is_busy(), 3.5)
+	if main._combat_visuals.is_busy() or board.is_locked() or not main._can_place_now():
+		_fail("input lock should clear after the cast presentation settles")
+		return
+	if view.get("phase") != "active":
+		_fail("form should stay settled active after queue drains, got '%s'" % str(view.get("phase")))
+		return
+	# 落定后中心 HP/ATK 只画一次（由独立徽记层绘制）。
 	if ArtScript.cover_src_rect(Rect2(0, 0, 100, 100), Vector2(100, 100)) != Rect2(0, 0, 100, 100):
 		_fail("cover_src_rect should be identity for equal aspect")
 		return
+
+	# --- 2b) decisions/0040 表现：中心徽记层、无持续呼吸、绿格层级提到大图之上 ---
+	var badge = _find_badge(layer)
+	if not is_instance_valid(badge):
+		_fail("fatian badge layer should exist for the active unit")
+		return
+	if int(badge.get("_hp")) != 60 or int(badge.get("_atk")) != 60:
+		_fail("center badge should show amplified 60/60, got %s/%s" % [
+			str(badge.get("_hp")), str(badge.get("_atk"))
+		])
+		return
+	if (badge.get("_status_keys") as Array).is_empty():
+		_fail("center status seal layer should be present (jingang)")
+		return
+	if not (badge.get("_keywords") as Dictionary).has("first_strike"):
+		_fail("center keyword stamp layer should be present")
+		return
+	if view.get("_breath") != null or bool(view.is_processing()):
+		_fail("settled fatian must not keep per-frame breathing")
+		return
+	if not (int(highlight.get("z_index")) > int(view.get("z_index"))
+		and int(badge.get("z_index")) > int(highlight.get("z_index"))):
+		_fail("z order must be form < highlight < badges, got %d/%d/%d" % [
+			int(view.get("z_index")), int(highlight.get("z_index")), int(badge.get("z_index"))
+		])
+		return
+
+	# --- 2c) 左键点非中心 8 格也选中整体单位 + 释放当回合移动 toast ---
+	var pressed: Array = []
+	board.unit_pressed.connect(func(uid: String) -> void: pressed.append(uid))
+	main._toast.text = ""
+	# 释放已耗本回合行动（真实 cast 走 mark_action_skill_used）；当回合移动应被拒并弹 toast。
+	monkey.has_acted_this_turn = true
+	for delta in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+		Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]:
+		var ring_cell: Vector2i = MONKEY_CELL + (delta as Vector2i)
+		var ring_index: int = ring_cell.y * 8 + ring_cell.x
+		board._tiles[ring_index].clicked.emit(ring_index)
+	if pressed.size() != 8:
+		_fail("all 8 non-center footprint cells should select the whole unit, got %d" % pressed.size())
+		return
+	if not _compact(main._toast.text).contains("本回合已行动"):
+		_fail("moving on cast turn should toast 本回合已行动, got '%s'" % main._toast.text)
+		return
+	# 下一段只验技能栏文案，恢复行动标记避免按钮显示「已行动」。
+	monkey.has_acted_this_turn = false
+	main._sync_all()
+	await process_frame
+
+	# --- 2d) 本地 move_unit 成功后：九宫 footprint / 整块法相视图立刻到新位，不等结束回合 ---
+	# 回归用：对手端（客机按快照 on_client_visual）早已实时；这里覆盖操作方本地增量刷新漏调。
+	var visuals = main._fatian_visuals
+	var desc_before: Dictionary = visuals._views.get(MONKEY_ID, {})
+	var center_before: Vector2i = desc_before.get("center", Vector2i(-1, -1))
+	var pos_before: Vector2 = form.position
+	var valid: Array = FatianRulesScript.move_cells(state, monkey)
+	if valid.is_empty():
+		_fail("no valid fatian move cell in test setup")
+		return
+	var target_center: Vector2i = valid[0]
+	# 走真实本地提交链路：MatchDirector.move_unit → unit_moved → fatian_visuals.on_unit_moved。
+	if not bool(main._local_turn_flow._move._commit_move(MONKEY_ID, target_center)):
+		_fail("local fatian move via _commit_move should succeed")
+		return
+	await process_frame
+	var desc_after: Dictionary = visuals._views.get(MONKEY_ID, {})
+	var center_after: Vector2i = desc_after.get("center", Vector2i(-2, -2))
+	if center_before == Vector2i(-1, -1) or center_after != target_center:
+		_fail("fatian footprint center must move immediately after local move, got %s" % str(center_after))
+		return
+	if form.position.is_equal_approx(pos_before):
+		_fail("fatian form view must reposition immediately after local move (still at old pos)")
+		return
+	if not _check_footprint_at(state, target_center):
+		_fail("board footprint must relocate to the new center after local move")
+		return
+	if str(monkey.fatian_form.get("center", Vector2i(-3, -3))) != str(target_center):
+		_fail("fatian form center in state must be the new cell")
+		return
+	# 移动只刷新位置，不重播 cast/revert：phase 保持 active，I1 输入锁/队列不回归。
+	if str(form.get("phase")) != "active":
+		_fail("fatian move must not replay cast, phase should stay active, got '%s'" % str(form.get("phase")))
+		return
+	if main._combat_visuals.is_busy() or board.is_locked():
+		_fail("fatian move must not lock input / enter presentation queue")
+		return
+	# 移动消耗行动；恢复标记让后续技能栏文案段按形态显示（与规则无关，仅测试编排）。
+	monkey.has_acted_this_turn = false
+	monkey.moved_this_turn = false
+	main._sync_all()
+	await process_frame
 
 	# --- 3) 形态中技能栏「变回 0 金」 ---
 	_right_click(main, board.cell_global_rect(MONKEY_CELL).get_center())
@@ -168,14 +277,18 @@ func _run() -> void:
 	main._hide_piece_info()
 
 	# --- 5) 变回 0.9s 反向 ---
-	_deactivate_form(monkey)
-	state.fatian_seq = 2
+	_deactivate_form(monkey, state)
+	state.fatian_seq = int(state.fatian_seq) + 1
 	state.fatian_events = [{
 		"type": "fatian_revert", "caster_id": MONKEY_ID, "side": "player",
 		"center": {"col": MONKEY_CELL.x, "row": MONKEY_CELL.y}, "reason": "revert",
 	}]
 	main._sync_all()
 	await process_frame
+	# 变回仍走同一队列（本次改动未破坏 revert 入队）；队列忙时锁输入。
+	if not main._combat_visuals.is_busy():
+		_fail("revert should still enter the presentation queue")
+		return
 	view.advance(0.95)
 	if view.get("phase") != "done":
 		_fail("revert should finish at 0.9s")
@@ -201,11 +314,18 @@ func _add_unit(main, config):
 	unit.setup_from_data(
 		MONKEY_ID, "monkey_king", config.get_piece("monkey_king"), "player", MONKEY_CELL, 3
 	)
+	# 3★ 面板 12（星规则口径），形态 ×5 后中心徽记应显示 60。
+	var base: Dictionary = StarRulesScript.base_stats_for(config.get_piece("monkey_king"), 3)
+	unit.max_hp = int(base.get("hp", 3))
+	unit.hp = unit.max_hp
+	unit.atk = int(base.get("atk", 3))
 	unit.entered_board_this_turn = false
 	unit.summoned_this_turn = false
 	unit.has_acted_this_turn = false
 	unit.entry_seq = state.next_entry_seq()
-	unit.set_enhancements([FATIAN_ID])
+	unit.set_enhancements([FATIAN_ID, "monkey_enhance_jingang"])
+	unit.keyword_stacks["first_strike"] = 1
+	unit.status_seal_order["jin"] = 1
 	if not state.board.place(MONKEY_ID, MONKEY_CELL):
 		_fail("failed to place monkey at %s" % str(MONKEY_CELL))
 		return null
@@ -213,9 +333,14 @@ func _add_unit(main, config):
 	return unit
 
 
-func _activate_form(unit) -> void:
-	# 模拟 FatianRules.activate 后的公开形态字段（核心单测已覆盖规则，这里只喂表现）。
+func _activate_form(unit, state) -> void:
+	# 模拟 FatianRules.activate 后的公开形态字段 + 9 格 footprint（核心单测已覆盖规则，这里只喂表现）。
 	var center := Vector2i(unit.pos)
+	var cells: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			cells.append(center + Vector2i(dx, dy))
+	state.board.place_footprint(MONKEY_ID, cells)
 	unit.fatian_form = {
 		"active": true, "center": center, "mult": 5,
 		"base_atk": int(unit.atk), "base_max_hp": int(unit.max_hp),
@@ -228,7 +353,8 @@ func _activate_form(unit) -> void:
 	unit.hp = int(unit.hp) * 5
 
 
-func _deactivate_form(unit) -> void:
+func _deactivate_form(unit, state) -> void:
+	state.board.collapse_footprint(MONKEY_ID, Vector2i(unit.pos))
 	unit.fatian_active = false
 	unit.fatian_form = {}
 
@@ -241,6 +367,17 @@ func _cells_dict() -> Array:
 	return out
 
 
+## 校验棋盘 footprint 已整体平移到新中心（9 格均归该单位）。
+func _check_footprint_at(state, center: Vector2i) -> bool:
+	if state == null or state.board == null:
+		return false
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if str(state.board.unit_at(center + Vector2i(dx, dy))) != MONKEY_ID:
+				return false
+	return true
+
+
 func _find_form(node) -> Object:
 	if node.name == "FatianForm":
 		return node
@@ -249,6 +386,20 @@ func _find_form(node) -> Object:
 		if found != null:
 			return found
 	return null
+
+
+func _find_badge(node) -> Object:
+	if node.name == "FatianBadges":
+		return node
+	for child in node.get_children():
+		var found = _find_badge(child)
+		if found != null:
+			return found
+	return null
+
+
+func _compact(text: String) -> String:
+	return text.replace(" ", "")
 
 
 func _skill_index(main, skill_id: String) -> int:
@@ -265,6 +416,15 @@ func _right_click(main, position: Vector2) -> void:
 	event.position = position
 	event.global_position = position
 	main._input(event)
+
+
+func _wait_until(predicate: Callable, timeout := 3.5) -> bool:
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < int(timeout * 1000.0):
+		if bool(predicate.call()):
+			return true
+		await process_frame
+	return bool(predicate.call())
 
 
 func _fail(message: String) -> void:

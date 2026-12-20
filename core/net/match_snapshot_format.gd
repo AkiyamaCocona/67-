@@ -3,10 +3,11 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 25
-## format 25 对 24 缺省兼容：旧快照（format 24）仍可通过校验并 apply，
-## 新增字段（units[].fatian / board_cells / fatian_seq / fatian_events）缺省回落。
-const ACCEPTED_FORMATS := [24, 25]
+const FORMAT_VERSION := 26
+## format 26 对 25 缺省兼容：旧快照（format 25）仍可通过校验并 apply。
+## 本版只改 units[].fatian.attack_radius 语义（含宝器有效射程值），字段结构不变、无新隐藏信息；
+## format 25 及更早的快照按缺省 attack_radius 回落，客机不重复叠加宝器加成。
+const ACCEPTED_FORMATS := [25, 26]
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]

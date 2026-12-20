@@ -4,12 +4,17 @@ extends TestCase
 ## - cover_src_rect 等比 cover 不拉伸（正方形/长方形/极端比例）；
 ## - 整块法相视图四段时间线：2.4s 切换四段落点、0.9s 变回反向，进程驱动；
 ## - 路径预计算上限（金光点 ≤24 / 符文 ≤12 / 云雷 ≤8），不随帧数增长；
-## - 绿格/攻击格绘制只读显示，不改任何状态。
+## - 绿格/攻击格绘制只读显示，不改任何状态；
+## - decisions/0040：落定后不逐帧呼吸、中心徽记层数据、攻击格数按公开 attack_radius 动态显示。
 ## 删除对应实现会让本测试变红。
 
 const Art := preload("res://scripts/art/fatian_art.gd")
 const FormView := preload("res://scripts/board/fatian_form_view.gd")
+const BadgeView := preload("res://scripts/board/fatian_badge_view.gd")
 const FatianVisuals := preload("res://scripts/board/fatian_visuals.gd")
+const FatianData := preload("res://core/rules/fatian_rules_data.gd")
+const PieceInfoBuilder := preload("res://scripts/ui/piece_info_builder.gd")
+const SkillEntries := preload("res://scripts/main_skill_entries.gd")
 
 
 func test_cover_src_rect_square() -> void:
@@ -83,6 +88,56 @@ func test_path_budgets() -> void:
 	view.free()
 
 
+func test_active_has_no_persistent_breathing() -> void:
+	# decisions/0040：去掉落定后的循环呼吸光（_breath / active 期 _process）。
+	var view := FormView.new()
+	view.configure(_nine_cells(), 4, null, null, 60, 60)
+	view.play_cast()
+	view.advance(2.5)
+	assert_eq(str(view.get("phase")), "active", "2.4s 后应落定 active")
+	assert_true(view.get("_breath") == null, "不应保留逐帧呼吸值 _breath")
+	assert_false(view.is_processing(), "落定后不应继续 _process 逐帧推进")
+	var elapsed_before: float = view.get("elapsed")
+	view.advance(0.5)
+	assert_almost_eq(float(view.get("elapsed")), elapsed_before, 0.001,
+		"active 为静态落定态，elapsed 不再推进")
+	view.free()
+
+
+func test_center_badge_layer_fields() -> void:
+	# 中心格徽记层持有 60 数值 + 状态印章 + 关键词印章数据（decisions/0040）。
+	var badge := BadgeView.new()
+	badge.configure(_nine_cells(), 4, null, {"ink": Color.BLACK, "paper": Color.WHITE})
+	badge.set_stats(60, 60)
+	badge.set_seals(["ding", "jin"])
+	badge.set_keywords({"first_strike": 1}, false)
+	assert_eq(int(badge.get("_hp")), 60, "中心 HP 徽记应显示形态放大后的 60")
+	assert_eq(int(badge.get("_atk")), 60, "中心 ATK 徽记应显示形态放大后的 60")
+	assert_eq((badge.get("_status_keys") as Array).size(), 2, "状态印章层应在位")
+	assert_true((badge.get("_keywords") as Dictionary).has("first_strike"),
+		"关键词印章层应在位")
+	badge.free()
+
+
+func test_attack_cell_count_from_public_radius() -> void:
+	# 攻击格数按公开 attack_radius 动态算，不再写死 40（decisions/0040）。
+	var fake := _FatianUnit.new(3)
+	assert_eq(FatianData.attack_cells_for(fake).size(), 40, "无宝器 R=3 → 40 格")
+	fake.fatian_form["attack_radius"] = 4
+	assert_eq(FatianData.attack_cells_for(fake).size(), 72, "持定海神针 R=4 → 72 格")
+	var info_line := PieceInfoBuilder.fatian_line_for(fake)
+	assert_true(info_line.contains("72 格攻击"),
+		"介绍框攻击格数应随 attack_radius 变化，实际 '%s'" % info_line)
+	var entries := SkillEntries.new()
+	var span := entries.fatian_span_text(fake, {})
+	assert_true(span.contains("72 格攻击"),
+		"技能栏攻击格数应随 attack_radius 变化，实际 '%s'" % span)
+	fake.fatian_form["attack_radius"] = 3
+	assert_true(PieceInfoBuilder.fatian_line_for(fake).contains("40 格攻击")
+		and entries.fatian_span_text(fake, {}).contains("40 格攻击"),
+		"无宝器 R=3 仍应动态显示 40 格")
+
+
 func test_multi_fatian_highlight_picks_actionable_side() -> void:
 	# 双方各一只法天象地：高亮应指向当前可操作方，而非首个遍历到的单位。
 	var fake := _FakeState.new()
@@ -104,6 +159,18 @@ func test_multi_fatian_highlight_picks_actionable_side() -> void:
 		"enemy_unit",
 		"仅一个形态单位时应回退高亮它"
 	)
+
+
+class _FatianUnit extends RefCounted:
+	var fatian_active := true
+	var fatian_form: Dictionary = {}
+	var pos := Vector2i(3, 5)
+
+	func _init(radius: int) -> void:
+		fatian_form = {
+			"active": true, "center": pos, "mult": 5,
+			"footprint_radius": 1, "attack_radius": radius,
+		}
 
 
 class _FakeState extends RefCounted:

@@ -1,12 +1,15 @@
 extends Node
 
-## 局域网猴哥 3★ 强化「法天象地」双进程协议验收（format 25）：
+## 局域网猴哥 3★ 强化「法天象地」双进程协议验收（format 26，含持定海神针场景）：
 ##   godot --headless --path . res://tests/net/lan_fatian_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_fatian_pair.tscn -- --role=client --delay=1.0
+## 2026-12-20 实测反馈变更（decisions/0040）：施法者持定海神针，房主展开写入
+## format 26 的 units[].fatian.attack_radius=4（含宝器有效射程），客机按快照有效值
+## 算攻击高亮/命中得 72 格、不本地叠加宝器（form 无 base_attack_radius）、不预测/不回滚。
 ## 期望：无新命令（复用 use_enhancement、无 target，释放/变回由房主按当前形态判定）：
 ##   1) 房主猴哥获得法天象地强化，释放前套画地为牢护罩；释放（前置 3×3 内圈 8 格全空）
 ##      → 护罩破裂（shield_ended reason=fatian_form）+ fatian_cast（shield_broken=true）；
-##   2) 客机快照见 format 25 公开字段：units[].fatian.active=true / center / mult，
+##   2) 客机快照见 format 25/26 字段结构相同的公开字段：units[].fatian.active=true / center / mult，
 ##      board_cells 9 格同 unit_id + fatian 标记；客机只读镜像，不本地执行规则；
 ##   3) 客机按 fatian_seq 增长逐条收到 fatian_visual_requested（cast/move/revert 三条不漏播）；
 ##   4) 整片移动（中心平移 1 格，fatian_move）→ 客机快照中心/占位随行；
@@ -23,10 +26,13 @@ const BOARD_SCRIPT := preload("res://scripts/board.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
+const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
 const FATIAN_ID := "monkey_enhance_fatiang"
 const HUADI_ID := "monkey_enhance_huadi"
+const TREASURE_ID := "dinghai_shenzhen"
 const P_FATIAN := "player_fatian"
 
 ## 中心格 3×3（列 2–4 / 行 4–6）与移动后 3×3（列 3–5 / 行 4–6）重叠 6 格，
@@ -75,6 +81,7 @@ var _client_saw_move := false
 var _client_end2 := false
 var _client_saw_revert := false
 var _client_saw_format25 := false
+var _client_saw_format26 := false
 var _client_visual_events: Array = []
 var _fatian_spy = null
 
@@ -252,6 +259,11 @@ func _host_check_and_cast(state) -> void:
 		or state.board.footprint_of(P_FATIAN).size() != 9:
 		_fail("host fatian cast should produce 9-cell footprint")
 		return
+	# format 26：房主按宝器写入有效攻击半径 4（base_attack_radius 仅房主内部、不入快照）。
+	if int((unit.fatian_form as Dictionary).get("attack_radius", 0)) != 4 \
+		or int((unit.fatian_form as Dictionary).get("base_attack_radius", 0)) != 3:
+		_fail("host fatian form must carry effective radius 4 + base 3 with treasure")
+		return
 	if int(player.gold) != gold_before - 3:
 		_fail("fatian cast should cost 3 gold, gold=%d" % int(player.gold))
 		return
@@ -295,6 +307,8 @@ func _add_unit(state) -> void:
 	unit.entered_board_this_turn = false
 	unit.summoned_this_turn = false
 	unit.set_enhancements([FATIAN_ID])
+	# 持定海神针（format 26 攻击吃宝器射程 R=3→4）；宝器形态内不挂起（decisions/0040）。
+	unit.equip_treasure(TREASURE_ID)
 	state.get_player("player").add_unit(unit)
 	state.get_player("player").gold = INITIAL_GOLD
 	if not state.board.place(P_FATIAN, CENTER):
@@ -357,7 +371,7 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 		if not snapshot.has("fatian_seq") \
 			or typeof(snapshot.get("fatian_events")) != TYPE_ARRAY \
 			or typeof(snapshot.get("board_cells")) != TYPE_ARRAY:
-			_fail("format 25 snapshot missing fatian_seq/fatian_events/board_cells")
+			_fail("format 25/26 snapshot missing fatian_seq/fatian_events/board_cells")
 			return
 		# board_cells 逐格占用表：每格 {col,row,unit_id,fatian}。
 		for raw in (snapshot.get("board_cells", []) as Array):
@@ -366,8 +380,10 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 			var cell: Dictionary = raw
 			if not cell.has("col") or not cell.has("row") \
 				or not cell.has("unit_id") or not cell.has("fatian"):
-				_fail("format 25 board_cells entry shape mismatch: %s" % str(cell))
+				_fail("format 25/26 board_cells entry shape mismatch: %s" % str(cell))
 				return
+		if format >= 26:
+			_client_saw_format26 = true
 	var units = snapshot.get("units", [])
 	if typeof(units) != TYPE_ARRAY:
 		return
@@ -378,13 +394,22 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 		if str(data.get("id", "")) != P_FATIAN:
 			continue
 		if not data.has("fatian") or typeof(data.get("fatian")) != TYPE_DICTIONARY:
-			_fail("format 25 unit missing public fatian field")
+			_fail("format 25/26 unit missing public fatian field")
 			return
 		var fatian: Dictionary = data.get("fatian")
 		if not fatian.has("active") or not fatian.has("center") \
 			or not fatian.has("mult"):
-			_fail("format 25 units[].fatian shape mismatch: %s" % str(fatian))
+			_fail("format 25/26 units[].fatian shape mismatch: %s" % str(fatian))
 			return
+		# format 26：房主写入含宝器有效射程值；客机只读，不带 base_attack_radius。
+		if format >= 26 and bool(fatian.get("active", false)):
+			if int(fatian.get("attack_radius", 0)) != 4:
+				_fail("format 26 snapshot attack_radius should be 4 (treasure), got %s"
+					% str(fatian.get("attack_radius")))
+				return
+			if fatian.has("base_attack_radius"):
+				_fail("base_attack_radius must not be in client snapshot")
+				return
 
 
 func _on_fatian_visual(events: Array) -> void:
@@ -399,7 +424,7 @@ func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup and unit != null and unit.has_enhancement(FATIAN_ID):
 		_client_saw_setup = true
 		if not _client_saw_format25:
-			_fail("client never saw format 25 snapshot fields")
+			_fail("client never saw format 25/26 snapshot fields")
 			return
 		print("LAN_FATIAN_CLIENT_SAW_SETUP format25=%s" % str(_client_saw_format25))
 
@@ -435,7 +460,28 @@ func _client_tick(state, delta: float) -> void:
 		if int(state.get_player("player").gold) != INITIAL_GOLD - 3:
 			_fail("client should mirror 3 gold spent")
 			return
-		print("LAN_FATIAN_CLIENT_SAW_CAST seq=1 cells=9 shield_broken")
+		# format 26：客机按快照有效 attack_radius=4 算高亮/命中，不本地叠加宝器。
+		if not _client_saw_format26:
+			_fail("client never saw format 26 snapshot")
+			return
+		if str(unit.treasure_id) != TREASURE_ID:
+			_fail("client should mirror equipped treasure")
+			return
+		var form: Dictionary = unit.fatian_form
+		if int(form.get("attack_radius", 0)) != 4 or form.has("base_attack_radius"):
+			_fail("client form must be snapshot radius 4 without base_attack_radius: %s" % str(form))
+			return
+		var config = get_node_or_null("/root/ConfigDB")
+		var treasures: Dictionary = config.treasures if config != null else {}
+		if TargetingRulesScript.attack_cells(unit, treasures).size() != 72:
+			_fail("client attack cells must be 72 from snapshot radius 4 (no double count)")
+			return
+		var with_t: int = AttackRulesScript.attack_range_cells(state, unit, treasures).size()
+		var without_t: int = AttackRulesScript.attack_range_cells(state, unit, {}).size()
+		if with_t != without_t or with_t <= 0:
+			_fail("client highlight must not double-count treasure (%d vs %d)" % [with_t, without_t])
+			return
+		print("LAN_FATIAN_CLIENT_SAW_CAST seq=1 cells=9 shield_broken radius=4 attack=72")
 
 	# 敌方回合：客机伪造 use_enhancement（带伪造 gold/active/fatian 字段）与 move_unit。
 	# parser 只取 caster/enhancement/target；sender 归属 + caster.side==active_side 双重拦截。
@@ -577,10 +623,10 @@ func _ok(state, role: String) -> void:
 		return
 	_done = true
 	if role == "client":
-		print("LAN_FATIAN_OK role=%s active=%s seq=%d dispatch=%d format25=%s" % [
+		print("LAN_FATIAN_OK role=%s active=%s seq=%d dispatch=%d format26=%s" % [
 			role, state.active_side, int(state.fatian_seq),
 			_fatian_spy.events.size() if _fatian_spy != null else 0,
-			str(_client_saw_format25)
+			str(_client_saw_format26)
 		])
 	else:
 		print("LAN_FATIAN_OK role=%s active=%s seq=%d" % [

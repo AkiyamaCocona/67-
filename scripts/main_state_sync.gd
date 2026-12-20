@@ -19,6 +19,9 @@ func setup(main) -> void:
 
 
 func sync_all() -> void:
+	# 左键按 footprint 命中（法天象地九宫任一格）：注入 cell -> 公开单位解析器。
+	if is_instance_valid(_m._board):
+		_m._board.set_unit_resolver(Callable(self, "unit_at_cell"))
 	if is_instance_valid(_m._warehouse):
 		_m._warehouse.set_interactive(_m._can_place_now())
 	# 救命毫毛：公开 haomao_events 到达即入队回放救回动画（本地/房主/客机同一路径）。
@@ -51,6 +54,14 @@ func sync_all() -> void:
 		var hud = _m._current_hud()
 		if is_instance_valid(hud):
 			hud.set_enabled(false)
+
+
+## 逻辑格上的公开单位（供棋盘左键 footprint 命中；只读，不执行规则）。
+func unit_at_cell(cell: Vector2i):
+	var state = current_match_state()
+	if state == null or state.board == null:
+		return null
+	return state.find_unit(str(state.board.unit_at(cell)))
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。

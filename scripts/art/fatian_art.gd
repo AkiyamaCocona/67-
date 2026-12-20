@@ -4,12 +4,17 @@ extends RefCounted
 ## - 一整块跨 3×3 的巨大法相（不是 9 个小猴）：外部图 fatian.png 等比 cover 铺九宫，
 ##   缺图回退复用猴哥 token.png / full.png（同现 PagodaArtAssets 的 showcase_texture）；
 ## - 程序绘制保留：金色符文圈 / 金莲墨浪 / 金甲法相虚影 / 经文绕体 / 云雷 / 金砖莲台 /
-##   「法」字金纹 / 金光爆闪 / 双线描金四角云纹 / 呼吸光环 / 绿格金色描边 / 40 格红框准星；
-## - 中心格的 HP/ATK 只画一次、字号随形态放大；180° 只翻格位、图案文字不旋转。
+##   「法」字金纹 / 金光爆闪 / 双线描金四角云纹 / 第 4 段一次性 ramp 光环 / 绿格金色描边 /
+##   攻击范围红框准星（按宝器有效射程 R：无宝器 40 / 持定海神针 72；落定后无持续呼吸光）；
+## - 中心格的 HP/ATK（字号随形态放大）+ 状态/关键词印章由独立徽记层绘制（fatian_badge_art.gd），
+##   本脚本只画整块法相与动画特效；180° 只翻格位、图案文字不旋转。
 ## 纯静态绘制：不读规则、不改状态、不碰输入。所有点数/路径由调用方预计算传入（性能预算）。
 
-const HpBadgeScript := preload("res://scripts/art/hp_badge.gd")
-const AtkBadgeScript := preload("res://scripts/art/atk_badge.gd")
+## 法天象地层内部相对 z（父层 FatianLayer z879；z_as_relative 默认 true）：
+## 法相大图 < 绿格/攻击高亮 < 中心徽记层（decisions/0040；原「令牌之上徽记之下」的绿格相对大图上调）。
+const Z_FORM := 0
+const Z_HIGHLIGHT := 1
+const Z_BADGES := 2
 
 const GOLD := Color("#b8975d")
 const GOLD_LIGHT := Color("#e8cf86")
@@ -191,7 +196,8 @@ static func draw_move_outline(canvas: CanvasItem, cell: Rect2, alpha := 1.0) -> 
 	)
 
 
-## 40 格攻击高亮：红色细框 + 四角准星（聚焦暗层之上由外部聚焦层负责）。
+## 攻击范围高亮（格数按公开 attack_radius：(2R+1)²−9，无宝器 40 / 持定海神针 72）：
+## 红色细框 + 四角准星（聚焦暗层之上由外部聚焦层负责）。
 static func draw_attack_cell(canvas: CanvasItem, cell: Rect2, alpha := 1.0) -> void:
 	if cell.size.x <= 4.0:
 		return
@@ -207,49 +213,6 @@ static func draw_attack_cell(canvas: CanvasItem, cell: Rect2, alpha := 1.0) -> v
 	canvas.draw_line(c + Vector2(cross * 0.45, 0), c + Vector2(cross, 0), col, 1.6, true)
 	canvas.draw_line(c - Vector2(0, cross), c - Vector2(0, cross * 0.45), col, 1.6, true)
 	canvas.draw_line(c + Vector2(0, cross * 0.45), c + Vector2(0, cross), col, 1.6, true)
-
-
-## 中心格 HP/ATK：整枚只画一次、字号随形态放大（base_hp/base_atk 用于加成绿字）。
-static func draw_center_badges(
-	canvas: CanvasItem, center_cell: Rect2, hp: int, atk: int, font: Font,
-	base_hp := -1, base_atk := -1
-) -> void:
-	if center_cell.size.x <= 12.0 or font == null:
-		return
-	var v := center_cell.size
-	# 血滴（右下）与剑盾（左下）沿竖直中轴对称；字号随九宫放大。
-	var hp_center := v - Vector2(v.x * 0.10, v.y * 0.10) + center_cell.position
-	var atk_center := Vector2(v.x * 0.10, v.y * 0.10) + center_cell.position
-	var rad := v.x * 0.085
-	canvas.draw_circle(hp_center, rad, Color(0.12, 0.03, 0.02, 0.82))
-	canvas.draw_arc(hp_center, rad, 0.0, TAU, 28, GOLD_LIGHT, maxf(1.4, v.x * 0.010), true)
-	canvas.draw_circle(atk_center, rad, Color(0.10, 0.09, 0.06, 0.82))
-	canvas.draw_arc(atk_center, rad, 0.0, TAU, 28, GOLD_LIGHT, maxf(1.4, v.x * 0.010), true)
-	var hp_col := Color("#f7f7f1")
-	if hp > base_hp and base_hp >= 0:
-		hp_col = JADE
-	var atk_col := Color("#f7f7f1")
-	if atk > base_atk and base_atk >= 0:
-		atk_col = JADE
-	_draw_number(canvas, hp_center, HpBadgeScript.format_hp(hp), font, v, hp_col)
-	_draw_number(canvas, atk_center, AtkBadgeScript.format_atk(atk), font, v, atk_col)
-
-
-static func _draw_number(
-	canvas: CanvasItem, center: Vector2, text: String, font: Font, view_size: Vector2, color: Color
-) -> void:
-	var s := minf(view_size.x, view_size.y)
-	var font_size := maxi(10, int(round(s * 0.16)))
-	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var max_width := s * 0.15
-	if tw > max_width:
-		font_size = maxi(8, int(round(float(font_size) * max_width / tw)))
-		tw = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var pos := center + Vector2(-tw * 0.5,
-		(font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5)
-	canvas.draw_string(font, pos + Vector2(1.2, 1.2), text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		font_size, Color(0.02, 0.02, 0.02, 0.9))
-	canvas.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 static func _round_box(color: Color, radius: int) -> StyleBoxFlat:

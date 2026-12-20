@@ -265,7 +265,8 @@ func use_enhancement(
 	if FatianRulesScript.is_fatian_ability(ability):
 		if FatianRulesScript.is_active(unit):
 			return FatianRulesScript.revert(state, unit_id)
-		return FatianRulesScript.apply(state, unit_id, ability)
+		# 传宝器配置让展开瞬间的有效攻击半径吃到定海神针射程加成（快照带有效值）。
+		return FatianRulesScript.apply(state, unit_id, ability, _d.treasures)
 
 	# 画地为牢等通用保护罩强化：带 target（友方单位 id）；扣金/耗行动/合法性与事件由核心负责。
 	if ProtectionShieldRulesScript.is_shield_ability(ability):

@@ -28,6 +28,9 @@ func wire_state_updates() -> void:
 		local_director.match_ended.connect(on_match_ended)
 		local_director.unit_attacked.connect(_m._combat_visuals.on_unit_attacked)
 		local_director.unit_moved.connect(_m._shield_visuals.on_unit_moved)
+		# 法天象地：本地/热座移动成功后立刻对账九宫/法相视图（不必等结束回合全量 sync）。
+		if _m._fatian_visuals != null:
+			local_director.unit_moved.connect(_m._fatian_visuals.on_unit_moved)
 		local_director.unit_skill_used.connect(_m._combat_visuals.on_unit_skill_used)
 		local_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		local_director.cloud_used.connect(_m._cloud_wiring.on_used)
@@ -40,6 +43,10 @@ func wire_state_updates() -> void:
 		online_director.match_ended.connect(on_match_ended)
 		online_director.unit_attacked.connect(_m._combat_visuals.on_unit_attacked)
 		online_director.unit_moved.connect(_m._shield_visuals.on_unit_moved)
+		# 法天象地：房主（本地操作或收到客机 move_unit）执行移动后立刻对账九宫/法相视图；
+		# 客机不本地提交移动、无 unit_moved，仍走 fatian_visual_requested → on_client_visual。
+		if _m._fatian_visuals != null:
+			online_director.unit_moved.connect(_m._fatian_visuals.on_unit_moved)
 		online_director.unit_skill_used.connect(_m._combat_visuals.on_unit_skill_used)
 		online_director.units_merged.connect(_m._combat_visuals.on_merge_events)
 		online_director.cloud_used.connect(_m._cloud_wiring.on_used)
@@ -75,9 +82,17 @@ func wire_state_updates() -> void:
 	if is_instance_valid(_m._board) and _m._shield_visuals != null:
 		if not _m._board.shield_immune_pulse.is_connected(_m._shield_visuals.play_immune):
 			_m._board.shield_immune_pulse.connect(_m._shield_visuals.play_immune)
+	# 法天象地释放当回合尝试移动：只弹「本回合已行动」（0040），不改规则。
+	if is_instance_valid(_m._board) \
+		and not _m._board.fatian_press_blocked.is_connected(_on_fatian_press_blocked):
+		_m._board.fatian_press_blocked.connect(_on_fatian_press_blocked)
 	_m._combat_visuals.setup_attack_gesture()
 	_m._skill_targeting.setup_skill_target_gesture()
 	_m._sync_all()
+
+
+func _on_fatian_press_blocked(_unit_id: String) -> void:
+	_m._show_toast("本 回 合 已 行 动")
 
 
 func on_turn_started(_side: String, _round: int) -> void:
