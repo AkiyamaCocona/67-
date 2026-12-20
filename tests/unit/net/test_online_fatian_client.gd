@@ -12,8 +12,10 @@ const MatchStateScript := preload("res://core/model/match_state.gd")
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
 const FATIAN_ID := "monkey_enhance_fatiang"
 const CASTER_ID := "p_fatian"
@@ -46,13 +48,23 @@ class FakeFlow extends Node:
 	var _suppress_rematch_visual := false
 	var last_client_attack_immune_units: Array = []
 	var received: Array = []
+	var attacks: Array = []
 
 	func _init() -> void:
 		fatian_visual_requested.connect(_on_fatian)
+		attack_visual_requested.connect(_on_attack)
 
 	func _on_fatian(events: Array) -> void:
 		for raw in events:
 			received.append((raw as Dictionary).duplicate(true))
+
+	func _on_attack(
+		a: String, b: String, c: int, d: bool, e: int, f: String, g: bool
+	) -> void:
+		attacks.append({
+			"attacker": a, "target": b, "damage": c, "ranged": d,
+			"huoyan_bonus": e, "attack_fx": f, "true_damage": g,
+		})
 
 	func _clear_selection() -> void:
 		pass
@@ -361,5 +373,112 @@ func test_format25_snapshot_backward_compat_radius3_forty_cells() -> void:
 	assert_eq(
 		TargetingRulesScript.attack_cells(mirrored, _treasures()).size(), 40,
 		"legacy snapshot + treasures stays 40 cells (no local bonus)"
+	)
+
+
+## 客机兜底反推隐患修复：法天象地攻击者发起普攻、且同批被反伤打死而从快照移除。
+## BeforeUnit 若缺 fatian_active/fatian_form，is_in_attack_range_to_cell → FatianRulesData.is_active
+## 会对 null 调 bool() 报 SCRIPT ERROR，且形态攻击者无法按有效射程反推。
+## 这里走真实 host 攻击 + 反伤致死 + 客机两次 on_snapshot_received，验证兜底反推成功、无报错。
+func test_removed_fatian_attacker_infers_from_before_info_without_script_error() -> void:
+	var host = _state()
+	MatchFlowScript.start_match(host)
+	_make_caster(host)
+	var target := BattleUnitScript.new()
+	target.setup_from_data(
+		"e_target", "ink_blade",
+		{
+			"stats": {"hp": 80, "atk": 1, "mov": 1, "rng": 1},
+			"attack_pattern": "orthogonal", "rarity": 1,
+		},
+		"enemy", Vector2i(3, 3), 1
+	)
+	host.get_player("enemy").add_unit(target)
+	assert_true(host.board.place("e_target", Vector2i(3, 3)), "place fatian target")
+	KeywordRulesScript.add_keyword(target, "thorns", 10)
+
+	var cast: Dictionary = FatianRulesScript.apply(host, CASTER_ID, _fatian_ability())
+	assert_true(bool(cast.get("ok", false)), "fatian cast ok")
+	var caster = host.find_unit(CASTER_ID)
+	caster.hp = 2  # 反伤足以在同批把攻击者打死
+	# 攻击前快照：客机先镜像到「法天象地 caster 存活 + 满血 target」。
+	var before_snapshot := SnapshotScript.capture(host)
+	assert_true(SnapshotScript.is_valid(before_snapshot), "before snapshot valid")
+
+	# 施法已耗本回合行动；下一己方回合才有行动权发起普攻。
+	caster.begin_turn()
+	var attack: Dictionary = AttackRulesScript.apply_attack(host, CASTER_ID, "e_target", {})
+	assert_true(bool(attack.get("ok", false)), "host fatian attack ok")
+	assert_eq(host.find_unit(CASTER_ID), null, "caster removed by thorns in same batch")
+	var after_snapshot := SnapshotScript.capture(host)
+	assert_true(SnapshotScript.is_valid(after_snapshot), "after snapshot valid")
+
+	var mirror = _state()
+	var parts = _mirror_flow(mirror)
+	var flow = parts[0]
+	var apply = parts[1]
+	apply.on_snapshot_received(before_snapshot)
+	assert_eq(flow.attacks.size(), 0, "no attack before host actually attacks")
+
+	# apply 前 units_before 捕获 caster 的 fatian_active/fatian_form 真值；
+	# apply 后 caster 被移除 → 走 BeforeUnit 兜底反推。
+	apply.on_snapshot_received(after_snapshot)
+	assert_eq(
+		flow.attacks.size(), 1,
+		"removed fatian attacker inferred once (no bool(null) SCRIPT ERROR)"
+	)
+	var inferred: Dictionary = flow.attacks[0]
+	assert_eq(str(inferred.get("attacker", "")), CASTER_ID, "attacker is fatian caster")
+	assert_eq(str(inferred.get("target", "")), "e_target", "target is damaged enemy")
+	assert_eq(int(inferred.get("damage", 0)), 60, "damage inferred from hp delta")
+	# 目标距中心切比雪夫 2、曼哈顿 2：普通 orthogonal rng1 打不到，只有法天象地形态能命中，
+	# 因此推断成功本身证明反推按 before_info 的法天象地有效射程进行。
+
+
+## BeforeUnit 字段完整性：fatian_active/fatian_form 从 before_info 取真值，
+## is_active 不再对 null 调 bool()；format 26 attack_radius 有效值直接用、不双算；
+## 缺省字段回退默认值且 is_active 安静返回 false（普通攻击者路径不回归）。
+func test_before_unit_captures_fatian_state_and_effective_range() -> void:
+	var apply = SnapshotApplyScript.new()
+	var proxy = apply._before_unit(CASTER_ID, {
+		"side": "player", "is_hero": false, "pos": Vector2i(3, 5),
+		"fatian_active": true,
+		"fatian_form": {
+			"center": Vector2i(3, 5), "mult": 5,
+			"footprint_radius": 1, "attack_radius": 4,  # format 26 含宝器有效值；无 base_attack_radius
+		},
+	})
+	assert_true(proxy.fatian_active, "proxy captures fatian_active from before_info")
+	assert_true(
+		FatianRulesDataScript.is_active(proxy),
+		"is_active reads proxy field without bool(null) SCRIPT ERROR"
+	)
+	var form: Dictionary = proxy.fatian_form
+	assert_eq(form.get("center"), Vector2i(3, 5), "proxy captures form center")
+	assert_eq(int(form.get("attack_radius", 0)), 4, "proxy captures effective attack radius")
+	assert_false(form.has("base_attack_radius"), "no base radius -> no local double count")
+
+	# 有效射程 R=4：仅距离 4 命中、距离 5 不命中（按 before_info 的有效射程反推）。
+	assert_true(
+		TargetingRulesScript.is_in_attack_range_to_cell(proxy, Vector2i(7, 5), {}),
+		"range check uses before_info effective radius 4"
+	)
+	assert_false(
+		TargetingRulesScript.is_in_attack_range_to_cell(proxy, Vector2i(3, 0), {}),
+		"cell beyond effective radius is out of range"
+	)
+	# 传宝器配置也不双算（form 无 base_attack_radius，客机只读有效值）。
+	assert_true(
+		TargetingRulesScript.is_in_attack_range_to_cell(proxy, Vector2i(7, 5), _treasures()),
+		"no double count with treasures dict"
+	)
+
+	# 缺省兼容：before_info 无 fatian 字段 → 默认值、is_active 安静返回 false。
+	var plain = apply._before_unit("p_plain", {"side": "player"})
+	assert_false(plain.fatian_active, "default fatian_active false")
+	assert_true(plain.fatian_form.is_empty(), "default fatian_form empty")
+	assert_false(
+		FatianRulesDataScript.is_active(plain),
+		"plain proxy is_active false without SCRIPT ERROR"
 	)
 

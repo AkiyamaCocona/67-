@@ -19,6 +19,13 @@ class BeforeUnit:
 	var rng := 1
 	var treasure_id := ""
 	var transformed := false
+	# 法天象地公开形态（format 25/26）：攻击者同批阵亡被快照移除后的兜底反推，
+	# is_in_attack_range_to_cell → FatianRulesData.is_active / effective_attack_radius
+	# 会读这两个字段；缺字段时 unit.get 返回 null、bool(null) 报 SCRIPT ERROR。
+	# 从 before_info 捕获真值（客机镜像 form.center 是 Vector2i、attack_radius 是含宝器有效值，
+	# 无 base_attack_radius → effective_attack_radius 直接用、不本地双算）。
+	var fatian_active := false
+	var fatian_form: Dictionary = {}
 
 	func active_treasure_id() -> String:
 		if transformed:
@@ -49,7 +56,14 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	for unit in state.get_units():
 		if unit == null:
 			continue
+		# 法天象地公开形态兜底：同批阵亡的攻击者被 apply 移除后，其 fatian 状态
+		# 只能来自这份快照前记录；deep copy 避免 apply 重建 form 时影响反推。
+		var fatian_form = unit.get("fatian_form")
 		units_before[unit.battle_unit_id] = {
+			"fatian_active": bool(unit.get("fatian_active")),
+			"fatian_form": (
+				fatian_form.duplicate(true) if typeof(fatian_form) == TYPE_DICTIONARY else {}
+			),
 			"side": str(unit.side),
 			"is_hero": bool(unit.is_hero),
 			"pos": unit.pos,
@@ -276,6 +290,9 @@ func _before_unit(unit_id: String, info: Dictionary) -> BeforeUnit:
 	proxy.rng = maxi(1, int(info.get("rng", 1)))
 	proxy.treasure_id = str(info.get("treasure_id", ""))
 	proxy.transformed = bool(info.get("transformed", false))
+	proxy.fatian_active = bool(info.get("fatian_active", false))
+	var form = info.get("fatian_form", {})
+	proxy.fatian_form = form if typeof(form) == TYPE_DICTIONARY else {}
 	return proxy
 
 
