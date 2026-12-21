@@ -230,6 +230,12 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 	var label := "piece '%s'" % id
 	_require(data, ["name_key", "faction", "class", "rarity", "cost", "stats", "abilities"], label)
 	_validate_stats(data, label)
+	if data.has("sell_gold"):
+		var sell_gold = data.get("sell_gold", null)
+		if typeof(sell_gold) != TYPE_INT and typeof(sell_gold) != TYPE_FLOAT:
+			_error("%s: sell_gold must be numeric" % label)
+		elif float(sell_gold) < 0.0:
+			_error("%s: sell_gold must be >= 0" % label)
 
 	var faction_id := str(data.get("faction", ""))
 	if not factions.has(faction_id):
@@ -613,7 +619,8 @@ func _validate_shenwai_clone_effects(data: Dictionary, label: String) -> void:
 			continue
 		has_shenwai = true
 		for field in [
-			"enemy_threshold", "count_radius", "summon_radius",
+			"enemy_threshold", "count_radius", "attack_radius",
+			"summon_rows", "summon_half_width", "summon_side_cols",
 			"max_clones", "hp_divisor", "atk_divisor"
 		]:
 			if not effect.has(field):
@@ -626,7 +633,7 @@ func _validate_shenwai_clone_effects(data: Dictionary, label: String) -> void:
 		if effect.has("rounding") and str(effect.get("rounding", "")) != "ceil":
 			_error("%s: shenwai_clones.rounding must be 'ceil'" % label)
 		for field in [
-			"once_per_turn", "one_batch_per_side", "forbid_fatian",
+			"once_per_turn", "one_batch_per_side", "forbid_fatian", "respect_board_cap",
 			"attack_include_hero", "attack_include_clone", "attack_exclude_stealth",
 			"attack_exclude_shield", "honor_taunt"
 		]:
@@ -634,6 +641,14 @@ func _validate_shenwai_clone_effects(data: Dictionary, label: String) -> void:
 				_error("%s: shenwai_clones.%s must be bool" % [label, field])
 		if effect.has("move_blocked_by") and typeof(effect.get("move_blocked_by")) != TYPE_ARRAY:
 			_error("%s: shenwai_clones.move_blocked_by must be an array" % label)
+		if effect.has("summon_blocked_by") and typeof(effect.get("summon_blocked_by")) != TYPE_ARRAY:
+			_error("%s: shenwai_clones.summon_blocked_by must be an array" % label)
+		if effect.has("summon_shape") \
+			and str(effect.get("summon_shape", "")) != "front_band":
+			_error("%s: shenwai_clones.summon_shape must be 'front_band'" % label)
+		if effect.has("entry_seq_order") \
+			and str(effect.get("entry_seq_order", "")) != "front_to_back":
+			_error("%s: shenwai_clones.entry_seq_order must be 'front_to_back'" % label)
 		if effect.has("forward_step_by_side") \
 			and typeof(effect.get("forward_step_by_side")) != TYPE_DICTIONARY:
 			_error("%s: shenwai_clones.forward_step_by_side must be an object" % label)

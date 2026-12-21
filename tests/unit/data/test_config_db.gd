@@ -386,19 +386,35 @@ func test_shenwai_clone_data_and_validation() -> void:
 		str(clone.get("visual", {}).get("motif", "")), "monkey", "clone reuses monkey art"
 	)
 	assert_true(bool(clone.get("flags", {}).get("summon_only", false)), "clone is summon-only")
-	assert_false(bool(clone.get("flags", {}).get("sellable", true)), "clone not sellable")
+	assert_true(bool(clone.get("flags", {}).get("sellable", false)), "clone is sellable")
+	assert_eq(int(clone.get("sell_gold", -1)), 0, "clone sells for zero gold")
 	assert_true(db.abilities.has("monkey_enhance_shenwaihuashen"), "shenwai ability exists")
 	var ability: Dictionary = db.get_ability("monkey_enhance_shenwaihuashen")
 	assert_false(bool(ability.get("placeholder", false)), "shenwai implemented")
-	assert_eq(int(ability.get("gold_cost", 0)), 5, "5 gold")
+	assert_eq(int(ability.get("gold_cost", 0)), 1, "1 gold")
 	assert_eq(str(ability.get("action_cost", "")), "action", "consumes action")
 	var effect: Dictionary = (ability.get("effects", []) as Array)[0]
 	assert_eq(str(effect.get("type", "")), "shenwai_clones", "generic shenwai effect")
-	assert_eq(int(effect.get("enemy_threshold", 0)), 4, "at least four enemies")
-	assert_eq(int(effect.get("summon_radius", 0)), 1, "summon ring radius 1")
-	assert_eq(int(effect.get("count_radius", 0)), 2, "count radius 2")
+	assert_eq(int(effect.get("enemy_threshold", 0)), 5, "at least five enemies")
+	assert_eq(int(effect.get("count_radius", 0)), 3, "count radius 3")
+	assert_eq(int(effect.get("attack_radius", 0)), 2, "attack radius 2 (not count radius)")
+	assert_eq(str(effect.get("summon_shape", "")), "front_band", "front-band summon shape")
+	assert_eq(int(effect.get("summon_rows", 0)), 2, "two forward rows")
+	assert_true(bool(effect.get("respect_board_cap", false)), "clones respect board cap")
+	assert_eq(str(effect.get("entry_seq_order", "")), "front_to_back", "front-to-back entry seq")
 	assert_eq(int(effect.get("max_clones", 0)), 4, "at most four clones")
 	assert_eq(str(effect.get("clone_def_id", "")), "monkey_king_clone", "clone def id")
+
+	# 棋子 sell_gold 可选，必须 >=0。
+	var bad_piece = _new_db()
+	bad_piece.load_all()
+	bad_piece._validate_piece("bad_piece", {
+		"name_key": "n", "faction": "zoo", "class": "warrior", "rarity": 1,
+		"cost": 3, "abilities": ["basic_attack"], "stats": {"hp": 1, "atk": 1, "mov": 1, "rng": 1},
+		"sell_gold": -1,
+	})
+	assert_gt(float(bad_piece.errors.size()), 0.0, "negative piece sell_gold rejected")
+	bad_piece.free()
 
 	# 校验器拒绝非法数字 / 布尔 / action_cost / clone_def_id。
 	var bad = _new_db()

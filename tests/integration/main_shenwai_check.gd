@@ -2,7 +2,7 @@ extends SceneTree
 
 ## Headless check: 猴哥 3★ 第 4 强化「身外化身」主场景可玩 / 表现 / 交互（2026-12-20）。
 ## 覆盖：
-## - 技能栏出现「身外化身 · 5 金」行，绝不显示「效果还未接入」；
+## - 技能栏出现「身外化身 · 1 金」行，绝不显示「效果还未接入」；
 ## - 分身令牌「分」印、无绿框 / 不可点选 / 不进入攻击 / 右键不开技能栏；
 ## - 介绍框 shenwai_line（由 XXX 召唤 · 攻 N / 血 N）；
 ## - 公开 shenwai_summon / shenwai_move 事件入表现队列串行 + 棋盘 / 结束回合输入锁；
@@ -61,7 +61,7 @@ func _run() -> void:
 	main._sync_all()
 	await process_frame
 
-	# --- 1) 技能栏：出现身外化身行、5 金、绝不「未接入」 ---
+	# --- 1) 技能栏：出现身外化身行、1 金、绝不「未接入」 ---
 	_right_click(main, board.cell_global_rect(MONKEY_CELL).get_center())
 	await process_frame
 	if not main._skill_menu.is_showing():
@@ -71,8 +71,8 @@ func _run() -> void:
 	if idx < 0:
 		_fail("skill menu must contain the shenwai row")
 		return
-	if int(main._skill_menu.skill_cost_at(idx)) != 5:
-		_fail("shenwai must cost 5 gold")
+	if int(main._skill_menu.skill_cost_at(idx)) != 1:
+		_fail("shenwai must cost 1 gold")
 		return
 	var detail := str(main._skill_menu._skills[idx].get("detail", ""))
 	if detail.contains("未接入") or detail.is_empty():
@@ -321,8 +321,12 @@ func _add_clone(main, config, state):
 
 
 func _add_enemies(config, state) -> void:
-	var cells := [Vector2i(3, 4), Vector2i(4, 4), Vector2i(2, 4), Vector2i(4, 5)]
-	var piece_ids := ["jade_spirit", "ink_blade", "ink_scribe", "jade_warden"]
+	# 新口径要求猴哥 48 格内 ≥5 敌；备 5 枚保证真实释放链路的前置满足。
+	var cells := [
+		Vector2i(3, 4), Vector2i(4, 4), Vector2i(2, 4),
+		Vector2i(4, 5), Vector2i(5, 4),
+	]
+	var piece_ids := ["jade_spirit", "ink_blade", "ink_scribe", "jade_warden", "jade_spirit"]
 	for i in cells.size():
 		var unit := BattleUnitScript.new()
 		var piece_id := str(piece_ids[i])

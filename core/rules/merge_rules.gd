@@ -49,7 +49,11 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 	if player == null:
 		return _fail(ERR_NO_MATCH)
 	var piece: Dictionary = pieces.get(piece_id, {})
-	if piece.is_empty() or bool(piece.get("is_hero", false)):
+	# 召唤物（身外化身分身等）永不参与三合，防回归显式守卫。
+	var flags = piece.get("flags", {})
+	var summon_only: bool = typeof(flags) == TYPE_DICTIONARY \
+		and bool((flags as Dictionary).get("summon_only", false))
+	if piece.is_empty() or bool(piece.get("is_hero", false)) or summon_only:
 		return _fail(ERR_UNKNOWN_PIECE)
 
 	var current_star := clampi(star, 1, MAX_STAR)
@@ -70,27 +74,19 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 		var treasure_id := _merge_treasure(selected)
 		var sources: Array = []
 		for copy in selected:
-			sources.append({
-				"kind": str(copy.get("kind", "")),
-				"cell": copy.get("cell", Vector2i(-1, -1)),
-				"index": int(copy.get("index", -1)),
-				"piece_id": piece_id,
-				"star": current_star,
-			})
+			sources.append({"kind": str(copy.get("kind", "")),
+				"cell": copy.get("cell", Vector2i(-1, -1)), "index": int(copy.get("index", -1)),
+				"piece_id": piece_id, "star": current_star})
 			_remove_copy(state, player, copy)
 		var placement := _place_merged(
 			state, side, player, piece_id, next_star, bonuses, enhancements, stealth, keywords,
 			treasure_id
 		)
-		placement["side"] = side
-		placement["from_star"] = current_star
-		placement["to_star"] = next_star
-		placement["bonuses"] = bonuses
-		placement["enhancements"] = enhancements
-		placement["stealth"] = stealth
-		placement["keywords"] = keywords.duplicate(true)
-		placement["treasure_id"] = treasure_id
-		placement["sources"] = sources
+		placement.merge({
+			"side": side, "from_star": current_star, "to_star": next_star,
+			"bonuses": bonuses, "enhancements": enhancements, "stealth": stealth,
+			"keywords": keywords.duplicate(true), "treasure_id": treasure_id, "sources": sources,
+		}, true)
 		merges.append(placement.duplicate(true))
 		if str(placement.get("kind", "")) == "recycled":
 			recycled = true
@@ -276,54 +272,27 @@ static func _place_merged(
 		if player.set_bench_piece(
 			bench_index, piece_id, star, bonuses, enhancements, stealth, keywords, treasure_id
 		):
-			return {
-				"ok": true,
-				"error_code": "",
-				"kind": "bench",
-				"piece_id": piece_id,
-				"star": star,
-				"index": bench_index,
-				"enhancements": enhancements.duplicate(),
-				"stealth": int(stealth),
-				"keywords": keywords.duplicate(true),
-				"treasure_id": str(treasure_id),
-			}
+			return {"ok": true, "error_code": "", "kind": "bench", "piece_id": piece_id,
+				"star": star, "index": bench_index, "enhancements": enhancements.duplicate(),
+				"stealth": int(stealth), "keywords": keywords.duplicate(true),
+				"treasure_id": str(treasure_id)}
 
 	if pending_cells(state, side).is_empty():
 		var copies := MERGE_COUNT * int(ShopPoolRulesScript.copies_for_star(star - 1))
 		var returned := ShopPoolRulesScript.return_copies(state, side, piece_id, copies)
-		return {
-			"ok": true,
-			"error_code": "",
-			"kind": "recycled",
-			"piece_id": piece_id,
-			"star": star,
-			"returned": returned,
-		}
+		return {"ok": true, "error_code": "", "kind": "recycled", "piece_id": piece_id,
+			"star": star, "returned": returned}
 
-	state.pending_merge = {
-		"side": side,
-		"piece_id": piece_id,
-		"star": star,
-		"bonuses": bonuses.duplicate(true),
-		"enhancements": enhancements.duplicate(),
-		"stealth": int(stealth),
-	}
+	state.pending_merge = {"side": side, "piece_id": piece_id, "star": star,
+		"bonuses": bonuses.duplicate(true), "enhancements": enhancements.duplicate(),
+		"stealth": int(stealth)}
 	if not keywords.is_empty():
 		state.pending_merge["keywords"] = keywords.duplicate(true)
 	if str(treasure_id) != "":
 		state.pending_merge["treasure_id"] = str(treasure_id)
-	return {
-		"ok": true,
-		"error_code": "",
-		"kind": "pending",
-		"piece_id": piece_id,
-		"star": star,
-		"enhancements": enhancements.duplicate(),
-		"stealth": int(stealth),
-		"keywords": keywords.duplicate(true),
-		"treasure_id": str(treasure_id),
-	}
+	return {"ok": true, "error_code": "", "kind": "pending", "piece_id": piece_id,
+		"star": star, "enhancements": enhancements.duplicate(), "stealth": int(stealth),
+		"keywords": keywords.duplicate(true), "treasure_id": str(treasure_id)}
 
 
 static func _make_unit(

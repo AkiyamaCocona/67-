@@ -147,7 +147,9 @@ func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
 	effect_rng = BattleRNGScript.new(seed_value ^ EFFECT_SEED_SALT)
 
 	if run_start:
-		MatchFlowScript.start_match(state, economy)
+		# 透传 abilities 与房主 effect_rng（与 end_turn 同源同种子）：
+		# 开局 / 重赛首回合若有预置分身（如沙盒），auto_move 也走房主三方向随机。
+		MatchFlowScript.start_match(state, economy, abilities, effect_rng)
 		_shop.setup_shop_pool()
 		_shop.refresh_turn_start(state.active_side)
 	_last_merge_seq = int(state.merge_seq)

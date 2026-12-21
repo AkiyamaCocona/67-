@@ -165,7 +165,7 @@ func piece_skill_entries(unit) -> Array:
 		if EnhancementRulesScript.is_action_quota_ability(ability):
 			entries.append(passive_quota_entry(ability, str(enhancement_id), desc))
 			continue
-		# 身外化身（猴哥 3★ 第 4 强化）：主动无 target，5 金 + 行动。
+		# 身外化身（猴哥 3★ 第 4 强化）：主动无 target，1 金 + 行动。
 		# 必须显式分支，否则 main_skill_menu 的兜底会误报「效果还未接入」。
 		if SHENWAI_HELPER.is_shenwai_ability(ability):
 			cost = SHENWAI_HELPER.COST

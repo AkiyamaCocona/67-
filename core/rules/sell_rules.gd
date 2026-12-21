@@ -79,9 +79,9 @@ static func sell_unit(
 	# 身外化身：施法猴哥被出售（unit_id 消失）→ 其名下分身立即消散。
 	ShenwaiRulesScript.dispel_for_caster(state, unit.battle_unit_id, "caster_sell")
 
-	var gold := maxi(0, int(sell_gold))
+	var gold := _piece_sell_gold(piece, sell_gold)
 	player.gold += gold
-	var returned := _return_copies(state, side, piece_id, star)
+	var returned := 0 if _summon_only(piece) else _return_copies(state, side, piece_id, star)
 	return _ok(SOURCE_BOARD, piece_id, star, gold, returned, unit.battle_unit_id, cell, -1)
 
 
@@ -123,9 +123,9 @@ static func sell_bench(
 	if bench_unit_id != "":
 		ShenwaiRulesScript.dispel_for_caster(state, bench_unit_id, "caster_sell")
 
-	var gold := maxi(0, int(sell_gold))
+	var gold := _piece_sell_gold(piece, sell_gold)
 	player.gold += gold
-	var returned := _return_copies(state, side, piece_id, star)
+	var returned := 0 if _summon_only(piece) else _return_copies(state, side, piece_id, star)
 	return _ok(SOURCE_BENCH, piece_id, star, gold, returned, "", Vector2i(-1, -1), bench_index)
 
 
@@ -148,6 +148,21 @@ static func _piece_sellable(piece: Dictionary) -> bool:
 	if typeof(flags) != TYPE_DICTIONARY:
 		return true
 	return bool(flags.get("sellable", true))
+
+
+## 售价数据驱动：棋子可选 sell_gold（>=0），缺省回退调用方传入的 shop_pool.sell_gold。
+static func _piece_sell_gold(piece: Dictionary, fallback: int) -> int:
+	if piece.has("sell_gold"):
+		return maxi(0, int(piece.get("sell_gold", fallback)))
+	return maxi(0, int(fallback))
+
+
+## 召唤物（如身外化身分身）出售不返池。
+static func _summon_only(piece: Dictionary) -> bool:
+	var flags = piece.get("flags", {})
+	if typeof(flags) != TYPE_DICTIONARY:
+		return false
+	return bool((flags as Dictionary).get("summon_only", false))
 
 
 static func _return_copies(state, side: String, piece_id: String, star: int) -> int:

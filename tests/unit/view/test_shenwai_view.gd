@@ -139,12 +139,69 @@ class FakeHost extends RefCounted:
 func _ability() -> Dictionary:
 	return {
 		"id": SHENWAI_ID,
-		"gold_cost": 5,
+		"gold_cost": 1,
 		"action_cost": "action",
 		"effects": [{"type": "shenwai_clones"}],
 		"description_key": "ability.monkey_enhance_shenwaihuashen.desc",
 		"name_key": "ability.monkey_enhance_shenwaihuashen.name",
 	}
+
+
+func _enemy(id: String, cell: Vector2i) -> FakeUnit:
+	var unit := FakeUnit.new()
+	unit.battle_unit_id = id
+	unit.side = "enemy"
+	unit.pos = cell
+	return unit
+
+
+func test_enemy_count_radius_reads_data() -> void:
+	# 兜底半径来自数据 count_radius，不在 UI 硬编码（避免再次漂移）。
+	assert_eq(Helper.COUNT_RADIUS_FALLBACK, 3)
+	assert_eq(Helper.count_radius(), 3, "无能力时读数据叶子默认 count_radius=3")
+	var ability_r3 := _ability()
+	ability_r3["effects"] = [{"type": "shenwai_clones", "count_radius": 3}]
+	assert_eq(Helper.count_radius(ability_r3), 3, "读能力 count_radius=3")
+	var ability_r2 := _ability()
+	ability_r2["effects"] = [{"type": "shenwai_clones", "count_radius": 2}]
+	assert_eq(Helper.count_radius(ability_r2), 2, "读能力 count_radius=2，不被默认值覆盖")
+
+
+func test_infer_detail_counts_radius_three() -> void:
+	# 旧口径 ≤2 只数到 4 枚近敌会误报「不足 5 个」；新口径 ≤3 计入切比雪夫恰为 3 的第 5 枚。
+	var state := FakeState.new()
+	var caster := FakeUnit.new()
+	caster.battle_unit_id = "caster_1"
+	caster.def_id = "monkey_king"
+	caster.shenwai_caster_id = ""
+	caster.pos = Vector2i(3, 3)
+	state.units = [caster]
+	var close_cells := [
+		Vector2i(3, 2), Vector2i(4, 3), Vector2i(3, 4), Vector2i(2, 3),
+	]  # 切比雪夫 ≤2
+	for i in close_cells.size():
+		state.units.append(_enemy("near_%d" % i, close_cells[i]))
+	var far := _enemy("far_1", Vector2i(6, 3))  # 切比雪夫恰为 3
+	state.units.append(far)
+
+	assert_eq(Helper._near_enemy_count(state, caster), 5, "半径 ≤3 计入第 5 枚远敌")
+	# 未知错误码走 _infer_detail：5 敌满足，不再误报「不足 5 个」。
+	var detail := str(Helper.detail("SOME_UNKNOWN_CODE", state, caster))
+	assert_false(detail.contains("不足"), "_infer_detail 半径 3 下不得误报不足，got '%s'" % detail)
+	# 数据覆盖为半径 2：只数 4 枚，兜底阈值仍为 5 → 正确提示不足。
+	var ability_r2 := _ability()
+	ability_r2["effects"] = [{"type": "shenwai_clones", "count_radius": 2}]
+	assert_eq(Helper._near_enemy_count(state, caster, ability_r2), 4, "半径 ≤2 只数 4 枚")
+	state.units.erase(far)
+	assert_eq(Helper.detail("SOME_UNKNOWN_CODE", state, caster), Helper.TEXT_NO_ENEMY,
+		"仅 4 敌（≤2 内）时兜底仍提示不足 5 个")
+	# 委托核心路径未受影响：FakeShenwaiRules 的 check 仍原样返回。
+	var fake_rules := FakeShenwaiRules.new()
+	fake_rules.code = "ERR_CLONES_ALIVE"
+	Helper._rules = fake_rules
+	assert_eq(Helper.check(state, caster, _ability()), "ERR_CLONES_ALIVE",
+		"核心可用时 check 仍委托核心，不落入半径兜底")
+	Helper._rules = null
 
 
 func test_clone_detection_reads_public_field_only() -> void:
@@ -235,11 +292,26 @@ func test_public_cell_shapes() -> void:
 
 func test_detail_texts_match_spec() -> void:
 	assert_eq(Helper.detail(""), Helper.TEXT_READY)
-	assert_eq(Helper.detail("ERR_NOT_ENOUGH_ENEMIES"), "附近敌方棋子不足4个")
+	assert_true(Helper.TEXT_READY.contains("1 金"), "技能栏费用文案为 1 金")
+	assert_eq(Helper.detail("ERR_NOT_ENOUGH_ENEMIES"), "附近敌方棋子不足5个")
 	assert_eq(Helper.detail("ERR_CLONES_EXIST"), "场上已有分身")
 	assert_eq(Helper.detail("ERR_FATIAN_FORM"), "法天象地形态不可释放")
 	assert_eq(Helper.detail("ERR_SUMMONING_SICK"), "召唤失调中")
 	assert_eq(Helper.detail("ERR_ALREADY_USED"), "本回合已施放")
+	# 空格不足失败：走本地化表，不为原始 key / 不空白，且与 toast 同源。
+	var no_cell := str(Helper.detail("ERR_NO_EMPTY_CELL"))
+	assert_eq(no_cell, str(TranslationServer.translate("ui.shenwai.no_summon_cell")))
+	assert_false(no_cell.is_empty())
+	assert_false(no_cell.contains("ui.shenwai"))
+
+
+func test_no_summon_cell_localized_zh_cn() -> void:
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	assert_eq(Helper.no_summon_cell_text(), "空格不足无法召唤")
+	TranslationServer.set_locale("en")
+	assert_eq(Helper.no_summon_cell_text(), "Not enough empty cells to summon")
+	TranslationServer.set_locale(previous_locale)
 
 
 func test_ability_detection_data_driven() -> void:
@@ -272,12 +344,12 @@ func test_skill_entry_three_states_never_unimplemented() -> void:
 	assert_eq(list.size(), 1, "只产生身外化身一行")
 	var entry: Dictionary = list[0]
 	assert_eq(str(entry.get("kind", "")), "shenwai")
-	assert_eq(int(entry.get("cost", 0)), 5)
+	assert_eq(int(entry.get("cost", 0)), 1)
 	assert_false(bool(entry.get("available", true)), "前提不足应灰显")
-	assert_eq(str(entry.get("detail", "")), "附近敌方棋子不足4个")
+	assert_eq(str(entry.get("detail", "")), "附近敌方棋子不足5个")
 	assert_false(str(entry.get("detail", "")).contains("未接入"))
 
-	# 可放：施放 · 5 金。
+	# 可放：施放 · 1 金。
 	fake_rules.code = ""
 	entry = entries.piece_skill_entries(monkey)[0]
 	assert_true(bool(entry.get("available", false)), "前提满足应可放")
@@ -299,6 +371,13 @@ func test_skill_entry_three_states_never_unimplemented() -> void:
 	entry = entries.piece_skill_entries(monkey)[0]
 	assert_false(bool(entry.get("available", true)))
 	assert_eq(str(entry.get("detail", "")), "召唤失调中")
+	# 空格不足（ERR_NO_EMPTY_CELL）：技能栏 detail 与失败 toast 同源，走本地化表。
+	monkey.entered_board_this_turn = false
+	fake_rules.code = "ERR_NO_EMPTY_CELL"
+	entry = entries.piece_skill_entries(monkey)[0]
+	assert_false(bool(entry.get("available", true)))
+	assert_eq(str(entry.get("detail", "")), Helper.no_summon_cell_text())
+	assert_false(str(entry.get("detail", "")).contains("未接入"))
 	Helper._rules = null
 
 
@@ -316,6 +395,11 @@ func test_info_line_for_clone() -> void:
 	assert_true(info.contains("身外化身"), "分身介绍框应注明身外化身")
 	assert_true(info.contains("召唤"), "应注明由谁召唤")
 	assert_true(info.contains("攻 6 / 血 6"), "应显示锁定后面板")
+	# 新口径：不可主动操作 + 三方向随机移动 + 24 格内嘲讽优先自动攻击。
+	assert_true(info.contains("无法被主动操作"), "介绍框应注明不可主动操作")
+	assert_true(info.contains("随机向左前"), "介绍框应注明三方向随机移动")
+	assert_true(info.contains("24 格内"), "介绍框应注明 24 格范围")
+	assert_true(info.contains("嘲讽"), "介绍框应注明嘲讽优先")
 	var normal := FakeUnit.new()
 	normal.shenwai_caster_id = ""
 	assert_eq(PieceInfoBuilder.shenwai_line_for(config, normal, state), "")

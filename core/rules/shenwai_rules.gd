@@ -101,7 +101,8 @@ static func check(state, caster, ability: Dictionary) -> String:
 		return ERR_NOT_ENOUGH_ENEMIES
 	if DataScript.one_batch_per_side(effect) and not clones_of(state, str(caster.side)).is_empty():
 		return ERR_CLONES_ALIVE
-	if DataScript.empty_cells(state, Vector2i(caster.pos), effect).is_empty():
+	var pools := DataScript.summon_pools(state, Vector2i(caster.pos), str(caster.side), effect)
+	if DataScript.summon_count(state, caster, effect, pools) <= 0:
 		return ERR_NO_EMPTY_CELL
 	return ""
 
@@ -126,14 +127,15 @@ static func apply(
 	var clone_def: Dictionary = DataScript.clone_def(pieces, DataScript.clone_def_id(effect))
 	if clone_def.is_empty():
 		return fail(ERR_NO_EFFECT)
-	var candidates := DataScript.empty_cells(state, Vector2i(caster.pos), effect)
-	if candidates.is_empty():
+	var pools := DataScript.summon_pools(state, Vector2i(caster.pos), str(caster.side), effect)
+	var count := DataScript.summon_count(state, caster, effect, pools)
+	if count <= 0:
 		return fail(ERR_NO_EMPTY_CELL)
-	var count := mini(DataScript.max_clones(effect), candidates.size())
-	var chosen := DataScript.sorted_cells(DataScript.pick_cells(candidates, count, rng))
+	var chosen := DataScript.pick_summon_cells(pools, count, rng)
+	var ordered := DataScript.order_entry_seq(chosen, str(caster.side), effect)
 	var infos: Array = []
-	for i in chosen.size():
-		infos.append(DataScript.summon_clone(state, caster, clone_def, effect, chosen[i], i + 1))
+	for i in ordered.size():
+		infos.append(DataScript.summon_clone(state, caster, clone_def, effect, ordered[i], i + 1))
 
 	var player = state.get_player(str(caster.side))
 	player.gold = maxi(0, int(player.gold) - maxi(0, int(ability.get("gold_cost", 0))))
@@ -156,7 +158,7 @@ static func apply(
 
 # --- 己方回合开始：自动前进 ---
 
-static func auto_move(state, side: String, abilities: Dictionary = {}) -> Array:
+static func auto_move(state, side: String, abilities: Dictionary = {}, rng = null) -> Array:
 	var events: Array = []
 	if state == null or state.board == null or state.is_match_over():
 		return events
@@ -165,15 +167,21 @@ static func auto_move(state, side: String, abilities: Dictionary = {}) -> Array:
 	var step := DataScript.forward_step(effect, side)
 	if step == 0:
 		return events
+	var dirs: Array[Vector2i] = [Vector2i(-1, step), Vector2i(0, step), Vector2i(1, step)]
 	for clone in state.units_by_entry(side):
 		if not is_clone(clone) or not clone.is_alive():
 			continue
 		if ImmobilizeRulesScript.blocks(clone, "move"):
 			continue
 		var from := Vector2i(clone.pos)
-		var to := from + Vector2i(0, step)
-		if DataScript.cell_blocked(state, to, blockers):
+		var open: Array[Vector2i] = []
+		for delta in dirs:
+			var to := from + delta
+			if not DataScript.cell_blocked(state, to, blockers):
+				open.append(to)
+		if open.is_empty():
 			continue
+		var to: Vector2i = open[0 if rng == null else int(rng.randi_range(0, open.size() - 1))]
 		state.board.remove_at(from)
 		state.board.place(clone.battle_unit_id, to)
 		clone.pos = to
@@ -221,7 +229,7 @@ static func attack_targets(state, clone, effect: Dictionary) -> Dictionary:
 	if state == null or state.board == null or clone == null:
 		return result
 	var center := Vector2i(clone.pos)
-	for cell in DataScript.square_cells(center, DataScript.count_radius(effect)):
+	for cell in DataScript.square_cells(center, DataScript.attack_radius(effect)):
 		if cell == center or not state.board.is_inside(cell):
 			continue
 		var target = state.find_unit(str(state.board.unit_at(cell)))

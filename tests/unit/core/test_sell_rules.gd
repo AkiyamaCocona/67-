@@ -35,7 +35,17 @@ func _pieces() -> Dictionary:
 		"a1": _piece_def("a1"),
 		"b1": _piece_def("b1"),
 		"token": _piece_def("token"),
+		"clone": _clone_def(),
 	}
+
+
+func _clone_def() -> Dictionary:
+	var def := _piece_def("clone")
+	def["sell_gold"] = 0
+	def["flags"] = {
+		"shop_eligible": false, "sellable": true, "summon_only": true, "copyable": false,
+	}
+	return def
 
 
 func _pool_data() -> Dictionary:
@@ -232,6 +242,36 @@ func test_sell_non_pool_piece_still_gives_gold_but_returns_zero_copies() -> void
 	assert_eq(int(result.get("gold", 0)), 1, "still one gold")
 	assert_eq(int(result.get("returned", 0)), 0, "no pool copies for untracked token")
 	assert_eq(int(player.gold), 31, "gold added")
+
+
+func test_sell_clone_is_zero_gold_and_zero_pool_return() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	_make_unit(state, "player", "clone", 1, Vector2i(1, 7), "p_clone_sell")
+	var result: Dictionary = SellRulesScript.sell_unit(
+		state, "player", "p_clone_sell", _pieces(), 1
+	)
+	assert_true(bool(result.get("ok", false)), "clone can be sold")
+	assert_eq(int(result.get("gold", 0)), 0, "clone sells for 0 gold (piece data)")
+	assert_eq(int(result.get("returned", 0)), 0, "summon-only piece returns 0 copies")
+	assert_eq(int(player.gold), 30, "no gold added")
+	assert_eq(player.get_unit("p_clone_sell"), null, "clone removed")
+
+
+func test_piece_sell_gold_overrides_fallback() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	var pieces := _pieces()
+	var def: Dictionary = pieces["a1"]
+	def["sell_gold"] = 2
+	pieces["a1"] = def
+	_make_unit(state, "player", "a1", 1, Vector2i(1, 7), "p_a1_priced")
+	var result: Dictionary = SellRulesScript.sell_unit(
+		state, "player", "p_a1_priced", pieces, 1
+	)
+	assert_true(bool(result.get("ok", false)), "sale ok")
+	assert_eq(int(result.get("gold", 0)), 2, "piece sell_gold overrides fallback 1")
+	assert_eq(int(player.gold), 32, "two gold added")
 
 
 func test_sell_acted_unit_is_allowed_and_does_not_end_match() -> void:

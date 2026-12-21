@@ -152,7 +152,7 @@ static func shenwai_line_for(config, unit, state = null) -> String:
 			var data: Dictionary = config.get_hero(str(caster.def_id)) \
 				if bool(caster.get("is_hero")) else config.get_piece(str(caster.def_id))
 			caster_name = TEXT.localized_name(data, str(caster.def_id))
-	return "身外化身 · 由 %s 召唤 · 攻 %d / 血 %d" % [
+	return "身外化身 · 由 %s 召唤 · 攻 %d / 血 %d · 无法被主动操作；回合开始随机向左前／正前／右前移动一格（三方向均被挡则不动）；回合结束在周围 24 格内随机攻击一名敌方棋子（有嘲讽则只能打嘲讽）" % [
 		caster_name, int(unit.atk), int(unit.max_hp)
 	]
 

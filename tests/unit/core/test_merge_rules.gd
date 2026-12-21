@@ -37,6 +37,12 @@ func _pieces() -> Dictionary:
 		"ink_blade": _piece_def("ink_blade"),
 		"jade_spirit": _piece_def("jade_spirit", 2),
 		"monkey_king": _piece_def("monkey_king", 1, 3, ["first_strike"]),
+		"monkey_king_clone": {
+			"id": "monkey_king_clone", "rarity": 1, "cost": 0, "is_hero": false,
+			"abilities": [],
+			"flags": {"shop_eligible": false, "sellable": true, "summon_only": true},
+			"stats": {"hp": 1, "atk": 1, "mov": 1, "rng": 1},
+		},
 	}
 
 
@@ -109,6 +115,20 @@ func _make_unit(state, piece_id: String, star: int, cell: Vector2i, bonuses := {
 	player.add_unit(unit)
 	assert_true(state.board.place(unit_id, cell), "place test unit")
 	return unit
+
+
+func test_summon_only_clone_never_merges() -> void:
+	var state = _state()
+	# 造三枚同名同星分身，显式守卫必须拒绝三合（summon_only）。
+	for i in range(3):
+		_make_unit(state, "monkey_king_clone", 1, Vector2i(i, 6))
+	var result := MergeRulesScript.try_merge(
+		state, "player", "monkey_king_clone", 1, _pieces()
+	)
+	assert_false(bool(result.get("ok", false)), "summon-only clone merge rejected")
+	assert_eq(str(result.get("error_code", "")), MergeRulesScript.ERR_UNKNOWN_PIECE,
+		"summon_only guard rejects")
+	assert_eq((result.get("merges", []) as Array).size(), 0, "no merge produced")
 
 
 func test_three_one_star_merge_to_two_star_on_bench() -> void:

@@ -219,8 +219,9 @@ func sell_board_unit(unit_id: String) -> void:
 			_m._show_toast("现 在 不 能 出 售")
 			_m._sync_all()
 			return
-		play_sell_fx(center, radius, 1)
-		_m._show_toast("出 售 成 功 · +1 金")
+		var gold := online_sell_gold(unit_id)
+		play_sell_fx(center, radius, gold)
+		_m._show_toast(sell_success_text(gold))
 		_m._sync_all()
 		return
 
@@ -268,13 +269,30 @@ func sell_bench_piece(bench_index: int) -> void:
 	_m._sync_all()
 
 
+## 出售金币数：本地出售以核心结果为准；联机房主权威，客机只读公开字段识别 0 金分身。
+func online_sell_gold(unit_id: String) -> int:
+	var state = _m._current_match_state()
+	if state != null:
+		var unit = state.find_unit(unit_id)
+		if unit != null and str(unit.get("shenwai_caster_id", "")) != "":
+			return 0
+	return 1
+
+
+## 售出提示文案：0 金不写「+0 金」（分身出售）。
+func sell_success_text(gold: int) -> String:
+	return "出 售 成 功" if gold <= 0 else "出 售 成 功 · +%d 金" % gold
+
+
 func play_sell_fx(center: Vector2, radius: float, gold: int) -> void:
 	if is_instance_valid(_m._sell_shovel):
-		_m._sell_shovel.play_sell_burst(center, radius, "+%d 金" % gold)
+		# 0 金分身只播朱砂爆闪，不飘「+0 金」数字。
+		var text := "" if gold <= 0 else "+%d 金" % gold
+		_m._sell_shovel.play_sell_burst(center, radius, text)
 
 
 func show_sell_result(gold: int, returned: int) -> void:
-	var text := "出 售 成 功 · +%d 金" % gold
+	var text := sell_success_text(gold)
 	if returned > 0:
 		text += " · 返 还 %d 份" % returned
 	_m._show_toast(text)

@@ -7,6 +7,7 @@
   "class": "warrior",
   "rarity": 1,
   "cost": 0,
+  "sell_gold": 0,
   "stats": {
     "hp": 1,
     "atk": 1,
@@ -34,7 +35,7 @@
     "unique": false,
     "copyable": false,
     "shop_eligible": false,
-    "sellable": false,
+    "sellable": true,
     "benchable": false,
     "summon_only": true
   }

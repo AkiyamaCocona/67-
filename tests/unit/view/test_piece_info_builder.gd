@@ -289,4 +289,9 @@ func test_shenwai_line_uses_localized_caster_name_without_hardcode() -> void:
 	assert_true(line.contains("由 猴哥 召唤"),
 		"shenwai_line must show localized caster name 猴哥, got '%s'" % line)
 	assert_true(line.contains("攻 6 / 血 6"), "shenwai_line shows locked panel stats")
+	# 新口径：不可主动操作 / 三方向随机移动 / 24 格内嘲讽优先自动攻击。
+	assert_true(line.contains("无法被主动操作"), "shenwai_line notes no active control")
+	assert_true(line.contains("随机向左前／正前／右前"), "shenwai_line notes three-way random move")
+	assert_true(line.contains("24 格内"), "shenwai_line notes 24-cell attack range")
+	assert_true(line.contains("有嘲讽则只能打嘲讽"), "shenwai_line notes taunt priority")
 	TranslationServer.set_locale(previous_locale)

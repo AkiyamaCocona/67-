@@ -3,14 +3,17 @@ extends Node
 ## 局域网身外化身（猴哥 3★ 第 4 强化，format 28）双进程协议验收：
 ##   godot --headless --path . res://tests/net/lan_shenwai_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_shenwai_pair.tscn -- --role=client --delay=1.0
-## 期望（decisions/0042 §8 / §10.2）：
+## 期望（decisions/0042 §8 / §10.2；用户已拍板的新口径）：
 ##   1) 无新命令（复用 use_enhancement {caster, enhancement}，无 target）；房主权威执行 +
-##      4 分身进 units[]，顶层公开 shenwai_seq / shenwai_events[]（summon/move/attack/dispel）；
+##      1 金 + 行动，48 格（切比雪夫 ≤3）内 ≥5 敌，前方 2×5 + 左右 2 格共 14 格落点
+##      （优先前方带）、至多 4 分身、entry_seq 前→后；分身进 units[]，
+##      顶层公开 shenwai_seq / shenwai_events[]（summon/move/attack/dispel）；
 ##   2) 客机快照见 format 28 公开字段：units[].shenwai_caster_id / shenwai_born_turn，
 ##      shenwai_events[].cell 全是 {col,row}（随机格双方一致，无新隐藏信息）；
 ##   3) shenwai_events 是**本局全量累积数组**、seq == 长度：一次 end_turn 同时产生
-##      回合结束自动攻击（player 分身）+ 回合开始自动前进（固定落点的 enemy 分身），
-##      房主累积顺序 attack→move；客机按一次 seq 跳变只回放新切片，不重播历史 summon，
+##      回合结束自动攻击（player 分身，24 格随机 + 嘲讽优先）+ 回合开始自动前进
+##      （enemy 分身左前/正前/右前三方向随机），房主累积顺序 attack→move；
+##      客机按一次 seq 跳变只回放新切片，不重播历史 summon，
 ##      不本地掷骰 / 不预测 / 不回滚（core 新增事件契约，客机切片回放）；
 ##   4) 客机（enemy 方）伪造 use_enhancement（冒充 player 施法者 + 伪造 gold / shenwai 字段）
 ##      与 move_unit（玩家分身）被房主拒绝并回权威快照，不扣金 / 不新增事件 / 不改分身；
@@ -29,11 +32,14 @@ const SHENWAI_ID := "monkey_enhance_shenwaihuashen"
 const CASTER_ID := "player_shenwai_caster"
 const CENTER := Vector2i(3, 5)
 const INITIAL_GOLD := 100
-## 敌方 4 枚棋子均在施法者 5×5（切比雪夫 ≤2）内，但不在召唤 8 格外圈内。
+## 敌方 5 枚棋子均在施法者 48 格（切比雪夫 ≤3）内，满足「≥5 敌」新前提；
+## 全在前方 row=3（施法者 row=5，player step=-1，前方两行 row=4/3）遮蔽该行，
+## 使召唤只从前方 row=4 的 5 个空格取（足够 4 分身），不在左右补位格上。
 const ENEMY_CELLS := [
-	Vector2i(1, 3), Vector2i(2, 3), Vector2i(4, 3), Vector2i(5, 3)
+	Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)
 ]
-## 敌方分身固定落点：前进方向 row+1，(1,7)/(5,7) 恒为空，必产 move 事件（消除 RNG flaky）。
+## 敌方分身起点 (1,6)/(5,6)：其左前/正前/右前（row+1，col−1/0/+1）三格恒空，
+## 无论房主 effect_rng 掷到哪方向都必产 move 事件；断言「三方向之一」而非固定 row+1。
 const ENEMY_CASTER_ID := "enemy_shenwai_caster"
 const ENEMY_CLONE_CELLS := [Vector2i(1, 6), Vector2i(5, 6)]
 
@@ -157,25 +163,38 @@ func _host_tick(state, delta: float) -> void:
 			_ok(state, "host")
 
 
-## 单次 end_turn 后：累积数组里必须同时有 attack 与 move，且 attack 全部排在 move 之前。
+## 单次 end_turn 后：累积数组里必须同时有 attack 与 move，且 attack 全部排在 move 之前；
+## 每条 move 的 from→to 必须是左前/正前/右前三方向之一（不写死单一方向）。
 func _check_host_combat(state) -> bool:
 	var events := SnapshotFormatScript.shenwai_events_of(state)
 	var first_attack := -1
 	var first_move := -1
+	var moves_summary := ""
 	for i in events.size():
 		var event: Dictionary = events[i]
 		var event_type := str(event.get("type", ""))
 		if event_type == "shenwai_attack" and first_attack < 0:
 			first_attack = i
-		elif event_type == "shenwai_move" and first_move < 0:
-			first_move = i
+		elif event_type == "shenwai_move":
+			if first_move < 0:
+				first_move = i
+			var from := _public_to_cell(event.get("from", null))
+			var to := _public_to_cell(event.get("to", null))
+			var clone = state.find_unit(str(event.get("clone_id", "")))
+			var side := str(clone.side) if clone != null else "enemy"
+			if not _legal_three_dir_move(from, to, side):
+				_fail("shenwai_move must be one of three forward dirs: %s -> %s" % [
+					str(from), str(to)
+				])
+				return false
+			moves_summary += "%s->%s " % [str(from), str(to)]
 	if first_attack < 0 or first_move < 0 or first_attack > first_move:
 		_fail("single end_turn must append attack then move (attack=%d move=%d seq=%d)" % [
 			first_attack, first_move, SnapshotFormatScript.shenwai_seq_of(state)
 		])
 		return false
-	print("LAN_SHENWAI_HOST_COMBAT seq=%d attack@%d move@%d" % [
-		SnapshotFormatScript.shenwai_seq_of(state), first_attack, first_move
+	print("LAN_SHENWAI_HOST_COMBAT seq=%d attack@%d move@%d moves=[%s]" % [
+		SnapshotFormatScript.shenwai_seq_of(state), first_attack, first_move, moves_summary
 	])
 	return true
 
@@ -188,12 +207,13 @@ func _host_check_and_cast(state) -> void:
 		_fail("host caster missing")
 		return
 
-	# 正常释放：5 金 + 行动、8 格内召唤至多 4 分身；随机格只用房主 effect_rng。
+	# 正常释放：1 金 + 行动、48 格内 ≥5 敌、前方 2×5 + 左右 2 格共 14 格落点
+	# 至多 4 分身，entry_seq 前→后；随机格只用房主 effect_rng。
 	if not _flow.request_use_enhancement(CASTER_ID, SHENWAI_ID):
 		_fail("host request_use_enhancement failed")
 		return
-	if int(player.gold) != gold_before - 5:
-		_fail("cast should cost 5 gold, got %d" % int(player.gold))
+	if int(player.gold) != gold_before - 1:
+		_fail("cast should cost 1 gold, got %d" % int(player.gold))
 		return
 	if SnapshotFormatScript.shenwai_seq_of(state) != 1 or SnapshotFormatScript.shenwai_events_of(state).is_empty() \
 		or str((state.shenwai_events[0] as Dictionary).get("type", "")) != "shenwai_summon":
@@ -201,12 +221,14 @@ func _host_check_and_cast(state) -> void:
 		return
 	var summon: Dictionary = SnapshotFormatScript.shenwai_events_of(state)[0]
 	if int(summon.get("count", 0)) != 4 or (summon.get("clones", []) as Array).size() != 4:
-		_fail("host should summon 4 clones (8 empty ring cells)")
+		_fail("host should summon 4 clones (front-band has 5 open cells)")
 		return
 	var ids := _clone_ids(state, "player")
 	if ids.size() != 4:
 		_fail("host units[] should carry 4 player clones, got %d" % ids.size())
 		return
+	var prev_entry_seq := -1
+	var prev_cell := Vector2i(-2, -2)
 	for raw in summon.get("clones", []):
 		var info: Dictionary = raw
 		var clone = state.find_unit(str(info.get("unit_id", "")))
@@ -219,10 +241,22 @@ func _host_check_and_cast(state) -> void:
 			_fail("summon clone cell must be public {col,row}")
 			return
 		var cell_vec := Vector2i(int((cell as Dictionary).get("col", -1)), int((cell as Dictionary).get("row", -1)))
-		if absi(cell_vec.x - CENTER.x) > 1 or absi(cell_vec.y - CENTER.y) > 1 \
-			or cell_vec == CENTER:
-			_fail("clone cell must be in 8-ring around caster: %s" % str(cell_vec))
+		if not _is_summon_cell(cell_vec, "player"):
+			_fail("clone cell must be in front-band/side summon cells: %s" % str(cell_vec))
 			return
+		# entry_seq 前→后：玩家前方 row 更小，事件 clones[] 按 row 升序 / 同行 col 升序，
+		# 对应 entry_seq 严格递增（房主确定性分配，客机只读公开字段）。
+		if int(clone.entry_seq) <= prev_entry_seq:
+			_fail("clone entry_seq must increase front-to-back: %d after %d" % [
+				int(clone.entry_seq), prev_entry_seq
+			])
+			return
+		if prev_cell != Vector2i(-2, -2) \
+			and (cell_vec.y < prev_cell.y or (cell_vec.y == prev_cell.y and cell_vec.x < prev_cell.x)):
+			_fail("summon clones[] must be ordered front-to-back (row asc, col asc)")
+			return
+		prev_entry_seq = int(clone.entry_seq)
+		prev_cell = cell_vec
 	_host_seq_at_cast = SnapshotFormatScript.shenwai_seq_of(state)
 	_broadcast()
 	print("LAN_SHENWAI_HOST_CAST seq=%d count=4 gold=%d" % [
@@ -281,7 +315,7 @@ func _add_units(state) -> void:
 		_fail("host could not place enemy caster")
 		return
 
-	# 固定落点敌方分身：前进方向 row+1 到 (1,7)/(5,7)，恒空 → 必产 move 事件。
+	# 敌方分身起点：左前/正前/右前三方向（row+1，col−1/0/+1）恒空，必产 move 事件。
 	for i in ENEMY_CLONE_CELLS.size():
 		var clone_id := "enemy_clone_%d" % i
 		var clone_cell: Vector2i = ENEMY_CLONE_CELLS[i]
@@ -308,6 +342,34 @@ func _add_units(state) -> void:
 func _broadcast() -> void:
 	_flow._broadcast_snapshot()
 	_flow._refresh()
+
+
+## 新召唤几何：前方 2 行 × 5 列（施法者沿 step 方向）+ 施法者同行左右各 2 格，不含中心。
+## 与 data/abilities/monkey_enhance_shenwaihuashen.json 的 front_band 参数一致。
+static func _is_summon_cell(cell: Vector2i, side: String) -> bool:
+	var step := -1 if side == "player" else 1
+	for dr in range(1, 3):
+		if cell.y == CENTER.y + step * dr and absi(cell.x - CENTER.x) <= 2:
+			return true
+	if cell.y == CENTER.y:
+		var dx := absi(cell.x - CENTER.x)
+		return dx >= 1 and dx <= 2
+	return false
+
+
+## 自动前进：左前 / 正前 / 右前三者之一（forward_step ±1，col 偏移 −1/0/+1），恰好一格。
+static func _legal_three_dir_move(from: Vector2i, to: Vector2i, side: String) -> bool:
+	var step := -1 if side == "player" else 1
+	if to == from or to.y != from.y + step:
+		return false
+	return absi(to.x - from.x) <= 1
+
+
+static func _public_to_cell(raw) -> Vector2i:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return Vector2i(-1, -1)
+	var info: Dictionary = raw
+	return Vector2i(int(info.get("col", -1)), int(info.get("row", -1)))
 
 
 func _clone_ids(state, side := "") -> Array:
@@ -393,10 +455,12 @@ func _client_tick(state, delta: float) -> void:
 		for raw in summon.get("clones", []):
 			var info: Dictionary = raw
 			var cell: Dictionary = info.get("cell", {})
+			var cell_vec := Vector2i(int(cell.get("col", -1)), int(cell.get("row", -1)))
+			if not _is_summon_cell(cell_vec, "player"):
+				_fail("client clone cell outside new summon geometry: %s" % str(cell_vec))
+				return
 			var clone = state.find_unit(str(info.get("unit_id", "")))
-			if clone == null or clone.pos != Vector2i(
-				int(cell.get("col", -1)), int(cell.get("row", -1))
-			):
+			if clone == null or clone.pos != cell_vec:
 				_fail("client clone cell mismatch with public event")
 				return
 		_client_seq_at_cast = SnapshotFormatScript.shenwai_seq_of(state)
@@ -469,6 +533,18 @@ func _client_tick(state, delta: float) -> void:
 			or typeof(attack.get("target_died")) != TYPE_BOOL:
 			_fail("shenwai_attack event shape mismatch: %s" % str(attack))
 			return
+		# 三方向移动：客机只读公开 from/to，逐条校验为合法一步（不本地掷骰 / 不预测）。
+		for raw in _shenwai_spy.events:
+			var event: Dictionary = raw
+			if str(event.get("type", "")) != "shenwai_move":
+				continue
+			var from := _public_to_cell(event.get("from", null))
+			var to := _public_to_cell(event.get("to", null))
+			var clone = state.find_unit(str(event.get("clone_id", "")))
+			var side := str(clone.side) if clone != null else "enemy"
+			if not _legal_three_dir_move(from, to, side):
+				_fail("client saw illegal shenwai_move: %s -> %s" % [str(from), str(to)])
+				return
 		print("LAN_SHENWAI_CLIENT_SAW_COMBAT seq=%d dispatch=%d attack@%d move@%d" % [
 			SnapshotFormatScript.shenwai_seq_of(state), _shenwai_spy.events.size(),
 			first_attack, first_move

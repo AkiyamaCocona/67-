@@ -55,11 +55,12 @@ func _monkey_def(atk := 5, hp := 9) -> Dictionary:
 func _clone_def() -> Dictionary:
 	return {
 		"id": "monkey_king_clone", "is_hero": false, "rarity": 1, "cost": 0,
+		"sell_gold": 0,
 		"attack_pattern": "any", "move_pattern": "orthogonal",
 		"tags": [], "traits": [], "abilities": [],
 		"stats": {"hp": 1, "atk": 1, "mov": 1, "rng": 2},
 		"flags": {
-			"shop_eligible": false, "sellable": false, "benchable": false,
+			"shop_eligible": false, "sellable": true, "benchable": false,
 			"summon_only": true, "copyable": false,
 		},
 	}
@@ -70,7 +71,7 @@ func _blade_def() -> Dictionary:
 		"id": "ink_blade", "is_hero": false, "rarity": 1, "cost": 3,
 		"attack_pattern": "any", "move_pattern": "orthogonal",
 		"abilities": ["basic_attack"],
-		"stats": {"hp": 10, "atk": 2, "mov": 2, "rng": 1},
+		"stats": {"hp": 100, "atk": 2, "mov": 2, "rng": 1},
 		"flags": {"shop_eligible": true, "sellable": true, "benchable": true},
 	}
 
@@ -87,15 +88,22 @@ func _ability() -> Dictionary:
 	return {
 		"id": ENHANCEMENT_ID,
 		"type": "enhancement",
-		"gold_cost": 5,
+		"gold_cost": 1,
 		"action_cost": "action",
 		"target": {"selector": "self"},
 		"effects": [{
 			"type": "shenwai_clones",
 			"clone_def_id": "monkey_king_clone",
-			"enemy_threshold": 4,
-			"count_radius": 2,
-			"summon_radius": 1,
+			"enemy_threshold": 5,
+			"count_radius": 3,
+			"attack_radius": 2,
+			"summon_shape": "front_band",
+			"summon_rows": 2,
+			"summon_half_width": 2,
+			"summon_side_cols": 2,
+			"summon_blocked_by": [
+				"bounds", "occupied", "ground_treasure", "protection_shield", "fatian_footprint"
+			],
 			"max_clones": 4,
 			"hp_divisor": 2,
 			"atk_divisor": 2,
@@ -103,6 +111,8 @@ func _ability() -> Dictionary:
 			"once_per_turn": true,
 			"one_batch_per_side": true,
 			"forbid_fatian": true,
+			"respect_board_cap": true,
+			"entry_seq_order": "front_to_back",
 			"forward_step_by_side": {"player": -1, "enemy": 1},
 			"move_blocked_by": ["bounds", "occupied", "ground_treasure", "protection_shield"],
 			"honor_taunt": true,
@@ -158,16 +168,33 @@ func _monkey(state, pos := Vector2i(3, 6), side := "player", unit_id := "p_monke
 	return unit
 
 
-func _enemies(state, count := 4, side := "enemy") -> Array:
-	# 全部落在猴哥 (3,6) 的 5×5 内、8 格外圈之外。
+func _enemies(state, count := 5, side := "enemy") -> Array:
+	# 全部落在猴哥 (3,6) 的 7×7 内（切比雪夫<=3）。
 	var cells := [
 		Vector2i(1, 5), Vector2i(3, 4), Vector2i(5, 5),
 		Vector2i(1, 6), Vector2i(5, 6), Vector2i(1, 7),
+		Vector2i(3, 7), Vector2i(5, 7), Vector2i(3, 5), Vector2i(2, 4),
 	]
 	var result: Array = []
 	for i in range(mini(count, cells.size())):
 		result.append(_add_unit(state, side, "e_blade_%d" % i, _blade_def(), cells[i]))
 	return result
+
+
+## 14 格召唤几何（player 前两行 2×5 + 自身左右 4）纯坐标计算，含越界裁剪。
+func _geometry_cells(center: Vector2i, side: String) -> Array[Vector2i]:
+	var step := -1 if side == "player" else 1
+	var out: Array[Vector2i] = []
+	for dr in range(1, 3):
+		for dc in range(-2, 3):
+			var c := Vector2i(center.x + dc, center.y + step * dr)
+			if c.x >= 0 and c.x < 8 and c.y >= 0 and c.y < 8:
+				out.append(c)
+	for dc in [-2, -1, 1, 2]:
+		var c := Vector2i(center.x + dc, center.y)
+		if c.x >= 0 and c.x < 8 and c.y >= 0 and c.y < 8:
+			out.append(c)
+	return out
 
 
 func _cast(state, monkey, rng = null) -> Dictionary:
@@ -183,11 +210,19 @@ func test_data_leaf_reads_effect_and_halving() -> void:
 	assert_true(DataScript.is_shenwai_ability(ability), "shenwai effect present")
 	assert_true(ShenwaiRulesScript.is_shenwai_ability(ability), "rules delegates data leaf")
 	var effect := DataScript.clone_effect(ability)
-	assert_eq(DataScript.enemy_threshold(effect), 4, "threshold 4")
-	assert_eq(DataScript.count_radius(effect), 2, "count radius 2 -> 5x5/25")
-	assert_eq(DataScript.summon_radius(effect), 1, "summon radius 1 -> 8 cells")
+	assert_eq(DataScript.enemy_threshold(effect), 5, "threshold 5")
+	assert_eq(DataScript.count_radius(effect), 3, "count radius 3 -> 7x7/49 (48 excl self)")
+	assert_eq(DataScript.attack_radius(effect), 2, "attack radius 2 -> 5x5/25 (24 excl self)")
+	assert_eq(DataScript.summon_shape(effect), "front_band", "front-band summon shape")
+	assert_eq(DataScript.summon_rows(effect), 2, "two forward rows")
+	assert_eq(DataScript.summon_half_width(effect), 2, "half width 2 -> 5 cols")
+	assert_eq(DataScript.summon_side_cols(effect), 2, "two side cols each way")
+	assert_true(DataScript.respect_board_cap(effect), "clones respect board cap")
+	assert_eq(DataScript.entry_seq_order(effect), "front_to_back", "front-to-back entry seq")
 	assert_eq(DataScript.max_clones(effect), 4, "at most four clones")
+	assert_eq(DataScript.square_cells(Vector2i.ZERO, 3).size(), 49, "49 cells")
 	assert_eq(DataScript.square_cells(Vector2i.ZERO, 2).size(), 25, "25 cells")
+	assert_eq(int(ability.get("gold_cost", 0)), 1, "one gold")
 	assert_eq(DataScript.ring_cells(Vector2i.ZERO, 1).size(), 8, "8 ring cells")
 	assert_eq(DataScript.halve(5, effect, "atk_divisor"), 3, "ceil(5/2)=3")
 	assert_eq(DataScript.halve(9, effect, "hp_divisor"), 5, "ceil(9/2)=5")
@@ -200,7 +235,7 @@ func test_data_leaf_reads_effect_and_halving() -> void:
 func test_auto_target_radius_centers_on_clone() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	var result := _cast(state, monkey)
 	assert_true(bool(result.get("ok", false)), "cast ok")
 	var clone: Dictionary = (state.shenwai_events[0] as Dictionary)["clones"][0]
@@ -215,14 +250,14 @@ func test_auto_target_radius_centers_on_clone() -> void:
 # 释放成本 / 前提失败路径
 # ---------------------------------------------------------------------------
 
-func test_cast_summons_four_clones_and_spends_five_gold() -> void:
+func test_cast_summons_four_clones_and_spends_one_gold() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	var gold_before := int(state.get_player("player").gold)
 	var result := _cast(state, monkey)
 	assert_true(bool(result.get("ok", false)), "cast ok")
-	assert_eq(int(state.get_player("player").gold), gold_before - 5, "5 gold deducted")
+	assert_eq(int(state.get_player("player").gold), gold_before - 1, "1 gold deducted")
 	assert_true(monkey.has_acted_this_turn, "caster acted")
 	assert_true(monkey.action_skill_used_this_turn, "action skill used")
 	assert_false(monkey.moved_this_turn, "not a move")
@@ -252,8 +287,9 @@ func test_cast_summons_four_clones_and_spends_five_gold() -> void:
 		assert_false(bool(clone.copyable), "clones cannot be copied")
 		assert_false(clone.has_protection_shield(), "no shield")
 		assert_false(clone.is_stealthed(), "no stealth")
-		var delta: Vector2i = clone.pos - monkey.pos
-		assert_eq(maxi(absi(delta.x), absi(delta.y)), 1, "landed on 8-ring")
+		assert_true(_geometry_cells(monkey.pos, "player").has(clone.pos), "landed in 14-cell band")
+		assert_true(clone.pos.y in [4, 5] and clone.pos.x >= 1 and clone.pos.x <= 5,
+			"front-band priority: clone in forward 2x5")
 		assert_false(seen.has(str(clone.pos)), "distinct cells")
 		seen[str(clone.pos)] = true
 
@@ -261,7 +297,7 @@ func test_cast_summons_four_clones_and_spends_five_gold() -> void:
 func test_cast_rejects_bad_preconditions_without_spending() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	var gold_before := int(state.get_player("player").gold)
 
 	# 未拥有强化。
@@ -280,20 +316,20 @@ func test_cast_rejects_bad_preconditions_without_spending() -> void:
 		ShenwaiRulesScript.ERR_FATIAN_ACTIVE, "fatian active")
 	monkey.fatian_active = false
 	# 金币不足。
-	state.get_player("player").gold = 4
+	state.get_player("player").gold = 0
 	assert_eq(_cast(state, monkey).get("error_code", ""),
 		ShenwaiRulesScript.ERR_NOT_ENOUGH_GOLD, "not enough gold")
 	state.get_player("player").gold = gold_before
 	# 非当前回合方。
 	assert_eq(_cast(state, state.get_hero("enemy")).get("error_code", ""),
 		ShenwaiRulesScript.ERR_NO_CASTER, "hero / wrong side")
-	# 敌方不足 4。
-	state.get_player("enemy").remove_unit("e_blade_3")
-	state.board.remove_at(Vector2i(1, 6))
+	# 敌方不足 5（移除第 5 枚）。
+	state.get_player("enemy").remove_unit("e_blade_4")
+	state.board.remove_at(Vector2i(5, 6))
 	assert_eq(_cast(state, monkey).get("error_code", ""),
 		ShenwaiRulesScript.ERR_NOT_ENOUGH_ENEMIES, "not enough enemies")
 	# 恢复敌人后成功一次，再试「已有分身」。
-	var restored = _add_unit(state, "enemy", "e_blade_3", _blade_def(), Vector2i(1, 6))
+	var restored = _add_unit(state, "enemy", "e_blade_4", _blade_def(), Vector2i(5, 6))
 	restored.set_enhancements([])
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "restored cast succeeds")
 	monkey.has_acted_this_turn = false
@@ -301,44 +337,42 @@ func test_cast_rejects_bad_preconditions_without_spending() -> void:
 	state.shenwai_cast_turn["player"] = 0
 	assert_eq(_cast(state, monkey).get("error_code", ""),
 		ShenwaiRulesScript.ERR_CLONES_ALIVE, "friendly clones already alive")
-	assert_eq(int(state.get_player("player").gold), gold_before - 5, "no extra gold spent")
+	assert_eq(int(state.get_player("player").gold), gold_before - 1, "no extra gold spent")
 
 
-func test_cast_fails_when_all_eight_cells_are_full() -> void:
+func test_cast_fails_when_all_summon_cells_are_full() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
-	var ring := [
-		Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5),
-		Vector2i(2, 6), Vector2i(4, 6),
-		Vector2i(2, 7), Vector2i(3, 7), Vector2i(4, 7),
-	]
-	for i in range(ring.size()):
-		_add_unit(state, "player", "p_filler_%d" % i, _blade_def(), ring[i])
-	assert_eq(_cast(state, monkey).get("error_code", ""),
-		ShenwaiRulesScript.ERR_NO_EMPTY_CELL, "no empty ring cell")
+	var cells := _geometry_cells(monkey.pos, "player")
+	assert_eq(cells.size(), 14, "14-cell forward band")
+	for i in range(cells.size()):
+		_add_unit(state, "enemy", "e_fill_%d" % i, _blade_def(), cells[i])
+	var gold_before := int(state.get_player("player").gold)
+	var result := _cast(state, monkey)
+	assert_eq(result.get("error_code", ""), ShenwaiRulesScript.ERR_NO_EMPTY_CELL,
+		"no free summon cell")
+	assert_eq(int(state.get_player("player").gold), gold_before, "no gold spent on failure")
+	assert_false(monkey.action_skill_used_this_turn, "no action spent on failure")
 
 
-func test_fewer_empty_cells_summon_fewer_but_still_cost_five() -> void:
+func test_fewer_empty_cells_summon_fewer_but_still_cost_one() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
-	_add_unit(state, "player", "p_blocker_a", _blade_def(), Vector2i(2, 5))
-	_add_unit(state, "player", "p_blocker_b", _blade_def(), Vector2i(3, 5))
-	_add_unit(state, "player", "p_blocker_c", _blade_def(), Vector2i(4, 5))
-	_add_unit(state, "player", "p_blocker_d", _blade_def(), Vector2i(2, 6))
-	_add_unit(state, "player", "p_blocker_e", _blade_def(), Vector2i(4, 6))
+	var cells := _geometry_cells(monkey.pos, "player")
+	# 敌方占 11 格，留 3 格；敌人不占己方 cap。
+	for i in range(11):
+		_add_unit(state, "enemy", "e_blocker_%d" % i, _blade_def(), cells[i])
 	var gold_before := int(state.get_player("player").gold)
 	var result := _cast(state, monkey)
 	assert_true(bool(result.get("ok", false)), "cast ok with three free cells")
 	assert_eq(int(result.get("count", 0)), 3, "three clones")
-	assert_eq(int(state.get_player("player").gold), gold_before - 5, "still full 5 gold")
+	assert_eq(int(state.get_player("player").gold), gold_before - 1, "still full 1 gold")
 
 
 func test_cast_once_per_own_turn() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "first cast ok")
 	monkey.has_acted_this_turn = false
 	monkey.action_skill_used_this_turn = false
@@ -364,7 +398,7 @@ func test_rng_determinism() -> void:
 	for seed in [7, 7, 99]:
 		var state = _state()
 		var monkey = _monkey(state)
-		_enemies(state, 4)
+		_enemies(state, 5)
 		var rng = BattleRNGScript.new(seed)
 		var result := _cast(state, monkey, rng)
 		assert_true(bool(result.get("ok", false)), "cast ok seed %d" % seed)
@@ -385,32 +419,39 @@ func test_rng_determinism() -> void:
 func test_auto_move_advances_toward_opponent_and_is_blocked() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 手动触发己方回合开始的自动前进（clear 上一批事件以免干扰断言）。
 	state.shenwai_events = []
-	var moved := ShenwaiRulesScript.auto_move(state, "player", _abilities())
-	# 落点 (3,7) 的分身前方是猴哥所在格，会被挡住；其余正常前进。
+	var moved := ShenwaiRulesScript.auto_move(
+		state, "player", _abilities(), BattleRNGScript.new(7)
+	)
 	assert_true(moved.size() >= 3, "most clones advance")
 	for event in moved:
 		var to: Vector2i = DataScript.public_to_cell(event["to"])
 		var from: Vector2i = DataScript.public_to_cell(event["from"])
-		assert_eq(to, from + Vector2i(0, -1), "player clone advances one row up")
+		assert_eq(to.y, from.y - 1, "player clone advances one row up")
+		assert_true(absi(to.x - from.x) <= 1, "left/front/right diagonal choice")
 		assert_eq(state.board.unit_at(to), str(event["clone_id"]), "clone occupies new cell")
-	# 再触发一次：前方被占则不动、不产事件。
+	# 三方向全挡才不动。
 	state.shenwai_events = []
 	var first_id := str((moved[0] as Dictionary)["clone_id"])
 	var clone0 = state.find_unit(first_id)
-	var ahead: Vector2i = clone0.pos + Vector2i(0, -1)
-	_add_unit(state, "enemy", "e_blocker", _blade_def(), ahead)
-	var move2 := ShenwaiRulesScript.auto_move(state, "player", _abilities())
-	assert_true(_event_for(move2, first_id).is_empty(), "blocked clone does not move")
+	var from0: Vector2i = clone0.pos
+	for dc in [-1, 0, 1]:
+		var cell := Vector2i(from0.x + dc, from0.y - 1)
+		if state.board.is_inside(cell) and not state.board.is_occupied(cell):
+			_add_unit(state, "enemy", "e_blocker_%d" % (dc + 1), _blade_def(), cell)
+	var move2 := ShenwaiRulesScript.auto_move(
+		state, "player", _abilities(), BattleRNGScript.new(7)
+	)
+	assert_true(_event_for(move2, first_id).is_empty(), "all three directions blocked")
 
 
 func test_auto_attack_uses_basic_pipeline_and_not_attack_events() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 让一枚敌方棋子带圣盾：自动攻击走普通管线（护罩/圣盾优先）。
 	var target = state.find_unit("e_blade_0")
@@ -436,10 +477,10 @@ func test_auto_attack_uses_basic_pipeline_and_not_attack_events() -> void:
 func test_auto_attack_can_kill_hero_by_rarity() -> void:
 	var state = _state()
 	var monkey = _monkey(state, Vector2i(3, 6))
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 施放后移除敌方普通棋子，只留英雄；把英雄挪到某分身正前方一格。
-	for i in range(4):
+	for i in range(5):
 		var blade = state.find_unit("e_blade_%d" % i)
 		if blade != null:
 			state.board.remove_at(blade.pos)
@@ -466,7 +507,7 @@ func test_auto_attack_can_kill_hero_by_rarity() -> void:
 func test_auto_attack_respects_taunt_stealth_shield_and_immobilize() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	var clone = ShenwaiRulesScript.clones_of(state, "player")[0]
 	var effect: Dictionary = (_ability()["effects"] as Array)[0]
@@ -504,7 +545,7 @@ func test_auto_attack_respects_taunt_stealth_shield_and_immobilize() -> void:
 func test_dispel_on_caster_death_and_sell() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	assert_eq(ShenwaiRulesScript.clones_of(state, "player").size(), 4, "four clones")
 
@@ -537,7 +578,7 @@ func test_haomao_rescue_keeps_clones_real_path() -> void:
 	# 真实救命毫毛路径：带强化 + 原持有者绑定，才能被 take_damage 拦截。
 	monkey.set_enhancements([ENHANCEMENT_ID, HAOMAO])
 	monkey.enhancement_origins = {HAOMAO: monkey.battle_unit_id}
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	assert_eq(ShenwaiRulesScript.clones_of(state, "player").size(), 4, "four clones")
 
@@ -564,7 +605,7 @@ func test_haomao_rescue_bench_full_real_death_dispels_clones() -> void:
 	var monkey = _monkey(state)
 	monkey.set_enhancements([ENHANCEMENT_ID, HAOMAO])
 	monkey.enhancement_origins = {HAOMAO: monkey.battle_unit_id}
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 备战席塞满：毫毛救回失败 → 恢复真实死亡 → 分身按 caster_death 消散。
 	var player = state.get_player("player")
@@ -582,7 +623,7 @@ func test_haomao_rescue_bench_full_real_death_dispels_clones() -> void:
 func test_transform_keeps_clones() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 七十二变变身（unit_id 不变）不触发消散。
 	monkey.add_timed_effect("transform", "player", 3, {"base_snapshot": monkey.snapshot_form()})
@@ -594,7 +635,7 @@ func test_transform_keeps_clones() -> void:
 func test_true_death_still_dispels_clones() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	monkey.hp = 0
 	monkey.pending_death = true
@@ -607,7 +648,7 @@ func test_true_death_still_dispels_clones() -> void:
 func test_clone_cannot_be_transform_target_and_santou_quota() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	# 三头六臂：耗 1 个 action_skill 额度。
 	monkey.enable_action_categories(["move", "attack", "action_skill"])
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast with santou ok")
@@ -631,7 +672,7 @@ func test_clone_cannot_be_transform_target_and_santou_quota() -> void:
 func test_fatian_inner_ring_blocked_by_clone() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	var clone = ShenwaiRulesScript.clones_of(state, "player")[0]
 	assert_true(state.board.is_occupied(clone.pos), "clone physically blocks its cell")
@@ -643,7 +684,7 @@ func test_fatian_inner_ring_blocked_by_clone() -> void:
 func test_shield_on_clone_ends_when_clone_leaves_cell() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	var clone = ShenwaiRulesScript.clones_of(state, "player")[0]
 	clone.add_timed_effect("protection_shield", "player", 5, {"cell": clone.pos})
@@ -660,7 +701,7 @@ func test_shield_on_clone_ends_when_clone_leaves_cell() -> void:
 func test_events_accumulate_across_turn_with_attack_then_move() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 敌方分身（caster 绑定真实存在的敌方英雄，避免孤儿兜底误清）作为攻击/移动对象。
 	var enemy_hero_id: String = str(state.get_hero("enemy").battle_unit_id)
@@ -693,7 +734,7 @@ func test_events_accumulate_across_turn_with_attack_then_move() -> void:
 func test_sell_board_caster_dispels_clones_immediately() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	var result := SellRulesScript.sell_unit(
 		state, "player", monkey.battle_unit_id, _pieces(), 1
@@ -710,7 +751,7 @@ func test_sell_bench_haomao_caster_dispels_clones_immediately() -> void:
 	var monkey = _monkey(state)
 	monkey.set_enhancements([ENHANCEMENT_ID, HAOMAO])
 	monkey.enhancement_origins = {HAOMAO: monkey.battle_unit_id}
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	UnitDamageScript.apply(monkey, 999)
 	MatchFlowScript.resolve_deaths(state, _abilities(), {}, null)
@@ -726,11 +767,11 @@ func test_sell_bench_haomao_caster_dispels_clones_immediately() -> void:
 func test_merge_eats_caster_dispels_clones_immediately() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 另外两枚 1★ 猴哥 → 三合吃掉施法猴哥（含棋盘分支 _remove_copy）。
-	_monkey(state, Vector2i(5, 6), "player", "p_monkey_2")
-	_monkey(state, Vector2i(6, 6), "player", "p_monkey_3")
+	_monkey(state, Vector2i(6, 6), "player", "p_monkey_2")
+	_monkey(state, Vector2i(7, 6), "player", "p_monkey_3")
 	var result := MergeRulesScript.try_merge(state, "player", "monkey_king", 1, _pieces())
 	assert_true(bool(result.get("ok", false)), "merge ok")
 	assert_eq(int((result.get("merges", []) as Array).size()), 1, "one merge happened")
@@ -747,7 +788,7 @@ func test_merge_eats_caster_dispels_clones_immediately() -> void:
 func test_auto_attack_batches_thorns_events_across_clones() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	# 清掉默认敌人，放两枚带反伤 + 金刚不坏的目标，落在不同分身的 5x5 内。
 	for i in range(4):
@@ -755,8 +796,8 @@ func test_auto_attack_batches_thorns_events_across_clones() -> void:
 		if blade != null:
 			state.board.remove_at(blade.pos)
 			state.get_player("enemy").remove_unit(blade.battle_unit_id)
-	var a = _add_unit(state, "enemy", "e_thorns_a", _blade_def(), Vector2i(1, 4))
-	var b = _add_unit(state, "enemy", "e_thorns_b", _blade_def(), Vector2i(5, 4))
+	var a = _add_unit(state, "enemy", "e_thorns_a", _blade_def(), Vector2i(1, 3))
+	var b = _add_unit(state, "enemy", "e_thorns_b", _blade_def(), Vector2i(5, 3))
 	for target in [a, b]:
 		target.set_keyword("thorns", 2)
 		target.add_enhancement("monkey_enhance_jingang")
@@ -782,7 +823,7 @@ func test_auto_attack_batches_thorns_events_across_clones() -> void:
 func test_attack_target_flags_are_data_driven() -> void:
 	var state = _state()
 	var monkey = _monkey(state)
-	_enemies(state, 4)
+	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
 	var clone = ShenwaiRulesScript.clones_of(state, "player")[0]
 	var effect: Dictionary = (_ability()["effects"] as Array)[0].duplicate(true)
@@ -809,6 +850,279 @@ func test_attack_target_flags_are_data_driven() -> void:
 	off["attack_exclude_shield"] = false
 	assert_true(ShenwaiRulesScript.attack_targets(state, clone, off).values().has(
 		shielded.battle_unit_id), "shielded target included when flag false")
+
+
+# ---------------------------------------------------------------------------
+# 逐条拍板修正：几何 / cap / entry_seq / 攻击半径 / 嘲讽随机 / 移动随机
+# ---------------------------------------------------------------------------
+
+func test_summon_geometry_bounds_and_row_overflow() -> void:
+	var state = _state()
+	var effect: Dictionary = (_ability()["effects"] as Array)[0]
+	# player 猴哥 (0,0)：前方两行整行越界 → 只剩界内左右格 (1,0)(2,0)。
+	var monkey = _monkey(state, Vector2i(0, 0), "player", "p_monkey_edge")
+	var pools := DataScript.summon_pools(state, monkey.pos, "player", effect)
+	assert_eq((pools["front"] as Array).size(), 0, "forward rows out of bounds")
+	assert_eq((pools["side"] as Array).size(), 2, "in-bounds side cells only (c clipped)")
+	# enemy 对称：(7,7) 前方 r+1/r+2 越界 → 左右 2 格。
+	var e_monkey = _monkey(state, Vector2i(7, 7), "enemy", "e_monkey_edge")
+	var e_pools := DataScript.summon_pools(state, e_monkey.pos, "enemy", effect)
+	assert_eq((e_pools["front"] as Array).size(), 0, "enemy forward rows out of bounds")
+	assert_eq((e_pools["side"] as Array).size(), 2, "enemy in-bounds side cells")
+	# 正常位置 14 格 = 前方 2×5 十格 + 左右四格。
+	var full := DataScript.summon_pools(state, Vector2i(3, 6), "player", effect)
+	assert_eq((full["front"] as Array).size(), 10, "front 2x5 = 10")
+	assert_eq((full["side"] as Array).size(), 4, "side cols = 4")
+
+
+func test_entry_seq_front_to_back_both_sides() -> void:
+	var state = _state()
+	var monkey = _monkey(state)
+	_enemies(state, 5)
+	var result := _cast(state, monkey, BattleRNGScript.new(11))
+	assert_true(bool(result.get("ok", false)), "player cast ok")
+	var rows_p: Array = []
+	for clone_id in (result.get("clone_ids", []) as Array):
+		rows_p.append(state.find_unit(str(clone_id)).pos.y)
+	for i in range(1, rows_p.size()):
+		assert_true(int(rows_p[i - 1]) <= int(rows_p[i]), "player entry_seq rows ascending (front first)")
+
+	var state2 = _state()
+	var e_monkey = _monkey(state2, Vector2i(3, 1), "enemy", "e_monkey")
+	var p_cells := [Vector2i(1, 2), Vector2i(3, 3), Vector2i(5, 2), Vector2i(1, 1), Vector2i(5, 1)]
+	for i in range(p_cells.size()):
+		_add_unit(state2, "player", "p_e_%d" % i, _blade_def(), p_cells[i])
+	state2.active_side = "enemy"
+	state2.get_player("enemy").gold = 100
+	var r2 := ShenwaiRulesScript.apply(
+		state2, e_monkey.battle_unit_id, _ability(), BattleRNGScript.new(11), _pieces()
+	)
+	assert_true(bool(r2.get("ok", false)),
+		"enemy cast ok: %s" % str(r2.get("error_code", "")))
+	var rows_e: Array = []
+	for clone_id in (r2.get("clone_ids", []) as Array):
+		rows_e.append(state2.find_unit(str(clone_id)).pos.y)
+	for i in range(1, rows_e.size()):
+		assert_true(int(rows_e[i - 1]) >= int(rows_e[i]), "enemy entry_seq rows descending (front first)")
+
+
+func test_clones_permanently_count_toward_board_cap() -> void:
+	var state = _state()
+	var monkey = _monkey(state)
+	_enemies(state, 5)
+	var player = state.get_player("player")
+	assert_eq(player.board_piece_cap(), 7, "base cap 7")
+	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
+	assert_eq(player.board_piece_count(), 5, "four clones counted in cap")
+	var clones := ShenwaiRulesScript.clones_of(state, "player")
+	var dead = clones[0]
+	state.board.remove_at(dead.pos)
+	player.remove_unit(dead.battle_unit_id)
+	assert_eq(player.board_piece_count(), 4, "clone death releases cap slot")
+	var seller = ShenwaiRulesScript.clones_of(state, "player")[0]
+	var gold_before := int(player.gold)
+	var sell := SellRulesScript.sell_unit(
+		state, "player", seller.battle_unit_id, _pieces(), 1
+	)
+	assert_true(bool(sell.get("ok", false)), "clone can be sold")
+	assert_eq(int(sell.get("gold", 0)), 0, "clone sells for 0 gold")
+	assert_eq(int(sell.get("returned", 0)), 0, "clone returns 0 pool copies")
+	assert_eq(int(player.gold), gold_before, "no gold added")
+	assert_eq(player.board_piece_count(), 3, "sold clone releases cap slot")
+
+
+func test_cap_remaining_limits_summon_count_and_zero_fails() -> void:
+	var state = _state()
+	var monkey = _monkey(state)
+	_enemies(state, 5)
+	var player = state.get_player("player")
+	var fillers := [Vector2i(6, 6), Vector2i(7, 6), Vector2i(6, 7), Vector2i(7, 7)]
+	for i in range(fillers.size()):
+		_add_unit(state, "player", "p_fill_%d" % i, _blade_def(), fillers[i])
+	assert_eq(player.board_piece_count(), 5, "five board pieces -> cap remaining 2")
+	var result := _cast(state, monkey)
+	assert_true(bool(result.get("ok", false)), "cast ok")
+	assert_eq(int(result.get("count", 0)), 2, "cap remaining limits clones to two")
+
+	var state2 = _state()
+	var monkey2 = _monkey(state2)
+	_enemies(state2, 5)
+	var player2 = state2.get_player("player")
+	var fillers2 := [
+		Vector2i(6, 6), Vector2i(7, 6), Vector2i(6, 7), Vector2i(7, 7),
+		Vector2i(0, 6), Vector2i(0, 5),
+	]
+	for i in range(fillers2.size()):
+		_add_unit(state2, "player", "p_fill_%d" % i, _blade_def(), fillers2[i])
+	assert_eq(player2.board_piece_count(), 7, "board full 7/7")
+	var gold_before := int(player2.gold)
+	var failed := ShenwaiRulesScript.apply(
+		state2, monkey2.battle_unit_id, _ability(), null, _pieces()
+	)
+	assert_eq(failed.get("error_code", ""), ShenwaiRulesScript.ERR_NO_EMPTY_CELL,
+		"zero cap remaining -> failure code")
+	assert_eq(int(player2.gold), gold_before, "no gold spent")
+	assert_false(monkey2.action_skill_used_this_turn, "no action spent")
+
+
+func test_attack_uses_attack_radius_not_count_radius() -> void:
+	var state = _state()
+	var monkey = _monkey(state)
+	var clone = _add_clone(state, "player", "p_probe", Vector2i(3, 4), monkey.battle_unit_id)
+	var effect: Dictionary = (_ability()["effects"] as Array)[0]
+	var far_unit = _add_unit(state, "enemy", "e_far", _blade_def(), Vector2i(6, 4))
+	var near_unit = _add_unit(state, "enemy", "e_near", _blade_def(), Vector2i(5, 4))
+	var targets := ShenwaiRulesScript.attack_targets(state, clone, effect)
+	assert_false(targets.values().has(far_unit.battle_unit_id),
+		"distance 3 excluded (attack_radius 2, not count_radius 3)")
+	assert_true(targets.values().has(near_unit.battle_unit_id), "distance 2 attackable")
+
+
+func test_taunt_filters_before_random_selection() -> void:
+	var state = _state()
+	var monkey = _monkey(state)
+	var clone = _add_clone(state, "player", "p_probe", Vector2i(3, 4), monkey.battle_unit_id)
+	var taunter = _add_unit(state, "enemy", "e_taunt", _blade_def(), Vector2i(1, 4))
+	var other = _add_unit(state, "enemy", "e_other", _blade_def(), Vector2i(5, 4))
+	taunter.set_keyword("taunt", 1)
+	var targets := ShenwaiRulesScript.attack_targets(
+		state, clone, (_ability()["effects"] as Array)[0]
+	)
+	assert_eq(targets.size(), 1, "only taunter legal")
+	assert_true(targets.values().has(taunter.battle_unit_id), "taunter is sole target")
+	for seed in [1, 2, 3, 4, 5]:
+		var events := ShenwaiRulesScript.auto_attack(
+			state, "player", BattleRNGScript.new(seed), _abilities()
+		)
+		for event in events:
+			assert_eq(str(event.get("target_id", "")), taunter.battle_unit_id,
+				"random picks only among taunters")
+	assert_false(other.is_alive() and int(other.hp) < 100, "non-taunter untouched")
+
+
+func test_auto_move_random_direction_is_seed_deterministic() -> void:
+	var picks: Array = []
+	for seed in [1, 2, 3, 4, 5]:
+		var s = _state()
+		var m = _monkey(s)
+		_add_clone(s, "player", "p_probe", Vector2i(3, 4), m.battle_unit_id)
+		var moved := ShenwaiRulesScript.auto_move(
+			s, "player", _abilities(), BattleRNGScript.new(seed)
+		)
+		assert_eq(moved.size(), 1, "one clone moved")
+		var to: Vector2i = DataScript.public_to_cell((moved[0] as Dictionary)["to"])
+		assert_eq(to.y, 3, "advances one row toward opponent")
+		picks.append(str(to))
+	assert_gt(float(picks.size()), 0.0, "moves recorded")
+	var s1 = _state()
+	var m1 = _monkey(s1)
+	_add_clone(s1, "player", "p_probe", Vector2i(3, 4), m1.battle_unit_id)
+	var mv1 := ShenwaiRulesScript.auto_move(
+		s1, "player", _abilities(), BattleRNGScript.new(7)
+	)
+	var s2 = _state()
+	var m2 = _monkey(s2)
+	_add_clone(s2, "player", "p_probe", Vector2i(3, 4), m2.battle_unit_id)
+	var mv2 := ShenwaiRulesScript.auto_move(
+		s2, "player", _abilities(), BattleRNGScript.new(7)
+	)
+	assert_eq(DataScript.public_to_cell((mv1[0] as Dictionary)["to"]),
+		DataScript.public_to_cell((mv2[0] as Dictionary)["to"]),
+		"same seed -> same direction")
+
+
+# ---------------------------------------------------------------------------
+# 实机路径：rng 经 match_flow 透传到 auto_move（非直传，验证整条链路）
+# ---------------------------------------------------------------------------
+
+func _move_tos_from_events(state) -> Array:
+	var tos: Array = []
+	for event in state.shenwai_events:
+		if str((event as Dictionary).get("type", "")) == "shenwai_move":
+			tos.append(DataScript.public_to_cell((event as Dictionary)["to"]))
+	return tos
+
+
+func test_start_match_accepts_host_rng_and_opening_has_no_clone() -> void:
+	# MatchDirector.setup() 现在把 abilities / effect_rng 一并传给 start_match。
+	# start_match 会先 clear_all 清掉所有分身再 begin_turn，因此开局首回合无分身、
+	# auto_move 必然 no-op（reviewer S2 所述场景在当前结构下无实害）；
+	# 真正会带分身换手的首回合由 end_turn 路径覆盖（见下方 3 个透传用例）。
+	var state = _state()
+	var rng := BattleRNGScript.new(7)
+	MatchFlowScript.start_match(state, _economy(), _abilities(), rng)
+	assert_eq(str(state.phase), MatchFlowScript.PHASE_TURN_ACTIONS, "opening enters turn actions")
+	assert_eq(int(state.shenwai_seq), 0, "no shenwai events at opening")
+	assert_eq(ShenwaiRulesScript.clones_of(state, "player").size(), 0, "no clone at opening")
+	assert_true(state.shenwai_cast_turn.is_empty(), "cast records reset on start_match")
+
+
+func test_match_flow_begin_turn_random_move_uses_injected_rng() -> void:
+	var distinct: Dictionary = {}
+	for seed in [1, 2, 3, 4, 5, 6]:
+		var state = _state()
+		var monkey = _monkey(state)
+		_add_clone(state, "player", "p_probe", Vector2i(3, 4), monkey.battle_unit_id)
+		MatchFlowScript.begin_turn(
+			state, _economy(), _abilities(), BattleRNGScript.new(seed)
+		)
+		var tos := _move_tos_from_events(state)
+		assert_eq(tos.size(), 1, "one move through begin_turn")
+		var to: Vector2i = tos[0]
+		assert_eq(to.y, 3, "advances one row toward opponent")
+		assert_true(absi(to.x - 3) <= 1, "one of three forward directions")
+		distinct[str(to)] = true
+	assert_gt(float(distinct.size()), 1.0, "different seeds produce different directions")
+
+
+func test_match_flow_begin_turn_same_seed_is_reproducible() -> void:
+	var results: Array = []
+	for attempt in range(2):
+		var state = _state()
+		var monkey = _monkey(state)
+		_add_clone(state, "player", "p_probe", Vector2i(3, 4), monkey.battle_unit_id)
+		MatchFlowScript.begin_turn(
+			state, _economy(), _abilities(), BattleRNGScript.new(42)
+		)
+		results.append(str(_move_tos_from_events(state)[0]))
+	assert_eq(results[0], results[1], "same seed -> same direction via begin_turn")
+
+
+func test_match_flow_end_turn_propagates_rng_to_next_turn_auto_move() -> void:
+	# 关键链路：MatchDirector 把 effect_rng 作为第 6 参传给 end_turn，
+	# end_turn 内部切到下一方时须把同一 rng 透传给 begin_turn → auto_move。
+	var distinct: Dictionary = {}
+	for seed in [1, 2, 3, 4, 5, 6]:
+		var state = _state()
+		var monkey = _monkey(state)
+		_add_clone(state, "player", "p_probe", Vector2i(3, 4), monkey.battle_unit_id)
+		state.active_side = "enemy"
+		var result := MatchFlowScript.end_turn(
+			state, "enemy", _economy(), {}, _abilities(), BattleRNGScript.new(seed)
+		)
+		assert_true(bool(result.get("ok", false)), "end enemy turn ok: %s"
+			% str(result.get("error_code", "")))
+		assert_eq(str(state.active_side), "player", "handed over to player")
+		var tos := _move_tos_from_events(state)
+		assert_eq(tos.size(), 1, "clone moved on player turn start via propagation")
+		var to: Vector2i = tos[0]
+		assert_eq(to.y, 3, "one row forward")
+		distinct[str(to)] = true
+	assert_gt(float(distinct.size()), 1.0, "end_turn rng drives random move direction")
+
+
+func test_match_flow_end_turn_same_seed_is_reproducible() -> void:
+	var results: Array = []
+	for attempt in range(2):
+		var state = _state()
+		var monkey = _monkey(state)
+		_add_clone(state, "player", "p_probe", Vector2i(3, 4), monkey.battle_unit_id)
+		state.active_side = "enemy"
+		MatchFlowScript.end_turn(
+			state, "enemy", _economy(), {}, _abilities(), BattleRNGScript.new(99)
+		)
+		results.append(str(_move_tos_from_events(state)[0]))
+	assert_eq(results[0], results[1], "same seed -> same direction via end_turn")
 
 
 # ---------------------------------------------------------------------------

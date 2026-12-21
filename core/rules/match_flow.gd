@@ -33,7 +33,9 @@ const SIDE_ENEMY := "enemy"
 const SIDES := [SIDE_PLAYER, SIDE_ENEMY]
 
 
-static func start_match(state, economy: Dictionary = {}, abilities: Dictionary = {}) -> void:
+static func start_match(
+	state, economy: Dictionary = {}, abilities: Dictionary = {}, rng = null
+) -> void:
 	state.first_side = state.active_side
 	state.round = 1
 	state.winner = ""
@@ -54,10 +56,12 @@ static func start_match(state, economy: Dictionary = {}, abilities: Dictionary =
 			player.last_immobilized_unit_id = ""
 			player.last_immobilized_turn_index = 0
 
-	begin_turn(state, economy, abilities)
+	begin_turn(state, economy, abilities, rng)
 
 
-static func begin_turn(state, economy: Dictionary = {}, abilities: Dictionary = {}) -> void:
+static func begin_turn(
+	state, economy: Dictionary = {}, abilities: Dictionary = {}, rng = null
+) -> void:
 	state.phase = PHASE_TURN_ACTIONS
 	# 持续效果（隐身 / 标记 / 七十二变）不再在 begin_turn 倒计；
 	# 统一由 end_turn 的 DurationRules.tick_turn_end 按拥有者相对规则结算。
@@ -71,8 +75,9 @@ static func begin_turn(state, economy: Dictionary = {}, abilities: Dictionary = 
 		unit.begin_turn()
 
 	# 身外化身：己方回合开始按 entry_seq 升序自动前进（不消耗行动、不置 moved）。
+	# 三方向随机由房主 effect_rng 决定，与 apply / auto_attack 同源同种子、客机不参与。
 	ShenwaiRulesScript.record_events(
-		state, ShenwaiRulesScript.auto_move(state, str(state.active_side), abilities)
+		state, ShenwaiRulesScript.auto_move(state, str(state.active_side), abilities, rng)
 	)
 
 	if not economy.is_empty():
@@ -175,7 +180,8 @@ static func end_turn(
 	else:
 		state.active_side = other_side(state.active_side)
 
-	begin_turn(state, economy, abilities)
+	# rng 由房主入口（MatchDirector.end_turn 传 effect_rng）透传，保证自动移动随机在实机生效。
+	begin_turn(state, economy, abilities, rng)
 	events.append({"type": "turn_start", "side": state.active_side, "round": state.round})
 	return _ok(state, events)
 

@@ -6,26 +6,57 @@ extends RefCounted
 ## 与 coder-core 的契约：core/rules/shenwai_rules.gd 提供 is_shenwai_ability / check。
 
 const SHENWAI_RULES_PATH := "res://core/rules/shenwai_rules.gd"
+const SHENWAI_DATA_PATH := "res://core/rules/shenwai_rules_data.gd"
 const SHENWAI_EFFECT_TYPE := "shenwai_clones"
-const COST := 5
+const COST := 1
+## 兜底半径：拿不到数据叶子时的最末防线（与数据叶子 DEFAULT_COUNT_RADIUS 一致）。
+const COUNT_RADIUS_FALLBACK := 3
 
-const TEXT_READY := "施放 · 5 金"
-const TEXT_NO_ENEMY := "附近敌方棋子不足4个"
+const TEXT_READY := "施放 · 1 金"
+const TEXT_NO_ENEMY := "附近敌方棋子不足5个"
 const TEXT_CLONES_EXIST := "场上已有分身"
 const TEXT_FATIAN := "法天象地形态不可释放"
 const TEXT_SICK := "召唤失调中"
-const TEXT_NO_CELL := "附近空格不足"
+const TEXT_NO_CELL := "空格不足无法召唤"
+const NO_CELL_KEY := "ui.shenwai.no_summon_cell"
 const TEXT_GOLD := "金币不足"
 const TEXT_USED := "本回合已施放"
 const TEXT_ACTED := "已行动"
 
 static var _rules = null
+static var _data = null
 
 
 static func rules():
 	if _rules == null and ResourceLoader.exists(SHENWAI_RULES_PATH):
 		_rules = load(SHENWAI_RULES_PATH)
 	return _rules
+
+
+static func data():
+	if _data == null and ResourceLoader.exists(SHENWAI_DATA_PATH):
+		_data = load(SHENWAI_DATA_PATH)
+	return _data
+
+
+## 兜底敌人数半径：优先读能力 effect 的 count_radius（避免 UI 硬编码再次漂移）；
+## 无能力时读数据叶子的默认值（当前 3）；数据叶子缺失才回退常量 3。
+static func count_radius(ability = null) -> int:
+	var d = data()
+	if d != null and d.has_method("count_radius"):
+		if ability != null and d.has_method("clone_effect"):
+			return maxi(1, int(d.count_radius(d.clone_effect(ability))))
+		return maxi(1, int(d.count_radius({})))
+	return COUNT_RADIUS_FALLBACK
+
+
+## 空格不足提示：走本地化表；缺键时回退中文常量，绝不显示原始 key 或空白。
+## tr() 为非静态全局函数，不能在 static 上下文调用，故用等价的 TranslationServer.translate()。
+static func no_summon_cell_text() -> String:
+	var translated := str(TranslationServer.translate(NO_CELL_KEY))
+	if translated == "" or translated == NO_CELL_KEY:
+		return TEXT_NO_CELL
+	return translated
 
 
 ## 数据驱动识别：任何带 shenwai_clones 效果的能力都是本强化。
@@ -56,7 +87,7 @@ static func check(state, caster, ability: Dictionary) -> String:
 		return "ERR_CLONES_EXIST"
 	if bool(caster.get("entered_board_this_turn")):
 		return "ERR_SUMMONING_SICK"
-	if _near_enemy_count(state, caster) < 4:
+	if _near_enemy_count(state, caster, ability) < 5:
 		return "ERR_NOT_ENOUGH_ENEMIES"
 	return ""
 
@@ -83,7 +114,7 @@ static func detail(code: String, state = null, unit = null) -> String:
 		"ERR_SUMMONING_SICK":
 			return TEXT_SICK
 		"ERR_NO_EMPTY_CELL":
-			return TEXT_NO_CELL
+			return no_summon_cell_text()
 		"ERR_NOT_ENOUGH_GOLD":
 			return TEXT_GOLD
 		"ERR_ALREADY_USED":
@@ -114,7 +145,7 @@ static func _infer_detail(state, unit) -> String:
 		return TEXT_CLONES_EXIST
 	if bool(unit.get("entered_board_this_turn")):
 		return TEXT_SICK
-	if _near_enemy_count(state, unit) < 4:
+	if _near_enemy_count(state, unit) < 5:
 		return TEXT_NO_ENEMY
 	return "不可用"
 
@@ -133,16 +164,18 @@ static func _side_clone_count(state, unit) -> int:
 	return count
 
 
-## 以单位为中心切比雪夫 ≤2 的棋盘敌方数（含英雄 / 敌方分身，只算棋盘）。
-static func _near_enemy_count(state, unit) -> int:
+## 以单位为中心、按数据 count_radius（默认切比雪夫 ≤3）统计棋盘敌方数
+## （含英雄 / 敌方分身，只算棋盘）。半径来自数据叶子，不再在 UI 硬编码。
+static func _near_enemy_count(state, unit, ability = null) -> int:
 	if not state.has_method("get_units"):
 		return 0
+	var radius := count_radius(ability)
 	var center: Vector2i = unit.pos
 	var count := 0
 	for other in state.get_units():
 		if other == null or str(other.side) == str(unit.side) or not bool(other.is_alive()):
 			continue
 		var cell: Vector2i = other.pos
-		if absi(cell.x - center.x) <= 2 and absi(cell.y - center.y) <= 2:
+		if absi(cell.x - center.x) <= radius and absi(cell.y - center.y) <= radius:
 			count += 1
 	return count
