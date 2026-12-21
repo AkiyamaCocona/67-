@@ -313,6 +313,93 @@ func test_panel_width_unchanged_and_art_hugs_the_frame() -> void:
 	assert_almost_eq(float(small["box"].x), 250.0, 0.01, "1366 panel width stays at the 250 floor")
 
 
+func test_merge_star_row_sits_below_rarity_and_outside_the_art() -> void:
+	# 三合一星级移到稀有度行下方、舞台右缘之外，不被 full.png / STAGE 大图遮挡，
+	# 1–3★ 都能看到；普通棋子与英雄都检查，多 ui 下验证。
+	var font := _font()
+	for is_hero in [false, true]:
+		for star in [1, 2, 3]:
+			for cfg in [
+				{"ui": 0.768, "screen": Vector2(1366, 768)},
+				{"ui": 1.0, "screen": Vector2(1600, 1000)},
+				{"ui": 1.6, "screen": Vector2(2560, 1440)},
+			]:
+				var ui: float = cfg["ui"]
+				var info := _info()
+				info["is_hero"] = is_hero
+				info["star"] = star
+				var layout: Dictionary = LAYOUT.compute(
+					font, info, Rect2(100, 100, 80, 80), cfg["screen"], ui
+				)
+				var tag := "hero=%s star=%d ui=%f" % [str(is_hero), star, ui]
+				assert_eq(int(layout["star_count"]), star, "star count follows merge level at " + tag)
+				var star_pos: Vector2 = layout["star_pos"]
+				var radius: float = float(layout["star_radius"])
+				var gap: float = float(layout["star_gap"])
+				var stage: Rect2 = layout["stage"]
+				# 星级整组在姓名列，完全在立绘舞台右缘之外。
+				assert_ge(
+					star_pos.x - radius, stage.end.x - 0.5,
+					"star row clears the art stage at " + tag
+				)
+				# 星级紧跟稀有度行下方，但在分隔线/属性栏之上。
+				assert_gt(
+					star_pos.y, float(layout["rarity_center"].y),
+					"star row sits below rarity at " + tag
+				)
+				assert_lt(
+					star_pos.y + radius, float(layout["divider"]),
+					"star row sits above the stat divider at " + tag
+				)
+				# 最右一颗小金星不越过面板右内边距。
+				var inner_right: float = float(layout["box"].x) - float(layout["pad"])
+				assert_le(
+					star_pos.x + gap * float(star - 1) + radius, inner_right,
+					"star row stays inside the panel at " + tag
+				)
+
+
+func test_long_name_never_overlaps_the_seal() -> void:
+	# 长名按档缩字号（必要时 max_width 裁切），整段落在「鉴」朱印左缘之前。
+	var font := _font()
+	var long_names := [
+		"墨渊龙将",       # 四字最坏常规名
+		"墨渊龙将·镇渊使", # 更长名，缩字号仍应让开朱印
+	]
+	for name in long_names:
+		for is_hero in [false, true]:
+			for cfg in [
+				{"ui": 0.768, "screen": Vector2(1366, 768)},
+				{"ui": 1.0, "screen": Vector2(1600, 1000)},
+				{"ui": 1.6, "screen": Vector2(2560, 1440)},
+			]:
+				var ui: float = cfg["ui"]
+				var info := _info()
+				info["name"] = name
+				info["is_hero"] = is_hero
+				var layout: Dictionary = LAYOUT.compute(
+					font, info, Rect2(100, 100, 80, 80), cfg["screen"], ui
+				)
+				var s: float = LAYOUT.scale_for(ui)
+				var name_size: int = int(layout["name_size"])
+				var name_pos: Vector2 = layout["name_pos"]
+				var seal: Rect2 = layout["seal"]
+				var max_w: float = float(layout["name_max_w"])
+				var tag := "name=%s hero=%s ui=%f" % [name, str(is_hero), ui]
+				# 名字列 + 可用宽度本身就在朱印左缘之前（含固定间距）。
+				assert_le(name_pos.x + max_w, seal.position.x, "name budget clears seal at " + tag)
+				assert_ge(name_size, LAYOUT.meta_font_size(s), "name font respects the floor at " + tag)
+				assert_le(name_size, LAYOUT.name_font_size(s), "name font never grows past base at " + tag)
+				# 缩字号后测得的实际宽度不超预算；到字号下限才靠 max_width 裁切。
+				var measured: float = font.get_string_size(
+					name, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size
+				).x
+				var drawn_w: float = minf(measured, max_w)
+				assert_le(name_pos.x + drawn_w, seal.position.x, "drawn name clears seal at " + tag)
+				if name_size > LAYOUT.meta_font_size(s):
+					assert_le(measured, max_w + 1.0, "shrunk name fits its budget at " + tag)
+
+
 func test_jingang_passive_line_merges_with_other_state_lines() -> void:
 	var info := _info()
 	info["passive_line"] = "三头六臂 · 被动：移动 1 次、普攻 1 次"

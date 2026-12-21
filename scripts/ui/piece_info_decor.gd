@@ -4,6 +4,7 @@ extends RefCounted
 ## 宣纸底、墨金双框、大图座位、朱印、稀有度菱形、分隔线、朝向棋子的小菱形。
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
+const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
 
 const GOLD := Color("#b8975d")
 const SEAL_RED := Color("#a64230")
@@ -129,6 +130,36 @@ static func draw_rarity(
 				PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]),
 				Color(GOLD, 0.32), maxf(1.0, pip * 0.26), true
 			)
+
+
+## 稀有度行下方的三合一星级：小金星沿姓名列排开，完全在立绘舞台右侧之外，
+## 因此不会被普通棋子的 full.png 大图盖住。复用令牌星级徽记的五角星顶点几何，
+## 但画在宣纸底上（淡墨投影 + 金实心 + 墨描边），不加令牌那种深色底板。
+static func draw_header_stars(
+	canvas: CanvasItem,
+	first_center: Vector2,
+	count: int,
+	radius: float,
+	gap: float,
+	s: float
+) -> void:
+	var n := clampi(count, 1, 3)
+	for i in n:
+		var c := Vector2(first_center.x + gap * float(i), first_center.y)
+		var points := STAR_BADGE.star_polygon(c, radius)
+		var shadow := PackedVector2Array()
+		for p in points:
+			shadow.append(p + Vector2(0.0, radius * 0.18))
+		canvas.draw_colored_polygon(shadow, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.32))
+		canvas.draw_colored_polygon(points, Color(GOLD.r, GOLD.g, GOLD.b, 0.98))
+		var outline := PackedVector2Array(points)
+		outline.append(points[0])
+		canvas.draw_polyline(
+			outline,
+			Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.72),
+			maxf(1.0, radius * 0.28),
+			true
+		)
 
 
 static func rule(

@@ -82,6 +82,30 @@ func test_hovering_skill_row_shows_the_desc_tooltip() -> void:
 	menu.free()
 
 
+## 长状态文案在行内一列放不下时，悬停描述框补齐全文（不再靠撑开文字列压铜钱）。
+func test_truncated_detail_is_completed_in_hover_tooltip() -> void:
+	var menu = HeroSkillMenu.new()
+	menu.setup(_font())
+	var full_detail := "本 回 合 已 用 过 主 动 技 能"
+	var skills := [
+		{"id": "s1", "name": "身外化身", "cost": 1, "desc": "召唤分身", "detail": full_detail},
+	]
+	menu.show_for(Rect2(100, 100, 80, 80), "猴 哥", skills, 10, true, Vector2(1600, 1000), 1.0)
+
+	menu._rows[0].mouse_entered.emit()
+	assert_true(
+		menu._desc_tooltip.is_tip_showing(),
+		"hover opens the description tooltip"
+	)
+	assert_true(
+		menu._desc_tooltip.tip_text().contains(full_detail),
+		"full status text is available in the tooltip when the row ellipsizes it"
+	)
+
+	menu.hide_menu(false)
+	menu.free()
+
+
 func test_cost_turns_red_when_gold_is_short() -> void:
 	var menu = HeroSkillMenu.new()
 	menu.setup(_font())

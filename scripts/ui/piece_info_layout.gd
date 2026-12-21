@@ -37,6 +37,17 @@ static func name_font_size(s: float) -> int:
 	return maxi(13, int(round(22.0 * s)))
 
 
+## 长名字按档缩字号，直到整段落在 max_w 内（下限 meta 字号仍放不下时由
+## 绘制端 max_width 兜底裁切）。只缩字号、不挪列、不加宽面板，避开右上「鉴」朱印。
+static func fit_name_font(font: Font, text: String, max_w: float, s: float) -> int:
+	var size := name_font_size(s)
+	var floor_size := meta_font_size(s)
+	while size > floor_size \
+		and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_w:
+		size -= 1
+	return size
+
+
 static func meta_font_size(s: float) -> int:
 	return maxi(9, int(round(12.0 * s)))
 
@@ -138,6 +149,20 @@ static func compute(
 	var seal := Rect2(
 		Vector2(width - pad - 20.0 * s, pad),
 		Vector2(20.0 * s, 20.0 * s)
+	)
+	# 名字可用宽度：留出与右上「鉴」朱印的固定间距；长名按档缩字号后仍不压朱印。
+	# 不挪名字列、不加宽面板，仅限制文字横向范围（与舞台左缘一起右移/左让）。
+	var name_max_w := maxf(1.0, seal.position.x - name_pos.x - 6.0 * s)
+	var name_size := fit_name_font(font, str(info.get("name", "")), name_max_w, s)
+
+	# 三合一星级行：紧跟稀有度行下方，整组排在姓名列（舞台右缘之外），
+	# 避免被普通棋子的 full.png 大图压住。1–3 颗小金星，普通棋子与英雄都显示。
+	var star_count := clampi(int(info.get("star", 1)), 1, 3)
+	var star_radius := 4.6 * s
+	var star_gap := star_radius * 2.6
+	var star_pos := Vector2(
+		name_pos.x + star_radius,
+		rarity_anchor.y + 19.0 * s
 	)
 
 	var divider := stage.end.y + HEADER_EXTRA * s
@@ -284,9 +309,15 @@ static func compute(
 		"stage": stage,
 		"seal": seal,
 		"name_pos": name_pos,
+		"name_size": name_size,
+		"name_max_w": name_max_w,
 		"meta_pos": meta_pos,
 		"rarity_label_pos": rarity_label_pos,
 		"rarity_center": rarity_center,
+		"star_pos": star_pos,
+		"star_count": star_count,
+		"star_radius": star_radius,
+		"star_gap": star_gap,
 		"divider": divider,
 		"has_transform": has_transform,
 		"transform_pos": Vector2(pad, transform_top),

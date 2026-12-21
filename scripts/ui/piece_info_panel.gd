@@ -172,7 +172,9 @@ func _update_preview() -> void:
 			_preview_full.position = stage.position
 			_preview_full.size = stage.size
 		_preview_piece.setup(piece, color, "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
-		_preview_piece.set_star(int(_info.get("star", 1)))
+		# 三合一星级改由介绍框 stars 行绘制（稀有度行下方、立绘大图之外）：
+		# 预览令牌固定 1★ 不再画金色星级牌，避免被 full.png 大图挡住或与新行重复。
+		_preview_piece.set_star(1)
 		_preview_piece.set_sick(false)
 		_preview_piece.set_enemy(false)
 		# 介绍框不绘制关键词印章：下方 trait_rows 文字行已展示本棋子的关键词。

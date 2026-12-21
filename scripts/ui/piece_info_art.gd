@@ -39,11 +39,19 @@ static func draw(
 		canvas, font, layout["rarity_center"],
 		int(info.get("rarity", 0)), is_hero, s
 	)
+	# 三合一星级画在稀有度行下方、立绘舞台右侧之外（不被大图遮挡）。
+	DECOR.draw_header_stars(
+		canvas,
+		layout["star_pos"], int(layout["star_count"]),
+		float(layout["star_radius"]), float(layout["star_gap"]), s
+	)
 
-	var name_size := LAYOUT.name_font_size(s)
+	# 名字按布局算出的字号与可用宽度绘制，绝不压到右上角「鉴」朱印。
+	var name_size := int(layout["name_size"])
 	canvas.draw_string(
 		font, layout["name_pos"], str(info.get("name", "")),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, ShopStyle.ink(0.92)
+		HORIZONTAL_ALIGNMENT_LEFT, float(layout["name_max_w"]),
+		name_size, ShopStyle.ink(0.92)
 	)
 	var meta_size := LAYOUT.meta_font_size(s)
 	canvas.draw_string(

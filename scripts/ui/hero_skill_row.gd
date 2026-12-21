@@ -77,6 +77,11 @@ func setup(font: Font, skill: Dictionary, ui: float, row_size: Vector2) -> void:
 		_detail_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_detail_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_detail_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		# 长文案（如「本 回 合 已 用 过 主 动 技 能」「不能连续定身同一目标」）不能
+		# 把 Label 撑到价签列：clip_text 让 size 固定在本列内，超长文字在列内换行；
+		# 一行放不下的完整文字由悬停描述框补齐（见 hero_skill_menu_content.hover_row）。
+		_detail_label.clip_text = true
+		_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_label.add_theme_font_override("font", _font)
 		_detail_label.add_theme_font_size_override("font_size", maxi(10, int(round(13.0 * _ui))))
 		_detail_label.add_theme_color_override("font_color", GOLD)
@@ -146,6 +151,22 @@ func set_context(affordable: bool, can_act: bool) -> void:
 		)
 
 
+## 行上短状态的完整文字（列内放不下时供悬停描述框展示）。
+func full_detail() -> String:
+	return detail
+
+
+## 本行的短状态是否在列内一行放不下（用于决定描述框是否补全文）。
+func detail_is_truncated() -> bool:
+	if not is_instance_valid(_detail_label) or detail == "":
+		return false
+	var font_size := maxi(10, int(round(13.0 * _ui)))
+	var measured := _font.get_string_size(
+		detail, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
+	).x
+	return measured > _detail_label.size.x + 0.5
+
+
 ## 入场：从面板外侧偏移 + 透明，错峰淡入并归位。返回的 Tween 由菜单保存。
 func play_entrance(delay: float, from_offset: float) -> Tween:
 	kill_motion()
@@ -201,9 +222,11 @@ func _layout_children() -> void:
 			_detail_label.position = Vector2(detail_x_p, 0.0)
 			_detail_label.size = Vector2(detail_w_p, row_h)
 		return
-	var cost_w := 54.0 * _ui
+	# 价签列只需容纳方孔钱（半径约 0.22h）+ 一位金币数字，54ui 留白过多；
+	# 收回 10ui 给状态列，长文案在固定的状态列内换行，不再越界压住铜钱。
+	var cost_w := 44.0 * _ui
 	var cost_x := row_w - cost_w - 8.0 * _ui
-	var detail_w := 46.0 * _ui if detail != "" else 0.0
+	var detail_w := 56.0 * _ui if detail != "" else 0.0
 	var detail_x := cost_x - detail_w - 4.0 * _ui
 	var text_w := maxf(1.0, detail_x - 17.0 * _ui)
 	if is_instance_valid(_sub_label):

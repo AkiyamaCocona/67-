@@ -59,9 +59,15 @@ static func hover_row(view, index: int) -> void:
 	if not is_instance_valid(row):
 		return
 	var skill: Dictionary = view._skills[index]
+	var desc := str(skill.get("desc", ""))
+	# 行上短状态在列内一行放不下时，完整文字在悬停描述框补齐（不再靠撑开文字列压价签）。
+	if row.has_method("detail_is_truncated") and row.detail_is_truncated():
+		var full := str(row.full_detail())
+		if full != "" and not desc.contains(full):
+			desc = desc + ("\n" if desc != "" else "") + full
 	view._desc_tooltip.show_for(
 		str(skill.get("name", "")),
-		str(skill.get("desc", "")),
+		desc,
 		row.get_global_rect(),
 		view._screen,
 		view._ui,
