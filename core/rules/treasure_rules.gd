@@ -10,7 +10,8 @@ extends RefCounted
 ## - 唯一同名宝器（treasure.unique=true）：全场（双方棋盘单位、备战席、待放置三合）
 ##   同一时间最多存在 1 把；持有者死亡/出售后宝器消失，可再次产生。
 ## - 猴哥筋斗云成功返回时，按数据里的 treasure_grants 概率判定自动装备；
-##   测试期 chance = 1.0（100%）；判定走房主权威的 effect_rng，已无可装备时不再消耗随机数。
+##   2026-12-27 用户确认当前数据 chance = 0.2（20%），只由数据驱动；
+##   判定走房主权威的 effect_rng（BattleRNG.randf），已无可装备时不再消耗随机数。
 ## - 三合保留宝器；出售/死亡随单位消失（不返金、不返池）。
 ## - 七十二变期间原宝器挂起（BattleUnit.active_treasure_id() 返回空），不复制目标宝器。
 ## - effects 里 type=attack_modifier 的宝器可给有效普攻 rng 加 range_bonus（形状不变）。

@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 宝器接口与「定海神针」：筋斗云返回按概率自动装备（任意星级，测试期 100%）、
+## 宝器接口与「定海神针」：筋斗云返回按概率自动装备（任意星级；2026-12-27 起真实数据 chance=0.2）、
 ## 唯一同名宝器全场最多 1 把（没了可再产生）、三合/备战席/出售/七十二变规则。
 
 const MatchStateScript = preload("res://core/model/match_state.gd")
@@ -211,6 +211,56 @@ func test_chance_zero_does_not_equip() -> void:
 	assert_false(bool(result.get("treasure_equipped", false)), "not equipped")
 
 
+## 真实数据 chance=0.2：固定种子下命中/未命中各一例，且同种子可复现（2026-12-27）。
+func test_real_cloud_data_chance_02_hit_and_miss_are_deterministic() -> void:
+	var db = load("res://autoload/config_db.gd").new()
+	assert_true(db.load_all(), "ConfigDB loads")
+	var cloud: Dictionary = db.get_ability(CLOUD_ID)
+	var grants: Array = cloud.get("treasure_grants", [])
+	assert_eq(grants.size(), 1, "real cloud has one treasure grant")
+	var chance := float((grants[0] as Dictionary).get("chance", 0.0))
+	assert_almost_eq(chance, 0.2, 0.0001, "real treasure chance is 20%")
+
+	# seed 5：强化抽取 randf 后，宝器概率 roll ≈ 0.047 < 0.2 → 命中。
+	var hit_state = _state()
+	var hit_monkey = _add_monkey(hit_state, Vector2i(3, 0), 1, "player", "p_hit")
+	var hit: Dictionary = CloudRulesScript.apply(
+		hit_state, hit_monkey.battle_unit_id, Vector2i(3, 7), cloud,
+		BattleRNGScript.new(5), db.treasures, db.abilities
+	)
+	assert_true(bool(hit.get("ok", false)), "hit cloud ok")
+	assert_eq(hit_monkey.treasure_id, TREASURE_ID, "seed 5 equips treasure at 20%")
+	assert_eq(str(hit.get("treasure_id", "")), TREASURE_ID, "hit result carries treasure")
+	assert_true(bool(hit.get("treasure_equipped", false)), "hit result equipped flag")
+	assert_eq(hit_monkey.enhancements.size(), 1, "hit still grants one enhancement")
+
+	# seed 1：宝器概率 roll ≈ 0.243 >= 0.2 → 未命中；仍照常获得强化且不占唯一宝器名额。
+	var miss_state = _state()
+	var miss_monkey = _add_monkey(miss_state, Vector2i(3, 0), 1, "player", "p_miss")
+	var miss: Dictionary = CloudRulesScript.apply(
+		miss_state, miss_monkey.battle_unit_id, Vector2i(3, 7), cloud,
+		BattleRNGScript.new(1), db.treasures, db.abilities
+	)
+	assert_true(bool(miss.get("ok", false)), "miss cloud ok")
+	assert_eq(miss_monkey.treasure_id, "", "seed 1 does not equip treasure at 20%")
+	assert_eq(str(miss.get("treasure_id", "")), "", "miss result has no treasure")
+	assert_false(bool(miss.get("treasure_equipped", true)), "miss equipped flag false")
+	assert_eq(miss_monkey.enhancements.size(), 1, "miss still grants one enhancement")
+	assert_false(TreasureRulesScript.treasure_exists_on_field(miss_state, TREASURE_ID),
+		"miss leaves unique treasure slot open")
+
+	# 同种子可复现：重开同样局面再次命中。
+	var repeat_state = _state()
+	var repeat_monkey = _add_monkey(repeat_state, Vector2i(3, 0), 1, "player", "p_hit_repeat")
+	var repeat: Dictionary = CloudRulesScript.apply(
+		repeat_state, repeat_monkey.battle_unit_id, Vector2i(3, 7), cloud,
+		BattleRNGScript.new(5), db.treasures, db.abilities
+	)
+	assert_true(bool(repeat.get("ok", false)), "repeat cloud ok")
+	assert_eq(repeat_monkey.treasure_id, TREASURE_ID, "same seed reproduces hit")
+	db.free()
+
+
 func test_bench_deploy_and_merge_preserve_treasure() -> void:
 	var state = _state()
 	var player = state.get_player("player")
@@ -347,8 +397,8 @@ func test_config_db_loads_treasure_and_cloud_pool_changed() -> void:
 	var grants: Array = cloud.get("treasure_grants", [])
 	assert_eq(grants.size(), 1, "cloud has one treasure grant")
 	assert_eq(str((grants[0] as Dictionary).get("treasure_id", "")), TREASURE_ID, "grant treasure id")
-	assert_almost_eq(float((grants[0] as Dictionary).get("chance", 0.0)), 1.0, 0.0001,
-		"test chance is 100%")
+	assert_almost_eq(float((grants[0] as Dictionary).get("chance", 0.0)), 0.2, 0.0001,
+		"treasure chance is 20% (2026-12-27 user-confirmed value)")
 	var pool2: Array = cloud.get("enhancement_pools", {}).get("2", [])
 	assert_eq(pool2.size(), 3, "2-star pool has three entries after huadi")
 	assert_true(pool2.has("monkey_enhance_huadi"), "huadi is the third 2-star enhancement")

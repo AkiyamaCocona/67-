@@ -24,7 +24,7 @@
     "3": ["monkey_enhance_fatiang", "monkey_enhance_jingang", "monkey_enhance_haomao", "monkey_enhance_shenwaihuashen"]
   },
   "treasure_grants": [
-    { "treasure_id": "dinghai_shenzhen", "chance": 1.0 }
+    { "treasure_id": "dinghai_shenzhen", "chance": 0.2 }
   ],
   "visual": { "skill": "somersault_cloud" }
 }

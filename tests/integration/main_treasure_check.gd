@@ -3,6 +3,8 @@ extends SceneTree
 ## Headless check: 宝器栏接口 + 定海神针。
 ## - 未装备宝器时右键只弹技能栏，不弹宝器栏；
 ## - 猴哥筋斗云返回后自动装备定海神针（同时照常获得 1 个强化，飘字提示获得宝器）；
+##   真实数据 chance=0.2（2026-12-27 用户确认），本集成检查仅在本进程内用数据副本把
+##   chance 固定为 1.0 以确定性覆盖必掉 + 飘字路径；概率/hit/miss 由 test_treasure_rules 固定种子覆盖；
 ## - 右键已装备棋子：右侧技能栏 + 左侧宝器栏同时弹出，不重叠；
 ## - 右键外部/ESC 关闭两栏；英雄右键不弹宝器栏；只有宝器没技能的棋子只弹宝器栏。
 ## 用法：godot --headless --path . -s tests/integration/main_treasure_check.gd
@@ -13,6 +15,7 @@ const MONKEY_ID := "player_monkey_king_treasure_check"
 const ENEMY_CELL := Vector2i(3, 0)
 const LANDING := Vector2i(5, 6)
 const PLAIN_ID := "player_ink_blade_treasure_check"
+const CLOUD_ID := "monkey_somersault_cloud"
 
 const TREASURE_NAME := "定海神针"
 
@@ -79,7 +82,18 @@ func _run() -> void:
 	await process_frame
 
 	# 2) 筋斗云返回：自动装备定海神针，仍照常抽 1 个强化，并飘字提示。
+	# 真实数据 chance=0.2：仅在测试进程内换成 chance=1.0 的副本，确定性覆盖必掉 + 飘字路径。
+	var real_cloud: Dictionary = config.abilities.get(CLOUD_ID, {})
+	var real_grants: Array = real_cloud.get("treasure_grants", [])
+	if real_grants.is_empty() \
+		or absf(float((real_grants[0] as Dictionary).get("chance", 0.0)) - 0.2) > 0.0001:
+		_fail("ConfigDB cloud treasure chance should be 0.2")
+		return
+	var patched_cloud: Dictionary = real_cloud.duplicate(true)
+	(patched_cloud["treasure_grants"] as Array)[0]["chance"] = 1.0
+	config.abilities[CLOUD_ID] = patched_cloud
 	var result: Dictionary = flow.use_cloud(MONKEY_ID, LANDING)
+	config.abilities[CLOUD_ID] = real_cloud
 	await process_frame
 	if not bool(result.get("ok", false)):
 		_fail("cloud should succeed: %s" % str(result.get("error_code", "")))

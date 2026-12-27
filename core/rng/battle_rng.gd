@@ -19,6 +19,11 @@ func randi_range(from: int, to: int) -> int:
 	return _rng.randi_range(from, to)
 
 
+## [0.0, 1.0) 均匀随机浮点；概率判定（如宝器掉落 chance）使用，保持确定性可复现。
+func randf() -> float:
+	return _rng.randf()
+
+
 ## 按整数权重抽一个 id；权重 <= 0 的项会被跳过。
 func pick_weighted(ids: Array, weights: Array) -> String:
 	if ids.is_empty() or ids.size() != weights.size():
