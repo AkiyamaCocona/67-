@@ -121,6 +121,8 @@ func _build_previews() -> void:
 	_preview_piece.setup({}, Color("#3f493f"), "", PIECE_VIEW_SCRIPT.Mode.TOKEN)
 	_preview_piece.set_interactive(false)
 	_preview_piece.set_badges_visible(false)
+	# 介绍框预览令牌不绘制底部稀有度菱形点：右侧已有「稀有度」行；棋盘/备战席等默认仍绘制。
+	_preview_piece.set_show_rarity(false)
 	_preview_piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview_piece.set_process(false)
 	add_child(_preview_piece)

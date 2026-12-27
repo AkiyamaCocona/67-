@@ -30,7 +30,8 @@ static func draw_base(view: Control, banner: bool, draw_keywords := true) -> voi
 	var rect := Rect2(Vector2.ZERO, view.size)
 	if banner:
 		ART.draw_shop_banner(
-			view, rect, view.piece, view.faction_color, 1.0, view.banner_mirrored
+			view, rect, view.piece, view.faction_color, 1.0,
+			view.banner_mirrored, view.banner_text_band
 		)
 	else:
 		ART.draw_board_token(view, rect, view.piece, view.faction_color, {
@@ -43,6 +44,7 @@ static func draw_base(view: Control, banner: bool, draw_keywords := true) -> voi
 			"stealth": view.stealth,
 			"keywords": view.keywords,
 			"draw_keywords": draw_keywords,
+			"show_rarity": view.show_rarity,
 			"font": badge_font(),
 			"anim_time": view._anim_time,
 			"art_visible": view.token_art_visible,

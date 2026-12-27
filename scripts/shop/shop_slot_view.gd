@@ -12,6 +12,7 @@ signal unhovered(index: int)
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const PIECE_VIEW_SCRIPT := preload("res://scripts/art/piece_view.gd")
+const PIECE_ART_SCRIM := preload("res://scripts/art/piece_art_shop_scrim.gd")
 
 const SLOT_INDEX_CHARS := ["壹", "贰", "叁", "肆", "伍"]
 
@@ -369,6 +370,7 @@ func layout_for(rect_size: Vector2, ui: float) -> void:
 	_sub_label.position = Vector2(text_box_x, h * 0.56)
 	_sub_label.size = Vector2(text_w, h * 0.34)
 	_sub_label.horizontal_alignment = text_align
+	_sync_banner_text_band(h, text_box_x, text_w, mirrored)
 
 	_index_label.add_theme_font_size_override(
 		"font_size", maxi(11, int(round(COST_FONT_SIZE * ui)))
@@ -398,6 +400,29 @@ func layout_for(rect_size: Vector2, ui: float) -> void:
 	_hit.size = rect_size
 	_hover.position = Vector2.ZERO
 	_hover.size = rect_size
+
+
+## 整卡背景（shop_bg.png）宣纸渐隐的自适应文字带：按仿宋加粗实测名称/副题字宽
+## （clip_text 截断时取文字盒宽），左右各加 0.10h 留白；镜像格文字右对齐贴文字盒右侧。
+## 经 PieceView.banner_text_band 透传到 PieceArt.draw_shop_banner；纯表现、无 shop_bg 不生效。
+func _sync_banner_text_band(
+	h: float, text_box_x: float, text_w: float, mirrored: bool
+) -> void:
+	if not is_instance_valid(_art):
+		return
+	var name_fs := int(_name_label.get_theme_font_size("font_size"))
+	var sub_fs := int(_sub_label.get_theme_font_size("font_size"))
+	var name_w := _bold_font.get_string_size(
+		_name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs
+	).x
+	var sub_w := _bold_font.get_string_size(
+		_sub_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs
+	).x
+	var box_w := maxf(0.0, text_w)
+	var occ_w := clampf(maxf(name_w, sub_w), 0.0, box_w)
+	var occ_left := text_box_x + (box_w - occ_w if mirrored else 0.0)
+	var pad := h * PIECE_ART_SCRIM.BAND_PAD
+	_art.set_banner_text_band(occ_left - pad, occ_left + occ_w + pad)
 
 
 func _slot_char() -> String:

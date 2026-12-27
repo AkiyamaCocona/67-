@@ -27,6 +27,11 @@ const TITLE_TO_TEXT := 8.0
 const MARGIN := 10.0
 const GAP := 12.0
 const TAIL_INSET := 12.0
+## 稀有度行 / 星级行的中文标签与几何常量（沿用「稀有度」硬编码文案写法）。
+const RARITY_LABEL := "稀有度"
+const STAR_LABEL := "星级"
+const LABEL_INSET := 4.0
+const LABEL_GAP := 8.0
 
 
 static func scale_for(ui: float) -> float:
@@ -93,6 +98,29 @@ static func compute(
 	var inner_w := maxf(1.0, width - pad * 2.0)
 	var body := body_font_size(s)
 	var is_hero := bool(info.get("is_hero", false))
+	var meta_size := meta_font_size(s)
+
+	# 稀有度 / 星级两行共用一个固定标签列宽（取两标签实测较宽者）：星级标签与
+	# 「稀有度」同列同字号，星星起点对齐稀有度菱形列，多 ui 下不顶标签、不越界。
+	var rarity_label_w := font.get_string_size(
+		RARITY_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, meta_size
+	).x
+	var star_label_w := font.get_string_size(
+		STAR_LABEL, HORIZONTAL_ALIGNMENT_LEFT, -1, meta_size
+	).x
+	var label_col_w := maxf(maxf(1.0, rarity_label_w), maxf(1.0, star_label_w))
+	var star_radius := 4.6 * s
+	var star_gap := star_radius * 2.6
+	# 行内容预留宽（从姓名列左缘起算）：左缩进 + 标签列 + 间隔 + 较宽一行
+	# （稀有度 5 枚菱形 = 4×8.4s+3.4s；星级最宽 3 颗星 = 2×star_gap+star_radius）。
+	var rarity_row_extent := 8.4 * s * 4.0 + 3.4 * s
+	var star_row_extent := star_gap * 2.0 + star_radius
+	var rows_reserve := LABEL_INSET * s + label_col_w + LABEL_GAP * s \
+		+ maxf(rarity_row_extent, star_row_extent)
+	if is_hero:
+		# 英雄紧凑布局舞台较短、分隔线紧跟舞台下沿：沿用原文字预留宽，
+		# 避免高 ui 下过度缩图把分隔线抬到星级行上方；星星横向仍有余量。
+		rows_reserve = label_col_w + 32.2 * s
 
 	# 图片统一缩放：正常 ui 等于 s；面板宽度不变，高 ui 下按右侧文字的实测
 	# 宽度收缩图片，避免挤掉姓名/稀有度或溢出面板（只缩图片，不加宽面板）。
@@ -100,10 +128,7 @@ static func compute(
 	var name_w := font.get_string_size(
 		str(info.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, name_font_size(s)
 	).x
-	var label_w := font.get_string_size(
-		"稀有度", HORIZONTAL_ALIGNMENT_LEFT, -1, meta_font_size(s)
-	).x
-	var text_w := maxf(name_w, label_w + 32.2 * s)
+	var text_w := maxf(name_w, rows_reserve)
 	var max_stage := width - pad - ART_INSET * s - PREVIEW_GAP * s - text_w - 2.0 * s
 	if STAGE * art_scale > max_stage:
 		art_scale = maxf(0.5, max_stage / STAGE)
@@ -128,22 +153,20 @@ static func compute(
 	var meta_pos := Vector2(name_pos.x, pad + 50.0 * s)
 	# 稀有度行：普通棋子先写「稀有度」标签，菱形点排在标签之后，远离左侧大图；
 	# 英雄没有标签，保持原来的「英」字朱印位置。
-	var rarity_size := meta_font_size(s)
-	var rarity_anchor := Vector2(name_pos.x + 4.0 * s, pad + 73.0 * s)
+	var rarity_size := meta_size
+	var rarity_anchor := Vector2(name_pos.x + LABEL_INSET * s, pad + 73.0 * s)
 	var rarity_label_pos := rarity_anchor
 	var rarity_center := rarity_anchor
-	if not bool(info.get("is_hero", false)):
-		var rarity_label := "稀有度"
-		var rarity_label_w := font.get_string_size(
-			rarity_label, HORIZONTAL_ALIGNMENT_LEFT, -1, rarity_size
-		).x
+	# 标签列之后的固定内容列起点：菱形首枚中心 / 首颗星中心都对齐这里。
+	var row_content_x := rarity_anchor.x + label_col_w + LABEL_GAP * s
+	if not is_hero:
 		rarity_label_pos = Vector2(
 			rarity_anchor.x,
 			rarity_anchor.y \
 				+ (font.get_ascent(rarity_size) - font.get_descent(rarity_size)) * 0.5
 		)
 		rarity_center = Vector2(
-			rarity_anchor.x + rarity_label_w + 8.0 * s + 8.4 * s * 2.0,
+			row_content_x + 8.4 * s * 2.0,
 			rarity_anchor.y
 		)
 	var seal := Rect2(
@@ -156,14 +179,17 @@ static func compute(
 	var name_size := fit_name_font(font, str(info.get("name", "")), name_max_w, s)
 
 	# 三合一星级行：紧跟稀有度行下方，整组排在姓名列（舞台右缘之外），
-	# 避免被普通棋子的 full.png 大图压住。1–3 颗小金星，普通棋子与英雄都显示。
+	# 避免被普通棋子的 full.png 大图压住。左侧「星级」标签与「稀有度」标签同列、
+	# 同字号墨色；星星排在标签右侧、首颗中心对齐稀有度菱形列。1–3 颗小金星，
+	# 普通棋子与英雄都显示。
 	var star_count := clampi(int(info.get("star", 1)), 1, 3)
-	var star_radius := 4.6 * s
-	var star_gap := star_radius * 2.6
-	var star_pos := Vector2(
-		name_pos.x + star_radius,
-		rarity_anchor.y + 19.0 * s
+	var star_row_y := rarity_anchor.y + 19.0 * s
+	var star_label_pos := Vector2(
+		rarity_anchor.x,
+		star_row_y \
+			+ (font.get_ascent(rarity_size) - font.get_descent(rarity_size)) * 0.5
 	)
+	var star_pos := Vector2(row_content_x, star_row_y)
 
 	var divider := stage.end.y + HEADER_EXTRA * s
 	var transform_line := str(info.get("transform_line", ""))
@@ -314,6 +340,7 @@ static func compute(
 		"meta_pos": meta_pos,
 		"rarity_label_pos": rarity_label_pos,
 		"rarity_center": rarity_center,
+		"star_label_pos": star_label_pos,
 		"star_pos": star_pos,
 		"star_count": star_count,
 		"star_radius": star_radius,

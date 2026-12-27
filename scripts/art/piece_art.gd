@@ -132,6 +132,7 @@ const STAR_BADGE := preload("res://scripts/art/piece_star_badge.gd")
 const ACTIVE_GLOW := preload("res://scripts/art/active_glow.gd")
 const KEYWORD_STAMPS := preload("res://scripts/art/keyword_stamps.gd")
 const SHOP_FRAME := preload("res://scripts/art/piece_art_shop_frame.gd")
+const SHOP_SCRIM := preload("res://scripts/art/piece_art_shop_scrim.gd")
 const SHOP_STYLE := preload("res://scripts/shop/shop_style.gd")
 
 
@@ -175,9 +176,16 @@ static func palette(piece: Dictionary, faction_color: Color) -> Dictionary:
 	}
 
 
+## 是否绘制令牌底部稀有度菱形点（5 枚）：缺省 true（棋盘/备战席/拖拽影子/三合/宝箱候选），
+## 仅介绍框预览传 show_rarity=false 关闭；不改 4★ 角饰 / 5★ 外环等其余装饰。
+static func draw_rarity_pips(opts: Dictionary) -> bool:
+	return bool(opts.get("show_rarity", true))
+
+
 ## 棋盘令牌：近整格方形漆牌 + 状态描边 + 徽记 + 星级点。
 ## opts: active(bool), sick(bool), first_strike(bool), ghost(bool), enemy(bool),
-##       stealth(bool), keywords(Dictionary id→层数), font(Font), draw_keywords(bool, 缺省 true)
+##       stealth(bool), keywords(Dictionary id→层数), font(Font), draw_keywords(bool, 缺省 true),
+##       show_rarity(bool, 缺省 true；false 时不画底部稀有度菱形点，介绍框预览用)
 ## 描边颜色优先级：敌方暗红 > 可行动（先攻荧光绿 / 普通绿色）> 常态金色。
 ## 先攻不再画右上小旗：词条已由「先」字关键词印章表示，只保留荧光绿描边。
 static func draw_board_token(
@@ -255,7 +263,8 @@ static func draw_board_token(
 		_draw_subject(
 			canvas, center, r, s, art_clip, maxf(0.0, float(radius) - border), piece, pal, art_texture
 		)
-	MARKS.draw_rarity(canvas, rect.position + Vector2(s * 0.5, s * 0.845), s, pal)
+	if draw_rarity_pips(opts):
+		MARKS.draw_rarity(canvas, rect.position + Vector2(s * 0.5, s * 0.845), s, pal)
 	if star >= 2:
 		STAR_BADGE.draw(canvas, rect, s, pal, star)
 	if star >= 3:
@@ -601,9 +610,25 @@ static func shop_gap_fill_polygons(rect: Rect2, mirrored := false) -> Array:
 	)
 
 
+## 商店宽卡整卡背景（shop_bg.png）上的宣纸渐隐几何；无整卡背景图（矢量回退/空位/售罄）返回 {}。
+## text_band 为货位标签实测的文字带（本地 x，含左右 0.10h 留白）；缺省（x < 0）走文字列兜底区。
+static func shop_scrim_profile(
+	rect: Rect2,
+	piece: Dictionary,
+	mirrored := false,
+	text_band := Vector2(-1.0, -1.0)
+) -> Dictionary:
+	if ART_ASSETS.shop_bg_texture(piece) == null:
+		return {}
+	var metrics := shop_banner_metrics(rect.size.y)
+	var contour_u := (metrics["center"] as Vector2).x + float(metrics["crescent_radius"])
+	return SHOP_SCRIM.profile(rect, contour_u, text_band, mirrored)
+
+
 ## 商店宽卡：横向构图——常规为左侧徽记圆牌、中间墨扫、右侧留白给名称与价格；
 ## 镜像（mirrored=true，用于第 2/4 格）左右翻转几何（圆牌移到右侧、文字/价格在左），
 ## 但头像特写与 shop_bg.png 整卡背景图不翻转，只随圆牌移位/保持原向铺底。
+## 有 shop_bg.png 时在背景图之上、间隔底色/金线/圆牌之下叠一层文字区宣纸渐隐（text_band 自适应）。
 ## 只画背景装饰；名称/费用文字仍由货位标签叠在上面。
 static func draw_shop_banner(
 	canvas: CanvasItem,
@@ -611,7 +636,8 @@ static func draw_shop_banner(
 	piece: Dictionary,
 	faction_color: Color,
 	ui := 1.0,
-	mirrored := false
+	mirrored := false,
+	text_band := Vector2(-1.0, -1.0)
 ) -> void:
 	var pal := palette(piece, faction_color)
 	var w := rect.size.x
@@ -636,6 +662,10 @@ static func draw_shop_banner(
 		# 整卡背景图：铺满宽卡底层（不翻转），圆牌/名称/价格/金线仍在上层；按圆角裁切。
 		canvas.draw_style_box(_box(pal["paper"], radius), rect)
 		_draw_rounded_cover(canvas, bg_texture, rect, float(radius))
+		# 文字区自适应宣纸渐隐：盖在背景图上、间隔底色/金线/圆牌之前，垫清名称/副题。
+		var scrim := shop_scrim_profile(rect, piece, mirrored, text_band)
+		if not scrim.is_empty():
+			SHOP_SCRIM.draw_profile(canvas, rect, float(radius), scrim, mirrored)
 	else:
 		canvas.draw_style_box(_box(Color(pal["paper"], 0.86), radius), rect)
 		# 淡墨底：常规在右月牙轮廓右侧、镜像时在左月牙轮廓左侧，均不穿过月牙到圆牌的间隔区。

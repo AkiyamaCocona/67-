@@ -25,6 +25,9 @@ var piece: Dictionary = {}
 var faction_color := Color("#3f493f")
 ## 商店宽卡镜像（仅第 2/4 格）：只翻转金线/月牙/墨扫/文字区等几何，头像与整卡背景图不翻转。
 var banner_mirrored := false
+## 商店宽卡文字带（本地 x [左缘, 右缘]，由 ShopSlot 实测文字宽度下发，含左右 0.10h 留白）。
+## x < 0 视为未设置 → PieceArt 走文字列兜底区；只影响带 shop_bg.png 的宣纸渐隐（纯表现）。
+var banner_text_band := Vector2(-1.0, -1.0)
 var active := false
 ## 免费技能仍可用：保持绿框与呼吸光，但不接收左键（active 才管点击）。
 var highlighted := false
@@ -64,6 +67,8 @@ var hoverable := false
 var badges_visible := true
 ## 是否绘制令牌中央主体；介绍框用完整大图覆盖时只保留外框，隐藏内嵌裁剪版避免重影。
 var token_art_visible := true
+## 底部稀有度菱形点（5 枚小菱形）：缺省绘制；仅介绍框预览关闭（右侧「稀有度」行已展示）。
+var show_rarity := true
 ## 法天象地：中心格令牌由跨九宫的整块法相视图统一绘制，本视图不再画令牌/徽记/边框。
 var fatian_form := false
 ## 身外化身分身：令牌复用猴哥图，右上朱印「分」+ 淡墨描边（纯表现，不可操控）。
@@ -167,6 +172,7 @@ func setup(p_piece: Dictionary, p_color: Color, p_unit_id := "", p_mode := Mode.
 	mode = p_mode
 	_read_badges_from_piece()
 	scale = Vector2.ONE
+	banner_text_band = Vector2(-1.0, -1.0)
 	queue_redraw()
 
 
@@ -182,6 +188,16 @@ func set_banner_mirrored(value: bool) -> void:
 	if banner_mirrored == value:
 		return
 	banner_mirrored = value
+	queue_redraw()
+
+
+## 商店宽卡文字带（本地 x [左缘, 右缘]；由 ShopSlot 按实测文字宽度下发，含左右留白）。
+## 未设置时 x < 0，走 PieceArt 文字列兜底；只影响带 shop_bg.png 的宣纸渐隐。
+func set_banner_text_band(min_x: float, max_x: float) -> void:
+	var next := Vector2(min_x, max_x)
+	if banner_text_band.is_equal_approx(next):
+		return
+	banner_text_band = next
 	queue_redraw()
 
 
@@ -227,6 +243,14 @@ func set_star(value: int) -> void:
 	if star == next:
 		return
 	star = next
+	queue_redraw()
+
+
+## 底部稀有度菱形点开关（仅介绍框预览传 false；默认保持绘制）。
+func set_show_rarity(value: bool) -> void:
+	if show_rarity == value:
+		return
+	show_rarity = value
 	queue_redraw()
 
 

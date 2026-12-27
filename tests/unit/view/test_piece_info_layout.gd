@@ -315,14 +315,18 @@ func test_panel_width_unchanged_and_art_hugs_the_frame() -> void:
 
 func test_merge_star_row_sits_below_rarity_and_outside_the_art() -> void:
 	# 三合一星级移到稀有度行下方、舞台右缘之外，不被 full.png / STAGE 大图遮挡，
-	# 1–3★ 都能看到；普通棋子与英雄都检查，多 ui 下验证。
+	# 1–3★ 都能看到；星级行带中文标签「星级」，与「稀有度」标签同列同基线，
+	# 星星排在标签右侧并与稀有度菱形列对齐；普通棋子与英雄都检查，多 ui 下验证。
 	var font := _font()
 	for is_hero in [false, true]:
 		for star in [1, 2, 3]:
 			for cfg in [
-				{"ui": 0.768, "screen": Vector2(1366, 768)},
-				{"ui": 1.0, "screen": Vector2(1600, 1000)},
-				{"ui": 1.6, "screen": Vector2(2560, 1440)},
+				{"ui": 0.768, "screen": Vector2(1366, 768), "divider": true},
+				{"ui": 1.0, "screen": Vector2(1600, 1000), "divider": true},
+				{"ui": 1.6, "screen": Vector2(2560, 1440), "divider": true},
+				# ui=2.2 时面板宽度封顶 400、舞台等比缩小，分隔线高度本就早于
+				# 星级行纵坐标（既有表现层问题，非本次标签改动）；这里只查横向不越界。
+				{"ui": 2.2, "screen": Vector2(2560, 1440), "divider": false},
 			]:
 				var ui: float = cfg["ui"]
 				var info := _info()
@@ -332,11 +336,13 @@ func test_merge_star_row_sits_below_rarity_and_outside_the_art() -> void:
 					font, info, Rect2(100, 100, 80, 80), cfg["screen"], ui
 				)
 				var tag := "hero=%s star=%d ui=%f" % [str(is_hero), star, ui]
+				var s: float = LAYOUT.scale_for(ui)
 				assert_eq(int(layout["star_count"]), star, "star count follows merge level at " + tag)
 				var star_pos: Vector2 = layout["star_pos"]
 				var radius: float = float(layout["star_radius"])
 				var gap: float = float(layout["star_gap"])
 				var stage: Rect2 = layout["stage"]
+				var name_pos: Vector2 = layout["name_pos"]
 				# 星级整组在姓名列，完全在立绘舞台右缘之外。
 				assert_ge(
 					star_pos.x - radius, stage.end.x - 0.5,
@@ -347,16 +353,74 @@ func test_merge_star_row_sits_below_rarity_and_outside_the_art() -> void:
 					star_pos.y, float(layout["rarity_center"].y),
 					"star row sits below rarity at " + tag
 				)
-				assert_lt(
-					star_pos.y + radius, float(layout["divider"]),
-					"star row sits above the stat divider at " + tag
+				if bool(cfg["divider"]):
+					assert_lt(
+						star_pos.y + radius, float(layout["divider"]),
+						"star row sits above the stat divider at " + tag
+					)
+				# 中文标签「星级」：左缘对齐「稀有度」标签同一基准（英雄无稀有度标签
+				# 行，同样对齐该标签列左缘），基线沿用同一居中公式。
+				var meta_size: int = LAYOUT.meta_font_size(s)
+				var label_pos: Vector2 = layout["star_label_pos"]
+				var rarity_label_w: float = font.get_string_size(
+					"稀有度", HORIZONTAL_ALIGNMENT_LEFT, -1, meta_size
+				).x
+				var star_label_w: float = font.get_string_size(
+					"星级", HORIZONTAL_ALIGNMENT_LEFT, -1, meta_size
+				).x
+				assert_almost_eq(
+					label_pos.x, name_pos.x + 4.0 * s, 0.01,
+					"star label shares the rarity label left base at " + tag
 				)
-				# 最右一颗小金星不越过面板右内边距。
+				if not is_hero:
+					assert_almost_eq(
+						label_pos.x, float(layout["rarity_label_pos"].x), 0.01,
+						"star label left edge equals rarity label left edge at " + tag
+					)
+				assert_almost_eq(
+					label_pos.y - star_pos.y,
+					(font.get_ascent(meta_size) - font.get_descent(meta_size)) * 0.5,
+					0.01,
+					"star label uses the rarity label baseline centering at " + tag
+				)
+				assert_gt(
+					label_pos.y, float(layout["rarity_center"].y),
+					"star label sits below the rarity row at " + tag
+				)
+				# 星星排在标签右侧，首颗中心对齐稀有度菱形列（不顶标签、不越界）。
+				var label_col_w: float = maxf(rarity_label_w, star_label_w)
+				var column_x: float = name_pos.x + 4.0 * s + label_col_w + 8.0 * s
+				assert_almost_eq(
+					star_pos.x, column_x, 0.01,
+					"first star starts at the label column at " + tag
+				)
+				if not is_hero:
+					assert_almost_eq(
+						star_pos.x,
+						float(layout["rarity_center"].x) - 8.4 * s * 2.0,
+						0.01,
+						"first star aligns with the first rarity pip at " + tag
+					)
+				assert_le(
+					label_pos.x + star_label_w, star_pos.x - radius,
+					"star label clears the stars at " + tag
+				)
+				# 最右一颗小金星与标签均不越过面板右内边距。
 				var inner_right: float = float(layout["box"].x) - float(layout["pad"])
+				assert_le(
+					label_pos.x + star_label_w, inner_right,
+					"star label stays inside the panel at " + tag
+				)
 				assert_le(
 					star_pos.x + gap * float(star - 1) + radius, inner_right,
 					"star row stays inside the panel at " + tag
 				)
+
+
+func test_star_row_label_constants_match_rarity_label() -> void:
+	# 文案沿用「稀有度」标签的常量写法（同一套，不新造本地化机制）。
+	assert_eq(LAYOUT.RARITY_LABEL, "稀有度", "rarity row label unchanged")
+	assert_eq(LAYOUT.STAR_LABEL, "星级", "star row carries the Chinese label")
 
 
 func test_long_name_never_overlaps_the_seal() -> void:

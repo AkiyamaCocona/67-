@@ -10,13 +10,19 @@ const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const ROW_SCRIPT := preload("res://scripts/sandbox/sandbox_piece_row.gd")
 
 const RARITY_CHARS := ["一", "二", "三", "四", "五"]
+## 稀有度筛选：0 = 全部，1–5 = 仅显示该 rarity 的棋子（与星级选择叠加）。
+const RARITY_FILTER_ALL := 0
+const RARITY_LABELS := ["全 部", "稀 一", "稀 二", "稀 三", "稀 四", "稀 五"]
+const RARITY_VALUES := [0, 1, 2, 3, 4, 5]
 
 var _font: Font
 var _pieces: Dictionary = {}
 var _scaling: Dictionary = {}
 var _star := 1
+var _rarity_filter := RARITY_FILTER_ALL
 var _ui := 1.0
 var _rows: Array = []
+var _rarity_headers: Dictionary = {}
 var _scroll: ScrollContainer
 var _list: VBoxContainer
 var _built := false
@@ -74,7 +80,7 @@ func _build_rows() -> void:
 		return a < b
 	)
 
-	var config = get_node_or_null("/root/ConfigDB")
+	var config = get_node_or_null("/root/ConfigDB") if is_inside_tree() else null
 	var last_rarity := -1
 	for piece_id in ids:
 		var piece: Dictionary = _pieces[piece_id]
@@ -88,6 +94,7 @@ func _build_rows() -> void:
 				ShopStyle.gold(0.72)
 			)
 			_list.add_child(header)
+			_rarity_headers[rarity] = header
 		var color := Color("#3f493f")
 		var faction_id := str(piece.get("faction", ""))
 		if config != null and config.factions.has(faction_id):
@@ -100,10 +107,49 @@ func _build_rows() -> void:
 		row.drag_requested.connect(func(id: String) -> void: drag_requested.emit(id))
 		_list.add_child(row)
 		_rows.append(row)
+	_apply_rarity_filter()
 
 
 func rows() -> Array:
 	return _rows
+
+
+func visible_row_count() -> int:
+	var count := 0
+	for row in _rows:
+		if is_instance_valid(row) and row.visible:
+			count += 1
+	return count
+
+
+static func normalize_rarity_filter(value: int) -> int:
+	return clampi(value, RARITY_FILTER_ALL, RARITY_VALUES.size() - 1)
+
+
+static func rarity_matches(piece_rarity: int, filter: int) -> bool:
+	var normalized := normalize_rarity_filter(filter)
+	if normalized == RARITY_FILTER_ALL:
+		return true
+	return piece_rarity == normalized
+
+
+func rarity_filter() -> int:
+	return _rarity_filter
+
+
+func set_rarity_filter(value: int) -> void:
+	_rarity_filter = normalize_rarity_filter(value)
+	_apply_rarity_filter()
+
+
+func _apply_rarity_filter() -> void:
+	for row in _rows:
+		if is_instance_valid(row):
+			row.visible = rarity_matches(row.rarity(), _rarity_filter)
+	for rarity in _rarity_headers:
+		var header = _rarity_headers[rarity]
+		if is_instance_valid(header):
+			header.visible = rarity_matches(int(rarity), _rarity_filter)
 
 
 func set_star(star: int, scaling: Dictionary) -> void:

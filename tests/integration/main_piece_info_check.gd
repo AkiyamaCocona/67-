@@ -38,6 +38,11 @@ func _run() -> void:
 	if not main._piece_info._preview_piece.keywords.is_empty():
 		_fail("piece info preview must not carry keyword stamps")
 		return
+	# 介绍框预览令牌不绘制底部稀有度菱形点（右侧「稀有度」行已展示）；
+	# 共享令牌路径（棋盘 / 备战席等）缺省仍保持 show_rarity=true。
+	if main._piece_info._preview_piece.show_rarity:
+		_fail("piece info preview token must not draw rarity pips")
+		return
 
 	var state = main._local_turn_flow.director.state
 	var player = state.get_player("player")
@@ -53,6 +58,19 @@ func _run() -> void:
 	player.set_bench_piece(1, "jade_warden", 3, {"atk": 5})
 	main._sync_all()
 	await process_frame
+
+	# 棋盘/备战席共享令牌仍绘制稀有度菱形点（不回归）。
+	var bench_view = main._bench.piece_view_at(0)
+	if bench_view == null or not bench_view.show_rarity:
+		_fail("bench token view must keep rarity pips enabled by default")
+		return
+	for id in main._board._unit_views:
+		var unit_view = main._board._unit_views[id]
+		if not is_instance_valid(unit_view) or str(id).ends_with("_hero"):
+			continue
+		if not unit_view.show_rarity:
+			_fail("board token view must keep rarity pips enabled by default")
+			return
 
 	# --- 商店货位 ---
 	main._shop._slots[0]._hit.mouse_entered.emit()

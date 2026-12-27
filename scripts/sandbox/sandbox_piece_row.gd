@@ -99,6 +99,10 @@ func piece_id() -> String:
 	return _piece_id
 
 
+func rarity() -> int:
+	return int(_piece.get("rarity", 1))
+
+
 func _refresh() -> void:
 	if not is_instance_valid(_art):
 		return

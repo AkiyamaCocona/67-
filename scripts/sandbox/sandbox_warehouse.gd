@@ -11,6 +11,7 @@ const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
 const PIECE_LIST_SCRIPT := preload("res://scripts/sandbox/sandbox_piece_list.gd")
 const CHOICE_STYLE := preload("res://scripts/sandbox/sandbox_choice_style.gd")
+const CHOICE_ROW := preload("res://scripts/sandbox/sandbox_choice_row.gd")
 const WAREHOUSE_LAYOUT := preload("res://scripts/sandbox/sandbox_warehouse_layout.gd")
 const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
@@ -21,6 +22,7 @@ var _pieces: Dictionary = {}
 var _scaling: Dictionary = {}
 var _ui := 1.0
 var _star := 1
+var _rarity_filter := 0
 var _side := "player"
 var _immediate := false
 var _interactive := true
@@ -33,6 +35,7 @@ var _inner: Panel
 var _title: Label
 var _close_button: Button
 var _star_buttons: Array = []
+var _rarity_buttons: Array = []
 var _side_buttons: Array = []
 var _immediate_button: Button
 var _clear_button: Button
@@ -83,33 +86,27 @@ func _build() -> void:
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_panel.add_child(_title)
 
-	_close_button = _make_button("收", 14)
+	_close_button = CHOICE_ROW.make_button(_panel, _font, "收", 14)
 	_close_button.name = "CloseWarehouse"
 	_close_button.pressed.connect(_on_close_pressed)
-	_panel.add_child(_close_button)
 
-	for i in 3:
-		var button := _make_button(STAR_LABELS[i], 12)
-		button.pressed.connect(_on_star_pressed.bind(i + 1))
-		_panel.add_child(button)
-		_star_buttons.append(button)
+	_star_buttons = CHOICE_ROW.build(_panel, _font, STAR_LABELS, [1, 2, 3], _on_star_pressed)
+	_rarity_buttons = CHOICE_ROW.build(
+		_panel, _font,
+		PIECE_LIST_SCRIPT.RARITY_LABELS, PIECE_LIST_SCRIPT.RARITY_VALUES,
+		_on_rarity_pressed
+	)
+	_side_buttons = CHOICE_ROW.build(
+		_panel, _font, ["棋 手", "对 手"], ["player", "enemy"], _on_side_pressed
+	)
 
-	for side in ["player", "enemy"]:
-		var label := "棋 手" if side == "player" else "对 手"
-		var button := _make_button(label, 12)
-		button.pressed.connect(_on_side_pressed.bind(side))
-		_panel.add_child(button)
-		_side_buttons.append(button)
-
-	_immediate_button = _make_button("立即行动：关", 11)
+	_immediate_button = CHOICE_ROW.make_button(_panel, _font, "立即行动：关", 11)
 	_immediate_button.tooltip_text = "开启后，新生成棋子当回合即可行动（默认关闭）"
 	_immediate_button.pressed.connect(_on_immediate_pressed)
-	_panel.add_child(_immediate_button)
 
-	_clear_button = _make_button("清 空", 12)
+	_clear_button = CHOICE_ROW.make_button(_panel, _font, "清 空", 12)
 	_clear_button.tooltip_text = "清空双方普通棋子与备战席，保留英雄"
 	_clear_button.pressed.connect(func() -> void: clear_requested.emit())
-	_panel.add_child(_clear_button)
 
 	_piece_list = PIECE_LIST_SCRIPT.new()
 	_piece_list.name = "PieceList"
@@ -131,14 +128,6 @@ func piece_rows() -> Array:
 	return _piece_list.rows()
 
 
-func _make_button(text: String, font_size: int) -> Button:
-	var button := LobbyTheme.make_flat_button(_font)
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", font_size)
-	return button
-
-
 func layout_for(rect: Rect2, ui: float) -> void:
 	if not _built:
 		return
@@ -154,12 +143,10 @@ func layout_for(rect: Rect2, ui: float) -> void:
 	var m: Dictionary = WAREHOUSE_LAYOUT.metrics(rect.size, _ui)
 	_place(_title, m["title"], maxi(12, int(round(24.0 * _ui))))
 	_place(_close_button, m["close"], maxi(9, int(round(14.0 * _ui))))
-	var stars: Array = m["stars"]
-	for i in _star_buttons.size():
-		_place(_star_buttons[i], stars[i], maxi(9, int(round(12.0 * _ui))))
-	var sides: Array = m["sides"]
-	for i in _side_buttons.size():
-		_place(_side_buttons[i], sides[i], maxi(9, int(round(12.0 * _ui))))
+	var choice_font := maxi(9, int(round(12.0 * _ui)))
+	CHOICE_ROW.place(_star_buttons, m["stars"], choice_font)
+	CHOICE_ROW.place(_rarity_buttons, m["rarities"], choice_font)
+	CHOICE_ROW.place(_side_buttons, m["sides"], choice_font)
 	_place(_clear_button, m["clear"], maxi(9, int(round(12.0 * _ui))))
 	_place(_immediate_button, m["immediate"], maxi(8, int(round(11.0 * _ui))))
 	if is_instance_valid(_piece_list):
@@ -208,6 +195,10 @@ func selected_star() -> int:
 	return _star
 
 
+func selected_rarity() -> int:
+	return _rarity_filter
+
+
 func selected_side() -> String:
 	return _side
 
@@ -220,7 +211,7 @@ func set_interactive(value: bool) -> void:
 	_interactive = value
 	if is_instance_valid(_piece_list):
 		_piece_list.set_interactive(value)
-	for button in _star_buttons + _side_buttons + [_immediate_button, _clear_button]:
+	for button in _star_buttons + _rarity_buttons + _side_buttons + [_immediate_button, _clear_button]:
 		if is_instance_valid(button):
 			(button as Button).disabled = not value
 
@@ -259,19 +250,23 @@ func _collect_controls(node: Node, out: Array) -> void:
 
 
 func _refresh_choices() -> void:
-	for i in _star_buttons.size():
-		CHOICE_STYLE.apply(_star_buttons[i], i + 1 == _star)
-	for i in _side_buttons.size():
-		var side := "player" if i == 0 else "enemy"
-		CHOICE_STYLE.apply(_side_buttons[i], side == _side)
+	CHOICE_ROW.refresh(_star_buttons, _star - 1)
+	CHOICE_ROW.refresh(_rarity_buttons, _rarity_filter)
+	CHOICE_ROW.refresh(_side_buttons, 0 if _side == "player" else 1)
 	CHOICE_STYLE.apply(_immediate_button, _immediate)
 	_immediate_button.text = "立即行动：%s" % ("开" if _immediate else "关")
 	if is_instance_valid(_piece_list):
 		_piece_list.set_star(_star, _scaling)
+		_piece_list.set_rarity_filter(_rarity_filter)
 
 
 func _on_star_pressed(star: int) -> void:
 	_star = clampi(star, 1, 3)
+	_refresh_choices()
+
+
+func _on_rarity_pressed(rarity: int) -> void:
+	_rarity_filter = PIECE_LIST_SCRIPT.normalize_rarity_filter(rarity)
 	_refresh_choices()
 
 

@@ -8,6 +8,9 @@ const GAP := 6.0
 const ROW_HEIGHT := 26.0
 const CLOSE_SIZE := 26.0
 const HINT_HEIGHT := 16.0
+## 稀有度筛选按钮按 2 行 × 3 列排布：上排 全部/稀一/稀二，下排 稀三/稀四/稀五。
+const RARITY_COLUMNS := 3
+const RARITY_ROWS := 2
 
 
 static func metrics(panel_size: Vector2, ui: float) -> Dictionary:
@@ -36,7 +39,20 @@ static func metrics(panel_size: Vector2, ui: float) -> Dictionary:
 			Vector2(star_w, row_h)
 		))
 
-	var side_y := star_y + row_h + gap
+	var rarity_w := (
+		(avail - gap * float(RARITY_COLUMNS - 1)) / float(RARITY_COLUMNS)
+	)
+	var rarity_y := star_y + row_h + gap
+	var rarities: Array = []
+	for i in RARITY_COLUMNS * RARITY_ROWS:
+		var col := i % RARITY_COLUMNS
+		var row := i / RARITY_COLUMNS
+		rarities.append(Rect2(
+			Vector2(margin + col * (rarity_w + gap), rarity_y + row * (row_h + gap)),
+			Vector2(rarity_w, row_h)
+		))
+
+	var side_y := rarity_y + RARITY_ROWS * (row_h + gap)
 	var side_w := avail * 0.28
 	var sides: Array = []
 	for i in 2:
@@ -64,6 +80,7 @@ static func metrics(panel_size: Vector2, ui: float) -> Dictionary:
 		"title": title,
 		"close": close,
 		"stars": stars,
+		"rarities": rarities,
 		"sides": sides,
 		"clear": clear,
 		"immediate": immediate,

@@ -31,7 +31,7 @@ static func draw(
 	var is_hero := bool(info.get("is_hero", false))
 	if not is_hero:
 		canvas.draw_string(
-			font, layout["rarity_label_pos"], "稀有度",
+			font, layout["rarity_label_pos"], LAYOUT.RARITY_LABEL,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, LAYOUT.meta_font_size(s),
 			ShopStyle.ink(0.45)
 		)
@@ -39,7 +39,13 @@ static func draw(
 		canvas, font, layout["rarity_center"],
 		int(info.get("rarity", 0)), is_hero, s
 	)
-	# 三合一星级画在稀有度行下方、立绘舞台右侧之外（不被大图遮挡）。
+	# 星级行：左侧「星级」标签与「稀有度」标签同字号墨色，星星排在其右侧、
+	# 与稀有度菱形列对齐；整行在稀有度行下方、立绘舞台右侧之外（不被大图遮挡）。
+	canvas.draw_string(
+		font, layout["star_label_pos"], LAYOUT.STAR_LABEL,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, LAYOUT.meta_font_size(s),
+		ShopStyle.ink(0.45)
+	)
 	DECOR.draw_header_stars(
 		canvas,
 		layout["star_pos"], int(layout["star_count"]),

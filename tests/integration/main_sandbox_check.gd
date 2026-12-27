@@ -93,6 +93,43 @@ func _run() -> void:
 	if warehouse.selected_side() != "enemy":
 		_fail("side selector did not switch to enemy")
 		return
+	warehouse._on_rarity_pressed(3)
+	if warehouse.selected_rarity() != 3:
+		_fail("rarity selector did not switch to 3")
+		return
+	for row in warehouse.piece_rows():
+		var row_rarity := int(config.pieces[row.piece_id()].get("rarity", 1))
+		if row.visible != (row_rarity == 3):
+			_fail("rarity filter 3 visibility mismatch on %s" % row.piece_id())
+			return
+	warehouse._on_rarity_pressed(0)
+	if warehouse.selected_rarity() != 0 \
+		or warehouse._piece_list.visible_row_count() != rows.size():
+		_fail("rarity all filter should restore every row")
+		return
+	if warehouse._rarity_buttons.size() != 6:
+		_fail("warehouse should build 6 rarity buttons")
+		return
+	var rarity_rects := {}
+	for button in warehouse._rarity_buttons:
+		var btn_rect := Rect2(button.position, button.size)
+		if btn_rect.size.x <= 0.0 or btn_rect.size.y <= 0.0:
+			_fail("rarity buttons should be laid out")
+			return
+		if btn_rect.position.x < 0.0 or btn_rect.position.y < 0.0 \
+			or btn_rect.end.x > warehouse.size.x + 0.01 \
+			or btn_rect.end.y > warehouse.size.y + 0.01:
+			_fail("rarity button should stay inside the warehouse panel")
+			return
+		for key in rarity_rects:
+			if btn_rect.intersects(rarity_rects[key]):
+				_fail("rarity buttons should not overlap")
+				return
+		rarity_rects[button.get_instance_id()] = btn_rect
+	if not (warehouse._rarity_buttons[3].position.y > \
+		warehouse._rarity_buttons[0].position.y + 1.0):
+		_fail("rarity buttons should be arranged in two rows")
+		return
 	if warehouse.immediate_action():
 		_fail("immediate action should default to off (N13)")
 		return
