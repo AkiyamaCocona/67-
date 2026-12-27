@@ -13,6 +13,7 @@ const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const TEXT := preload("res://scripts/ui/piece_info_text.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
+const COIN_FLIP_HELPER := preload("res://scripts/ui/coin_flip_skill_helper.gd")
 
 
 static func faction_name(config, piece: Dictionary) -> String:
@@ -196,6 +197,17 @@ static func action_quota_line_for(config, unit) -> String:
 	return _join_text(lines, "；")
 
 
+## 卵神两被动（以石击卵？/ 以卵击石？）介绍框 passive_line 片段：
+## 按公开能力数据列出名称 + 完整描述（顺序同 abilities），常驻显示，不判召唤失调/冻结。
+static func coin_flip_line_for(config, unit) -> String:
+	return COIN_FLIP_HELPER.line_for_unit(config, unit)
+
+
+## 按能力 id 列表生成（复用入口）。
+static func coin_flip_line_for_ids(config, ids: Array) -> String:
+	return COIN_FLIP_HELPER.line_for_ids(config, ids)
+
+
 static func _join_text(parts: Array, sep: String) -> String:
 	var out := ""
 	for part in parts:
@@ -214,6 +226,9 @@ static func for_unit(config, unit, state = null) -> Dictionary:
 	var jingang_line := jingang_line_for(unit)
 	if jingang_line != "":
 		passive_line = passive_line + ("；" if passive_line != "" else "") + jingang_line
+	var coin_flip_line := coin_flip_line_for(config, unit)
+	if coin_flip_line != "":
+		passive_line = passive_line + ("；" if passive_line != "" else "") + coin_flip_line
 	var transform_line := ""
 	if unit.is_transformed():
 		var info: Dictionary = unit.transform_info()

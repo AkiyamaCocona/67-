@@ -216,7 +216,7 @@ static func auto_attack(state, side: String, rng = null, abilities: Dictionary =
 		var target = state.find_unit(str(targets[target_cell]))
 		if target == null or not target.is_alive():
 			continue
-		events.append(_resolve_attack(state, clone, target, target_cell, thorns_batch))
+		events.append(_resolve_attack(state, clone, target, target_cell, thorns_batch, abilities))
 	if not thorns_batch.is_empty():
 		state.thorns_events = thorns_batch
 		state.thorns_seq = int(state.thorns_seq) + 1
@@ -262,10 +262,14 @@ static func _attackable(clone, target, effect: Dictionary) -> bool:
 	return true
 
 
-static func _resolve_attack(state, clone, target, cell: Vector2i, thorns_batch: Array) -> Dictionary:
+static func _resolve_attack(
+	state, clone, target, cell: Vector2i, thorns_batch: Array, abilities: Dictionary = {}
+) -> Dictionary:
 	var raw := AttackRulesScript.damage_for(state, clone, target, {})
+	# abilities 透传：分身普攻命中卵神时，受击方被动2 按数据生效；
+	# coin_flip_rng 留空 → resolve_basic_attack 从对局种子派生独立流（不消耗 effect_rng）。
 	var resolution := CombatResolutionScript.resolve_basic_attack(
-		state, clone, target, raw, false
+		state, clone, target, raw, false, abilities
 	)
 	# 反伤事件字段映射与 attack_rules.gd 一致；cell 取分身（反伤承受者）所在格。
 	for effect_event in resolution.get("events", []):

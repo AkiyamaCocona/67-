@@ -48,6 +48,7 @@ static func draw_base(view: Control, banner: bool, draw_keywords := true) -> voi
 			"font": badge_font(),
 			"anim_time": view._anim_time,
 			"art_visible": view.token_art_visible,
+			"coin_flip_morph": view.coin_flip_morph_opts(),
 		})
 
 

@@ -8,6 +8,7 @@ const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_queue.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
+const COIN_FLIP_PRESENTATION := preload("res://scripts/match/coin_flip_presentation.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
 const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
@@ -34,6 +35,8 @@ var _last_haomao_seq := 0
 var _last_haomao_key := ""
 ## 战斗表现队列：攻击/技能/火眼金睛串行播放，避免动画重叠与数值乱序。
 var _queue = null
+## 抛硬币（卵神被动）：只读公开 coinflip_seq/events，与攻击共用同一队列与全锁。
+var _coin_flip_presentation = null
 ## 本地/房主刚提交的攻击指定格：unit_attacked 信号未带 target_cell 时兜底，
 ## 保证命中特效落在玩家点击的 footprint 格；提交失败立即清掉，不污染下一次攻击。
 var _pending_attack_cell := Vector2i(-1, -1)
@@ -45,6 +48,8 @@ func setup(main) -> void:
 	_queue = COMBAT_QUEUE_SCRIPT.new()
 	_queue.setup(main)
 	_queue.busy_changed.connect(_on_queue_busy_changed)
+	_coin_flip_presentation = COIN_FLIP_PRESENTATION.new()
+	_coin_flip_presentation.setup(main, Callable(self, "_enqueue"))
 
 
 ## 是否有战斗表现还在播（后续输入门控会用它）。
@@ -75,6 +80,8 @@ func reset() -> void:
 	_last_immobilize_end_msec = -1000
 	_last_haomao_seq = 0
 	_last_haomao_key = ""
+	if _coin_flip_presentation != null:
+		_coin_flip_presentation.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
 		_m._board.clear_haomao_suppressed()
 	if _queue != null:
@@ -241,6 +248,9 @@ func on_unit_attacked(
 	target_cell = Vector2i(-1, -1)
 ) -> void:
 	_m._cancel_result_wait()
+	# 卵神被动：若本次攻击的公开抛币事件已在状态中，先入队铜钱再入队命中数字。
+	# 幂等（seq 去重）：sync_all 里的 check_coinflip 不会重复播放。
+	_check_coinflip_state()
 	var immune_units: Array = _current_immune_units()
 	var cell := _public_cell(target_cell)
 	if cell == Vector2i(-1, -1):
@@ -286,6 +296,8 @@ func on_client_attack_visual(
 	target_cell = Vector2i(-1, -1)
 ) -> void:
 	_m._cancel_result_wait()
+	# 客机快照确认后同样先播公开抛币事件，保证双方顺序一致。
+	_check_coinflip_state()
 	var target_hp := -1
 	if is_instance_valid(_m._board):
 		var target_view = _m._board.unit_view(target_id)
@@ -748,6 +760,20 @@ func on_client_skill_visual(events: Array) -> void:
 			int(event.get("damage_bonus_after", 0)),
 			int(event.get("damage_bonus_delta", 0))
 		)
+
+
+## 卵神抛硬币：公开 coinflip_seq/events 由状态同步驱动（本地/房主/客机同一路径）。
+## 只读公开事件、不本地掷骰；与攻击共用队列，保证「先硬币后命中数字」的顺序。
+func check_coinflip(state) -> void:
+	if _coin_flip_presentation != null:
+		_coin_flip_presentation.check(state)
+
+
+## 从 main 读当前状态（单测假 host 可能没有该入口，安全跳过）。
+func _check_coinflip_state() -> void:
+	if _m == null or not _m.has_method("_current_match_state"):
+		return
+	check_coinflip(_m._current_match_state())
 
 
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。

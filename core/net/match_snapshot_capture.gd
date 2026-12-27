@@ -63,6 +63,11 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	if state.shop_pool != null:
 		sold_out = state.shop_pool.sold_out_flags()
 
+	# 卵神抛硬币（format 29）：房主 coin_flip_rng 的公开结算事件。
+	# coinflip_seq 按**实际捕获后的事件数组长度**写（契约 seq == events.size()，
+	# 全量累积）；旧 format 28 状态无事件时自然为 0。
+	var coinflip_events := _capture_coinflip_events(state)
+
 	var snapshot := {
 		"format": FORMAT.FORMAT_VERSION,
 		"round": state.round,
@@ -114,6 +119,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 逻辑层格子 Vector2i → 公开 {col,row}、全程保真；房主权威写入，无新隐藏信息。
 		"shenwai_seq": FORMAT.shenwai_seq_of(state),
 		"shenwai_events": _capture_shenwai_events(state),
+		# 卵神抛硬币（format 29）：房主 coin_flip_rng 的公开结算事件，
+		# 全量累积、seq == events.size()；逻辑层 cell {col,row} 直接透传，无新隐藏信息。
+		"coinflip_seq": coinflip_events.size(),
+		"coinflip_events": coinflip_events,
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -303,6 +312,38 @@ static func _capture_shenwai_events(state) -> Array:
 
 ## 身外化身事件格子：Vector2i 或 {col,row} 都收敛为公开 {col,row}。
 static func _shenwai_cell(raw) -> Dictionary:
+	if typeof(raw) == TYPE_DICTIONARY:
+		var info: Dictionary = raw
+		return {"col": int(info.get("col", -1)), "row": int(info.get("row", -1))}
+	var cell: Vector2i = raw if typeof(raw) == TYPE_VECTOR2I else Vector2i(-1, -1)
+	return {"col": cell.x, "row": cell.y}
+
+
+## 卵神抛硬币公开事件（format 29）：字段表取 FORMAT.COINFLIP_* 常量，
+## 逻辑层 cell {col,row} 直接透传（兼容 Vector2i），全是公开结算信息，无隐藏信息。
+static func _capture_coinflip_events(state) -> Array:
+	var out: Array = []
+	for raw in FORMAT.coinflip_events_of(state):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var event_type := str(info.get("type", ""))
+		if not FORMAT.COINFLIP_EVENT_TYPES.has(event_type):
+			continue
+		var captured: Dictionary = {"type": event_type}
+		for field in FORMAT.COINFLIP_STRING_FIELDS:
+			captured[field] = str(info.get(field, ""))
+		for field in FORMAT.COINFLIP_NUMERIC_FIELDS:
+			captured[field] = int(info.get(field, 0))
+		captured[FORMAT.COINFLIP_CELL_FIELD] = _coinflip_cell(
+			info.get(FORMAT.COINFLIP_CELL_FIELD, null)
+		)
+		out.append(captured)
+	return out
+
+
+## 抛硬币事件格：Vector2i 或 {col,row} 都收敛为公开 {col,row}（缺省 -1,-1 由校验拒绝）。
+static func _coinflip_cell(raw) -> Dictionary:
 	if typeof(raw) == TYPE_DICTIONARY:
 		var info: Dictionary = raw
 		return {"col": int(info.get("col", -1)), "row": int(info.get("row", -1))}

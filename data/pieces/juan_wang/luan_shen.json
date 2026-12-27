@@ -1,0 +1,34 @@
+{
+  "id": "luan_shen",
+  "schema_version": 3,
+  "name_key": "piece.luan_shen.name",
+  "description_key": "piece.luan_shen.desc",
+  "faction": "juan_wang",
+  "class": "all-around",
+  "rarity": 3,
+  "cost": 3,
+  "stats": {
+    "hp": 6,
+    "atk": 6,
+    "mov": 2,
+    "rng": 1
+  },
+  "tags": ["melee", "egg", "stone"],
+  "traits": [],
+  "abilities": ["basic_attack", "luan_shen_yishi_jiluan", "luan_shen_yiluan_jishi"],
+  "attack_pattern": "any",
+  "move_pattern": "orthogonal",
+  "ai_role": "frontline",
+  "visual": {
+    "motif": "egg_stone",
+    "theme": "earth",
+    "token_bg": "#f5f1e6"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": true,
+    "shop_eligible": true,
+    "sellable": true,
+    "benchable": true
+  }
+}

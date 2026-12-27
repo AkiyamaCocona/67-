@@ -125,6 +125,7 @@ const STEALTH_WISPS := [
 ]
 
 const EMBLEMS := preload("res://scripts/art/piece_emblems.gd")
+const EGG_OVERLAY := preload("res://scripts/art/piece_emblem_egg_stone_overlay.gd")
 const ART_ASSETS := preload("res://scripts/art/piece_art_assets.gd")
 const ART_CLIP := preload("res://scripts/art/piece_art_clip.gd")
 const MARKS := preload("res://scripts/art/piece_art_marks.gd")
@@ -259,9 +260,11 @@ static func draw_board_token(
 		)
 
 	var art_clip := Rect2(plaque.position + Vector2.ONE * border, plaque.size - Vector2.ONE * border * 2.0)
+	var morph := coin_flip_morph_options(piece, opts.get("coin_flip_morph", {}))
 	if art_visible:
 		_draw_subject(
-			canvas, center, r, s, art_clip, maxf(0.0, float(radius) - border), piece, pal, art_texture
+			canvas, center, r, s, art_clip, maxf(0.0, float(radius) - border),
+			piece, pal, art_texture, morph
 		)
 	if draw_rarity_pips(opts):
 		MARKS.draw_rarity(canvas, rect.position + Vector2(s * 0.5, s * 0.845), s, pal)
@@ -820,23 +823,53 @@ static func _draw_subject(
 	clip_radius: float,
 	piece: Dictionary,
 	pal: Dictionary,
-	texture: Texture2D
+	texture: Texture2D,
+	morph: Dictionary = {}
 ) -> void:
 	if texture == null:
-		_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0)
+		_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0, morph)
 		return
 	var tex_size := texture.get_size()
 	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
-		_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0)
+		_draw_emblem(canvas, center, r, _motif(piece), pal, 1.0, morph)
 		return
+	# 图片令牌同样支持抛硬币形变：先画令牌图（保持既有裁剪规则），再在令牌内部叠加形变层；
+	# shrink 时整个徽记（图片）绕令牌中心微内收 r×(1−0.035t)，grow 保持原尺寸。
+	var use_morph: bool = not morph.is_empty() and EMBLEMS.supports_coin_flip_morph(_motif(piece))
+	var scale_factor := 1.0
+	if use_morph:
+		scale_factor = EGG_OVERLAY.token_scale(str(morph.get("kind", "")), float(morph.get("t", 0.0)))
 	var box := s * TOKEN_ART_RATIO
-	var fit := minf(box / tex_size.x, box / tex_size.y)
+	var fit := minf(box / tex_size.x, box / tex_size.y) * scale_factor
 	var draw_size := tex_size * fit
 	var dst := Rect2(center - draw_size * 0.5, draw_size)
 	var clipped := ART_CLIP.clip_texture_rect(dst, clip_rect, clip_radius)
 	var points: PackedVector2Array = clipped["points"]
 	if points.size() >= 3:
 		canvas.draw_colored_polygon(points, Color.WHITE, clipped["uvs"], texture)
+		if use_morph:
+			EGG_OVERLAY.draw_overlay(
+				canvas, center, r, pal,
+				str(morph.get("kind", "")), float(morph.get("t", 0.0))
+			)
+
+
+## 图片令牌在形变下的整体缩放（供拼接/单测）：无形变 / 非 egg_stone motif 恒为 1.0；
+## shrink 返回 r×(1−0.035·t) 同口径（grow 为 1.0）。
+static func token_morph_scale_for(piece: Dictionary, morph) -> float:
+	var opts := coin_flip_morph_options(piece, morph)
+	if opts.is_empty():
+		return 1.0
+	return EGG_OVERLAY.token_scale(str(opts.get("kind", "")), float(opts.get("t", 0.0)))
+
+
+## 该棋子当前是否走「图片令牌 + 形变叠加」路径（有 token.png、motif 支持、形变有效）。
+static func token_uses_morph_overlay(piece: Dictionary, morph) -> bool:
+	if coin_flip_morph_options(piece, morph).is_empty():
+		return false
+	if not EMBLEMS.supports_coin_flip_morph(_motif(piece)):
+		return false
+	return ART_ASSETS.token_texture(piece) != null
 
 
 ## 独立徽记（拖拽影子、图鉴等复用）。
@@ -855,8 +888,36 @@ static func _motif(piece: Dictionary) -> String:
 	return EMBLEMS.motif_for(piece)
 
 
-static func _draw_emblem(canvas: CanvasItem, center: Vector2, r: float, motif: String, pal: Dictionary, detail: float) -> void:
-	EMBLEMS.draw(canvas, center, r, motif, pal)
+static func _draw_emblem(
+	canvas: CanvasItem,
+	center: Vector2,
+	r: float,
+	motif: String,
+	pal: Dictionary,
+	detail: float,
+	morph: Dictionary = {}
+) -> void:
+	if morph.is_empty():
+		EMBLEMS.draw(canvas, center, r, motif, pal)
+		return
+	EMBLEMS.draw_with_morph(canvas, center, r, motif, pal, morph)
+
+
+## 令牌形变入参归一化：仅 motif 支持（egg_stone）且 kind 有效、t>0 时返回 {kind, t}，否则空字典。
+## 按 motif 分发（不按棋子 id 硬编码）；复制体同 motif 自动适用；不动语义边框 / 控件变换。
+static func coin_flip_morph_options(piece: Dictionary, morph) -> Dictionary:
+	if typeof(morph) != TYPE_DICTIONARY:
+		return {}
+	var data: Dictionary = morph
+	var kind := str(data.get("kind", ""))
+	if kind != "grow" and kind != "shrink":
+		return {}
+	var t := clampf(float(data.get("t", 0.0)), 0.0, 1.0)
+	if t <= 0.0:
+		return {}
+	if not EMBLEMS.supports_coin_flip_morph(_motif(piece)):
+		return {}
+	return {"kind": kind, "t": t}
 
 
 static func _box(bg: Color, radius: int, border := Color(0, 0, 0, 0), border_width := 0) -> StyleBoxFlat:

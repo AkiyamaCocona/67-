@@ -9,6 +9,7 @@ const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const ShenwaiRulesDataScript := preload("res://core/rules/shenwai_rules_data.gd")
+const CoinFlipRulesDataScript := preload("res://core/rules/coin_flip_rules_data.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -214,6 +215,7 @@ func _validate() -> void:
 		_validate_action_quota_effects(abilities[id], "ability '%s'" % id)
 		_validate_immobilize_effects(abilities[id], "ability '%s'" % id)
 		_validate_incoming_damage_halve_effects(abilities[id], "ability '%s'" % id)
+		_validate_coin_flip_effects(abilities[id], "ability '%s'" % id)
 		_validate_fatian_effects(abilities[id], "ability '%s'" % id)
 		_validate_shenwai_clone_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
@@ -492,6 +494,55 @@ func _validate_incoming_damage_halve_effects(data: Dictionary, label: String) ->
 			var seal = effect.get("status_seal")
 			if typeof(seal) != TYPE_STRING or str(seal) == "":
 				_error("%s: incoming_damage_halve.status_seal must be a non-empty string" % label)
+
+
+## 卵神抛硬币伤害修正（decisions/0044）：effects 中 type=coin_flip_damage_modifier 时校验
+## direction / heads / tails 的 num-den / rounding；同时校验 passive 的 trigger 与 condition。
+func _validate_coin_flip_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	var has_coin_flip := false
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != CoinFlipRulesDataScript.EFFECT_TYPE:
+			continue
+		has_coin_flip = true
+		var direction := str(effect.get("direction", ""))
+		if direction != CoinFlipRulesDataScript.DIRECTION_OUT \
+			and direction != CoinFlipRulesDataScript.DIRECTION_IN:
+			_error("%s: coin_flip_damage_modifier.direction must be 'out' or 'in'" % label)
+		for side in [CoinFlipRulesDataScript.RESULT_HEADS, CoinFlipRulesDataScript.RESULT_TAILS]:
+			var branch = effect.get(side, null)
+			if typeof(branch) != TYPE_DICTIONARY:
+				_error("%s: coin_flip_damage_modifier.%s must be an object" % [label, side])
+				continue
+			var num = (branch as Dictionary).get("num", null)
+			var den = (branch as Dictionary).get("den", null)
+			if typeof(num) != TYPE_INT and typeof(num) != TYPE_FLOAT:
+				_error("%s: coin_flip_damage_modifier.%s.num must be numeric" % [label, side])
+			elif int(num) < 1:
+				_error("%s: coin_flip_damage_modifier.%s.num must be >= 1" % [label, side])
+			if typeof(den) != TYPE_INT and typeof(den) != TYPE_FLOAT:
+				_error("%s: coin_flip_damage_modifier.%s.den must be numeric" % [label, side])
+			elif int(den) < 1:
+				_error("%s: coin_flip_damage_modifier.%s.den must be >= 1" % [label, side])
+		if str(effect.get("rounding", "")) != CoinFlipRulesDataScript.ROUNDING_CEIL:
+			_error("%s: coin_flip_damage_modifier.rounding must be 'ceil'" % label)
+	if not has_coin_flip:
+		return
+	if str(data.get("type", "")) != "passive":
+		_error("%s: coin_flip_damage_modifier ability must be passive" % label)
+	var trigger := str(data.get("trigger", ""))
+	if trigger != CoinFlipRulesDataScript.TRIGGER_OUT \
+		and trigger != CoinFlipRulesDataScript.TRIGGER_IN:
+		_error("%s: coin_flip ability trigger must be on_basic_attack/on_basic_attacked" % label)
+	var condition := str(data.get("condition", ""))
+	if condition != CoinFlipRulesDataScript.CONDITION_TARGET_GTE \
+		and condition != CoinFlipRulesDataScript.CONDITION_SOURCE_LTE:
+		_error("%s: unknown coin_flip condition '%s'" % [label, condition])
 
 
 ## 法天象地形态效果（猴哥 3★）：effects 中 type=fatian_form 时字段校验。

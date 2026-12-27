@@ -1,0 +1,19 @@
+{
+  "id": "luan_shen_yishi_jiluan",
+  "schema_version": 3,
+  "name_key": "ability.luan_shen_yishi_jiluan.name",
+  "description_key": "ability.luan_shen_yishi_jiluan.desc",
+  "type": "passive",
+  "trigger": "on_basic_attack",
+  "condition": "target_rarity_or_star_gte_self",
+  "effects": [
+    {
+      "type": "coin_flip_damage_modifier",
+      "direction": "out",
+      "heads": { "num": 3, "den": 1 },
+      "tails": { "num": 1, "den": 3 },
+      "rounding": "ceil"
+    }
+  ],
+  "visual": { "skill": "luan_shen_yishi_jiluan" }
+}

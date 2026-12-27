@@ -250,6 +250,45 @@ func test_damage_cut_row_prefers_runtime_stacks_then_star_fallback() -> void:
 	assert_true(desc != "", "damage_cut description is localized")
 
 
+func test_coin_flip_passive_lines_skip_non_passives_and_keep_order() -> void:
+	var fake := FakeConfig.new()
+	fake.abilities["coin_out"] = {
+		"name_key": "", "description_key": "",
+		"effects": [{"type": "coin_flip_damage_modifier"}],
+	}
+	fake.abilities["coin_in"] = {
+		"name_key": "", "description_key": "",
+		"effects": [{"type": "coin_flip_damage_modifier"}],
+	}
+	var line := BUILDER.coin_flip_line_for_ids(
+		fake, ["basic_attack", "coin_out", "coin_in"]
+	)
+	assert_true(line.find("coin_out") >= 0, "out passive listed")
+	assert_true(line.find("coin_in") >= 0, "in passive listed")
+	assert_true(line.find("coin_out") < line.find("coin_in"), "order preserved")
+	assert_false(line.find("basic_attack") >= 0, "basic attack skipped")
+	assert_eq(BUILDER.coin_flip_line_for_ids(fake, []), "", "empty ids -> empty line")
+
+	# 真实数据：名称/描述来自 zh_CN，顺序 = abilities 顺序（以石击卵？→ 以卵击石？）。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads")
+	var real := BUILDER.coin_flip_line_for_ids(
+		config,
+		["basic_attack", "luan_shen_yishi_jiluan", "luan_shen_yiluan_jishi"]
+	)
+	assert_true(real.contains("以石击卵？"), "out passive localized name")
+	assert_true(real.contains("以卵击石？"), "in passive localized name")
+	assert_true(
+		real.find("以石击卵？") < real.find("以卵击石？"),
+		"out passive before in passive"
+	)
+	assert_true(real.contains("："), "name and description are separated")
+	config.free()
+	TranslationServer.set_locale(previous_locale)
+
+
 class ShenwaiLikeUnit extends RefCounted:
 	var battle_unit_id: String = ""
 	var def_id: String = ""

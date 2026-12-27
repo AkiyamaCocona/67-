@@ -43,6 +43,11 @@ signal fatian_visual_requested(events: Array)
 ## shenwai_attack / shenwai_dispel，全公开、无隐藏信息）。客机只按事件回放，不本地执行规则、
 ## 不掷骰 / 不预测 / 不回滚；180° 只翻显示格位、不旋转图案文字。
 signal shenwai_visual_requested(events: Array)
+## 卵神抛硬币（format 29）不设表现信号：online_turn_snapshot 在应用快照后、事件分发前
+## 预入队抛币（先抛币、后分身攻击），随后 main_state_sync.sync_all() →
+## main_combat_visuals.check_coinflip() → coin_flip_presentation.check(state) 按 seq 去重幂等、
+## 不重播；全量遍历 + 索引/内容去重实现「新切片回放不重播」，与攻击共用队列；
+## 客机只读公开 coinflip_seq/events，不本地掷骰 / 不预测 / 不回滚。
 ## 客机收到新快照时，房主在伤害管线里结算的公开反伤事件逐条到达（format 24）。
 ## 事件与 state.thorns_events[] 一致：{source_id,target_id,value,damage,jingang_halved,
 ## blocked,hp_lost,cell:{col,row}}；含 3★ 金刚不坏减半标记，全是公开信息。

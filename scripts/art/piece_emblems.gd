@@ -5,6 +5,10 @@ extends RefCounted
 ## 只被 piece_art.gd 调用来画中央图案；颜色由 piece_art 的 palette 提供。
 
 const EXOTIC := preload("res://scripts/art/piece_emblems_exotic.gd")
+const EGG_STONE := preload("res://scripts/art/piece_emblem_egg_stone.gd")
+const EGG_STONE_MORPH := preload("res://scripts/art/piece_emblem_egg_stone_morph.gd")
+## 支持抛硬币形变的 motif（按 motif 分发，不按棋子 id 硬编码；七十二变复制体同样适用）。
+const COIN_FLIP_MORPH_MOTIFS := ["egg_stone"]
 
 
 ## 数据里的 visual.motif；缺省按主题兜底。
@@ -42,8 +46,30 @@ static func draw(
 			EXOTIC.draw_monkey(canvas, center, r, pal)
 		"root":
 			EXOTIC.draw_root(canvas, center, r, pal)
+		"egg_stone":
+			EGG_STONE.draw(canvas, center, r, pal)
 		_:
 			_draw_blade(canvas, center, r, pal)
+
+
+## 该 motif 是否支持抛硬币形变（数据驱动：按 motif 列表，不按棋子 / 技能 id）。
+static func supports_coin_flip_morph(motif: String) -> bool:
+	return COIN_FLIP_MORPH_MOTIFS.has(motif)
+
+
+## 带抛硬币形变的徽记绘制：按 motif 分发；不支持或形变无效时回落原徽记。
+static func draw_with_morph(
+	canvas: CanvasItem,
+	center: Vector2,
+	r: float,
+	motif: String,
+	pal: Dictionary,
+	morph: Dictionary
+) -> void:
+	if not supports_coin_flip_morph(motif) or morph.is_empty():
+		draw(canvas, center, r, motif, pal)
+		return
+	EGG_STONE_MORPH.draw_with_morph(canvas, center, r, pal, morph)
 
 
 static func _draw_blade(canvas: CanvasItem, center: Vector2, r: float, pal: Dictionary) -> void:

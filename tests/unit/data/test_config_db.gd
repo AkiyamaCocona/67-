@@ -231,7 +231,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 8, "eight shop pieces after mu_nie")
+	assert_eq(ids.size(), 9, "nine shop pieces after luan_shen")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
@@ -240,6 +240,96 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 			"every shop piece has a vector motif: %s" % piece_id
 		)
 	db.free()
+
+
+func test_luan_shen_data() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads")
+	var piece: Dictionary = db.get_piece("luan_shen")
+	assert_false(piece.is_empty(), "luan_shen piece data exists")
+	assert_eq(int(piece.get("schema_version", 0)), 3, "schema_version 3")
+	assert_eq(str(piece.get("name_key", "")), "piece.luan_shen.name", "name key")
+	assert_eq(str(piece.get("description_key", "")), "piece.luan_shen.desc", "desc key")
+	assert_eq(str(piece.get("faction", "")), "juan_wang", "faction")
+	assert_eq(str(piece.get("class", "")), "all-around", "class")
+	assert_eq(int(piece.get("rarity", 0)), 3, "rarity 3")
+	assert_eq(int(piece.get("cost", 0)), 3, "cost 3")
+	var stats: Dictionary = piece.get("stats", {})
+	assert_eq(int(stats.get("hp", 0)), 6, "1★ hp 6")
+	assert_eq(int(stats.get("atk", 0)), 6, "1★ atk 6")
+	assert_eq(int(stats.get("mov", 0)), 2, "mov 2")
+	assert_eq(int(stats.get("rng", 0)), 1, "rng 1")
+	assert_eq(str(piece.get("attack_pattern", "")), "any", "attack_pattern any")
+	assert_eq(str(piece.get("move_pattern", "")), "orthogonal", "move_pattern orthogonal")
+	assert_eq(str(piece.get("ai_role", "")), "frontline", "ai_role frontline")
+	assert_eq((piece.get("traits", []) as Array).size(), 0, "no traits")
+	var abilities: Array = piece.get("abilities", [])
+	assert_true(abilities.has("basic_attack"), "has basic_attack")
+	assert_true(abilities.has("luan_shen_yishi_jiluan"), "has out passive")
+	assert_true(abilities.has("luan_shen_yiluan_jishi"), "has in passive")
+	var visual: Dictionary = piece.get("visual", {})
+	assert_eq(str(visual.get("motif", "")), "egg_stone", "motif egg_stone")
+	assert_eq(str(visual.get("theme", "")), "earth", "theme earth")
+	var flags: Dictionary = piece.get("flags", {})
+	assert_true(bool(flags.get("copyable", false)), "copyable")
+	assert_true(bool(flags.get("shop_eligible", false)), "shop eligible")
+	assert_true(bool(flags.get("sellable", false)), "sellable")
+	assert_true(bool(flags.get("benchable", false)), "benchable")
+	assert_false(bool(flags.get("unique", true)), "not unique")
+	# 两个被动数据与新效果类型校验。
+	var out_ability: Dictionary = db.abilities.get("luan_shen_yishi_jiluan", {})
+	assert_eq(str(out_ability.get("type", "")), "passive", "out passive type")
+	assert_eq(str(out_ability.get("trigger", "")), "on_basic_attack", "out trigger")
+	assert_eq(
+		str(out_ability.get("condition", "")), "target_rarity_or_star_gte_self",
+		"out condition"
+	)
+	var out_effect: Dictionary = (out_ability.get("effects", []) as Array)[0]
+	assert_eq(str(out_effect.get("type", "")), "coin_flip_damage_modifier", "out effect type")
+	assert_eq(str(out_effect.get("direction", "")), "out", "out direction")
+	var in_ability: Dictionary = db.abilities.get("luan_shen_yiluan_jishi", {})
+	assert_eq(str(in_ability.get("trigger", "")), "on_basic_attacked", "in trigger")
+	assert_eq(
+		str(in_ability.get("condition", "")), "source_rarity_and_star_lte_self",
+		"in condition"
+	)
+	var in_effect: Dictionary = (in_ability.get("effects", []) as Array)[0]
+	assert_eq(str(in_effect.get("direction", "")), "in", "in direction")
+	assert_eq(str(out_effect.get("rounding", "")), "ceil", "out rounding")
+	assert_eq(str(in_effect.get("rounding", "")), "ceil", "in rounding")
+	# 进池：rarity 3 份数 16。
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	var found := false
+	for entry in pool.get("entries", []):
+		if str((entry as Dictionary).get("piece_id", "")) == "luan_shen":
+			found = true
+	assert_true(found, "luan_shen in standard_pool")
+	assert_eq(int((pool.get("copies_by_rarity", {}) as Dictionary).get("3", 0)), 16, "16 copies")
+	assert_eq(db.errors.size(), 0, "no config errors")
+	db.free()
+	# 校验器拒绝非法抛硬币效果（不改真实数据）：num >= 1 / den >= 1。
+	var bad_num = _new_db()
+	bad_num._validate_coin_flip_effects({
+		"type": "passive", "trigger": "on_basic_attack",
+		"condition": "target_rarity_or_star_gte_self",
+		"effects": [{
+			"type": "coin_flip_damage_modifier", "direction": "out",
+			"heads": {"num": 0, "den": 1}, "tails": {"num": 1, "den": 3}, "rounding": "ceil",
+		}],
+	}, "bad")
+	assert_gt(float(bad_num.errors.size()), 0.0, "coin flip num 0 rejected")
+	var bad_den = _new_db()
+	bad_den._validate_coin_flip_effects({
+		"type": "passive", "trigger": "on_basic_attacked",
+		"condition": "source_rarity_and_star_lte_self",
+		"effects": [{
+			"type": "coin_flip_damage_modifier", "direction": "in",
+			"heads": {"num": 1, "den": 3}, "tails": {"num": 3, "den": 0}, "rounding": "ceil",
+		}],
+	}, "bad")
+	assert_gt(float(bad_den.errors.size()), 0.0, "coin flip den 0 rejected")
+	bad_num.free()
+	bad_den.free()
 
 
 func test_mu_nie_data() -> void:

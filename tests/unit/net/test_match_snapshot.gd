@@ -763,7 +763,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 28, "snapshot format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "snapshot format 29")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -845,7 +845,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 28, "shield snapshot format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "shield snapshot format 29")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1152,7 +1152,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 28, "santou snapshot format 28")
+	assert_eq(int(mid.get("format", 0)), 29, "santou snapshot format 29")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1470,7 +1470,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 28, "immobilize snapshot format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "immobilize snapshot format 29")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1642,7 +1642,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 28, "haomao snapshot format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "haomao snapshot format 29")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1786,7 +1786,7 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 28, "format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "format 28")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 28 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
@@ -1853,7 +1853,7 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 		"target_cell": Vector2i(3, 1),
 	}])
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 28, "snapshot format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "snapshot format 29")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 27 snapshot valid")
 	assert_eq(int(snapshot.get("attack_seq", 0)), 3, "attack seq captured")
 	var events: Array = snapshot.get("attack_events", [])
@@ -1875,7 +1875,7 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 	)
 
 
-func test_format27_missing_fields_default_and_compatible_with_28() -> void:
+func test_format28_missing_fields_default_and_compatible_with_29() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	state.set_meta("attack_seq", 2)
@@ -1888,11 +1888,11 @@ func test_format27_missing_fields_default_and_compatible_with_28() -> void:
 	}])
 	var full := SnapshotScript.capture(state)
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 28 fields")
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 29 fields")
 	assert_eq(int(mirror.get_meta("attack_seq", 0)), 2, "seeded attack seq")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 2, "seeded shenwai seq")
 
-	# format 27（ACCEPTED 下界）：无 shenwai_seq / shenwai_events / 分身字段，仍须合法并回落 seq 0 / 空事件。
+	# format 28（ACCEPTED 下界）：无 shenwai_seq / shenwai_events / 分身字段，仍须合法并回落 seq 0 / 空事件。
 	var stripped := full.duplicate(true)
 	stripped.erase("shenwai_seq")
 	stripped.erase("shenwai_events")
@@ -1900,15 +1900,15 @@ func test_format27_missing_fields_default_and_compatible_with_28() -> void:
 		if typeof(entry) == TYPE_DICTIONARY:
 			(entry as Dictionary).erase("shenwai_caster_id")
 			(entry as Dictionary).erase("shenwai_born_turn")
-	stripped["format"] = 27
-	assert_true(SnapshotScript.is_valid(stripped), "format 27 (no shenwai fields) valid")
-	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 27 snapshot")
+	stripped["format"] = 28
+	assert_true(SnapshotScript.is_valid(stripped), "format 28 (no shenwai fields) valid")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 28 snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
-	# format 26 已被 [27,28] 拒收。
+	# format 27 已被 [28,29] 拒收。
 	var too_old := stripped.duplicate(true)
-	too_old["format"] = 26
-	assert_false(SnapshotScript.is_valid(too_old), "format 26 rejected by ACCEPTED [27,28]")
+	too_old["format"] = 27
+	assert_false(SnapshotScript.is_valid(too_old), "format 27 rejected by ACCEPTED [28,29]")
 
 
 func test_format27_default_no_events_and_invalid_fields_rejected() -> void:
@@ -2009,7 +2009,7 @@ func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	var snapshot := _shenwai_snapshot(state)
-	assert_eq(int(snapshot.get("format", 0)), 28, "snapshot format 28")
+	assert_eq(int(snapshot.get("format", 0)), 29, "snapshot format 29")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 28 snapshot valid")
 	assert_eq(int(snapshot.get("shenwai_seq", 0)), 4, "shenwai seq captured")
 	var events: Array = snapshot.get("shenwai_events", [])
@@ -2059,18 +2059,18 @@ func test_format28_missing_fields_default_and_clear_stale() -> void:
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 4, "seeded seq")
 	assert_eq(str(mirror.find_unit("shenwai_p_caster_1").shenwai_caster_id), "p_caster", "seeded field")
 
-	# 旧快照（format 27）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
+	# 旧快照（format 28）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 27
+	legacy["format"] = 28
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
 	for entry in legacy.get("units", []):
 		if typeof(entry) == TYPE_DICTIONARY:
 			(entry as Dictionary).erase("shenwai_caster_id")
 			(entry as Dictionary).erase("shenwai_born_turn")
-	# format 27 快照仍含分身单位（def_id=clone），字段缺省合法。
-	assert_true(SnapshotScript.is_valid(legacy), "format 27 snapshot valid")
-	assert_true(SnapshotScript.apply(legacy, mirror), "apply format 27 snapshot")
+	# format 28 快照仍含分身单位（def_id=clone），字段缺省合法。
+	assert_true(SnapshotScript.is_valid(legacy), "format 28 snapshot valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "apply format 28 snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
 	assert_eq(str(mirror.find_unit("shenwai_p_caster_1").shenwai_caster_id), "", "stale caster id cleared")
@@ -2121,3 +2121,282 @@ func test_format28_invalid_fields_rejected() -> void:
 	var bad_field2 := snapshot.duplicate(true)
 	_find_unit_info(bad_field2, "shenwai_p_caster_1")["shenwai_caster_id"] = 99
 	assert_false(SnapshotScript.is_valid(bad_field2), "non-string shenwai_caster_id rejected")
+
+
+# ---------------------------------------------------------------------------
+# 格式 29：卵神抛硬币公开事件 coinflip_seq / coinflip_events[]（全量累积、seq=size、
+# 客机新切片回放；随机归房主、无新命令 / 无新隐藏信息，见 decisions/0044）
+# ---------------------------------------------------------------------------
+
+func _coinflip_event(
+	type := "coin_flip_out",
+	result := "heads",
+	caster := "p_luan",
+	source := "p_luan",
+	target := "e_blade",
+	num := 3,
+	den := 1,
+	before := 6,
+	after := 18,
+	cell = Vector2i(2, 6)
+) -> Dictionary:
+	return {
+		"type": type,
+		"caster_id": caster,
+		"source_id": source,
+		"target_id": target,
+		"result": result,
+		"multiplier_num": num,
+		"multiplier_den": den,
+		"damage_before": before,
+		"damage_after": after,
+		"cell": cell,
+	}
+
+
+func _seed_coinflip_events(state, events: Array, seq := -1) -> Dictionary:
+	MatchFlowScript.start_match(state)
+	var caster := BattleUnitScript.new()
+	caster.setup_from_data("p_luan", "luan_shen", {
+		"rarity": 3,
+		"stats": {"hp": 6, "atk": 6, "mov": 2, "rng": 1},
+	}, "player", Vector2i(2, 6), 1)
+	caster.entry_seq = state.next_entry_seq()
+	state.get_player("player").add_unit(caster)
+	assert_true(state.board.place("p_luan", caster.pos), "place luan shen caster")
+	FormatScript.set_coinflip_events(
+		state, events.size() if seq < 0 else seq, events
+	)
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "seeded coinflip snapshot valid")
+	return snapshot
+
+
+func test_format29_coinflip_events_roundtrip_and_public_fields() -> void:
+	var state = _state()
+	var snapshot := _seed_coinflip_events(state, [
+		_coinflip_event("coin_flip_out", "heads", "p_luan", "p_luan", "e_blade", 3, 1, 6, 18, Vector2i(2, 6)),
+		_coinflip_event("coin_flip_in", "tails", "e_blade", "e_blade", "p_luan", 3, 1, 12, 4, {"col": 3, "row": 2}),
+		_coinflip_event("coin_flip_out", "tails", "p_luan", "p_luan", "e_blade", 1, 3, 9, 3, Vector2i(4, 5)),
+	])
+	assert_eq(int(snapshot.get("format", 0)), 29, "snapshot format 29")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 29 snapshot valid")
+	assert_eq(int(snapshot.get("coinflip_seq", 0)), 3, "coinflip seq = cumulative event count")
+	var events: Array = snapshot.get("coinflip_events", [])
+	assert_eq(events.size(), 3, "three public coinflip events captured")
+
+	# 全字段公开、逻辑层 cell（Vector2i / {col,row}）统一收敛为 {col,row}。
+	var out_heads: Dictionary = events[0]
+	assert_eq(str(out_heads.get("type", "")), "coin_flip_out", "out type")
+	assert_eq(str(out_heads.get("caster_id", "")), "p_luan", "caster id public")
+	assert_eq(str(out_heads.get("source_id", "")), "p_luan", "source id public")
+	assert_eq(str(out_heads.get("target_id", "")), "e_blade", "target id public")
+	assert_eq(str(out_heads.get("result", "")), "heads", "heads result public")
+	assert_eq(int(out_heads.get("multiplier_num", 0)), 3, "multiplier_num public")
+	assert_eq(int(out_heads.get("multiplier_den", 0)), 1, "multiplier_den public")
+	assert_eq(int(out_heads.get("damage_before", 0)), 6, "damage_before public")
+	assert_eq(int(out_heads.get("damage_after", 0)), 18, "damage_after public")
+	assert_eq(out_heads.get("cell", {}), {"col": 2, "row": 6}, "Vector2i cell -> {col,row}")
+	var in_tails: Dictionary = events[1]
+	assert_eq(str(in_tails.get("type", "")), "coin_flip_in", "in type")
+	assert_eq(str(in_tails.get("result", "")), "tails", "tails result public")
+	assert_eq(in_tails.get("cell", {}), {"col": 3, "row": 2}, "dict cell kept as {col,row}")
+	assert_eq(int(in_tails.get("damage_after", 0)), 4, "in damage_after public")
+
+	# 无新隐藏信息：按视角裁剪的快照仍带同一份公开事件，池余量仍私有。
+	var online := SnapshotScript.capture(state, "enemy")
+	assert_true(online.has("coinflip_seq") and online.has("coinflip_events"),
+		"online snapshot carries public coinflip events")
+	assert_eq(online.get("coinflip_events"), events, "both sides see identical coinflip events")
+	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 29 snapshot")
+	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 3, "coinflip seq mirrored")
+	var mirrored: Array = FormatScript.coinflip_events_of(mirror)
+	assert_eq(mirrored.size(), 3, "coinflip events mirrored")
+	assert_eq((mirrored[0] as Dictionary).get("cell", {}), {"col": 2, "row": 6}, "mirrored cell preserved")
+	assert_eq(str((mirrored[1] as Dictionary).get("result", "")), "tails", "mirrored result preserved")
+
+
+func test_format29_coinflip_missing_fields_default_and_clear_stale() -> void:
+	var state = _state()
+	var snapshot := _seed_coinflip_events(
+		state, [_coinflip_event(), _coinflip_event("coin_flip_in", "tails")]
+	)
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with coinflip events")
+	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 2, "seeded coinflip seq")
+
+	# format 28 旧快照无 coinflip 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
+	var legacy := snapshot.duplicate(true)
+	legacy["format"] = 28
+	legacy.erase("coinflip_seq")
+	legacy.erase("coinflip_events")
+	assert_true(SnapshotScript.is_valid(legacy), "format 28 (no coinflip fields) valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 28 snapshot applies without error")
+	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 0, "stale coinflip seq cleared")
+	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 0, "stale coinflip events cleared")
+
+
+func test_format29_coinflip_slice_replay_contract() -> void:
+	# 全量累积 + seq=size：客机按 [seq_before:seq_after] 只回放新切片，不重播历史。
+	var state = _state()
+	var first := _seed_coinflip_events(state, [
+		_coinflip_event("coin_flip_out", "heads"),
+		_coinflip_event("coin_flip_in", "tails"),
+	])
+	assert_eq((first.get("coinflip_events", []) as Array).size(), 2, "first snapshot has 2 events")
+	assert_eq(int(first.get("coinflip_seq", 0)), 2, "first seq = 2")
+
+	var all_events := [
+		_coinflip_event("coin_flip_out", "heads"),
+		_coinflip_event("coin_flip_in", "tails"),
+		_coinflip_event("coin_flip_out", "tails", "p_luan", "p_luan", "e_blade", 1, 3, 9, 3, Vector2i(4, 5)),
+		_coinflip_event("coin_flip_in", "heads", "e_blade", "e_blade", "p_luan", 3, 1, 12, 36, Vector2i(3, 4)),
+	]
+	FormatScript.set_coinflip_events(state, all_events.size(), all_events)
+	var second := SnapshotScript.capture(state)
+	assert_eq((second.get("coinflip_events", []) as Array).size(), 4, "second snapshot has cumulative 4")
+	assert_eq(int(second.get("coinflip_seq", 0)), 4, "second seq = 4")
+
+	var seq_before := int(first.get("coinflip_seq", 0))
+	var seq_after := int(second.get("coinflip_seq", 0))
+	var all: Array = second.get("coinflip_events", [])
+	var new_slice: Array = []
+	for i in range(seq_before, seq_after):
+		new_slice.append((all[i] as Dictionary).duplicate(true))
+	assert_eq(new_slice.size(), 2, "only 2 new events in slice")
+	assert_eq(str((new_slice[0] as Dictionary).get("type", "")), "coin_flip_out", "slice starts at index 2")
+	assert_eq(str((new_slice[1] as Dictionary).get("type", "")), "coin_flip_in", "slice keeps order")
+	assert_eq((new_slice[0] as Dictionary).get("damage_before", 0), 9, "slice keeps public damage")
+
+
+func test_format29_coinflip_invalid_fields_rejected() -> void:
+	var state = _state()
+	var snapshot := _seed_coinflip_events(state, [_coinflip_event()])
+
+	var bad_seq := snapshot.duplicate(true)
+	bad_seq["coinflip_seq"] = -1
+	assert_false(SnapshotScript.is_valid(bad_seq), "negative coinflip_seq rejected")
+	# S2 收紧：顶层全量累积契约 seq == events.size()，两者缺一或长度不一致都拒。
+	var seq_mismatch := snapshot.duplicate(true)
+	seq_mismatch["coinflip_seq"] = 2
+	assert_false(SnapshotScript.is_valid(seq_mismatch), "coinflip_seq != events.size() rejected")
+	var missing_seq := snapshot.duplicate(true)
+	missing_seq.erase("coinflip_seq")
+	assert_false(SnapshotScript.is_valid(missing_seq), "events without coinflip_seq rejected")
+	var missing_events := snapshot.duplicate(true)
+	missing_events.erase("coinflip_events")
+	assert_false(SnapshotScript.is_valid(missing_events), "coinflip_seq without events rejected")
+	# 空事件数组 + seq 0 合法（无硬币事件的正常对局）。
+	var empty_ok := snapshot.duplicate(true)
+	empty_ok["coinflip_events"] = []
+	empty_ok["coinflip_seq"] = 0
+	assert_true(SnapshotScript.is_valid(empty_ok), "empty coinflip events with seq 0 valid")
+	var empty_bad_seq := snapshot.duplicate(true)
+	empty_bad_seq["coinflip_events"] = []
+	empty_bad_seq["coinflip_seq"] = 1
+	assert_false(SnapshotScript.is_valid(empty_bad_seq), "empty events with seq 1 rejected")
+	var bad_events := snapshot.duplicate(true)
+	bad_events["coinflip_events"] = {}
+	assert_false(SnapshotScript.is_valid(bad_events), "non-array coinflip events rejected")
+	# 每条事件 10 个公开字段必填：缺任一字段都拒（不再缺省兼容）。
+	for field in ["type", "caster_id", "source_id", "target_id", "result",
+		"multiplier_num", "multiplier_den", "damage_before", "damage_after", "cell"]:
+		var missing_field := snapshot.duplicate(true)
+		(missing_field["coinflip_events"] as Array)[0].erase(field)
+		assert_false(SnapshotScript.is_valid(missing_field), "missing coinflip field %s rejected" % field)
+	var bad_type := snapshot.duplicate(true)
+	(bad_type["coinflip_events"] as Array)[0]["type"] = "coin_flip_sideways"
+	assert_false(SnapshotScript.is_valid(bad_type), "unknown coinflip event type rejected")
+	var bad_result := snapshot.duplicate(true)
+	(bad_result["coinflip_events"] as Array)[0]["result"] = "edge"
+	assert_false(SnapshotScript.is_valid(bad_result), "invalid coinflip result enum rejected")
+	var bad_caster := snapshot.duplicate(true)
+	(bad_caster["coinflip_events"] as Array)[0]["caster_id"] = 7
+	assert_false(SnapshotScript.is_valid(bad_caster), "non-string coinflip caster rejected")
+	var bad_num := snapshot.duplicate(true)
+	(bad_num["coinflip_events"] as Array)[0]["multiplier_num"] = -3
+	assert_false(SnapshotScript.is_valid(bad_num), "negative coinflip multiplier rejected")
+	# S2：multiplier_num / multiplier_den 必须与 ConfigDB 对齐 >= 1（0 会让倍率退化）。
+	var zero_num := snapshot.duplicate(true)
+	(zero_num["coinflip_events"] as Array)[0]["multiplier_num"] = 0
+	assert_false(SnapshotScript.is_valid(zero_num), "zero coinflip multiplier_num rejected")
+	var zero_den := snapshot.duplicate(true)
+	(zero_den["coinflip_events"] as Array)[0]["multiplier_den"] = 0
+	assert_false(SnapshotScript.is_valid(zero_den), "zero coinflip multiplier_den rejected")
+	var neg_den := snapshot.duplicate(true)
+	(neg_den["coinflip_events"] as Array)[0]["multiplier_den"] = -1
+	assert_false(SnapshotScript.is_valid(neg_den), "negative coinflip multiplier_den rejected")
+	var bad_damage := snapshot.duplicate(true)
+	(bad_damage["coinflip_events"] as Array)[0]["damage_after"] = "many"
+	assert_false(SnapshotScript.is_valid(bad_damage), "non-numeric coinflip damage rejected")
+	var negative_damage := snapshot.duplicate(true)
+	(negative_damage["coinflip_events"] as Array)[0]["damage_before"] = -1
+	assert_false(SnapshotScript.is_valid(negative_damage), "negative coinflip damage rejected")
+	var bad_side := snapshot.duplicate(true)
+	(bad_side["coinflip_events"] as Array)[0]["side"] = "nobody"
+	assert_false(SnapshotScript.is_valid(bad_side), "invalid coinflip side rejected")
+	var outside := snapshot.duplicate(true)
+	(outside["coinflip_events"] as Array)[0]["cell"] = {"col": 8, "row": 6}
+	assert_false(SnapshotScript.is_valid(outside), "out-of-board coinflip cell rejected")
+	var negative := snapshot.duplicate(true)
+	(negative["coinflip_events"] as Array)[0]["cell"] = {"col": -1, "row": 6}
+	assert_false(SnapshotScript.is_valid(negative), "negative coinflip cell rejected")
+	var malformed := snapshot.duplicate(true)
+	(malformed["coinflip_events"] as Array)[0]["cell"] = {"col": "x", "row": 6}
+	assert_false(SnapshotScript.is_valid(malformed), "malformed coinflip cell rejected")
+
+
+## S2：capture 的 coinflip_seq 按**实际捕获后的事件数组长度**写，保证 seq == events.size()。
+func test_format29_coinflip_capture_seq_equals_events_size() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	FormatScript.set_coinflip_events(state, 99, [_coinflip_event()])
+	var snapshot := SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("coinflip_seq", -1)), 1, "capture seq = captured events length")
+	assert_eq((snapshot.get("coinflip_events", []) as Array).size(), 1, "captured one event")
+	assert_true(SnapshotScript.is_valid(snapshot), "normalized seq/events snapshot valid")
+	FormatScript.set_coinflip_events(state, 5, [])
+	var empty := SnapshotScript.capture(state)
+	assert_eq(int(empty.get("coinflip_seq", -1)), 0, "capture empty events -> seq 0")
+	assert_true(SnapshotScript.is_valid(empty), "empty captured coinflip snapshot valid")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(empty, mirror), "empty coinflip snapshot applies")
+	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 0, "mirror coinflip events empty")
+
+
+## 未知额外字段前向兼容：事件里若带未列入 0044 §8 的额外字段（如历史实现曾附带过的
+## ability_id / direction，或未来新增字段），capture 按公开字段白名单收敛（不把额外字段
+## 写进快照公开契约）、validate 不因额外字段误拒。
+func test_format29_coinflip_core_extra_fields_tolerated() -> void:
+	var state = _state()
+	var snapshot := _seed_coinflip_events(state, [{
+		"type": "coin_flip_out",
+		"ability_id": "luan_shen_yishi_jiluan",
+		"direction": "out",
+		"caster_id": "p_luan",
+		"source_id": "p_luan",
+		"target_id": "e_blade",
+		"result": "heads",
+		"multiplier_num": 3,
+		"multiplier_den": 1,
+		"damage_before": 6,
+		"damage_after": 18,
+		"cell": {"col": 2, "row": 6},
+	}])
+	var events: Array = snapshot.get("coinflip_events", [])
+	assert_eq(events.size(), 1, "coinflip event with core extras captured")
+	var event: Dictionary = events[0]
+	assert_eq(str(event.get("caster_id", "")), "p_luan", "public caster kept")
+	assert_eq(str(event.get("result", "")), "heads", "public result kept")
+	assert_eq(event.get("cell", {}), {"col": 2, "row": 6}, "public cell kept")
+
+	var with_extras := snapshot.duplicate(true)
+	(with_extras["coinflip_events"] as Array)[0]["ability_id"] = "luan_shen_yishi_jiluan"
+	(with_extras["coinflip_events"] as Array)[0]["direction"] = "out"
+	assert_true(SnapshotScript.is_valid(with_extras), "validator tolerates ability_id/direction")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(with_extras, mirror), "apply snapshot with extra fields")
+	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 1, "extra fields do not break mirror")

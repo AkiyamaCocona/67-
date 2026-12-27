@@ -7,6 +7,11 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
+## 抛硬币事件全局累积上限（防御性；正常对局远低于此）。
+## 30 回合 × 风怒/镜像同批最多 2 条/次也仅数百条，4096 足以覆盖全量累积，
+## 同时挡住恶意超长数组（DoS），不与 0044 §8 的「全量累积」契约冲突。
+const COINFLIP_EVENTS_MAX := 4096
+
 
 static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.is_empty():
@@ -183,6 +188,19 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.has("shenwai_events") \
 		and not _is_shenwai_events(snapshot.get("shenwai_events")):
 		return false
+	# 卵神抛硬币（format 29）：可选字段，缺省兼容 format 28（两者皆缺 → seq 0 / 空）。
+	# 契约（0044 §8）：顶层全量累积、seq == events.size()；只出现其一或长度不一致都拒绝。
+	# 旧快照（format 28 及更早）无这两个字段 → 整段跳过，仍合法。
+	if snapshot.has("coinflip_seq") or snapshot.has("coinflip_events"):
+		if not snapshot.has("coinflip_seq") or not snapshot.has("coinflip_events"):
+			return false
+		var coinflip_seq = snapshot.get("coinflip_seq")
+		if not _is_number(coinflip_seq) or int(coinflip_seq) < 0:
+			return false
+		if not _is_coinflip_events(snapshot.get("coinflip_events")):
+			return false
+		if int(coinflip_seq) != (snapshot.get("coinflip_events") as Array).size():
+			return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
 	if typeof(sold_out) != TYPE_DICTIONARY:
@@ -993,6 +1011,64 @@ static func _is_shenwai_cell(value: Variant) -> bool:
 			return false
 		var amount := int(cell.get(axis, -1))
 		if amount < 0 or amount > FORMAT.SHENWAI_CELL_MAX:
+			return false
+	return true
+
+
+## 卵神抛硬币公开事件（format 29）：每条必须携带 0044 §8 的 10 个公开字段且类型/取值合法：
+##   type ∈ coin_flip_out/coin_flip_in、result ∈ heads/tails、
+##   caster_id/source_id/target_id 非空字符串（<=64）、multiplier_num >= 1、multiplier_den >= 1
+##   （与 ConfigDB 对齐，0 会隐性降级/除零）、damage_before/damage_after >= 0、
+##   cell 必须在 8×8 棋盘内（越界拒绝）。
+## 未知额外字段前向兼容不拒（不引入隐藏信息，不把额外字段当公开契约）；
+## side 若出现须为合法阵营。只校验形状与取值，不执行规则 / 不掷骰 / 不预测。
+static func _is_coinflip_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > COINFLIP_EVENTS_MAX:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		if not FORMAT.COINFLIP_EVENT_TYPES.has(str(info.get("type", ""))):
+			return false
+		if not FORMAT.COINFLIP_RESULTS.has(str(info.get("result", ""))):
+			return false
+		for field in ["caster_id", "source_id", "target_id"]:
+			var text = info.get(field, null)
+			if typeof(text) != TYPE_STRING or str(text) == "" or str(text).length() > 64:
+				return false
+		for field in FORMAT.COINFLIP_NUMERIC_FIELDS:
+			var amount = info.get(field, null)
+			if not _is_number(amount):
+				return false
+			if field == "multiplier_num" or field == "multiplier_den":
+				if int(amount) < 1:
+					return false
+			elif int(amount) < 0:
+				return false
+		if not _is_coinflip_cell(info.get(FORMAT.COINFLIP_CELL_FIELD, null)):
+			return false
+		if info.has("side") and not FORMAT.SIDES.has(str(info.get("side", ""))):
+			return false
+	return true
+
+
+## 抛硬币事件格：Vector2i 或 {col,row}，必须在 8×8 棋盘内（含边界）。
+static func _is_coinflip_cell(value: Variant) -> bool:
+	if typeof(value) == TYPE_VECTOR2I:
+		var cell: Vector2i = value
+		return cell.x >= 0 and cell.y >= 0 \
+			and cell.x <= FORMAT.COINFLIP_CELL_MAX and cell.y <= FORMAT.COINFLIP_CELL_MAX
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var cell: Dictionary = value
+	for axis in ["col", "row"]:
+		if not _is_number(cell.get(axis, null)):
+			return false
+		var amount := int(cell.get(axis, -1))
+		if amount < 0 or amount > FORMAT.COINFLIP_CELL_MAX:
 			return false
 	return true
 

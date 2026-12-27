@@ -3,12 +3,13 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 28
-## format 28 对 27 缺省兼容：旧快照（format 27 及更早）仍可通过校验并 apply。
-## 本版新增顶层公开 shenwai_seq / shenwai_events[]（身外化身召唤/移动/自动攻击/消散），
-## 分身并入 units[]，新增两个可选公开字段 shenwai_caster_id / shenwai_born_turn；
-## 字段结构其余不变、无新隐藏信息；format 27 及更早无这些字段时按 seq 0 / 空事件 / 字段缺省回落。
-const ACCEPTED_FORMATS := [27, 28]
+const FORMAT_VERSION := 29
+## format 29 对 28 缺省兼容：旧快照（format 28 及更早）仍可通过校验并 apply。
+## 本版新增顶层公开 coinflip_seq / coinflip_events[]（卵神抛硬币结果：房主独立
+## coin_flip_rng 的公开结算事件，全量累积、seq=size、客机按新切片回放），
+## 字段结构其余不变、无新命令 / 新隐藏信息；format 28 及更早无这些字段时按
+## seq 0 / 空事件回落。
+const ACCEPTED_FORMATS := [28, 29]
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -49,6 +50,25 @@ const SHENWAI_EVENTS_META := "shenwai_events"
 const SHENWAI_SEQ_META := "shenwai_seq"
 ## 身外化身事件格子的 8×8 棋盘坐标上界（含 0）；越界格在校验层拒绝。
 const SHENWAI_CELL_MAX := 7
+## 卵神抛硬币公开事件（format 29）：coin_flip_out / coin_flip_in 两种类型。
+## 随机只由房主独立 coin_flip_rng 决定；事件只记公开结算结果（正反面 / 倍率 /
+## 前后伤害 / 公开棋盘格），全部公开、无隐藏信息。
+const COINFLIP_EVENT_TYPES := ["coin_flip_out", "coin_flip_in"]
+const COINFLIP_RESULTS := ["heads", "tails"]
+const COINFLIP_STRING_FIELDS := ["caster_id", "source_id", "target_id", "result"]
+const COINFLIP_NUMERIC_FIELDS := [
+	"multiplier_num", "multiplier_den", "damage_before", "damage_after"
+]
+const COINFLIP_CELL_FIELD := "cell"
+const COINFLIP_EVENT_FIELDS := (
+	COINFLIP_STRING_FIELDS + COINFLIP_NUMERIC_FIELDS + [COINFLIP_CELL_FIELD]
+)
+## 卵神抛硬币事件在 MatchState 上的存储键（set_meta/get_meta；与核心规则同一字面值）。
+## 核心若暴露真实属性，读写函数优先用属性、否则回落到 meta。
+const COINFLIP_EVENTS_META := "coinflip_events"
+const COINFLIP_SEQ_META := "coinflip_seq"
+## 抛硬币事件格子的 8×8 棋盘坐标上界（含 0）；越界格在校验层拒绝。
+const COINFLIP_CELL_MAX := 7
 ## 反伤公开事件字段分组（校验器从这里取，避免字段表漂移）。
 const THORNS_STRING_FIELDS := ["source_id", "target_id"]
 const THORNS_NUMERIC_FIELDS := ["value", "damage", "hp_lost"]
@@ -143,6 +163,46 @@ static func set_shenwai_events(state, seq: int, events: Array) -> void:
 		state.set("shenwai_seq", safe_seq)
 	state.set_meta(SHENWAI_EVENTS_META, copy)
 	state.set_meta(SHENWAI_SEQ_META, safe_seq)
+
+
+## 卵神抛硬币公开事件镜像读写：核心可能用真实属性或 meta 存同一份数据，两种都认。
+## 缺省 / 非法形状回落空事件 / seq 0，兼容 format 28 及更早快照。
+static func coinflip_events_of(state) -> Array:
+	if state == null:
+		return []
+	var value = null
+	if "coinflip_events" in state:
+		value = state.get("coinflip_events")
+	else:
+		value = state.get_meta(COINFLIP_EVENTS_META, [])
+	return value if value is Array else []
+
+
+static func coinflip_seq_of(state) -> int:
+	if state == null:
+		return 0
+	var value = null
+	if "coinflip_seq" in state:
+		value = state.get("coinflip_seq")
+	else:
+		value = state.get_meta(COINFLIP_SEQ_META, 0)
+	if value == null:
+		return 0
+	return maxi(0, int(value))
+
+
+static func set_coinflip_events(state, seq: int, events: Array) -> void:
+	if state == null:
+		return
+	var copy := events.duplicate(true)
+	var safe_seq := maxi(0, seq)
+	# 真实属性存在时写属性（房主 / 客机镜像 UI 直接读），meta 同时写保证跨层一致。
+	if "coinflip_events" in state:
+		state.set("coinflip_events", copy)
+	if "coinflip_seq" in state:
+		state.set("coinflip_seq", safe_seq)
+	state.set_meta(COINFLIP_EVENTS_META, copy)
+	state.set_meta(COINFLIP_SEQ_META, safe_seq)
 
 
 ## 分身身份字段读写：核心 BattleUnit 暴露真实属性时走属性，否则退回 meta，

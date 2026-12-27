@@ -128,6 +128,14 @@ static func apply(snapshot: Dictionary, state) -> bool:
 		maxi(0, int(snapshot.get("shenwai_seq", 0))),
 		shenwai_events if typeof(shenwai_events) == TYPE_ARRAY else []
 	)
+	# 卵神抛硬币（format 29）：公开事件只做镜像回放；缺省字段回落 seq 0 / 空事件
+	# （新快照覆盖即清残留），客机不本地掷骰 / 不算结果 / 不预测 / 不回滚。
+	var coinflip_events = snapshot.get("coinflip_events", [])
+	FORMAT.set_coinflip_events(
+		state,
+		maxi(0, int(snapshot.get("coinflip_seq", 0))),
+		coinflip_events if typeof(coinflip_events) == TYPE_ARRAY else []
+	)
 	# 法天象地（format 25）：公开事件只做镜像回放，客机不本地执行规则。
 	state.fatian_seq = maxi(0, int(snapshot.get("fatian_seq", 0)))
 	var fatian_events = snapshot.get("fatian_events", [])

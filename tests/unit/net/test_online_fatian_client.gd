@@ -410,7 +410,7 @@ func test_format26_client_attack_range_from_snapshot_no_double_count() -> void:
 	assert_true(highlight.has(far), "radius-4-only cell appears in client highlight")
 
 
-## 旧格式缺省兼容：ACCEPTED 已为 [26,27]；format 26 快照（结构未变、仅
+## 旧格式缺省兼容：ACCEPTED 已为 [28,29]；format 28 快照（结构未变、仅
 ## attack_radius 语义变化）仍通过校验并 apply。attack_radius=3 即使客机带宝器
 ## 配置也保持 40 格（不本地补加成）。
 func test_format26_snapshot_backward_compat_radius3_forty_cells() -> void:
@@ -425,9 +425,9 @@ func test_format26_snapshot_backward_compat_radius3_forty_cells() -> void:
 	var host_fatian := _fatian_entry(snapshot)
 	assert_eq(int(host_fatian.get("attack_radius", 0)), 3, "no treasure -> radius 3")
 
-	#  ACCEPTED 已为 [27,28]：format 27 快照（结构相同、attack_radius=3，无攻击事件）仍通过校验并 apply。
+	#  ACCEPTED 已为 [28,29]：format 28 快照（结构相同、attack_radius=3，无攻击事件）仍通过校验并 apply。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 27
+	legacy["format"] = 28
 	legacy.erase("attack_seq")
 	legacy.erase("attack_events")
 	for entry in legacy.get("units", []):
@@ -435,7 +435,7 @@ func test_format26_snapshot_backward_compat_radius3_forty_cells() -> void:
 			and str((entry as Dictionary).get("id", "")) == CASTER_ID:
 			var fatian: Dictionary = (entry as Dictionary).get("fatian", {})
 			fatian["attack_radius"] = 3
-	assert_true(SnapshotScript.is_valid(legacy), "format 27 snapshot still valid")
+	assert_true(SnapshotScript.is_valid(legacy), "format 28 snapshot still valid")
 	var mirror = _state()
 	var parts = _mirror_flow(mirror)
 	var apply = parts[1]
@@ -582,7 +582,7 @@ func test_format27_attack_event_carries_target_cell_client_emits_same_cell() -> 
 
 	# 注入 format 27 公开事件（target_cell = 事件里那一格）。
 	var snap27 := after.duplicate(true)
-	snap27["format"] = 27
+	snap27["format"] = 28
 	snap27["attack_seq"] = 1
 	var clicked := Vector2i(3, 5)
 	snap27["attack_events"] = [{
@@ -615,9 +615,9 @@ func test_legacy_attack_without_events_falls_back_to_center_cell() -> void:
 		host, ATTACKER_ID, TARGET_ID, {}
 	) as Dictionary).get("ok", false)), "host attack ok")
 	var captured := SnapshotScript.capture(host)
-	# 构造真正的旧快照：format 27 且无 format 27 公开攻击事件（缺省兼容）。
+	# 构造真正的旧快照：format 28 且无公开攻击事件（缺省兼容）。
 	var after := captured.duplicate(true)
-	after["format"] = 27
+	after["format"] = 28
 	after.erase("attack_seq")
 	after.erase("attack_events")
 

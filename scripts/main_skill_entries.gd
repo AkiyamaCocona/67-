@@ -18,6 +18,7 @@ const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
+const COIN_FLIP_HELPER := preload("res://scripts/ui/coin_flip_skill_helper.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
 
@@ -127,6 +128,10 @@ func piece_skill_entries(unit) -> Array:
 	var entries: Array = []
 	for ability_id in unit.abilities:
 		var ability: Dictionary = config.get_ability(str(ability_id))
+		# 卵神两被动（以石击卵？/ 以卵击石？）：不可点击的被动行，不因召唤失调/冻结消失。
+		if COIN_FLIP_HELPER.is_coin_flip_passive(ability):
+			entries.append(coin_flip_passive_entry(ability, str(ability_id)))
+			continue
 		if not CloudRulesScript.is_cloud_ability(ability):
 			continue
 		var code: String = CloudRulesScript.check(state, unit, ability)
@@ -145,6 +150,10 @@ func piece_skill_entries(unit) -> Array:
 		if ability.is_empty():
 			continue
 		if unit.is_transformed() and QishierRulesScript.is_transform_ability(ability):
+			continue
+		# 卵神两被动：常驻被动行（复制体按公开能力数据同样显示），不显示「未接入」。
+		if COIN_FLIP_HELPER.is_coin_flip_passive(ability):
+			entries.append(coin_flip_passive_entry(ability, str(enhancement_id)))
 			continue
 		var desc_key := str(ability.get("description_key", ""))
 		var desc := tr(desc_key) if desc_key != "" else ""
@@ -277,6 +286,22 @@ func piece_skill_entries(unit) -> Array:
 	if unit.is_transformed():
 		entries.append(transform_locked_entry(unit))
 	return entries
+
+
+## 卵神抛硬币被动行：无价签、不可释放、不随金币/行动置灰、不显示「未接入」。
+## 只读能力数据（name_key/description_key）生成，不判规则、不掷骰。
+func coin_flip_passive_entry(ability: Dictionary, ability_id: String) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": COIN_FLIP_HELPER.desc_for(ability),
+		"detail": COIN_FLIP_HELPER.detail_for(ability),
+		"subtext": "",
+		"kind": "passive",
+		"passive": true,
+		"available": false,
+	}
 
 
 ## 三头六臂等纯被动强化行：无价签、不可释放、悬停可看描述。

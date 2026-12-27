@@ -67,6 +67,12 @@ piece.huge_root.name,硕根,Huge Root
 piece.huge_root.desc,卷王阵营的扎根基石。,
 piece.mu_nie.name,目涅,
 piece.mu_nie.desc,墨庭的守御者；受到普通攻击时按星级使伤害减少 2/4/6 点（最低为 1），圣盾先全额抵挡时不触发。,
+piece.luan_shen.name,卵神,Egg Deity
+piece.luan_shen.desc,卷王阵营的卵石之灵；按目标稀有度或星级比较掷硬币，攻守各有一半机会让伤害翻三倍或降为向上取整的三分之一。,
+ability.luan_shen_yishi_jiluan.name,以石击卵？,Strike Egg with Stone?
+ability.luan_shen_yishi_jiluan.desc,被动：普攻命中前，若敌方普通棋子目标的稀有度≥自身稀有度或星级≥自身星级，掷硬币；正面本次伤害×3，反面本次伤害变为向上取整的三分之一（最低 1）。,
+ability.luan_shen_yiluan_jishi.name,以卵击石？,Strike Stone with Egg?
+ability.luan_shen_yiluan_jishi.desc,被动：被敌方普通棋子普攻时，若攻击者的稀有度≤自身稀有度且星级≤自身星级，掷硬币；正面本次伤害变为向上取整的三分之一（最低 1），反面本次伤害×3。,
 ability.involution.name,内卷,Involution
 ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2 并有 20% 概率从五个关键词中随机获得一个（等概率；反伤可叠加，其余不可重复），3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
 faction.juan_wang.name,卷王,Juan Wang

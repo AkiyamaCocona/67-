@@ -73,6 +73,11 @@ var show_rarity := true
 var fatian_form := false
 ## 身外化身分身：令牌复用猴哥图，右上朱印「分」+ 淡墨描边（纯表现，不可操控）。
 var shenwai := false
+## 卵神抛硬币形变（纯表现，画在令牌内部徽记段、低于星级/印章/徽记）：
+## kind = "grow"（放大态 ×N）/ "shrink"（缩小态 ÷N），t 0..1 由公开事件时间轴驱动。
+## 只改令牌内徽记绘制，不改 Control.scale/position，不改语义边框。
+var coin_flip_morph_kind := ""
+var coin_flip_morph_t := 0.0
 
 ## 悬停/按下交互组件；缩放与鼠标状态由它持有。
 var _input := INPUT.new()
@@ -299,6 +304,49 @@ func set_shenwai(value: bool) -> void:
 		return
 	shenwai = value
 	queue_redraw()
+
+
+## 卵神抛硬币形变：kind = "grow"/"shrink"，t 0..1（由公开事件时间轴驱动）。
+## 只改令牌内部徽记绘制；t<=0 或未知 kind 等价于 clear_morph()；不改语义边框与控件变换。
+func set_coin_flip_morph(kind: String, t: float) -> void:
+	var next_kind := kind if kind == "grow" or kind == "shrink" else ""
+	var next_t := clampf(t, 0.0, 1.0)
+	if next_kind == "" or next_t <= 0.0:
+		clear_morph()
+		return
+	if coin_flip_morph_kind == next_kind and is_equal_approx(coin_flip_morph_t, next_t):
+		return
+	coin_flip_morph_kind = next_kind
+	coin_flip_morph_t = next_t
+	queue_redraw()
+
+
+## 清除令牌形变（FX 0.94s 复原 / cancel_play / 重赛 / 返回大厅）。
+func clear_morph() -> void:
+	if coin_flip_morph_kind == "" and coin_flip_morph_t == 0.0:
+		return
+	coin_flip_morph_kind = ""
+	coin_flip_morph_t = 0.0
+	queue_redraw()
+
+
+## 当前是否处于形变中（供 FX / 集成检查读取）。
+func coin_flip_morph_active() -> bool:
+	return coin_flip_morph_kind != "" and coin_flip_morph_t > 0.0
+
+
+## 当前形变在当前形态下的有效倍数强度 0..1（未形变时为 0）。
+func coin_flip_morph_strength() -> float:
+	if coin_flip_morph_kind == "":
+		return 0.0
+	return clampf(coin_flip_morph_t, 0.0, 1.0)
+
+
+## 令牌绘制用形变入参（空字典 = 无形变）；是否真正形变仍由 piece_art 按 motif 分发。
+func coin_flip_morph_opts() -> Dictionary:
+	if not coin_flip_morph_active():
+		return {}
+	return {"kind": coin_flip_morph_kind, "t": clampf(coin_flip_morph_t, 0.0, 1.0)}
 
 
 ## 状态印章获得顺序（公开 status_seal_order）：重新获得排最右，同获「定」左「金」右。

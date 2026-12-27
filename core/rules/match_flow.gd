@@ -21,6 +21,7 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
+const CoinFlipRulesScript := preload("res://core/rules/coin_flip_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -45,6 +46,10 @@ static func start_match(
 	ShenwaiRulesScript.clear_all(state, "rematch")
 	state.shenwai_events = []
 	state.shenwai_seq = 0
+	# 卵神抛硬币公开事件与独立 RNG：开局 / 重赛统一清空（属性 + meta），
+	# 下一局从对局种子重新派生，旧事件不残留。
+	CoinFlipRulesScript.clear_events(state)
+	CoinFlipRulesScript.reset_rng(state)
 	state.shenwai_clone_seq = 0
 	state.shenwai_cast_turn = {}
 

@@ -198,7 +198,8 @@ static func apply_attack(
 	treasures := {},
 	abilities := {},
 	rng = null,
-	target_cell := Vector2i(-1, -1)
+	target_cell := Vector2i(-1, -1),
+	coin_flip_rng = null
 ) -> Dictionary:
 	if state == null:
 		return _fail(ERR_NO_MATCH)
@@ -251,7 +252,7 @@ static func apply_attack(
 	# 战斗批次：伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 反伤 → 吸血；
 	# 死亡检查在批次末尾统一做。
 	var resolution: Dictionary = CombatResolutionScript.resolve_basic_attack(
-		state, attacker, target, damage, true_damage
+		state, attacker, target, damage, true_damage, abilities, coin_flip_rng
 	)
 	var hp_lost := int(resolution.get("damage", 0))
 	var blocked := bool(resolution.get("blocked", false))

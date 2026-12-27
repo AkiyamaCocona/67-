@@ -69,6 +69,11 @@ var fatian_seq := 0
 ## 联机 format 28 快照携带供客机镜像表现，无隐藏信息；开局 / 重赛 / 返回清 []。
 var shenwai_events: Array = []
 var shenwai_seq := 0
+## 本局全量卵神抛硬币公开事件累积数组（coin_flip_out / coin_flip_in）；
+## 由 CoinFlipRules 写入，coinflip_seq == coinflip_events.size()（单调递增）。
+## 联机 format 29 快照携带供客机镜像铜钱动画，无隐藏信息；开局 / 重赛 / 返回后 []。
+var coinflip_events: Array = []
+var coinflip_seq := 0
 ## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
 var shenwai_clone_seq := 0
 ## 每方最近一次成功施放身外化身的己方回合序号（房主权威，每己方回合至多 1 次）。
@@ -124,6 +129,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	fatian_seq = 0
 	shenwai_events = []
 	shenwai_seq = 0
+	coinflip_events = []
+	coinflip_seq = 0
 	shenwai_clone_seq = 0
 	shenwai_cast_turn = {}
 	entry_seq_counter = 0

@@ -101,10 +101,18 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	var thorns_seq_before := _snapshot_seq(state, "thorns_seq")
 	# format 28 身外化身公开事件：旧快照（27）/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var shenwai_seq_before := FORMAT.shenwai_seq_of(state)
+	# 卵神抛硬币（format 29）：apply() 写入公开 coinflip_seq/events 后，本文件在分发任何
+	# 表现事件前先调 _check_coinflip_before_events 入队抛币（见下方）；随后 main.on_snapshot
+	# → main_state_sync.sync_all() 的 check_coinflip 通过 seq 去重幂等，不会重播。
 	if not SNAPSHOT_SCRIPT.apply(snapshot, state):
 		return
 	_f._pending = false
 	_f._clear_selection()
+	# 卵神抛硬币（format 29）：先按公开 seq/events 入队抛硬币，再分发 shenwai/攻击等表现事件。
+	# 房主在 main_state_sync.sync_all() 里也是 check_coinflip 先于 shenwai_visuals.sync / 攻击入队，
+	# 客机这里提前到 emit 之前，保证双方顺序一致：分身自动攻击命中卵神时「先抛币、后分身攻击」。
+	# 幂等：随后 main.on_snapshot → sync_all 的 check 不会重播（coin_flip_presentation 按 seq 去重）。
+	_check_coinflip_before_events(state)
 
 	var suppress_visual: bool = _f._suppress_rematch_visual
 	_f._suppress_rematch_visual = false
@@ -221,6 +229,21 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			if typeof(event) == TYPE_DICTIONARY:
 				_f.thorns_visual_requested.emit((event as Dictionary).duplicate(true))
 	_f._refresh()
+
+
+## 卵神抛硬币（format 29）：客机快照应用后、分发任何表现事件前，先让主场景的战斗表现层
+## 按公开 coinflip_seq/events 入队抛硬币（与房主 sync_all 内顺序一致：先抛币、后分身攻击）。
+## 表现层/主场景不存在或已释放（主场景重建瞬间 / LAN 最小 flow / 单元测试替身）时安全跳过；
+## 不新增 signal/命令/字段。
+func _check_coinflip_before_events(state) -> void:
+	var owner = _f.get_parent()
+	if owner == null or not owner.has_method("_sync_all"):
+		return
+	var combat_visuals = owner.get("_combat_visuals")
+	if combat_visuals == null or not is_instance_valid(combat_visuals) \
+		or not combat_visuals.has_method("check_coinflip"):
+		return
+	combat_visuals.check_coinflip(state)
 
 
 ## 快照里的公开 seq；Object.get 对缺失属性返回 null，旧快照/未落地字段回落 0。
