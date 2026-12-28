@@ -98,6 +98,13 @@ static func reachable_cells(board, unit) -> Dictionary:
 				continue
 			if distance.has(next_cell):
 				continue
+			if board.has_wall(next_cell):
+				# 安检墙：己方无视阻挡可穿过（计步、不可停）；敌方视为阻挡。
+				if not _wall_transit_allowed(board, unit, next_cell):
+					continue
+				distance[next_cell] = current_distance + 1
+				frontier.append(next_cell)
+				continue
 			if board.is_occupied(next_cell):
 				# 地面宝器：普通单位视为阻挡；猴哥可以走上去拾取，但不能穿过。
 				if _can_enter_ground_treasure(board, unit, next_cell):
@@ -148,6 +155,14 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 			if not board.is_inside(next_cell):
 				continue
 			if distance.has(next_cell):
+				continue
+			if board.has_wall(next_cell):
+				# 安检墙：己方路径可穿过墙格（计入步数），敌方视为阻挡；落点已在入口拒绝墙格。
+				if not _wall_transit_allowed(board, unit, next_cell):
+					continue
+				distance[next_cell] = current_distance + 1
+				came_from[next_cell] = current
+				frontier.append(next_cell)
 				continue
 			if board.is_occupied(next_cell):
 				if next_cell == target and target_ground:
@@ -208,6 +223,22 @@ static func _add_if_enterable(board, unit, result: Dictionary, cell: Vector2i) -
 static func _can_enter_ground_treasure(board, unit, cell: Vector2i) -> bool:
 	return board != null and board.has_ground_treasure(cell) \
 		and TreasureRulesScript.can_pick_up_ground(unit)
+
+
+## 墙格能否作为通行节点（不可停）：己方按 ally_pass_through，敌方按 blocks_enemy_movement。
+static func _wall_transit_allowed(board, unit, cell: Vector2i) -> bool:
+	if board == null or unit == null:
+		return false
+	var wall_id: String = board.wall_at(cell)
+	if wall_id == "":
+		return false
+	var info: Dictionary = board.wall_info(wall_id)
+	if info.is_empty():
+		return false
+	var flags: Dictionary = board.wall_flags(wall_id)
+	if str(info.get("owner_side", "")) == str(unit.side):
+		return bool(flags.get("ally_pass_through", true))
+	return not bool(flags.get("blocks_enemy_movement", true))
 
 
 static func can_move_to(board, unit, target: Vector2i) -> bool:

@@ -23,6 +23,8 @@ const MOVE_BORDER := Color(0.68, 1.0, 0.80, 1.0)
 const ALLY_BORDER := Color("#f2dfa0")
 ## 定身术敌方目标：赭金框 + 四角短枷纹（与友方暖金/技能红/腾云绿区分）。
 const IMMOBILIZE_BORDER := Color("#c8a13a")
+## 安检选点（空格落点）：淡金偏翠绿外框 + 四角短准星（与技能红 / 腾云绿区分）。
+const WALL_BORDER := Color("#cfe0a2")
 ## 目标框画在格子外侧，避开棋子本体与 HP/ATK 徽记。
 const FRAME_GROW := 3.0
 ## 提示字呼吸一个来回的时长（秒）。
@@ -216,6 +218,8 @@ func _set_kind(kind: String) -> void:
 		_border = ALLY_BORDER
 	elif kind == "immobilize":
 		_border = IMMOBILIZE_BORDER
+	elif kind == "wall":
+		_border = WALL_BORDER
 	else:
 		_border = SKILL_BORDER
 

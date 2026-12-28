@@ -13,6 +13,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const CMD_INTERACT := "interact"
 const CMD_MOVE := "move_unit"
 const CMD_ATTACK := "attack_unit"
+const CMD_ATTACK_WALL := "attack_wall"
 const CMD_USE_ABILITY := "use_ability"
 const CMD_USE_CLOUD := "use_cloud"
 const CMD_USE_ENHANCEMENT := "use_enhancement"
@@ -44,6 +45,7 @@ const _COMMANDS := [
 	CMD_INTERACT,
 	CMD_MOVE,
 	CMD_ATTACK,
+	CMD_ATTACK_WALL,
 	CMD_USE_ABILITY,
 	CMD_USE_CLOUD,
 	CMD_USE_ENHANCEMENT,

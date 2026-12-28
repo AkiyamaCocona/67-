@@ -16,6 +16,9 @@
   "tags": ["human", "guard"],
   "traits": ["counterattack"],
   "abilities": ["basic_attack"],
+  "ability_unlocks": [
+    { "ability": "bao_an_anjian", "min_star": 2 }
+  ],
   "attack_pattern": "any",
   "move_pattern": "orthogonal",
   "ai_role": "frontline",

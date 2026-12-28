@@ -6,7 +6,7 @@ extends SceneTree
 ## - 技能栏两被动行（不可点击、无价签、不显示「未接入」），召唤失调不影响显示；
 ## - 介绍框 passive_line 显示两被动文本；
 ## - 公开 coinflip_events 到达 → 铜钱动画入队、输入全锁（棋盘/商店/HUD），设置/ESC 例外；
-## - 令牌形变（P0–P3 时间轴）：0.62 峰值 grow/shrink、0.94 复原、不动 Control 变换 / 语义边框；
+## - 令牌形变（P0–P3 时间轴）：0.62–0.72 形变至峰（0.72 morph_t=1.0）、0.94 复原、不动 Control 变换 / 语义边框；
 ## - 180° 只翻格位、铜钱/文字/裂纹不旋转；队列空闲自动恢复；reset 静默清空（含形变复原）。
 ## 用法：godot --headless --path . -s tests/integration/main_luan_shen_check.gd
 
@@ -15,6 +15,7 @@ const Emblems = preload("res://scripts/art/piece_emblems.gd")
 const PieceArt = preload("res://scripts/art/piece_art.gd")
 const PieceArtAssets = preload("res://scripts/art/piece_art_assets.gd")
 const CoinHelper = preload("res://scripts/ui/coin_flip_skill_helper.gd")
+const CoinFlipFx = preload("res://scripts/board/coin_flip_fx.gd")
 
 const SCREEN := Vector2(1600, 1000)
 const LUAN_ID := "p_luan_shen_check"
@@ -172,7 +173,25 @@ func _check_coinflip_and_morph(main, board) -> bool:
 	if absf(fx.rotation) > 0.001:
 		_fail("coin flip FX must not rotate with the 180° view flip")
 		return false
-	# 形变峰值（0.62–0.72 保持 1.0）：轮询令牌视图读取 morph 强度与状态。
+	# 形变关键时间点（纯函数直断，不依赖轮询命中窄峰）：0.62 仍 0；0.72 峰值 1.0；0.94 复原 0。
+	if absf(CoinFlipFx.morph_t_at(0.62)) > 0.0001:
+		_fail("morph_t at 0.62 should be 0, got %.4f" % CoinFlipFx.morph_t_at(0.62))
+		return false
+	if absf(CoinFlipFx.morph_t_at(0.72) - 1.0) > 0.0001:
+		_fail("morph_t at 0.72 should peak at 1.0, got %.4f" % CoinFlipFx.morph_t_at(0.72))
+		return false
+	if absf(CoinFlipFx.morph_t_at(0.94)) > 0.0001:
+		_fail("morph_t at 0.94 should be restored to 0, got %.4f" % CoinFlipFx.morph_t_at(0.94))
+		return false
+	var ramp_t: float = CoinFlipFx.morph_t_at(0.67)
+	if ramp_t <= 0.0 or ramp_t >= 1.0:
+		_fail("morph_t at 0.67 should ramp between 0 and 1, got %.4f" % ramp_t)
+		return false
+	var restore_t: float = CoinFlipFx.morph_t_at(0.83)
+	if restore_t <= 0.0 or restore_t >= 1.0:
+		_fail("morph_t at 0.83 should still ease back between 0 and 1, got %.4f" % restore_t)
+		return false
+	# 运行期轮询令牌视图观察实际形变（0.62–0.94 窗口内应可采到；不再要求命中 0.99 窄峰）。
 	var view = board.unit_view(LUAN_ID)
 	if view == null or not view.has_method("coin_flip_morph_strength"):
 		_fail("board luan_shen view missing coin flip morph state")
@@ -191,8 +210,8 @@ func _check_coinflip_and_morph(main, board) -> bool:
 			peak_scale = view.scale
 			peak_opts = view.coin_flip_morph_opts()
 		await process_frame
-	if max_t < 0.99:
-		_fail("coin flip morph should peak at 1.0 near 0.62s (max=%.3f)" % max_t)
+	if max_t <= 0.0:
+		_fail("coin flip morph should be observable during 0.62–0.94s (max=%.3f)" % max_t)
 		return false
 	if peak_kind != "grow":
 		_fail("×3 coin flip should grow morph, got '%s'" % peak_kind)
@@ -200,13 +219,14 @@ func _check_coinflip_and_morph(main, board) -> bool:
 	if peak_scale != scale_before:
 		_fail("morph must not change Control.scale (hover/hit conflict)")
 		return false
-	# 有图路径真实有效：令牌视图使用 token.png，峰值时形变选项经 piece_art 解析非空且 grow 不缩放图片。
+	# 有图路径真实有效：令牌视图使用 token.png，形变期选项经 piece_art 解析非空且 grow 不缩放图片。
 	if PieceArtAssets.token_texture(view.piece) == null:
 		_fail("board token view must render token.png (image path) during morph")
 		return false
 	var peak_resolved: Dictionary = PieceArt.coin_flip_morph_options(view.piece, peak_opts)
-	if str(peak_resolved.get("kind", "")) != "grow" or float(peak_resolved.get("t", 0.0)) < 0.99:
-		_fail("image token view must pass grow morph opts into piece_art at peak")
+	if str(peak_resolved.get("kind", "")) != "grow" \
+			or float(peak_resolved.get("t", 0.0)) <= 0.0:
+		_fail("image token view must pass grow morph opts into piece_art while morphing")
 		return false
 	if absf(PieceArt.token_morph_scale_for(view.piece, peak_opts) - 1.0) > 0.001:
 		_fail("grow morph must not scale the image token")
@@ -254,13 +274,23 @@ func _check_shrink_reset_and_flip(main, board) -> void:
 				peak_kind = str(view.coin_flip_morph_kind)
 				peak_opts = view.coin_flip_morph_opts()
 		await process_frame
-	if max_t < 0.99 or peak_kind != "shrink":
-		_fail("÷3 coin flip should shrink morph at peak (max=%.3f kind=%s)" % [max_t, peak_kind])
+	if max_t <= 0.0 or peak_kind != "shrink":
+		_fail("÷3 coin flip should shrink morph during 0.62–0.94s window (max=%.3f kind=%s)" % [
+			max_t, peak_kind
+		])
 		return
 	if is_instance_valid(view) and PieceArtAssets.token_texture(view.piece) != null:
+		var peak_scale: float = PieceArt.token_morph_scale_for(view.piece, {"kind": "shrink", "t": 1.0})
+		if peak_scale < 0.962 or peak_scale > 0.968:
+			_fail("image token shrink morph peak should contract to ~0.965, got %.4f" % peak_scale)
+			return
 		var shrink_scale: float = PieceArt.token_morph_scale_for(view.piece, peak_opts)
-		if shrink_scale < 0.962 or shrink_scale > 0.968:
-			_fail("image token shrink morph should contract to ~0.965 at peak, got %.4f" % shrink_scale)
+		var sample_t := clampf(float(peak_opts.get("t", 0.0)), 0.0, 1.0)
+		var expected_scale: float = 1.0 - (1.0 - peak_scale) * sample_t
+		if absf(shrink_scale - expected_scale) > 0.001:
+			_fail("image token shrink morph scale at sampled t=%.3f should be ~%.4f, got %.4f" % [
+				sample_t, expected_scale, shrink_scale
+			])
 			return
 	if is_instance_valid(view) and view.coin_flip_morph_active():
 		_fail("shrink morph must be restored after presentation")

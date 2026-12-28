@@ -17,8 +17,8 @@ extends RefCounted
 ## 商店宽卡、英雄圆牌、三合动画暂不画印章（后续再做）。
 
 ## 固定顺序：无沙漏最多 5 枚（左 3 右 2）；有沙漏最多 4 枚（左 3 右 1）；再多交给介绍框。
-## 2026-12-28：新通用关键词「反击」counterattack 插在减伤与先攻之间（第 8 项）；
-## 单字用「反」；8 项单字 = 盾/嘲/怒/吸/棘/减/反/先唯一（「棘」属荆棘 thorns、「反」属反击 counterattack，两枚同时出现可区分）；无参数、不带数值上标。
+## 2026-12-28：新通用关键词「反击」counterattack 插在减伤与先攻之间（第 8 项）；风怒 windfury 单字由「怒」改为「风」；
+## 单字用「反」；8 项单字 = 盾/嘲/风/吸/棘/减/反/先唯一（「棘」属荆棘 thorns、「反」属反击 counterattack，两枚同时出现可区分）；无参数、不带数值上标。
 const ORDER := [
 	"divine_shield", "taunt", "windfury", "lifesteal", "thorns", "damage_cut",
 	"counterattack", "first_strike",
@@ -26,7 +26,7 @@ const ORDER := [
 const GLYPHS := {
 	"divine_shield": "盾",
 	"taunt": "嘲",
-	"windfury": "怒",
+	"windfury": "风",
 	"lifesteal": "吸",
 	"thorns": "棘",
 	"damage_cut": "减",

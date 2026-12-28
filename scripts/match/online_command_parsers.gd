@@ -136,13 +136,61 @@ static func parse_attack(payload: Dictionary) -> Dictionary:
 	}
 
 
+## 主动技能（英雄技能 / 普通棋子主动技能如「安检」）：
+## target 允许缺省 / 空串（安检等选格技能传 ""）；target_cell 可选（缺省哨兵
+## Vector2i(-1,-1)），出现时必须是 {col:int,row:int}，否则丢弃整条命令（房主 resync）。
 static func parse_ability(payload: Dictionary) -> Dictionary:
 	var caster_id := str(payload.get("caster", ""))
 	var ability_id := str(payload.get("ability", ""))
 	var target_id := str(payload.get("target", ""))
-	if caster_id == "" or ability_id == "" or target_id == "" or caster_id == target_id:
+	if caster_id == "" or ability_id == "":
 		return {}
-	return {"caster": caster_id, "ability": ability_id, "target": target_id}
+	if target_id != "" and target_id == caster_id:
+		return {}
+	var target_cell := Vector2i(-1, -1)
+	if payload.has("target_cell"):
+		var cell = _parse_cell_value(payload.get("target_cell"))
+		if typeof(cell) != TYPE_VECTOR2I:
+			return {}
+		target_cell = cell
+	return {
+		"caster": caster_id,
+		"ability": ability_id,
+		"target": target_id,
+		"target_cell": target_cell,
+	}
+
+
+## 普通攻击安检墙（attack_wall）：attacker / wall 必填非空；target_cell 可选
+## （缺省哨兵 Vector2i(-1,-1) 由房主 core 回退墙中间格），出现时形状非法 → 丢弃整条命令。
+static func parse_attack_wall(payload: Dictionary) -> Dictionary:
+	var attacker_id := str(payload.get("attacker", ""))
+	var wall_id := str(payload.get("wall", ""))
+	if attacker_id == "" or wall_id == "":
+		return {}
+	var target_cell := Vector2i(-1, -1)
+	if payload.has("target_cell"):
+		var cell = _parse_cell_value(payload.get("target_cell"))
+		if typeof(cell) != TYPE_VECTOR2I:
+			return {}
+		target_cell = cell
+	return {
+		"attacker": attacker_id,
+		"wall": wall_id,
+		"target_cell": target_cell,
+	}
+
+
+## 可选格坐标解析：{col:int,row:int} → Vector2i；形状非法返回 {}（调用方据此丢弃命令）。
+static func _parse_cell_value(value: Variant) -> Variant:
+	if typeof(value) != TYPE_DICTIONARY:
+		return {}
+	var cell: Dictionary = value
+	var col = cell.get("col", null)
+	var row = cell.get("row", null)
+	if not _is_number(col) or not _is_number(row):
+		return {}
+	return Vector2i(int(col), int(row))
 
 
 static func parse_enhancement(payload: Dictionary) -> Dictionary:

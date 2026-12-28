@@ -3,12 +3,14 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 30
-## format 30 对 29 缺省兼容：旧快照（format 29）仍可通过校验并 apply。
-## 本版新增顶层公开 counterattack_seq / counterattack_events[]（通用关键词「反击」
-## 的公开结算事件：全量累积、seq=size、每条恰好 12 个公开字段，客机按新切片回放），
-## 字段结构其余不变、无新命令 / 新隐藏信息；format 29 无这些字段时按 seq 0 / 空事件回落。
-const ACCEPTED_FORMATS := [29, 30]
+const FORMAT_VERSION := 31
+## format 31 对 30 缺省兼容：旧快照（format 30）仍可通过校验并 apply。
+## 本版新增顶层公开 walls[] / wall_seq / wall_events[]（保安 2★/3★ 主动技能「安检」的
+## 安检墙状态与公开事件：walls 每条恰好 6 字段；wall_events 全量累积、seq=size、
+## spawn 7 字段 / damaged 11 字段 / destroyed 5 字段，客机按新切片回放），
+## 字段结构其余不变、无新隐藏信息 / 无随机；format 30 无这些字段时按 walls [] / seq 0 /
+## 空事件回落并清残留。
+const ACCEPTED_FORMATS := [30, 31]
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -88,6 +90,32 @@ const COUNTERATTACK_SEQ_META := "counterattack_seq"
 const COUNTERATTACK_EVENTS_MAX := 4096
 ## 反击事件格子的 8×8 棋盘坐标上界（含 0）；越界格在校验层拒绝。
 const COUNTERATTACK_CELL_MAX := 7
+## 安检墙（保安 2★/3★ 主动技能「安检」，format 31）公开状态与事件：
+## - walls[] 每条恰好 6 个公开字段；cells 为 [{col,row}...]（1..WALL_CELLS_MAX=5，
+##   同一 row 连续；2★ 1..3 / 3★ 1..5，墙已生成后按墙自身 cells/hp/max_hp 为准）。
+## - wall_events[] 全量累积、wall_seq == events.size()；spawn 7 字段 / damaged 11 字段 /
+##   destroyed 5 字段；全部公开棋盘信息，无隐藏信息、无随机。
+## - 3★ 1×5 / 每格 60（满 300）只扩大 cells 长度上限，format 版本仍 31、字段/事件结构不变。
+const WALL_FIELDS := ["wall_id", "owner_id", "owner_side", "cells", "hp", "max_hp"]
+const WALL_EVENT_TYPES := ["spawn", "damaged", "destroyed"]
+const WALL_EVENT_FIELDS := {
+	"spawn": ["type", "wall_id", "owner_id", "owner_side", "cells", "hp", "max_hp"],
+	"damaged": [
+		"type", "wall_id", "owner_id", "owner_side", "attacker_id",
+		"target_cell", "cells", "damage", "hp", "max_hp", "ranged",
+	],
+	"destroyed": ["type", "wall_id", "owner_id", "owner_side", "cells"],
+}
+const WALLS_MAX := 128
+const WALL_EVENTS_MAX := 4096
+const WALL_ID_MAX_LEN := 32
+const WALL_MAX_HP := 99999
+const WALL_CELL_MAX := 7
+## 墙格数上限（validate 用）：2★ 1..3 / 3★ 1..5；单格 30/60 → 满血最高 300（≤ WALL_MAX_HP）。
+const WALL_CELLS_MAX := 5
+## 安检墙事件存储键（MatchState 已有同名真实属性；属性优先、meta 兜底，仿 counterattack_*）。
+const WALL_EVENTS_META := "wall_events"
+const WALL_SEQ_META := "wall_seq"
 ## 荆棘公开事件字段分组（校验器从这里取，避免字段表漂移）。
 const THORNS_STRING_FIELDS := ["source_id", "target_id"]
 const THORNS_NUMERIC_FIELDS := ["value", "damage", "hp_lost"]
@@ -270,6 +298,71 @@ static func set_counterattack_events(state, seq: int, events: Array) -> void:
 		state.set("counterattack_seq", safe_seq)
 	state.set_meta(COUNTERATTACK_EVENTS_META, copy)
 	state.set_meta(COUNTERATTACK_SEQ_META, safe_seq)
+
+
+## 安检墙公开事件镜像读写：MatchState 有真实属性 wall_events / wall_seq，
+## 属性优先、meta 兜底（客机镜像 / 单元测试替身两种都认）；缺省回落空事件 / seq 0。
+static func wall_events_of(state) -> Array:
+	if state == null:
+		return []
+	var value = null
+	if typeof(state) == TYPE_DICTIONARY:
+		value = (state as Dictionary).get("wall_events", [])
+	elif "wall_events" in state:
+		value = state.get("wall_events")
+	else:
+		value = state.get_meta(WALL_EVENTS_META, [])
+	return value if value is Array else []
+
+
+static func wall_seq_of(state) -> int:
+	if state == null:
+		return 0
+	var value = null
+	if typeof(state) == TYPE_DICTIONARY:
+		value = (state as Dictionary).get("wall_seq", 0)
+	elif "wall_seq" in state:
+		value = state.get("wall_seq")
+	else:
+		value = state.get_meta(WALL_SEQ_META, 0)
+	if value == null:
+		return 0
+	return maxi(0, int(value))
+
+
+## 写入墙事件镜像：真实属性存在时写属性（客机镜像 UI 直接读），meta 同时写保证跨层一致。
+static func set_wall_events(state, seq: int, events: Array) -> void:
+	if state == null:
+		return
+	var copy := events.duplicate(true)
+	var safe_seq := maxi(0, seq)
+	if typeof(state) == TYPE_DICTIONARY:
+		(state as Dictionary)["wall_events"] = copy
+		(state as Dictionary)["wall_seq"] = safe_seq
+		return
+	if "wall_events" in state:
+		state.set("wall_events", copy)
+	if "wall_seq" in state:
+		state.set("wall_seq", safe_seq)
+	state.set_meta(WALL_EVENTS_META, copy)
+	state.set_meta(WALL_SEQ_META, safe_seq)
+
+
+## 墙 id（"wall_<n>"）的递增序号：按公开 walls[].wall_id 取最大数字后缀 + 1；
+## 解析失败 / 无墙返回 1（客机不生成墙，仅保持与房主一致的镜像字段）。
+static func next_wall_serial(walls: Array) -> int:
+	var max_serial := 0
+	for raw in walls:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var wall_id := str((raw as Dictionary).get("wall_id", ""))
+		if not wall_id.begins_with("wall_"):
+			continue
+		var suffix := wall_id.substr(5)
+		if suffix == "" or not suffix.is_valid_int():
+			continue
+		max_serial = maxi(max_serial, int(suffix))
+	return max_serial + 1
 
 
 ## 分身身份字段读写：核心 BattleUnit 暴露真实属性时走属性，否则退回 meta，

@@ -1,8 +1,9 @@
 extends SceneTree
 
 ## 卵神抛硬币令牌形变视觉预览（方案 A「蛋裂金 / 石凝灰」）：
-## - 关键帧 0.00 / 0.20 / 0.35 / 0.50 / 0.62 / 0.80 / 1.00（grow ×3 / shrink ÷3）拼成联系表；
-## - 1600×1000 与 1366×768 两个分辨率各一份；至少 6 套盘面的 0.62 峰值联系表；
+## - 关键帧 0.00 / 0.35 / 0.62 / 0.67 / 0.72 / 0.83 / 0.94 / 1.06（grow ×3 / shrink ÷3）拼成联系表
+##   （D6 M2-甲：0–0.62 无形变；0.62–0.72 ease-out 峰值；0.72–0.94 cubic InOut 复原）；
+## - 1600×1000 与 1366×768 两个分辨率各一份；至少 6 套盘面的 0.72 峰值联系表；
 ## - 另外保存每个分辨率 grow/shrink 峰值整屏图，便于核对 HUD / 商店 / 棋盘布局。
 ## 用法（需要真实渲染，不要加 --headless）：
 ##   F:\godot\Godot_v4.7-stable_win64_console.exe --path . -s tests/visual/coin_flip_morph_preview.gd
@@ -18,12 +19,12 @@ const LUAN_ID := "preview_luan_shen"
 const LUAN_CELL := Vector2i(3, 6)
 const TARGET_ID := "preview_target"
 const TARGET_CELL := Vector2i(3, 4)
-const KEYFRAMES := [0.0, 0.20, 0.35, 0.50, 0.62, 0.80, 1.0]
+const KEYFRAMES := [0.0, 0.35, 0.62, 0.67, 0.72, 0.83, 0.94, 1.06]
 const STATES := [
 	{"kind": "grow", "result": "heads", "num": 3, "den": 1},
 	{"kind": "shrink", "result": "tails", "num": 1, "den": 3},
 ]
-const PEAK_TIME := 0.62
+const PEAK_TIME := 0.72
 ## FX 层最大半径 ≤1.2 格（grow 金环 1.10 / shrink 墨弧 1.20）：裁切留 1.25 格余量。
 const CROP_CELLS := 1.25
 const SHEET_COLS := 4
@@ -38,8 +39,8 @@ func _run() -> void:
 		FX.DURATION, FX.TOSS_END, FX.LAND_END, FX.PEAK_END, FX.MORPH_RESTORE_END, FX.FX_SPAN,
 	])
 	for t in KEYFRAMES:
-		print("  keyframe t=%.2f morph_t=%.3f fade=%.3f fx_k=%.2f" % [
-			t, FX.morph_t_at(t), FX.fade_alpha(t), FX.fx_progress(t),
+		print("  keyframe t=%.2f morph_t=%.3f body_fade=%.3f result_alpha=%.3f fx_k=%.2f" % [
+			t, FX.morph_t_at(t), FX.fade_alpha(t), FX.result_alpha(t), FX.fx_progress(t),
 		])
 	await _run_resolution(Vector2i(1600, 1000), "1600x1000", true)
 	await _run_resolution(Vector2i(1366, 768), "1366x768", false)
@@ -67,7 +68,7 @@ func _run_resolution(target: Vector2i, tag: String, with_styles: bool) -> void:
 	await process_frame
 
 
-## 6 套盘面（墨框/素面/敦煌/墨莲/厚涂/净涂）在 0.62 峰值的 grow / shrink 联系表（2 行 × 6 列）。
+## 6 套盘面（墨框/素面/敦煌/墨莲/厚涂/净涂）在 0.72 峰值的 grow / shrink 联系表（2 行 × 6 列）。
 func _capture_styles(main, board) -> void:
 	var rows: Array = []
 	for state in STATES:
@@ -144,7 +145,7 @@ func _capture_frame(main, board, state: Dictionary, time: float) -> Dictionary:
 	fx.set_process(false)
 	fx._t = time
 	fx._apply_morph()
-	fx.modulate.a = FX.fade_alpha(time)
+	# 铜钱/FX 与红字 alpha 已在 FX._draw 内按时间独立处理（不再整节点 modulate）。
 	fx.queue_redraw()
 	await process_frame
 	await process_frame

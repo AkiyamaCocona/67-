@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 客机卵神抛硬币公开事件消费链路（coinflip 字段自 format 29 起；当前快照 format 30）：
+## 客机卵神抛硬币公开事件消费链路（coinflip 字段自 format 29 起；当前快照 format 31）：
 ## - 回放不经过 OnlineTurnFlow 信号，而是 main_state_sync.sync_all()
 ##   → main_combat_visuals.check_coinflip() → coin_flip_presentation.check(state)；
 ##   本文件验证 net 层 apply() 写入的公开 coinflip_seq/events 能驱动这条路径。
@@ -153,7 +153,7 @@ func test_apply_public_fields_drive_check_path_new_slice() -> void:
 	var host: FakeHost = parts[0]
 	var presentation = parts[1]
 
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 30 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 1, "public seq mirrored")
 	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 1, "public events mirrored")
 	presentation.check(mirror)
@@ -179,7 +179,7 @@ func test_apply_public_fields_drive_check_path_new_slice() -> void:
 	assert_eq(host.enqueued.size(), 3, "only 2 new events enqueued, no history replay")
 
 
-func test_legacy_format28_clears_public_fields_and_no_replay() -> void:
+func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 	var host_state = _state()
 	var snapshot := _seed_host(
 		host_state, [_event("coin_flip_out", "heads"), _event("coin_flip_in", "tails", 12, 4)]
@@ -193,14 +193,17 @@ func test_legacy_format28_clears_public_fields_and_no_replay() -> void:
 	presentation.check(mirror)
 	assert_eq(host.enqueued.size(), 2, "seeded events enqueued")
 
-	# 旧快照（format 29）无 coinflip 字段 → 回落 0 / 空事件、清残留、不回放。
+	# 旧快照（format 30）无 coinflip 字段 → 回落 0 / 空事件、清残留、不回放。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 29
+	legacy["format"] = 30
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
-	assert_true(SnapshotScript.apply(legacy, mirror), "format 29 snapshot applies")
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 30 snapshot applies")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 0, "stale seq cleared")
 	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 0, "stale events cleared")
 	presentation.check(mirror)

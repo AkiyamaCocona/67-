@@ -277,8 +277,17 @@ func attack_unit(
 	return _combat.attack_unit(attacker_id, target_id, target_cell)
 
 
-func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:
-	return _combat.use_ability(caster_id, ability_id, target_id)
+func use_ability(
+	caster_id: String, ability_id: String, target_id: String,
+	target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	return _combat.use_ability(caster_id, ability_id, target_id, target_cell)
+
+
+func attack_wall(
+	attacker_id: String, wall_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	return _combat.attack_wall(attacker_id, wall_id, target_cell)
 
 
 func use_cloud(caster_id: String, cell: Vector2i) -> Dictionary:

@@ -153,6 +153,8 @@ func layout() -> void:
 
 	if _m._piece_info_wiring.has_source():
 		_m._piece_info_wiring.refresh()
+	if _m._wall_info_wiring != null:
+		_m._wall_info_wiring.refresh()
 
 	_m._settings.layout_for(_m.size)
 

@@ -86,6 +86,7 @@ const COMMAND_SWAP_BENCH := "swap_bench"
 const COMMAND_SELL_UNIT := "sell_unit"
 const COMMAND_SELL_BENCH := "sell_bench"
 const COMMAND_ATTACK_UNIT := "attack_unit"
+const COMMAND_ATTACK_WALL := "attack_wall"
 const COMMAND_USE_ABILITY := "use_ability"
 const COMMAND_USE_CLOUD := "use_cloud"
 const COMMAND_USE_ENHANCEMENT := "use_enhancement"
@@ -254,8 +255,17 @@ func request_attack_unit(
 	return _requests.request_attack_unit(attacker_id, target_id, target_cell)
 
 
-func request_use_ability(caster_id: String, ability_id: String, target_id: String) -> bool:
-	return _requests.request_use_ability(caster_id, ability_id, target_id)
+func request_attack_wall(
+	attacker_id: String, wall_id: String, target_cell := Vector2i(-1, -1)
+) -> bool:
+	return _requests.request_attack_wall(attacker_id, wall_id, target_cell)
+
+
+func request_use_ability(
+	caster_id: String, ability_id: String, target_id: String,
+	target_cell := Vector2i(-1, -1)
+) -> bool:
+	return _requests.request_use_ability(caster_id, ability_id, target_id, target_cell)
 
 
 func request_use_cloud(caster_id: String, cell: Vector2i) -> bool:

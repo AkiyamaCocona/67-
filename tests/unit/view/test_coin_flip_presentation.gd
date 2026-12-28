@@ -3,7 +3,7 @@ extends TestCase
 ## 抛硬币表现调度单测（不加载主场景）：
 ## - 只读公开 coinflip_seq/events；seq 增长才回放，新切片不重播；
 ## - 事件类型白名单、去重键、格位三种序列化格式、倍率文案；
-## - 入队 kind / estimate（1.000s 与 FX 时长一致）；重赛 seq 归零清计数；
+## - 入队 kind / estimate（1.150s 与 FX 时长一致）；重赛 seq 归零清计数；
 ## - 错误/缺失事件不入队、不锁输入；
 ## - 形变落点（out→source / in→target，缺省 caster 回退）、起飞方向对方单位、
 ##   按 num/den 判 grow/shrink（1:1 / 非法不形变）、起飞点用 board.unit_edge_point。
@@ -81,7 +81,7 @@ func _setup() -> Array:
 	return [host, presentation]
 
 
-func test_new_slice_enqueues_coin_flip_with_one_second_estimate() -> void:
+func test_new_slice_enqueues_coin_flip_with_fx_duration() -> void:
 	var pair := _setup()
 	var host: FakeHost = pair[0]
 	var p = pair[1]
@@ -94,7 +94,7 @@ func test_new_slice_enqueues_coin_flip_with_one_second_estimate() -> void:
 	assert_eq(str(entry.get("kind", "")), "coin_flip", "enqueued into combat queue")
 	assert_almost_eq(float(entry.get("estimate", 0.0)), FX.DURATION, 0.001, \
 		"estimate matches FX duration")
-	assert_almost_eq(FX.DURATION, 1.0, 0.001, "animation is 1.000s")
+	assert_almost_eq(FX.DURATION, 1.15, 0.001, "animation is 1.150s (red label held 0.40s)")
 	assert_true((entry.get("play") as Callable).is_valid(), "play callback is valid")
 
 

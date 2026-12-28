@@ -451,6 +451,185 @@ func test_bao_an_data() -> void:
 	db.free()
 
 
+func _anjian_ability() -> Dictionary:
+	return {
+		"id": "bao_an_anjian",
+		"schema_version": 3,
+		"name_key": "ability.bao_an_anjian.name",
+		"description_key": "ability.bao_an_anjian.desc",
+		"type": "active",
+		"gold_cost": 1,
+		"action_cost": "action",
+		"target": {
+			"selector": "empty_cell", "pattern": "chebyshev", "range": 4,
+			"exclude_self": true,
+		},
+		"effects": [{
+			"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30,
+			"max_active_per_caster": 1, "blocks_enemy_movement": true,
+			"ally_pass_through": true,
+		}],
+	}
+
+
+func test_anjian_wall_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads anjian data")
+	var piece: Dictionary = db.get_piece("bao_an")
+	var unlocks: Array = piece.get("ability_unlocks", [])
+	assert_eq(unlocks.size(), 1, "bao_an declares one ability_unlock")
+	assert_eq(str((unlocks[0] as Dictionary).get("ability", "")), "bao_an_anjian", "unlock id")
+	assert_eq(int((unlocks[0] as Dictionary).get("min_star", 0)), 2, "unlock min_star 2")
+	assert_true(db.abilities.has("bao_an_anjian"), "bao_an_anjian ability loaded")
+	var ability: Dictionary = db.get_ability("bao_an_anjian")
+	var effect: Dictionary = (ability.get("effects", []) as Array)[0]
+	assert_eq(str(effect.get("type", "")), "wall_placement", "wall_placement effect loaded")
+	assert_eq(int(effect.get("wall_cells", 0)), 3, "wall_cells 3")
+	assert_eq(int(effect.get("hp_per_cell", 0)), 30, "hp_per_cell 30")
+	assert_eq(int(effect.get("wall_cells_by_star", {}).get("2", 0)), 3, "2★ wall_cells 3")
+	assert_eq(int(effect.get("wall_cells_by_star", {}).get("3", 0)), 5, "3★ wall_cells 5")
+	assert_eq(int(effect.get("hp_per_cell_by_star", {}).get("2", 0)), 30, "2★ hp_per_cell 30")
+	assert_eq(int(effect.get("hp_per_cell_by_star", {}).get("3", 0)), 60, "3★ hp_per_cell 60")
+	var desc_by_star: Dictionary = ability.get("description_key_by_star", {})
+	assert_eq(
+		str(desc_by_star.get("3", "")), "ability.bao_an_anjian.desc_star3",
+		"3★ description key mapped"
+	)
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var desc3 := str(TranslationServer.translate("ability.bao_an_anjian.desc_star3"))
+	assert_true(desc3.contains("1×5") and desc3.contains("60"), "3★ desc translated with 1×5/60")
+	assert_true(
+		str(TranslationServer.translate("wall.anjian.per_cell")).contains("每格") \
+			and str(TranslationServer.translate("wall.anjian.per_cell")).contains("%d"),
+		"wall.anjian.per_cell key translated with %d placeholder"
+	)
+	var wall_desc := str(TranslationServer.translate("wall.anjian.desc"))
+	assert_false(wall_desc.contains("每格 30"), "wall.anjian.desc no longer hardcodes 30")
+	TranslationServer.set_locale(previous_locale)
+	assert_eq(db.errors.size(), 0, "no config errors")
+
+	var good = _new_db()
+	good._validate_wall_placement_effects(_anjian_ability(), "good")
+	assert_eq(good.errors.size(), 0, "valid wall_placement passes")
+	good._validate_ability_unlocks({
+		"ability_unlocks": [{"ability": "bao_an_anjian", "min_star": 2}],
+	}, "good_piece")
+	good.free()
+	# wall_cells 合法范围奇数 1..5（1/3/5）；flags 缺省按 true。
+	for cells_ok in [1, 3, 5]:
+		var ok_db = _new_db()
+		var ok_ability := _anjian_ability()
+		var ok_effect: Dictionary = (ok_ability["effects"] as Array)[0]
+		ok_effect["wall_cells"] = cells_ok
+		ok_effect.erase("blocks_enemy_movement")
+		ok_effect.erase("ally_pass_through")
+		ok_db._validate_wall_placement_effects(ok_ability, "good_cells_%d" % cells_ok)
+		assert_eq(ok_db.errors.size(), 0, "wall_cells %d accepted with default flags" % cells_ok)
+		ok_db.free()
+	# wall_cells_by_star / hp_per_cell_by_star / description_key_by_star 正例（含 int 键）。
+	var good_maps = _new_db()
+	good_maps.load_all()
+	good_maps.errors.clear()
+	var ability_maps := _anjian_ability()
+	var effect_maps: Dictionary = (ability_maps["effects"] as Array)[0]
+	effect_maps["wall_cells"] = 5
+	effect_maps["hp_per_cell"] = 60
+	effect_maps["wall_cells_by_star"] = {"1": 1, "2": 3, "3": 5}
+	effect_maps["hp_per_cell_by_star"] = {1: 10, 2: 30, 3: 60}
+	ability_maps["description_key_by_star"] = {"1": "k1", "2": "k2", "3": "k3"}
+	good_maps._validate_wall_placement_effects(ability_maps, "good_maps")
+	assert_eq(good_maps.errors.size(), 0, "by_star maps accepted (including int keys)")
+	good_maps.free()
+
+	var base_piece := {
+		"name_key": "n", "faction": "zoo", "class": "warrior", "rarity": 1,
+		"cost": 3, "abilities": ["basic_attack"], "stats": {"hp": 1, "atk": 1, "mov": 1, "rng": 1},
+	}
+	var bad_unlocks_cases: Array = [
+		{"ability_unlocks": "not_array"},
+		{"ability_unlocks": ["not_object"]},
+		{"ability_unlocks": [{"ability": "not_an_ability", "min_star": 2}]},
+		{"ability_unlocks": [{"ability": "bao_an_anjian", "min_star": 0}]},
+		{"ability_unlocks": [{"ability": "bao_an_anjian", "min_star": 4}]},
+		{"ability_unlocks": [{"ability": "bao_an_anjian", "min_star": 1.5}]},
+		{"ability_unlocks": [{"ability": "bao_an_anjian"}]},
+		{"ability_unlocks": [
+			{"ability": "bao_an_anjian", "min_star": 2},
+			{"ability": "bao_an_anjian", "min_star": 3},
+		]},
+	]
+	for case in bad_unlocks_cases:
+		var bad = _new_db()
+		bad.load_all()
+		bad.errors.clear()
+		var payload: Dictionary = base_piece.duplicate(true)
+		payload.merge(case, true)
+		bad._validate_piece("bad_piece", payload)
+		assert_gt(float(bad.errors.size()), 0.0, "invalid ability_unlocks rejected: %s" % str(case))
+		bad.free()
+
+	var bad_wall_cases: Array = []
+	var missing := _anjian_ability()
+	(missing["effects"][0] as Dictionary).erase("wall_cells")
+	bad_wall_cases.append(missing)
+	for patch in [
+		{"effects": [{"type": "wall_placement", "wall_cells": 2, "hp_per_cell": 30, "max_active_per_caster": 1}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 4, "hp_per_cell": 30, "max_active_per_caster": 1}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 6, "hp_per_cell": 30, "max_active_per_caster": 1}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 7, "hp_per_cell": 30, "max_active_per_caster": 1}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "wall_cells_by_star": "bad"}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "wall_cells_by_star": {"4": 3}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "wall_cells_by_star": {"3": 2}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "wall_cells_by_star": {"3": "5"}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "wall_cells_by_star": {"3": 1.5}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "hp_per_cell_by_star": "bad"}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "hp_per_cell_by_star": {"0": 30}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "hp_per_cell_by_star": {"3": 0}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "hp_per_cell_by_star": {"3": 10000}}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "hp_per_cell_by_star": {"3": 1.5}}]},
+		{"description_key_by_star": "bad"},
+		{"description_key_by_star": {"4": "k"}},
+		{"description_key_by_star": {"3": ""}},
+		{"description_key_by_star": {"3": 7}},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 0, "max_active_per_caster": 1}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 0}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "blocks_enemy_movement": "yes"}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "blocks_enemy_movement": false}]},
+		{"effects": [{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1, "ally_pass_through": false}]},
+		{"effects": [
+			{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1},
+			{"type": "wall_placement", "wall_cells": 3, "hp_per_cell": 30, "max_active_per_caster": 1},
+		]},
+		{"action_cost": "none"},
+		{"action_cost": "free"},
+		{"gold_cost": -1},
+		{"gold_cost": 100},
+		{"gold_cost": "1"},
+		{"target": {"selector": "enemy_non_hero", "pattern": "chebyshev", "range": 4}},
+		{"target": {"selector": "empty_cell", "pattern": "orthogonal", "range": 4}},
+		{"target": {"selector": "empty_cell", "pattern": "chebyshev", "range": 0}},
+		{"target": {"selector": "empty_cell", "pattern": "chebyshev", "range": 8}},
+		{"target": {"selector": "empty_cell", "pattern": "chebyshev", "range": 1.5}},
+		{"target": "not_object"},
+		{"type": "passive"},
+	]:
+		var candidate := _anjian_ability()
+		candidate.merge(patch, true)
+		bad_wall_cases.append(candidate)
+	var missing_gold := _anjian_ability()
+	missing_gold.erase("gold_cost")
+	bad_wall_cases.append(missing_gold)
+	for case in bad_wall_cases:
+		var bad = _new_db()
+		bad.load_all()
+		bad.errors.clear()
+		bad._validate_wall_placement_effects(case, "bad_ability")
+		assert_gt(float(bad.errors.size()), 0.0, "invalid wall_placement rejected: %s" % str(case))
+		bad.free()
+	db.free()
+
+
 func _pool_has(pool: Dictionary, piece_id: String) -> bool:
 	for entry in pool.get("entries", []):
 		if str((entry as Dictionary).get("piece_id", "")) == piece_id:

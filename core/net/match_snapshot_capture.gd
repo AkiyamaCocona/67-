@@ -69,6 +69,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	var coinflip_events := _capture_coinflip_events(state)
 	# 反击（format 30）：全量累积公开结算事件，seq 按实际捕获后长度写（seq == size）。
 	var counterattack_events := _capture_counterattack_events(state)
+	# 安检墙（format 31）：当前棋盘活跃墙（创建顺序、每条恰好 6 公开字段）与
+	# 全量累积公开事件（spawn 7 / damaged 11 / destroyed 5 字段，seq == size）。
+	var walls := _capture_walls(state)
+	var wall_events := _capture_wall_events(state)
 
 	var snapshot := {
 		"format": FORMAT.FORMAT_VERSION,
@@ -129,6 +133,11 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 逻辑层 cell/target_cell Vector2i → 公开 {col,row}，无新隐藏信息。
 		"counterattack_seq": counterattack_events.size(),
 		"counterattack_events": counterattack_events,
+		# 安检墙（format 31）：公开墙状态（活跃墙按创建顺序）+ 全量累积事件；
+		# 逻辑层 cells/target_cell Vector2i → 公开 {col,row}，无新隐藏信息、无随机。
+		"walls": walls,
+		"wall_seq": wall_events.size(),
+		"wall_events": wall_events,
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -370,6 +379,70 @@ static func _capture_counterattack_events(state) -> Array:
 		for field in FORMAT.COUNTERATTACK_CELL_FIELDS:
 			captured[field] = _coinflip_cell(info.get(field, null))
 		out.append(captured)
+	return out
+
+
+## 安检墙公开状态（format 31）：活跃墙按创建顺序（board.all_walls() 插入序），
+## 每条白名单恰好 6 字段 {wall_id, owner_id, owner_side, cells, hp, max_hp}；
+## cells 每项 Vector2i → 公开 {col,row}（已按 col 升序，保持原序）。
+static func _capture_walls(state) -> Array:
+	var out: Array = []
+	if state == null or state.board == null:
+		return out
+	for raw in state.board.all_walls():
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		out.append({
+			"wall_id": str(info.get("wall_id", "")),
+			"owner_id": str(info.get("owner_id", "")),
+			"owner_side": str(info.get("owner_side", "")),
+			"cells": _wall_cells_public(info.get("cells", [])),
+			"hp": int(info.get("hp", 0)),
+			"max_hp": int(info.get("max_hp", 0)),
+		})
+	return out
+
+
+## 安检墙公开事件（format 31）：字段表取 FORMAT.WALL_EVENT_FIELDS（按 type 白名单），
+## 逻辑层 cells / target_cell（Vector2i 或 {col,row}）收敛为公开 {col,row}；
+## 全部为公开棋盘信息，无隐藏信息、不执行规则。
+static func _capture_wall_events(state) -> Array:
+	var out: Array = []
+	for raw in FORMAT.wall_events_of(state):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var event_type := str(info.get("type", ""))
+		if not FORMAT.WALL_EVENT_TYPES.has(event_type):
+			continue
+		var captured: Dictionary = {"type": event_type}
+		captured["wall_id"] = str(info.get("wall_id", ""))
+		captured["owner_id"] = str(info.get("owner_id", ""))
+		captured["owner_side"] = str(info.get("owner_side", ""))
+		if event_type == "damaged":
+			captured["attacker_id"] = str(info.get("attacker_id", ""))
+			captured["target_cell"] = _coinflip_cell(info.get("target_cell", null))
+		captured["cells"] = _wall_cells_public(info.get("cells", []))
+		if event_type == "spawn":
+			captured["hp"] = int(info.get("hp", 0))
+			captured["max_hp"] = int(info.get("max_hp", 0))
+		elif event_type == "damaged":
+			captured["damage"] = int(info.get("damage", 0))
+			captured["hp"] = int(info.get("hp", 0))
+			captured["max_hp"] = int(info.get("max_hp", 0))
+			captured["ranged"] = bool(info.get("ranged", false))
+		out.append(captured)
+	return out
+
+
+## 墙格列表公开化：逐项 Vector2i / {col,row} → {col,row}（缺省 -1,-1 由校验拒绝）。
+static func _wall_cells_public(raw) -> Array:
+	var out: Array = []
+	if typeof(raw) != TYPE_ARRAY:
+		return out
+	for item in raw:
+		out.append(_coinflip_cell(item))
 	return out
 
 

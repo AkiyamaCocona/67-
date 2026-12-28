@@ -53,6 +53,12 @@ static func start_match(
 	CoinFlipRulesScript.reset_rng(state)
 	# 反击公开事件（decisions/0045）：开局 / 重赛清空累积数组与 seq（属性 + meta 同步清 [] / 0）。
 	CombatResolutionScript.clear_counterattack_events(state)
+	# 安检墙（decisions/0046）：开局 / 重赛清空全部墙、事件、seq 与 serial。
+	if state.board != null:
+		state.board.clear_walls()
+	state.wall_events = []
+	state.wall_seq = 0
+	state.next_wall_serial = 1
 	state.shenwai_clone_seq = 0
 	state.shenwai_cast_turn = {}
 

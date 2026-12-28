@@ -387,3 +387,106 @@ func test_thorns_trait_row_shows_localized_jingji() -> void:
 	assert_false(desc.contains("反" + "伤"), "thorns description no longer uses the old name")
 	config.free()
 	TranslationServer.set_locale(previous_locale)
+
+
+func test_bao_an_anjian_skill_shows_only_at_star_2_and_3() -> void:
+	# 保安 2★/3★ 解锁「安检」：介绍框技能区按星级解析 ability_unlocks（不硬编码棋子/技能 id）。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for bao_an skill unlock")
+	var ability: Dictionary = config.get_ability("bao_an_anjian")
+	assert_false(ability.is_empty(), "bao_an_anjian ability data exists")
+	var expected_desc2 := str(TranslationServer.translate("ability.bao_an_anjian.desc"))
+	var expected_desc3 := str(TranslationServer.translate("ability.bao_an_anjian.desc_star3"))
+	assert_true(expected_desc2 != "" and expected_desc2 != "ability.bao_an_anjian.desc",
+		"ability.bao_an_anjian.desc localized")
+	assert_true(expected_desc3 != "" and expected_desc3 != "ability.bao_an_anjian.desc_star3",
+		"ability.bao_an_anjian.desc_star3 localized")
+
+	var one: Dictionary = BUILDER.for_bench(config, "bao_an", 1, {}, {})
+	assert_eq(str(one.get("skill_title", "")), "", "1★ bao_an has no 安检 skill title")
+	assert_eq(str(one.get("skill_desc", "")), "暂无", "1★ bao_an keeps 暂无 skill desc")
+	var shop_one: Dictionary = BUILDER.for_shop(config, "bao_an", 1, {})
+	assert_eq(str(shop_one.get("skill_title", "")), "", "shop (1★) card has no 安检")
+	for star in [2, 3]:
+		var info: Dictionary = BUILDER.for_bench(config, "bao_an", star, {}, {})
+		assert_eq(str(info.get("skill_title", "")), "安检", "%d★ bao_an shows 安检" % star)
+		var desc := str(info.get("skill_desc", ""))
+		if star == 2:
+			assert_eq(desc, expected_desc2, "2★ desc comes from ability.bao_an_anjian.desc")
+			assert_true(desc.contains("1×3"), "2★ desc keeps 1x3")
+			assert_true(desc.contains("30"), "2★ desc keeps 30 per cell")
+		else:
+			assert_eq(desc, expected_desc3, "3★ desc comes from ability.bao_an_anjian.desc_star3")
+			assert_true(desc.contains("1×5"), "3★ desc keeps 1x5")
+			assert_true(desc.contains("60"), "3★ desc keeps 60 per cell")
+		assert_true(desc.contains("4C"), "%d★ desc keeps 4C wording" % star)
+		assert_true(desc.contains("安检墙"), "%d★ desc mentions 安检墙" % star)
+	config.free()
+	TranslationServer.set_locale(previous_locale)
+
+
+func test_unit_piece_info_skill_follows_unit_star() -> void:
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for bao_an unit info")
+	var unit_script = load("res://core/model/battle_unit.gd")
+	var piece: Dictionary = config.get_piece("bao_an")
+	var star_one = unit_script.new()
+	star_one.setup_from_data("u_b1", "bao_an", piece, "player", Vector2i(1, 5), 1)
+	var info_one: Dictionary = BUILDER.for_unit(config, star_one)
+	assert_eq(str(info_one.get("skill_title", "")), "", "1★ unit info has no 安检")
+	var star_two = unit_script.new()
+	star_two.setup_from_data("u_b2", "bao_an", piece, "player", Vector2i(1, 5), 2)
+	var info_two: Dictionary = BUILDER.for_unit(config, star_two)
+	assert_eq(str(info_two.get("skill_title", "")), "安检", "2★ unit info shows 安检")
+	assert_true(str(info_two.get("skill_desc", "")).contains("4C"), "2★ unit info desc keeps 4C")
+	assert_true(str(info_two.get("skill_desc", "")).contains("1×3"), "2★ unit info desc keeps 1x3")
+	var star_three = unit_script.new()
+	star_three.setup_from_data("u_b3", "bao_an", piece, "player", Vector2i(1, 5), 3)
+	var info_three: Dictionary = BUILDER.for_unit(config, star_three)
+	assert_eq(str(info_three.get("skill_title", "")), "安检", "3★ unit info shows 安检")
+	assert_true(str(info_three.get("skill_desc", "")).contains("1×5"), "3★ unit info desc shows 1x5")
+	assert_true(str(info_three.get("skill_desc", "")).contains("60"), "3★ unit info desc shows 60")
+	assert_ne(str(info_two.get("skill_desc", "")), str(info_three.get("skill_desc", "")),
+		"2★ and 3★ unit info descriptions differ")
+	config.free()
+	TranslationServer.set_locale(previous_locale)
+
+
+func test_skill_unlock_is_data_driven_for_any_piece() -> void:
+	# 通用机制：任意棋子声明 ability_unlocks 即按星级显示；不需要硬编码棋子/技能 id。
+	var fake := FakeConfig.new()
+	fake.abilities["anjian_mock"] = {"id": "anjian_mock", "type": "active"}
+	var guard := {
+		"id": "mock_guard",
+		"rarity": 2,
+		"cost": 3,
+		"faction": "ink_court",
+		"stats": {"hp": 10, "atk": 2, "mov": 1, "rng": 2},
+		"abilities": ["basic_attack"],
+		"ability_unlocks": [{"ability": "anjian_mock", "min_star": 2}],
+	}
+	var one: Dictionary = BUILDER.build(fake, guard, "mock_guard", {"star": 1, "rarity": 2})
+	assert_eq(str(one.get("skill_title", "")), "", "star 1 has no unlocked ability")
+	var two: Dictionary = BUILDER.build(fake, guard, "mock_guard", {"star": 2, "rarity": 2})
+	assert_eq(str(two.get("skill_title", "")), "anjian_mock", "star 2 unlocks mock ability by data")
+	# 通用 description_key_by_star：按星级取描述键，缺省回退 description_key（不硬编码技能 id）。
+	fake.abilities["mock_desc_skill"] = {
+		"id": "mock_desc_skill", "type": "active", "name_key": "",
+		"description_key": "mock.desc.base",
+		"description_key_by_star": {"3": "mock.desc.star3"},
+	}
+	var described_piece := guard.duplicate(true)
+	described_piece["ability_unlocks"] = [{"ability": "mock_desc_skill", "min_star": 2}]
+	var desc_star2: Dictionary = BUILDER.build(fake, described_piece, "mock_guard",
+		{"star": 2, "rarity": 2})
+	assert_eq(str(desc_star2.get("skill_title", "")), "mock_desc_skill", "mock skill title")
+	assert_eq(str(desc_star2.get("skill_desc", "")), "mock.desc.base",
+		"star 2 uses description_key")
+	var desc_star3: Dictionary = BUILDER.build(fake, described_piece, "mock_guard",
+		{"star": 3, "rarity": 2})
+	assert_eq(str(desc_star3.get("skill_desc", "")), "mock.desc.star3",
+		"star 3 uses description_key_by_star entry")

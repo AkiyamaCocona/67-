@@ -1,9 +1,9 @@
 extends Node
 
-## 局域网「反击」（通用关键词 counterattack，新棋子保安 bao_an）双进程协议验收（format 30）：
+## 局域网「反击」（通用关键词 counterattack，新棋子保安 bao_an）双进程协议验收（format 31）：
 ##   godot --headless --path . res://tests/net/lan_counterattack_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_counterattack_pair.tscn -- --role=client --delay=0.8
-## 期望（decisions/0045 / format 30 契约，无新命令 / 无新隐藏信息）：
+## 期望（decisions/0045 / format 31 契约，无新命令 / 无新隐藏信息）：
 ##   1) 真实 command 链路：房主本地 request_attack_unit 让 p_attacker（风怒 1★ 20血 1攻）
 ##      普攻敌方保安 e_bao_an（1★ 12血 2攻 2射程，带 counterattack）→ 保安反击：
 ##      顶层 counterattack_seq == counterattack_events.size()，事件恰好 12 公开字段
@@ -62,7 +62,7 @@ var _host_finish_wait := 0.0
 
 # 客机阶段
 var _client_snapshot_count := 0
-var _client_saw_format30 := false
+var _client_saw_format31 := false
 var _client_saw_setup := false
 var _client_saw_first := false
 var _client_first_event: Dictionary = {}
@@ -338,12 +338,12 @@ func _broadcast() -> void:
 func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_client_snapshot_count += 1
 	var format := int(snapshot.get("format", 0))
-	if format != 30:
-		_fail("client expected format 30, got %d" % format)
+	if format != 31:
+		_fail("client expected format 31, got %d" % format)
 		return
-	_client_saw_format30 = true
+	_client_saw_format31 = true
 	if not snapshot.has("counterattack_seq") or typeof(snapshot.get("counterattack_events")) != TYPE_ARRAY:
-		_fail("format 30 snapshot missing counterattack_seq / counterattack_events")
+		_fail("format 31 snapshot missing counterattack_seq / counterattack_events")
 		return
 	var events: Array = snapshot.get("counterattack_events", [])
 	if int(snapshot.get("counterattack_seq", 0)) != events.size():
@@ -369,8 +369,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup and state.find_unit(E_BAO_AN_ID) != null:
 		_client_saw_setup = true
-		if not _client_saw_format30:
-			_fail("client never saw format 30 snapshot")
+		if not _client_saw_format31:
+			_fail("client never saw format 31 snapshot")
 			return
 		if SnapshotFormatScript.counterattack_seq_of(state) != 0:
 			_fail("setup snapshot should have seq=0, got %d" % [

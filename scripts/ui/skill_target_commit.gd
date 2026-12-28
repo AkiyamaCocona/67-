@@ -8,6 +8,8 @@ const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
+const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 
 var _m = null
 ## main_skill_targeting.gd 实例：仅复用它的错误文案纯函数（huoyan/qishier/shield/immobilize/通用）。
@@ -96,6 +98,36 @@ func _show_cast_error(result: Dictionary, target_id: String, flags: Dictionary) 
 				else (_targeting.shield_error_text(code) if bool(flags.get("shield", false)) \
 					else _targeting.error_text(code))))
 	_m._show_toast(message)
+
+
+## 安检选空格提交（本地/热座走 LocalTurnFlow.use_ability 带 target_cell；联机走
+## request_use_ability 带 target_cell）。失败不扣金不耗行动并弹错误 toast；
+## 成功后的墙生成/受击表现由状态同步的公开 wall_events 切片回放（此处不手动播，避免双播）。
+func commit_wall(caster_id: String, ability_id: String, cell: Vector2i) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var ability: Dictionary = config.get_ability(ability_id) if config != null else {}
+	var caster = state.find_unit(caster_id) if state != null else null
+	if state == null or caster == null or ability.is_empty():
+		return
+	var check_code: String = AnjianWallRulesScript.check_cast(state, caster, ability, cell)
+	if check_code != "":
+		_m._show_toast(WALL_HELPER.error_text(check_code))
+		return
+	if _m._online:
+		if not is_instance_valid(_m._online_turn_flow):
+			return
+		if not _m._online_turn_flow.request_use_ability(caster_id, ability_id, "", cell):
+			_m._show_toast(WALL_HELPER.error_text(""))
+		_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_ability(
+			caster_id, ability_id, "", cell
+		)
+		if not bool(result.get("ok", false)):
+			_m._show_toast(WALL_HELPER.error_text(str(result.get("error_code", ""))))
+		_m._sync_all()
 
 
 ## 房主本地执行后 read 公开事件（不读隐藏信息），与本地路径共用同一表现队列。

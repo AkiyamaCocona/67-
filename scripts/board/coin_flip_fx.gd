@@ -1,11 +1,14 @@
 extends Control
 
-## 铜钱抛掷一次性表现节点（纯视图）：1.000s、不可跳过；与攻击/技能共用同一表现队列。
-## 时间轴（P0–P3，沿用 TOSS_END=0.35 / LAND_END=0.62）：
-##   P0 0–0.35 上抛·起势：铜钱自掷骰方令牌边缘朝目标起飞（board.unit_edge_point），自转 1.5 圈；
-##   P1 0.35–0.62 落地翻面：再转 0.5 圈落正；正/反大字与倍率字 0.35 起淡入、0.62 全显；
-##   P2 0.62–0.72 峰值定格；0.62 同帧 FX 层外沿脉冲 / 碎屑（0.15s 单程淡出，半径均 ≤1.2 格）；
-##   P3 0.72–1.00 收势：morph_t 0.72–0.94 cubic InOut 回 0（0.94 完全复原）、0.88–1.00 淡出、1.00 释放。
+## 铜钱抛掷一次性表现节点（纯视图）：1.150s、不可跳过；与攻击/技能共用同一表现队列。
+## 时间轴（D1–D8，总时长 1.15s 不变）：
+##   P0 0–0.35 上抛·起势：铜钱自掷骰方令牌边缘朝目标起飞（board.unit_edge_point），匀速转到 (H−1)π
+##     （heads H=4 → 3π；tails H=5 → 4π；两结果面/宽度采样一致、不提前泄露）；
+##   P1 0.35–0.62 落地翻面：匀速转到 Hπ（0.485 过边立·侧壁渐显；0.62 全宽且为结果面）；
+##   P2 0.62 同帧：红字/倍率 0.62–0.66 淡入、0.66–1.06 全显 0.40s、1.06–1.15 淡出；
+##     FX 层外沿脉冲 / 碎屑（0.15s 单程淡出，半径均 ≤1.2 格）；令牌形变 0.62–0.72 ease-out 0→1 峰值；
+##   P3 0.72–1.00 收势：morph_t 0.72–0.94 cubic InOut 回 0（0.94 完全复原）、0.88–1.00 铜钱/FX 淡出到 0；
+##   P4 1.00–1.15 红字尾段：铜钱/FX 已透明，红字保持全显到 1.06、1.06–1.15 淡出，1.15 释放。
 ## 令牌形变（方案 A「蛋裂金 / 石凝灰」）：只改掷骰方卵神令牌内部徽记像素（由 PieceView 按 motif 分发），
 ## 不动语义边框 / Control 变换；FX 层脉冲只画在本节点（z 高于棋子），非常驻呼吸、不晃屏/不闪白。
 ## FX 层参数单一来源在 coin_flip_art.gd：grow 金环 0.98→1.10 格 + 6 金屑；shrink 冷灰墨弧 1.20→1.06 格 + 4 灰屑。
@@ -14,20 +17,23 @@ extends Control
 
 const ART := preload("res://scripts/art/coin_flip_art.gd")
 
-const DURATION := 1.0
+## 总时长 1.15s：红字全显保持到 1.06（0.66 起满 0.40s）后 0.09s 淡出。
+const DURATION := 1.15
 const TOSS_END := 0.35
 const LAND_END := 0.62
 const PEAK_END := 0.72
 ## 形变完全复原时刻（0.94 后 morph_t=0，原徽记复原）。
 const MORPH_RESTORE_END := 0.94
-## 铜钱与文字淡出区间（0.88 → 1.00）。
+## 铜钱与 FX 淡出区间（0.88 → 1.00，语义不变；与红字 alpha 解耦）。
 const FADE_START := 0.88
+const FADE_END := 1.0
+## 红字独立时间轴（D5 选项 A）：0–0.62 恒 0；0.62–0.66 淡入；0.66–1.06 恒 1（全显 0.40s）；1.06–1.15 淡出。
+const RESULT_FADE_IN_START := 0.62
+const RESULT_FADE_IN_END := 0.66
+const RESULT_HOLD_END := 1.06
 
-## morph_t 时间轴取值：P0 0→0.30 ease-out；P1 0.30→0.85→1.00；P2 1.00 定格；P3 cubic InOut → 0。
-const MORPH_START_T := 0.30
-const MORPH_MID_T := 0.85
+## morph_t 时间轴（D6 M2-甲）：0–0.62 恒 0；0.62–0.72 ease-out 0→1 峰值；0.72–0.94 cubic InOut 1→0。
 const MORPH_PEAK_T := 1.0
-const MORPH_MID_SPLIT := 0.75
 
 ## FX 层脉冲 / 碎屑：0.62 同帧起 0.15s 单程淡出。
 const FX_START := LAND_END
@@ -70,28 +76,38 @@ static func morph_kind_for(num: int, den: int) -> String:
 	return "grow" if num > den else "shrink"
 
 
-## 形变时间轴：t=0 → 0；t=0.62 → 1.00 峰值（保持到 0.72）；t=0.94→1.00 → 0（完全复原）。
+## 形变时间轴（D6 M2-甲）：0–0.62 恒 0；0.62–0.72 ease-out 0→1.0 峰值；0.72–0.94 cubic InOut → 0（复原）。
 static func morph_t_at(time: float) -> float:
-	if time <= 0.0 or time >= MORPH_RESTORE_END:
+	if time <= LAND_END or time >= MORPH_RESTORE_END:
 		return 0.0
-	if time < TOSS_END:
-		return MORPH_START_T * _ease_out(time / TOSS_END)
-	if time < LAND_END:
-		var k := (time - TOSS_END) / (LAND_END - TOSS_END)
-		if k < MORPH_MID_SPLIT:
-			return lerpf(MORPH_START_T, MORPH_MID_T, _ease_out(k / MORPH_MID_SPLIT))
-		return lerpf(MORPH_MID_T, MORPH_PEAK_T, _ease_out((k - MORPH_MID_SPLIT) / (1.0 - MORPH_MID_SPLIT)))
-	if time <= PEAK_END:
-		return MORPH_PEAK_T
+	if time < PEAK_END:
+		var k := (time - LAND_END) / (PEAK_END - LAND_END)
+		return MORPH_PEAK_T * _ease_out(k)
 	var u := clampf((time - PEAK_END) / (MORPH_RESTORE_END - PEAK_END), 0.0, 1.0)
 	return MORPH_PEAK_T * (1.0 - _cubic_in_out(u))
 
 
-## 0.88–1.00 铜钱与文字淡出（1 → 0）。
+## 0.88–1.00 铜钱与 FX 淡出（1 → 0）；1.00 之后恒 0（不再随 DURATION 延长）。
 static func fade_alpha(time: float) -> float:
 	if time <= FADE_START:
 		return 1.0
-	return clampf((DURATION - time) / (DURATION - FADE_START), 0.0, 1.0)
+	if time >= FADE_END:
+		return 0.0
+	return clampf((FADE_END - time) / (FADE_END - FADE_START), 0.0, 1.0)
+
+
+## 红字（正/反大字 + 倍率字）独立 alpha（D5）：0–0.62 恒 0；0.62–0.66 线性 0→1；
+## 0.66–1.06 恒 1（全显 0.40s）；1.06–1.15 线性 1→0。
+static func result_alpha(time: float) -> float:
+	if time <= RESULT_FADE_IN_START or time >= DURATION:
+		return 0.0
+	if time < RESULT_FADE_IN_END:
+		return clampf(
+			(time - RESULT_FADE_IN_START) / (RESULT_FADE_IN_END - RESULT_FADE_IN_START), 0.0, 1.0
+		)
+	if time <= RESULT_HOLD_END:
+		return 1.0
+	return clampf((DURATION - time) / (DURATION - RESULT_HOLD_END), 0.0, 1.0)
 
 
 static func _ease_out(k: float) -> float:
@@ -185,7 +201,6 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	_apply_morph()
-	modulate.a = fade_alpha(_t)
 	queue_redraw()
 
 
@@ -228,17 +243,18 @@ func _morph_view():
 func _draw() -> void:
 	if not _playing:
 		return
-	var p := clampf(_t / DURATION, 0.0, 1.0)
-	var state := ART.coin_state(p, _center, _from, _has_from, _cell)
-	var face_alpha := clampf((p - TOSS_END) / (LAND_END - TOSS_END), 0.0, 1.0)
-	_draw_fx_pulse()
-	var font := ART.coin_font()
-	var offset: Vector2 = state["offset"]
-	ART.draw_coin(
-		self, _center + offset, float(state["radius"]), _result,
-		float(state["spin"]), float(state["glow"]), font
+	var body_alpha := fade_alpha(_t)
+	if body_alpha > 0.001:
+		var state := ART.coin_state(_t, _center, _from, _has_from, _cell, _result)
+		_draw_fx_pulse(body_alpha)
+		var offset: Vector2 = state["offset"]
+		ART.draw_coin(
+			self, _center + offset, float(state["radius"]),
+			float(state["spin"]), float(state["glow"]), ART.coin_font(), body_alpha
+		)
+	ART.draw_result(
+		self, _center, _cell * 1.5, _result, _mult, result_alpha(_t), ART.coin_font(), _mult_color
 	)
-	ART.draw_result(self, _center, _cell * 1.5, _result, _mult, face_alpha, font, _mult_color)
 
 
 ## 0.62 同帧 FX 层：放大态短脉冲金光 + 6 金屑外飞；缩小态冷灰墨弧内收 + 4 灰屑下沉。
@@ -248,11 +264,11 @@ static func fx_progress(time: float) -> float:
 	return clampf((time - FX_START) / FX_SPAN, 0.0, 1.0)
 
 
-func _draw_fx_pulse() -> void:
+func _draw_fx_pulse(alpha := 1.0) -> void:
 	var k := fx_progress(_t)
 	if k < 0.0:
 		return
 	if _morph_kind == "grow":
-		ART.draw_grow_pulse(self, _pulse_center, _cell, k)
+		ART.draw_grow_pulse(self, _pulse_center, _cell, k, alpha)
 	elif _morph_kind == "shrink":
-		ART.draw_shrink_pulse(self, _pulse_center, _cell, k)
+		ART.draw_shrink_pulse(self, _pulse_center, _cell, k, alpha)

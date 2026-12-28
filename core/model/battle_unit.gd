@@ -12,6 +12,8 @@ const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 ## 法天象地形态层纯数据（×5 临时放大器 / 当前血 N10 比例回写 / 形态字段）。
 ## 模型层只存数据、数值换算交给叶子，避免继续膨胀本文件。
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+## 星级解锁技能解析（ability_unlocks；叶子模块，旧数据无字段行为不变）。
+const AbilityUnlockRulesScript := preload("res://core/rules/ability_unlock_rules.gd")
 
 var battle_unit_id := ""
 var def_id := ""
@@ -166,7 +168,8 @@ func setup_from_data(
 
 	tags = _to_string_array(data.get("tags", []))
 	traits = _to_string_array(data.get("traits", []))
-	abilities = _to_string_array(data.get("abilities", []))
+	# 技能列表按当前星级解析：基础 abilities + min_star <= star 的 ability_unlocks。
+	abilities = AbilityUnlockRulesScript.abilities_for_star(data, star)
 	move_then_attack = bool(data.get("move_then_attack", false))
 
 	keyword_stacks.clear()

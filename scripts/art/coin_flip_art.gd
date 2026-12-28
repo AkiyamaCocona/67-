@@ -1,23 +1,29 @@
 extends RefCounted
 
-## 铜钱抛掷的程序绘制：正面「正」/ 反面「反」，中央方孔、描金外环；
-## 落地后叠一枚大字与倍率提示（如「×3」「÷3」）。纯表现层，无外部图片。
+## 铜钱抛掷的程序绘制：正面「卵阳」（正放方孔 + 阳文圆珠）/ 反面「石阴」（菱形孔 + 断环
+## + 残石缺口 + 碎三角 + 裂纹），两面美术区分在 coin_flip_face_art.gd（方案 A，纯程序绘制，无外部图片）；
+## 翻面（D1–D3）：face_at/squash_for 由 spin 推出（不水平镜像），heads 4 半圈 / tails 5 半圈；
+## 侧壁在 coin_flip_rim_art.gd。本文件保留调度 / 轨迹 / 落地大字与倍率提示 / FX 脉冲。
 ## 只读公开事件里的 result / multiplier_num / multiplier_den，不判定规则、不预测。
 ## 180° 视角只改格位：铜钱与文字都在棋盘本地坐标正向绘制，不随视角旋转。
 ## 朱砂大字「正 面 / 反 面」保持 #a64230；倍率字按倍率方向着色（×N 暖金 #f2c659 /
 ## ÷N 冷灰 #9fb0ab）+ 深墨描边（不按正/反分色、不按星级分档）。
+
+const FACE := preload("res://scripts/art/coin_flip_face_art.gd")
+const RIM := preload("res://scripts/art/coin_flip_rim_art.gd")
 
 const HEADS_GLYPH := "正"
 const TAILS_GLYPH := "反"
 const HEADS_LABEL := "正 面"
 const TAILS_LABEL := "反 面"
 
-const COPPER := Color("#b0843f")
-const COPPER_LIGHT := Color("#d9b56b")
-const COPPER_DARK := Color("#7a5526")
-const GOLD := Color("#c8a45e")
-const IVORY := Color("#f3ecd7")
-const INK := Color("#242b24")
+const COPPER := FACE.COPPER
+const COPPER_LIGHT := FACE.COPPER_LIGHT
+const COPPER_DARK := FACE.COPPER_DARK
+const COPPER_TAILS := FACE.COPPER_TAILS
+const GOLD := FACE.GOLD
+const IVORY := FACE.IVORY
+const INK := FACE.INK
 const SEAL := Color("#a64230")
 ## 倍率配色（方案 A「蛋裂金 / 石凝灰」）：放大态金、缩小态冷灰。
 const GROW_TINT := Color("#f2c659")
@@ -39,6 +45,19 @@ const SHRINK_FLECK_COUNT := 4
 const SHRINK_FLECK_SINK_RATIO := 0.12
 ## 令牌徽记半径 / 令牌边长（与 piece_art.draw_board_token 的 r=s*0.285 同口径）。
 const EMBLEM_RADIUS_RATIO := 0.285
+## 铜钱半径 = 瓷砖宽 × 0.38（原 0.34 → 放大；直径 0.76 格 ≤ 0.8 格上限，留边不越 1 格）。
+const COIN_RADIUS_RATIO := 0.38
+## 起飞起点半径比例（相对落地半径；原 0.24/0.34）。
+const COIN_LAUNCH_RATIO := 0.70
+## 铜钱本地时间点（绝对秒；总时长 1.15s 下仍保持这些时刻不变）。
+const TOSS_END := 0.35
+const LAND_END := 0.62
+## 翻面（D1–D3）：cos(spin)≥0 → heads 否则 tails；横向压扁 abs(cos)（下限 0.14，不镜像）。
+const FLIP_HALF_TURNS_HEADS := 4
+const FLIP_HALF_TURNS_TAILS := 5
+const COIN_MIN_SQUASH := 0.14
+## squash 低于该值时跳过面内「正 / 反」小字（避免压瘪的字一闪）。
+const GLYPH_HIDE_SQUASH := 0.35
 
 static var _coin_font: SystemFont
 
@@ -89,29 +108,61 @@ static func mult_color(num: int, den: int) -> Color:
 	return GROW_TINT if num > den else SHRINK_TINT
 
 
-## 铜钱位置 / 自转 / 半径 / 辉光：P0 上抛 1.5 圈 → P1 再转 0.5 圈落正（合计 2 圈，落定 squash=1）→ 余下保持。
+## 翻面半圈数（D2）：heads 4（2.0 圈）/ tails 5（2.5 圈）。
+static func flip_half_turns(result: String) -> int:
+	return FLIP_HALF_TURNS_HEADS if is_heads(result) else FLIP_HALF_TURNS_TAILS
+
+
+## 翻面角 θ（D2/D3，绝对秒、匀速）：P0 0–0.35 从 0 到 (H−1)π；P1 0.35–0.62 到 Hπ；≥0.62 恒 Hπ。
+## H = flip_half_turns(result)：0.35 全宽且为非结果面；0.485 过边立；0.62 全宽且为结果面。
+static func spin_angle(time: float, result: String) -> float:
+	var h := float(flip_half_turns(result))
+	var h0 := h - 1.0
+	if time <= 0.0:
+		return 0.0
+	if time < TOSS_END:
+		return h0 * PI * (time / TOSS_END)
+	if time < LAND_END:
+		return h0 * PI + PI * ((time - TOSS_END) / (LAND_END - TOSS_END))
+	return h * PI
+
+
+## 角度 → 可见面（D1）：cos(spin) ≥ 0 为正面，否则反面。
+static func face_at(spin: float) -> String:
+	return "heads" if cos(spin) >= 0.0 else "tails"
+
+
+## 角度 → 横向压扁（D1）：abs(cos(spin)) 夹在 [COIN_MIN_SQUASH, 1.0]；不水平镜像。
+static func squash_for(spin: float) -> float:
+	return clampf(absf(cos(spin)), COIN_MIN_SQUASH, 1.0)
+
+
+## squash 足够大才画铜钱内小字（< GLYPH_HIDE_SQUASH 跳过，避免压瘪的字一闪）。
+static func glyph_visible(squash: float) -> bool:
+	return squash >= GLYPH_HIDE_SQUASH
+
+
+## 铜钱位置 / 自转 / 半径 / 辉光（time 为绝对秒，与 1.15s 总时长解耦）：
+## 位置 P0 0–0.35 上抛 → P1 0.35–0.62 落定（squash=1）→ 余下保持；spin 见 spin_angle，face 见 face_at。
 static func coin_state(
-	p: float, center: Vector2, from: Vector2, has_from: bool, cell: float
+	time: float, center: Vector2, from: Vector2, has_from: bool, cell: float, result := "heads"
 ) -> Dictionary:
-	var spin := 0.0
+	var spin := spin_angle(time, result)
 	var offset := Vector2.ZERO
-	var radius := cell * 0.34
+	var radius := cell * COIN_RADIUS_RATIO
 	var glow := 0.0
-	if p < 0.35:
-		var k := p / 0.35
-		spin = k * TAU * 1.5
+	if time < TOSS_END:
+		var k := time / TOSS_END
 		var start: Vector2 = from if has_from else center + Vector2(0.0, cell * 0.9)
 		offset = (start - center) * (1.0 - ease_out(k)) + Vector2(0.0, -cell * 0.55 * sin(PI * k))
-		radius = lerpf(cell * 0.24, cell * 0.34, k)
-	elif p < 0.62:
-		var k := (p - 0.35) / (0.62 - 0.35)
-		spin = TAU * 1.5 + k * PI
+		radius = lerpf(cell * COIN_RADIUS_RATIO * COIN_LAUNCH_RATIO, cell * COIN_RADIUS_RATIO, k)
+	elif time < LAND_END:
+		var k := (time - TOSS_END) / (LAND_END - TOSS_END)
 		offset = Vector2(0.0, -cell * 0.10 * (1.0 - ease_out(k)))
 		glow = ease_out(k) * 0.7
 	else:
-		spin = TAU * 2.0
-		glow = 0.7 * (1.0 - (p - 0.62) / (1.0 - 0.62)) + 0.3
-	return {"spin": spin, "offset": offset, "radius": radius, "glow": glow}
+		glow = 0.7 * (1.0 - clampf((time - LAND_END) / (1.0 - LAND_END), 0.0, 1.0)) + 0.3
+	return {"spin": spin, "face": face_at(spin), "offset": offset, "radius": radius, "glow": glow}
 
 
 static func ease_out(k: float) -> float:
@@ -119,13 +170,16 @@ static func ease_out(k: float) -> float:
 	return 1.0 - (1.0 - value) * (1.0 - value)
 
 
-## 放大态 FX 层：外沿短脉冲金光 + 6 粒金屑外飞（k 0..1 单程淡出）。
-static func draw_grow_pulse(canvas: CanvasItem, center: Vector2, cell: float, k: float) -> void:
+## 放大态 FX 层：外沿短脉冲金光 + 6 粒金屑外飞（k 0..1 单程淡出；alpha 为整体淡出）。
+static func draw_grow_pulse(
+	canvas: CanvasItem, center: Vector2, cell: float, k: float, alpha := 1.0
+) -> void:
 	var eased := ease_out(k)
-	var alpha := GROW_PULSE_ALPHA * (1.0 - k)
+	var a := alpha
 	var ring_r := cell * lerpf(GROW_PULSE_START_CELLS, GROW_PULSE_END_CELLS, eased)
 	canvas.draw_arc(
-		center, ring_r, 0.0, TAU, 48, Color(GROW_TINT, alpha), maxf(2.0, cell * 0.05), true
+		center, ring_r, 0.0, TAU, 48, Color(GROW_TINT, GROW_PULSE_ALPHA * (1.0 - k) * a),
+		maxf(2.0, cell * 0.05), true
 	)
 	for i in range(GROW_FLECK_COUNT):
 		var angle := TAU * float(i) / float(GROW_FLECK_COUNT) + 0.35
@@ -133,79 +187,57 @@ static func draw_grow_pulse(canvas: CanvasItem, center: Vector2, cell: float, k:
 		var dist := cell * lerpf(GROW_FLECK_START_CELLS, GROW_FLECK_END_CELLS, eased)
 		var pos := center + dir * dist
 		var size := maxf(1.0, cell * 0.035 * (1.0 - 0.35 * k))
-		canvas.draw_circle(pos, size, Color(GROW_TINT, (1.0 - k) * 0.95))
-		canvas.draw_circle(pos, size * 0.45, Color(GROW_TINT.lightened(0.35), 1.0 - k))
+		canvas.draw_circle(pos, size, Color(GROW_TINT, (1.0 - k) * 0.95 * a))
+		canvas.draw_circle(pos, size * 0.45, Color(GROW_TINT.lightened(0.35), (1.0 - k) * a))
 
 
 ## 缩小态 FX 层：冷灰墨弧内收（两段留缺口）+ 4 粒灰屑下沉 0.12r 淡出。
-static func draw_shrink_pulse(canvas: CanvasItem, center: Vector2, cell: float, k: float) -> void:
+static func draw_shrink_pulse(
+	canvas: CanvasItem, center: Vector2, cell: float, k: float, alpha := 1.0
+) -> void:
 	var eased := ease_out(k)
-	var alpha := SHRINK_ARC_ALPHA * (1.0 - k)
+	var a := alpha
 	var arc_r := cell * lerpf(SHRINK_ARC_START_CELLS, SHRINK_ARC_END_CELLS, eased)
 	var width := maxf(2.0, cell * 0.045)
-	canvas.draw_arc(center, arc_r, PI * 0.08, PI * 0.92, 30, Color(SHRINK_TINT, alpha), width, true)
-	canvas.draw_arc(center, arc_r, PI * 1.08, PI * 1.92, 30, Color(SHRINK_TINT, alpha), width, true)
+	var color := Color(SHRINK_TINT, SHRINK_ARC_ALPHA * (1.0 - k) * a)
+	canvas.draw_arc(center, arc_r, PI * 0.08, PI * 0.92, 30, color, width, true)
+	canvas.draw_arc(center, arc_r, PI * 1.08, PI * 1.92, 30, color, width, true)
 	var sink := cell * EMBLEM_RADIUS_RATIO * SHRINK_FLECK_SINK_RATIO * eased
 	for i in range(SHRINK_FLECK_COUNT):
 		var angle := TAU * float(i) / float(SHRINK_FLECK_COUNT) + PI * 0.25
 		var base := center + Vector2(cos(angle), sin(angle)) * cell * 0.40
 		canvas.draw_circle(
 			base + Vector2(0.0, sink), maxf(1.0, cell * 0.030),
-			Color(SHRINK_TINT, 0.55 * (1.0 - k))
+			Color(SHRINK_TINT, 0.55 * (1.0 - k) * a)
 		)
 
 
-## 画一枚铜钱：center 中心、r 半径；spin 为翻面角（弧度），
-## 横向压缩 abs(cos(spin)) 模拟绕竖轴翻转；glow 为落地辉光 0..1。
+## 画一枚铜钱：center 中心、r 半径；spin 为翻面角（弧度，面/按压/字全部由 spin 推出，不再收 result）。
+## 绘制顺序：辉光 → 压扁的面纹（不镜像）→ 侧壁（最上层，squash 进入 0.45..0.20 时渐显）。
 static func draw_coin(
 	canvas: CanvasItem,
 	center: Vector2,
 	r: float,
-	result: String,
 	spin: float,
 	glow := 0.0,
-	font: Font = null
+	font: Font = null,
+	alpha := 1.0
 ) -> void:
-	if r < 4.0:
+	if r < 4.0 or alpha <= 0.001:
 		return
-	var face := is_heads(result)
-	var squash := clampf(absf(cos(spin)), 0.14, 1.0)
-	canvas.draw_circle(center, r * 1.28, Color(GOLD.r, GOLD.g, GOLD.b, 0.08 + glow * 0.30))
-	# 铜钱本体：横向压缩模拟翻面；落地 squash=1 时字形正向。
-	canvas.draw_set_transform_matrix(
-		Transform2D().translated(center).scaled(Vector2(squash, 1.0))
+	var face_result := face_at(spin)
+	var squash := squash_for(spin)
+	canvas.draw_circle(
+		center, r * 1.28, Color(GOLD.r, GOLD.g, GOLD.b, (0.08 + glow * 0.30) * alpha)
 	)
-	canvas.draw_circle(Vector2.ZERO, r, COPPER_DARK)
-	canvas.draw_circle(Vector2.ZERO, r * 0.96, COPPER)
-	canvas.draw_arc(Vector2.ZERO, r * 0.96, 0.0, TAU, 36, GOLD, maxf(1.5, r * 0.10), true)
-	canvas.draw_arc(Vector2.ZERO, r * 0.80, 0.0, TAU, 32, COPPER_LIGHT, maxf(1.0, r * 0.05), true)
-	# 中央方孔。
-	var hole := PackedVector2Array([
-		Vector2(-r * 0.30, -r * 0.30), Vector2(r * 0.30, -r * 0.30),
-		Vector2(r * 0.30, r * 0.30), Vector2(-r * 0.30, r * 0.30),
-	])
-	canvas.draw_colored_polygon(hole, INK)
-	var hole_edge := PackedVector2Array(hole)
-	hole_edge.append(hole[0])
-	canvas.draw_polyline(hole_edge, GOLD, maxf(1.0, r * 0.045), true)
-	# 面纹四字：正面实心金点，反面空心描金（翻面时可辨正反）。
-	for i in range(4):
-		var angle := TAU * float(i) / 4.0 + PI * 0.25
-		var mark := Vector2(cos(angle), sin(angle)) * r * 0.58
-		if face:
-			canvas.draw_circle(mark, r * 0.085, COPPER_LIGHT)
-			canvas.draw_circle(mark, r * 0.038, GOLD)
-		else:
-			canvas.draw_arc(
-				mark, r * 0.075, 0.0, TAU, 12, COPPER_LIGHT, maxf(1.0, r * 0.028), true
-			)
-	if font != null and r >= 14.0:
-		var size := maxf(9.0, r * 0.34)
-		canvas.draw_string(
-			font, Vector2(-r * 0.18, r * 0.66), glyph_for(result),
-			HORIZONTAL_ALIGNMENT_LEFT, r * 0.40, size, IVORY
-		)
+	# 铜钱本体：绕自身中心横向压缩模拟翻面（不镜像；落地 squash=1 时字形正向）。
+	# 注意不能用 Transform2D().translated(center).scaled(...)：scaled() 会把原点也乘上 squash，
+	# 导致翻面中铜钱横向漂移（必须显式以 center 为原点、只缩放 x 轴基向量）。
+	canvas.draw_set_transform_matrix(Transform2D(Vector2(squash, 0.0), Vector2(0.0, 1.0), center))
+	var glyph := glyph_for(face_result) if glyph_visible(squash) else ""
+	FACE.draw_face(canvas, r, is_heads(face_result), glyph, font, alpha)
 	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	RIM.draw_rim(canvas, center, r, squash, alpha)
 
 
 ## 落地大字 / 倍率字排版（纯几何，供绘制与单测）：draw_string 的 x 是文本盒**左缘**，

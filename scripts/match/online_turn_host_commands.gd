@@ -252,10 +252,17 @@ func on_command_received(side: String, command: String, payload: Dictionary) -> 
 		if ability_payload.is_empty():
 			resync_client()
 			return
+		# 身外化身是不可操控的自动单位：分身施放技能（含安检）一律拒绝（读公开
+		# shenwai_caster_id 判 is_clone，不硬编码 id），不落到 director，回权威快照。
+		if ShenwaiRulesScript.is_clone(state.find_unit(str(ability_payload["caster"]))):
+			resync_client()
+			return
+		var ability_cell: Vector2i = ability_payload.get("target_cell", Vector2i(-1, -1))
 		var ability_result: Dictionary = _f.director.use_ability(
 			str(ability_payload["caster"]),
 			str(ability_payload["ability"]),
-			str(ability_payload["target"])
+			str(ability_payload["target"]),
+			ability_cell
 		)
 		if not bool(ability_result.get("ok", false)):
 			resync_client()
@@ -311,6 +318,29 @@ func on_command_received(side: String, command: String, payload: Dictionary) -> 
 			str(attack_payload["attacker"]), str(attack_payload["target"]), target_cell
 		)
 		if not bool(attack_result.get("ok", false)):
+			resync_client()
+			return
+		_f._clear_selection()
+		_f._broadcast_snapshot()
+		_f._refresh()
+		return
+
+	if command == _f.COMMAND_ATTACK_WALL:
+		var wall_payload: Dictionary = PARSERS.parse_attack_wall(payload)
+		if wall_payload.is_empty():
+			resync_client()
+			return
+		# 分身不可经命令通道攻击安检墙（同 move_unit 的 clone 守卫；读公开
+		# shenwai_caster_id 判 is_clone，不硬编码 id），不落到 director，回权威快照。
+		if ShenwaiRulesScript.is_clone(state.find_unit(str(wall_payload["attacker"]))):
+			resync_client()
+			return
+		# target_cell 透传给房主 core：缺省哨兵回退墙中间格；按格判射程 / 己方墙不可攻击。
+		var wall_cell: Vector2i = wall_payload.get("target_cell", Vector2i(-1, -1))
+		var wall_result: Dictionary = _f.director.attack_wall(
+			str(wall_payload["attacker"]), str(wall_payload["wall"]), wall_cell
+		)
+		if not bool(wall_result.get("ok", false)):
 			resync_client()
 			return
 		_f._clear_selection()

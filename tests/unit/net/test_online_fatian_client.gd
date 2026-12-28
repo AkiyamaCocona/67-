@@ -425,19 +425,22 @@ func test_format26_snapshot_backward_compat_radius3_forty_cells() -> void:
 	var host_fatian := _fatian_entry(snapshot)
 	assert_eq(int(host_fatian.get("attack_radius", 0)), 3, "no treasure -> radius 3")
 
-	#  ACCEPTED 已为 [29,30]：format 29 快照（结构相同、attack_radius=3，无攻击事件）仍通过校验并 apply。
+	#  ACCEPTED 已为 [30,31]：format 30 快照（结构相同、attack_radius=3，无攻击事件）仍通过校验并 apply。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 29
+	legacy["format"] = 30
 	legacy.erase("attack_seq")
 	legacy.erase("attack_events")
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
 	for entry in legacy.get("units", []):
 		if typeof(entry) == TYPE_DICTIONARY \
 			and str((entry as Dictionary).get("id", "")) == CASTER_ID:
 			var fatian: Dictionary = (entry as Dictionary).get("fatian", {})
 			fatian["attack_radius"] = 3
-	assert_true(SnapshotScript.is_valid(legacy), "format 29 snapshot still valid")
+	assert_true(SnapshotScript.is_valid(legacy), "format 30 snapshot still valid")
 	var mirror = _state()
 	var parts = _mirror_flow(mirror)
 	var apply = parts[1]
@@ -584,7 +587,7 @@ func test_format27_attack_event_carries_target_cell_client_emits_same_cell() -> 
 
 	# 注入 format 27 公开事件（target_cell = 事件里那一格）。
 	var snap27 := after.duplicate(true)
-	snap27["format"] = 29
+	snap27["format"] = 30
 	snap27["attack_seq"] = 1
 	var clicked := Vector2i(3, 5)
 	snap27["attack_events"] = [{
@@ -617,13 +620,16 @@ func test_legacy_attack_without_events_falls_back_to_center_cell() -> void:
 		host, ATTACKER_ID, TARGET_ID, {}
 	) as Dictionary).get("ok", false)), "host attack ok")
 	var captured := SnapshotScript.capture(host)
-	# 构造真正的旧快照：format 29 且无公开攻击事件（缺省兼容）。
+	# 构造真正的旧快照：format 30 且无公开攻击事件（缺省兼容）。
 	var after := captured.duplicate(true)
-	after["format"] = 29
+	after["format"] = 30
 	after.erase("attack_seq")
 	after.erase("attack_events")
 	after.erase("counterattack_seq")
 	after.erase("counterattack_events")
+	after.erase("walls")
+	after.erase("wall_seq")
+	after.erase("wall_events")
 
 	var mirror = _state()
 	var parts = _mirror_flow(mirror)

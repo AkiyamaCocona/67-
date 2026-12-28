@@ -8,6 +8,8 @@ const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
+const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const TargetingFocusOverlay := preload("res://scripts/ui/targeting_focus_overlay.gd")
 const SkillTargetCommit := preload("res://scripts/ui/skill_target_commit.gd")
 
@@ -44,6 +46,7 @@ func setup_skill_target_gesture() -> void:
 	)
 	_m._skill_target_gesture.self_target_attempted.connect(on_self_target_attempted)
 	setup_cloud_target_gesture()
+	setup_wall_target_gesture()
 
 
 func on_self_target_attempted(_caster_id: String) -> void:
@@ -67,18 +70,40 @@ func setup_cloud_target_gesture() -> void:
 	_m._cloud_target_gesture.cloud_targeted.connect(_m._cloud_wiring.on_targeted)
 
 
+## 安检选点手势（放空格 + 悬停 1×3/1×2/1×1 预览）；与云/技能瞄准同样挂在 main 上。
+func setup_wall_target_gesture() -> void:
+	if is_instance_valid(_m._wall_target_gesture):
+		return
+	if not is_instance_valid(_m._board):
+		return
+	_m._wall_target_gesture = _m.WALL_TARGET_GESTURE_SCRIPT.new()
+	_m._wall_target_gesture.name = "WallTargetGesture"
+	_m.add_child(_m._wall_target_gesture)
+	_m._wall_target_gesture.setup(
+		_m._board,
+		Callable(_m, "_current_match_state"),
+		Callable(self, "can_skill_interact"),
+		_m._targeting_focus
+	)
+	_m._wall_target_gesture.wall_targeted.connect(on_wall_targeted)
+
+
 func can_skill_interact() -> bool:
 	return _m._can_place_now()
 
 
 func is_active() -> bool:
-	return is_instance_valid(_m._skill_target_gesture) \
-		and _m._skill_target_gesture.is_active()
+	if is_instance_valid(_m._skill_target_gesture) and _m._skill_target_gesture.is_active():
+		return true
+	return is_instance_valid(_m._wall_target_gesture) \
+		and _m._wall_target_gesture.is_active()
 
 
 func cancel() -> void:
 	if is_instance_valid(_m._skill_target_gesture):
 		_m._skill_target_gesture.cancel()
+	if is_instance_valid(_m._wall_target_gesture):
+		_m._wall_target_gesture.cancel()
 
 
 ## 进入技能瞄准：英雄技能 / 火眼金睛共用；合法目标先亮红框。
@@ -95,6 +120,9 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 	var ability: Dictionary = config.get_ability(skill_id)
 	if ability.is_empty():
 		return false
+	# 安检（普通棋子主动技能，选空格而非单位）：独立手势 + 聚焦层 + 1×3/1×2/1×1 预览。
+	if AnjianWallRulesScript.is_anjian_ability(ability):
+		return _begin_wall(caster_id, caster, ability, carry_press)
 
 	var targets: Dictionary = {}
 	var validator: Callable = Callable()
@@ -134,6 +162,7 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 	_m._clear_board_selection()
 	_m._cancel_attack_gesture()
 	_m._hide_piece_info()
+	_m._hide_wall_info(true)
 	return _m._skill_target_gesture.begin(
 		caster.battle_unit_id,
 		ability,
@@ -153,6 +182,39 @@ func on_ability_targeted(
 	if _commit == null:
 		return
 	_commit.commit(caster_id, ability_id, target_id)
+
+
+## 进入安检选点：合法中格 = AnjianWallRules.target_cells（4C 切比雪夫内完全空格）。
+func _begin_wall(
+	caster_id: String, caster, ability: Dictionary, carry_press: bool
+) -> bool:
+	var state = _m._current_match_state()
+	if state == null:
+		return false
+	var cells: Array = AnjianWallRulesScript.target_cells(state, caster, ability)
+	if cells.is_empty():
+		_m._show_toast("没 有 可 落 的 位 置")
+		return false
+	setup_wall_target_gesture()
+	if not is_instance_valid(_m._wall_target_gesture):
+		return false
+	_m._clear_board_selection()
+	_m._cancel_attack_gesture()
+	_m._hide_piece_info()
+	_m._hide_wall_info(true)
+	if is_instance_valid(_m._drag_layer) and _m._drag_layer.dragging:
+		_m._drag_layer.cancel()
+	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
+		_m._sell_shovel.cancel()
+	return _m._wall_target_gesture.begin(
+		str(caster.battle_unit_id), ability, cells, carry_press, WALL_HELPER.prompt_text()
+	)
+
+
+func on_wall_targeted(caster_id: String, ability_id: String, cell: Vector2i) -> void:
+	if _commit == null:
+		return
+	_commit.commit_wall(caster_id, ability_id, cell)
 
 
 func shield_error_text(code: String) -> String:

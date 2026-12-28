@@ -4,6 +4,7 @@ extends RefCounted
 ## 纯数据转换，不建节点、不改状态；由 piece_info_builder.gd 调用。
 
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const AbilityUnlockRulesScript := preload("res://core/rules/ability_unlock_rules.gd")
 
 const STAT_LABELS := {
 	"hp": "生命",
@@ -35,9 +36,10 @@ static func star_text(star: int) -> String:
 
 ## 技能摘要：有主动/被动技能时取第一个技能名与描述；只有普攻（或没有技能）时
 ## 标题留空（介绍框只显示「技 能」+「暂 无」，不再拼「普攻」），描述为「暂无」。
-static func skill_summary(config, piece: Dictionary) -> Dictionary:
+static func skill_summary(config, piece: Dictionary, star := 1) -> Dictionary:
 	var ids: Array = []
-	for raw in piece.get("abilities", []):
+	# 按星级解锁技能（ability_unlocks，如保安 2★/3★ 安检；1★ 不显示；不硬编码棋子/技能 id）。
+	for raw in AbilityUnlockRulesScript.abilities_for_star(piece, star):
 		var id := str(raw)
 		if id != "" and not ids.has(id):
 			ids.append(id)
@@ -52,7 +54,7 @@ static func skill_summary(config, piece: Dictionary) -> Dictionary:
 		var ability: Dictionary = config.get_ability(id) if config != null else {}
 		var display := localized_name(ability, id)
 		var desc := ""
-		var desc_key := str(ability.get("description_key", ""))
+		var desc_key := _description_key_for_star(ability, star)
 		if desc_key != "" and not bool(ability.get("placeholder", false)):
 			desc = str(TranslationServer.translate(desc_key))
 		var is_basic: bool = id == "basic_attack" \
@@ -75,6 +77,21 @@ static func skill_summary(config, piece: Dictionary) -> Dictionary:
 			"desc": joined if joined != "" else "暂无",
 		}
 	return {"title": "", "desc": "暂无"}
+
+
+## 按星级取描述键（通用逻辑，不硬编码棋子/技能 id）：
+## ability.description_key_by_star 含当前星级（兼容 str/int 键）非空值优先，否则回退 description_key。
+static func _description_key_for_star(ability: Dictionary, star: int) -> String:
+	var raw_table = ability.get("description_key_by_star", null)
+	if typeof(raw_table) == TYPE_DICTIONARY:
+		var table: Dictionary = raw_table
+		var key := clampi(int(star), 1, 3)
+		for candidate in [str(key), key]:
+			if table.has(candidate):
+				var value := str(table[candidate])
+				if value != "":
+					return value
+	return str(ability.get("description_key", ""))
 
 
 static func trait_rows(config, piece: Dictionary, opts: Dictionary) -> Array:

@@ -136,12 +136,26 @@ func attack_unit(
 	return _director.attack_unit(attacker_id, target_id, target_cell)
 
 
-## 当前行动方英雄释放主动技能；本地/热座直接由导演执行。
-func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:
+## 当前行动方普通攻击安检墙；本地/热座直接由导演执行（target_cell 哨兵回退墙中间格）。
+func attack_wall(
+	attacker_id: String, wall_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	var err := _gate_error(ActionGateRulesScript.CMD_ATTACK_WALL)
+	if err != "":
+		return {"ok": false, "error_code": err, "events": []}
+	return _director.attack_wall(attacker_id, wall_id, target_cell)
+
+
+## 当前行动方释放主动技能（英雄技能 / 普通棋子主动技能如「安检」）；
+## target_id 允许空串（选格技能），target_cell 透传（缺省哨兵）。本地/热座直接由导演执行。
+func use_ability(
+	caster_id: String, ability_id: String, target_id: String,
+	target_cell := Vector2i(-1, -1)
+) -> Dictionary:
 	var err := _gate_error(ActionGateRulesScript.CMD_USE_ABILITY)
 	if err != "":
 		return {"ok": false, "error_code": err, "events": []}
-	return _director.use_ability(caster_id, ability_id, target_id)
+	return _director.use_ability(caster_id, ability_id, target_id, target_cell)
 
 
 ## 猴哥筋斗云：本地/热座直接由导演执行。

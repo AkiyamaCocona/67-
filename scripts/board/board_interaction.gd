@@ -188,17 +188,26 @@ func on_unit_view_pressed(unit_id: String) -> void:
 	_b.unit_pressed.emit(unit_id)
 
 
-## 指针停在有棋子的格子上（棋子本体不接收事件时由瓷砖转发）。
+## 指针停在有棋子的格子上（棋子本体不接收事件时由瓷砖转发）；
+## 无单位的墙格转为墙悬停事件（驱动墙介绍栏；纯被动，不拦点击）。
 func on_tile_hovered(cell: Vector2i) -> void:
 	var unit_id := unit_id_at_cell(cell)
 	if unit_id != "":
 		_b.unit_hovered.emit(unit_id)
+		return
+	var wall_id: String = _b.wall_id_for_cell(cell)
+	if wall_id != "":
+		_b.wall_hovered.emit(wall_id, cell)
 
 
 func on_tile_unhovered(cell: Vector2i) -> void:
 	var unit_id := unit_id_at_cell(cell)
 	if unit_id != "":
 		_b.unit_hover_ended.emit(unit_id)
+		return
+	var wall_id: String = _b.wall_id_for_cell(cell)
+	if wall_id != "":
+		_b.wall_hover_ended.emit(wall_id, cell)
 
 
 ## 该格单位 id：优先 state.board.unit_at（footprint，0040），回退视图单格表。

@@ -487,7 +487,7 @@ func test_stamp_slots_fill_left_then_right() -> void:
 
 func test_every_ordered_keyword_has_a_unique_glyph() -> void:
 	var expected := {
-		"divine_shield": "盾", "taunt": "嘲", "windfury": "怒", "lifesteal": "吸",
+		"divine_shield": "盾", "taunt": "嘲", "windfury": "风", "lifesteal": "吸",
 		"thorns": "棘", "damage_cut": "减", "counterattack": "反", "first_strike": "先",
 	}
 	assert_eq(expected.size(), 8, "expected glyph table lists eight keywords")
@@ -507,6 +507,8 @@ func test_every_ordered_keyword_has_a_unique_glyph() -> void:
 		"counterattack 反 differs from thorns 棘"
 	)
 	assert_ne(str(Stamps.GLYPHS.get("counterattack", "")), "击", "counterattack no longer uses 击")
+	assert_eq(str(Stamps.GLYPHS.get("windfury", "")), "风", "windfury glyph is 风")
+	assert_ne(str(Stamps.GLYPHS.get("windfury", "")), "怒", "windfury no longer uses 怒")
 
 
 func test_stamp_rects_stay_inside_the_token() -> void:

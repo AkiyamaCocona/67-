@@ -218,6 +218,7 @@ func _validate() -> void:
 		_validate_coin_flip_effects(abilities[id], "ability '%s'" % id)
 		_validate_fatian_effects(abilities[id], "ability '%s'" % id)
 		_validate_shenwai_clone_effects(abilities[id], "ability '%s'" % id)
+		_validate_wall_placement_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -254,6 +255,7 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 	for ability_id in ability_list:
 		if not abilities.has(str(ability_id)):
 			_error("%s: unknown ability '%s'" % [label, str(ability_id)])
+	_validate_ability_unlocks(data, label)
 
 	# 词条（traits）是可复用的规则关键词；每个 id 必须在 data/keywords/ 有定义。
 	var trait_list = data.get("traits", [])
@@ -303,6 +305,187 @@ func _validate_keyword_values_by_star(data: Dictionary, label: String) -> void:
 					"%s: keyword_values_by_star.%s.%s must be >= 1"
 					% [label, star_text, keyword_text]
 				)
+
+
+## 可选字段：ability_unlocks = [{ability, min_star}]（按星级解锁技能）。
+## ability 非空且在 abilities 存在；min_star 整数 1..3；同一 ability 不允许重复项。
+func _validate_ability_unlocks(data: Dictionary, label: String) -> void:
+	if not data.has("ability_unlocks"):
+		return
+	var raw = data.get("ability_unlocks")
+	if typeof(raw) != TYPE_ARRAY:
+		_error("%s: ability_unlocks must be an array" % label)
+		return
+	var seen: Dictionary = {}
+	for entry in raw:
+		if typeof(entry) != TYPE_DICTIONARY:
+			_error("%s: ability_unlocks entries must be objects" % label)
+			continue
+		var unlock: Dictionary = entry
+		var ability_id = unlock.get("ability", null)
+		if typeof(ability_id) != TYPE_STRING or str(ability_id) == "":
+			_error("%s: ability_unlocks.ability must be a non-empty string" % label)
+		elif not abilities.has(str(ability_id)):
+			_error("%s: ability_unlocks unknown ability '%s'" % [label, str(ability_id)])
+		elif seen.has(str(ability_id)):
+			_error("%s: duplicate ability_unlocks ability '%s'" % [label, str(ability_id)])
+		else:
+			seen[str(ability_id)] = true
+		var min_star = unlock.get("min_star", null)
+		if typeof(min_star) != TYPE_INT and typeof(min_star) != TYPE_FLOAT:
+			_error("%s: ability_unlocks.min_star must be integer 1..3" % label)
+		elif float(min_star) != floor(float(min_star)) \
+			or int(min_star) < 1 or int(min_star) > 3:
+			_error("%s: ability_unlocks.min_star must be integer 1..3" % label)
+
+
+## 安检墙放置效果（effects 中 type=wall_placement）：
+## 至多 1 条；active 技能；gold_cost 0..99；action_cost 必须 "action"；
+## target.selector "empty_cell" / pattern "chebyshev" / range 整数 1..7；
+## wall_cells 奇数 1..5（1/3/5）；可选 wall_cells_by_star / hp_per_cell_by_star（键 1..3）；
+## hp_per_cell 1..9999；max_active_per_caster 1..16；
+## blocks_enemy_movement / ally_pass_through 若存在必须 bool，且当前仅支持 true
+## （快照 walls[] 不携带墙移动 flags，false 暂不支持，未来格式支持后再开放）；
+## 可选 description_key_by_star（键 1/2/3，值非空字符串）按星级覆盖技能描述键。
+func _validate_wall_placement_effects(data: Dictionary, label: String) -> void:
+	_validate_description_key_by_star(data, label)
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	var count := 0
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != "wall_placement":
+			continue
+		count += 1
+		if count > 1:
+			_error("%s: duplicate wall_placement effect" % label)
+		_validate_wall_placement_fields(effect, label)
+	if count == 0:
+		return
+	if str(data.get("type", "")) != "active":
+		_error("%s: wall_placement ability must be active" % label)
+	if not data.has("gold_cost"):
+		_error("%s: wall_placement ability missing gold_cost" % label)
+	else:
+		var gold = data.get("gold_cost")
+		if typeof(gold) != TYPE_INT and typeof(gold) != TYPE_FLOAT:
+			_error("%s: wall_placement gold_cost must be numeric" % label)
+		elif float(gold) < 0.0 or float(gold) > 99.0:
+			_error("%s: wall_placement gold_cost must be 0..99" % label)
+	if str(data.get("action_cost", "")) != "action":
+		_error("%s: wall_placement action_cost must be 'action'" % label)
+	var target_raw = data.get("target", null)
+	if typeof(target_raw) != TYPE_DICTIONARY:
+		_error("%s: wall_placement target must be an object" % label)
+		return
+	var target: Dictionary = target_raw
+	if str(target.get("selector", "")) != "empty_cell":
+		_error("%s: wall_placement target.selector must be 'empty_cell'" % label)
+	if str(target.get("pattern", "")) != "chebyshev":
+		_error("%s: wall_placement target.pattern must be 'chebyshev'" % label)
+	var range_value = target.get("range", null)
+	if typeof(range_value) != TYPE_INT and typeof(range_value) != TYPE_FLOAT:
+		_error("%s: wall_placement target.range must be integer 1..7" % label)
+	elif float(range_value) != floor(float(range_value)) \
+		or int(range_value) < 1 or int(range_value) > 7:
+		_error("%s: wall_placement target.range must be integer 1..7" % label)
+
+
+func _validate_wall_placement_fields(effect: Dictionary, label: String) -> void:
+	for field in ["wall_cells", "hp_per_cell", "max_active_per_caster"]:
+		if not effect.has(field):
+			_error("%s: wall_placement.%s missing" % [label, field])
+	if effect.has("wall_cells"):
+		var cells_value = effect.get("wall_cells")
+		if typeof(cells_value) != TYPE_INT and typeof(cells_value) != TYPE_FLOAT:
+			_error("%s: wall_placement.wall_cells must be 1, 3 or 5" % label)
+		elif float(cells_value) != floor(float(cells_value)) \
+			or (int(cells_value) != 1 and int(cells_value) != 3 and int(cells_value) != 5):
+			_error("%s: wall_placement.wall_cells must be 1, 3 or 5" % label)
+	_validate_wall_cells_by_star(effect, label)
+	_validate_hp_per_cell_by_star(effect, label)
+	for field in ["hp_per_cell", "max_active_per_caster"]:
+		if not effect.has(field):
+			continue
+		var value = effect.get(field)
+		var limit_max := 9999 if field == "hp_per_cell" else 16
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			_error("%s: wall_placement.%s must be an integer" % [label, field])
+		elif float(value) != floor(float(value)) \
+			or int(value) < 1 or int(value) > limit_max:
+			_error("%s: wall_placement.%s must be an integer 1..%d" % [label, field, limit_max])
+	for field in ["blocks_enemy_movement", "ally_pass_through"]:
+		if not effect.has(field):
+			continue
+		var flag = effect.get(field)
+		if typeof(flag) != TYPE_BOOL:
+			_error("%s: wall_placement.%s must be bool" % [label, field])
+		elif not bool(flag):
+			_error(
+				"%s: wall_placement.%s=false not supported yet (snapshot walls do not carry movement flags; future format)" % [label, field]
+			)
+
+
+## 可选 wall_cells_by_star：Dictionary；键仅 1/2/3（兼容 int 键）；值整数 ∈ {1,3,5}。
+func _validate_wall_cells_by_star(effect: Dictionary, label: String) -> void:
+	if not effect.has("wall_cells_by_star"):
+		return
+	var raw = effect.get("wall_cells_by_star")
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: wall_placement.wall_cells_by_star must be an object" % label)
+		return
+	for key in (raw as Dictionary):
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: wall_placement.wall_cells_by_star key '%s' must be 1/2/3" % [label, star_text])
+			continue
+		var value = (raw as Dictionary)[key]
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			_error("%s: wall_placement.wall_cells_by_star.%s must be 1, 3 or 5" % [label, star_text])
+		elif float(value) != floor(float(value)) \
+			or (int(value) != 1 and int(value) != 3 and int(value) != 5):
+			_error("%s: wall_placement.wall_cells_by_star.%s must be 1, 3 or 5" % [label, star_text])
+
+
+## 可选 hp_per_cell_by_star：Dictionary；键仅 1/2/3（兼容 int 键）；值整数 1..9999。
+func _validate_hp_per_cell_by_star(effect: Dictionary, label: String) -> void:
+	if not effect.has("hp_per_cell_by_star"):
+		return
+	var raw = effect.get("hp_per_cell_by_star")
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: wall_placement.hp_per_cell_by_star must be an object" % label)
+		return
+	for key in (raw as Dictionary):
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: wall_placement.hp_per_cell_by_star key '%s' must be 1/2/3" % [label, star_text])
+			continue
+		var value = (raw as Dictionary)[key]
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			_error("%s: wall_placement.hp_per_cell_by_star.%s must be an integer 1..9999" % [label, star_text])
+		elif float(value) != floor(float(value)) or int(value) < 1 or int(value) > 9999:
+			_error("%s: wall_placement.hp_per_cell_by_star.%s must be an integer 1..9999" % [label, star_text])
+
+
+## 可选 description_key_by_star：Dictionary；键仅 1/2/3；值非空 String。
+func _validate_description_key_by_star(data: Dictionary, label: String) -> void:
+	if not data.has("description_key_by_star"):
+		return
+	var raw = data.get("description_key_by_star")
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: description_key_by_star must be an object" % label)
+		return
+	for key in (raw as Dictionary):
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: description_key_by_star key '%s' must be 1/2/3" % [label, star_text])
+			continue
+		var value = (raw as Dictionary)[key]
+		if typeof(value) != TYPE_STRING or str(value) == "":
+			_error("%s: description_key_by_star.%s must be a non-empty string" % [label, star_text])
 
 
 func _validate_keyword(id: String, data: Dictionary) -> void:

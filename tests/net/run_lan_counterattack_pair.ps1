@@ -1,4 +1,4 @@
-# 保安反击（format 30：房主权威 / 公开事件 12 字段 / 风怒两击 / 客机真实命令 / 新切片回放 / 越权拒绝 / 断线）同步双进程协议验收
+# 保安反击（format 31：房主权威 / 公开事件 12 字段 / 风怒两击 / 客机真实命令 / 新切片回放 / 越权拒绝 / 断线）同步双进程协议验收
 # 用法：pwsh -File tests/net/run_lan_counterattack_pair.ps1
 # 可选：-Godot "F:\godot\Godot_v4.7-stable_win64_console.exe"
 

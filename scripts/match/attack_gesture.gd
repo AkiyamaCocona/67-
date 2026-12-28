@@ -13,11 +13,14 @@ signal attack_requested(attacker_id: String, target_id: String, target_cell: Vec
 signal attack_blocked_by_taunt(attacker_id: String, target_id: String)
 ## 松手落在被保护罩（画地为牢）包裹的单位上：不发起攻击，罩框亮一下 + 小字提示。
 signal attack_blocked_by_shield(attacker_id: String, target_id: String)
+## 松手落在可攻击的敌方安检墙格：发出墙攻击请求（与单位目标并存，不套嘲讽）。
+signal wall_attack_requested(attacker_id: String, wall_id: String, target_cell: Vector2i)
 signal attack_cancelled
 
 const HOLD_DELAY := 0.2
 const AttackRulesScript := preload("res://core/rules/attack_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 
 var _board = null
 var _state = null
@@ -79,10 +82,12 @@ func finish_aim_at(global_pos: Vector2) -> bool:
 	# 保真：从悬停格一路带到房主/客机，绝不吸附到单位中心或系统另挑的格。
 	var target_cell: Vector2i = info.get("cell", Vector2i(-1, -1))
 	var target_id := ""
+	var wall_id := ""
 	var taunt_blocked := false
 	var shield_blocked := false
 	if bool(info.get("valid", false)):
 		target_id = str(info.get("target_id", ""))
+		wall_id = str(info.get("wall_id", ""))
 	elif bool(info.get("shield_blocked", false)):
 		shield_blocked = true
 		target_id = str(info.get("target_id", ""))
@@ -90,6 +95,9 @@ func finish_aim_at(global_pos: Vector2) -> bool:
 		taunt_blocked = true
 		target_id = str(info.get("target_id", ""))
 	_stop_aim()
+	if attacker_id != "" and wall_id != "" and target_id == "":
+		wall_attack_requested.emit(attacker_id, wall_id, target_cell)
+		return true
 	if attacker_id != "" and target_id != "":
 		if shield_blocked:
 			attack_blocked_by_shield.emit(attacker_id, target_id)
@@ -186,7 +194,7 @@ func _target_info(global_pos: Vector2) -> Dictionary:
 		return {}
 	var target_id: String = _state.board.unit_at(cell)
 	if target_id == "":
-		return {}
+		return _wall_target_info(cell)
 	var attacker = _state.find_unit(_candidate_id)
 	var target = _state.find_unit(target_id)
 	var shield_blocked := target != null and ProtectionShieldRulesScript.blocks_targeting(target)
@@ -203,6 +211,31 @@ func _target_info(global_pos: Vector2) -> Dictionary:
 		"valid": valid,
 		"shield_blocked": shield_blocked,
 		"taunt_blocked": taunt_blocked,
+		"center": _board.cell_global_center(cell),
+		"rect": _board.cell_global_rect(cell),
+	}
+
+
+## 安检墙目标：只有当前方可普攻者的射程内敌方墙格有效（不套嘲讽；墙不是单位）。
+## 返回与单位目标同构的 info（wall_id 非空、target_id 为空），复用同一准星/细红框。
+func _wall_target_info(cell: Vector2i) -> Dictionary:
+	if _state.board == null or not _state.board.has_wall(cell):
+		return {}
+	var attacker = _state.find_unit(_candidate_id)
+	if attacker == null:
+		return {}
+	var wall_targets: Dictionary = AnjianWallRulesScript.attackable_wall_targets(
+		_state, attacker, _treasures
+	)
+	if not wall_targets.has(cell):
+		return {}
+	return {
+		"cell": cell,
+		"target_id": "",
+		"wall_id": str(wall_targets[cell]),
+		"valid": true,
+		"shield_blocked": false,
+		"taunt_blocked": false,
 		"center": _board.cell_global_center(cell),
 		"rect": _board.cell_global_rect(cell),
 	}

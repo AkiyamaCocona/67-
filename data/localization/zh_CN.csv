@@ -96,3 +96,10 @@ piece.bao_an.name,保安,
 piece.bao_an.desc,墨庭的看门人。皮糙肉厚、手短脚慢，谁打他一下，他就还谁一下。,
 keyword.counterattack.name,反击,
 keyword.counterattack.desc,受到伤害后，如果有伤害来源，则会攻击一次伤害来源（该攻击将不再触发「反击」）。,
+ability.bao_an_anjian.name,安检,Inspection
+ability.bao_an_anjian.desc,消耗 1 金与本回合行动：以自身格为中心 4C（切比雪夫）内选择一个完全空格，在该格及左右相邻空格生成一面安检墙（1×3 / 1×2 / 1×1）：每格 30 点生命，整面墙共用一个血池。阻挡对手移动；己方棋子可以穿过但不能停留。只能被敌方普通攻击伤害（技能不能选墙，己方无法攻击）；自己的墙未被摧毁前不能再放。,Spend 1 gold and your action: choose an empty cell within 4C (Chebyshev) of this piece; raise a security wall on that cell plus adjacent horizontal cells (1x3 / 1x2 / 1x1): 30 HP per cell, one shared HP pool per wall. Blocks enemy movement; allies may pass through but cannot stop on it. Only enemy basic attacks can damage it (skills cannot target it and allies cannot attack it). Cannot cast again while your own wall stands.
+wall.anjian.name,安检墙,Security Wall
+wall.anjian.desc,只能被敌方普通攻击伤害；技能不能选墙，己方无法攻击。阻挡对手移动；己方棋子可以穿过但不能停留。整面墙共用一个血池。,Only enemy basic attacks can damage this wall; skills cannot target it and allies cannot attack it. Blocks enemy movement; allies may pass through but cannot stop on it. One shared HP pool.
+wall.anjian.prompt,请选择一个空格,Choose an empty cell
+ability.bao_an_anjian.desc_star3,消耗 1 金与本回合行动：以自身格为中心 4C（切比雪夫）内选择一个完全空格，从该格向左右连续延伸生成一面安检墙（最多 1×5，每侧遇占用或出界即停）：每格 60 点生命，整面墙共用一个血池。阻挡对手移动；己方棋子可以穿过但不能停留。只能被敌方普通攻击伤害（技能不能选墙，己方无法攻击）；自己的墙未被摧毁前不能再放。,Spend 1 gold and your action: choose an empty cell within 4C (Chebyshev) of this piece; raise a security wall extending continuously left and right from that cell (up to 1x5, stopping on the first occupied or out-of-bounds cell on each side): 60 HP per cell, one shared HP pool per wall. Blocks enemy movement; allies may pass through but cannot stop on it. Only enemy basic attacks can damage it (skills cannot target it and allies cannot attack it). Cannot cast again while your own wall stands.
+wall.anjian.per_cell,每格 %d 点生命,HP per cell: %d

@@ -359,7 +359,7 @@ static func build(
 		var cost := maxi(0, int(piece.get("cost", 0)))
 		meta = "%s · %d 金" % [faction, cost] if faction != "" else "%d 金" % cost
 
-	var skill := TEXT.skill_summary(config, piece)
+	var skill := TEXT.skill_summary(config, piece, star)
 	return {
 		"name": TEXT.localized_name(piece, fallback_id),
 		"meta": meta,

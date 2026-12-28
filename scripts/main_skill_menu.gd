@@ -11,8 +11,10 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
+const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 
 var _m = null
 
@@ -157,6 +159,7 @@ func open_menu(actor: Dictionary) -> bool:
 	_m._cancel_attack_gesture()
 	_m._cancel_cloud_targeting()
 	_m._hide_piece_info()
+	_m._hide_wall_info(true)
 	if is_instance_valid(_m._drag_layer) and _m._drag_layer.dragging:
 		_m._drag_layer.cancel()
 	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
@@ -459,6 +462,22 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 					_m._show_toast("本 回 合 已 用 过 主 动 技 能")
 				else:
 					_m._show_toast(_immobilize_error_text(immobilize_code))
+				return
+			_m._begin_skill_targeting(
+				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
+			)
+		"wall":
+			# 安检（2★/3★ 保安）：先做核心同口径预检；可放则进入空格选点（聚焦层 + 1×3/1×2/1×1 预览）。
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var ability: Dictionary = config.get_ability(str(entry.get("id", ""))) \
+				if config != null else {}
+			var state = _m._current_match_state()
+			var wall_code: String = AnjianWallRulesScript.can_cast_any(state, unit, ability)
+			if wall_code != "":
+				if wall_code == AnjianWallRulesScript.ERR_CANNOT_ACT and _quota_skill_spent(unit):
+					_m._show_toast("本 回 合 已 用 过 主 动 技 能")
+				else:
+					_m._show_toast(WALL_HELPER.error_text(wall_code))
 				return
 			_m._begin_skill_targeting(
 				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press

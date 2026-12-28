@@ -19,6 +19,7 @@ const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 ## 身外化身规则由 coder-core 并行提供；用路径动态加载，缺失时静默跳过，避免影响其它强化分派。
 ## 约定接口（跨路共享契约，见 decisions/0042 §10.2）：
 ##   ShenwaiRules.is_shenwai_ability(ability) -> bool
@@ -135,8 +136,12 @@ func attack_unit(
 	return result
 
 
-## 英雄主动技能：校验技能确实属于该英雄，再由核心执行。
-func use_ability(caster_id: String, ability_id: String, target_id: String) -> Dictionary:
+## 主动技能：英雄走既有英雄技能路径（忽略 target_cell）；
+## 普通棋子按当前 abilities + active + wall_placement 效果分发（安检，target_cell 必填）。
+func use_ability(
+	caster_id: String, ability_id: String, target_id: String,
+	target_cell := Vector2i(-1, -1)
+) -> Dictionary:
 	var state = _d.state
 	if state == null:
 		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_MATCH, "events": []}
@@ -151,6 +156,20 @@ func use_ability(caster_id: String, ability_id: String, target_id: String) -> Di
 	var config = _d.get_node_or_null("/root/ConfigDB")
 	if config == null:
 		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
+	if bool(caster.is_hero):
+		return _use_hero_ability(state, caster, ability_id, target_id, config)
+
+	var piece_ability: Dictionary = config.get_ability(ability_id)
+	if piece_ability.is_empty() or not caster.abilities.has(ability_id) \
+		or str(piece_ability.get("type", "")) != "active":
+		return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_ABILITY)
+	if AnjianWallRulesScript.is_anjian_ability(piece_ability):
+		return AnjianWallRulesScript.apply(state, caster_id, piece_ability, target_cell)
+	return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_EFFECT)
+
+
+## 英雄主动技能：校验技能确实属于该英雄，再由核心执行。
+func _use_hero_ability(state, caster, ability_id: String, target_id: String, config) -> Dictionary:
 	var hero_data: Dictionary = config.get_hero(str(caster.def_id))
 	if not _hero_has_skill(hero_data, ability_id):
 		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
@@ -159,13 +178,14 @@ func use_ability(caster_id: String, ability_id: String, target_id: String) -> Di
 		return {"ok": false, "error_code": AbilityRulesScript.ERR_NO_ABILITY, "events": []}
 
 	var result: Dictionary = AbilityRulesScript.apply_ability(
-		state, caster_id, target_id, ability, _d.treasures, _d.abilities, _d.effect_rng
+		state, str(caster.battle_unit_id), target_id, ability,
+		_d.treasures, _d.abilities, _d.effect_rng
 	)
 	if not bool(result.get("ok", false)):
 		return result
 
 	_d.unit_skill_used.emit(
-		caster_id,
+		str(caster.battle_unit_id),
 		ability_id,
 		target_id,
 		int(result.get("damage", 0)),
@@ -179,6 +199,22 @@ func use_ability(caster_id: String, ability_id: String, target_id: String) -> Di
 		if str(event.get("type", "")) == "match_end":
 			_d.match_ended.emit(str(event.get("winner", "")))
 	return result
+
+
+## 普通攻击安检墙：只改墙层/写 wall_events，不写 attack_events、不调 check_match_end。
+func attack_wall(
+	attacker_id: String, wall_id: String, target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	var state = _d.state
+	if state == null:
+		return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_MATCH)
+	if state.is_pending_merge():
+		return AnjianWallRulesScript.fail(MergeRulesScript.ERR_PENDING_MERGE)
+	if state.is_pending_chest():
+		return AnjianWallRulesScript.fail(ChestRulesScript.ERR_PENDING_CHEST)
+	return AnjianWallRulesScript.attack_wall(
+		state, attacker_id, wall_id, target_cell, _d.treasures
+	)
 
 
 ## 猴哥筋斗云：校验单位确实拥有 cloud_move 技能，再由 CloudRules 执行。

@@ -24,6 +24,7 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 
 const MERGE_COUNT := 3
 const MAX_STAR := 3
@@ -73,6 +74,7 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 		keywords = KeywordRulesScript.apply_star_keyword_values(keywords, piece, next_star)
 		var treasure_id := _merge_treasure(selected)
 		var sources: Array = []
+		var old_wall_ids: Array = AnjianWallRulesScript.merge_source_unit_ids(player, selected)
 		for copy in selected:
 			sources.append({"kind": str(copy.get("kind", "")),
 				"cell": copy.get("cell", Vector2i(-1, -1)), "index": int(copy.get("index", -1)),
@@ -80,7 +82,7 @@ static func try_merge(state, side: String, piece_id: String, star: int, pieces: 
 			_remove_copy(state, player, copy)
 		var placement := _place_merged(
 			state, side, player, piece_id, next_star, bonuses, enhancements, stealth, keywords,
-			treasure_id
+			treasure_id, old_wall_ids
 		)
 		placement.merge({
 			"side": side, "from_star": current_star, "to_star": next_star,
@@ -142,7 +144,8 @@ static func place_pending(
 		return _fail(ERR_OCCUPIED)
 
 	var player = state.get_player(side)
-	var unit_id := _next_unit_id(player, piece_id)
+	var unit_id := str(pending.get("unit_id", ""))
+	if unit_id == "": unit_id = _next_unit_id(player, piece_id)
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
 		enhancements, stealth, abilities, keywords, treasure_id
@@ -264,14 +267,14 @@ static func _place_merged(
 	enhancements: Array = [],
 	stealth := 0,
 	keywords: Dictionary = {},
-	treasure_id := ""
+	treasure_id := "", old_wall_ids: Array = []
 ) -> Dictionary:
 	player.ensure_bench()
 	var bench_index: int = player.first_empty_bench_for_merge()
 	if bench_index >= 0:
-		if player.set_bench_piece(
-			bench_index, piece_id, star, bonuses, enhancements, stealth, keywords, treasure_id
-		):
+		if player.set_bench_piece(bench_index, piece_id, star, bonuses, enhancements, stealth,
+				keywords, treasure_id, AnjianWallRulesScript.reserve_merge_unit_id(
+					state, player, old_wall_ids, piece_id)):
 			return {"ok": true, "error_code": "", "kind": "bench", "piece_id": piece_id,
 				"star": star, "index": bench_index, "enhancements": enhancements.duplicate(),
 				"stealth": int(stealth), "keywords": keywords.duplicate(true),
@@ -283,9 +286,11 @@ static func _place_merged(
 		return {"ok": true, "error_code": "", "kind": "recycled", "piece_id": piece_id,
 			"star": star, "returned": returned}
 
+	var pending_unit_id := AnjianWallRulesScript.reserve_merge_unit_id(state, player, old_wall_ids, piece_id)
 	state.pending_merge = {"side": side, "piece_id": piece_id, "star": star,
 		"bonuses": bonuses.duplicate(true), "enhancements": enhancements.duplicate(),
 		"stealth": int(stealth)}
+	if pending_unit_id != "": state.pending_merge["unit_id"] = pending_unit_id
 	if not keywords.is_empty():
 		state.pending_merge["keywords"] = keywords.duplicate(true)
 	if str(treasure_id) != "":

@@ -75,6 +75,18 @@ func build_piece_info() -> void:
 		_m._shop.slot_unhovered.connect(_m._piece_info_wiring.on_shop_slot_unhovered)
 
 
+## 安检墙悬停介绍栏：悬停棋盘墙任意一格时显示的被动提示层（不拦点击）。
+## 只读公开墙状态与翻译文本；联机不需要新命令或快照字段。
+func build_wall_info() -> void:
+	_m._wall_info_tip = _m.WALL_INFO_TIP_SCRIPT.new()
+	_m._wall_info_tip.name = "WallInfo"
+	_m.add_child(_m._wall_info_tip)
+	_m._wall_info_tip.setup(_m._kai_font)
+	if is_instance_valid(_m._board):
+		_m._board.wall_hovered.connect(_m._wall_info_wiring.on_wall_hovered)
+		_m._board.wall_hover_ended.connect(_m._wall_info_wiring.on_wall_hover_ended)
+
+
 ## 金币牌：商店右下 / 备战席右上，显示本地玩家的当前金币与本回合上限。
 func build_gold_purse() -> void:
 	_m._gold_purse = _m.GOLD_PURSE_SCRIPT.new()

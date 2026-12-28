@@ -1,7 +1,7 @@
 extends TestCase
 
 ## 卵神抛硬币令牌形变单测（纯表现，不加载主场景）：
-## - 时间轴：0 与 0.94→1.0 无形变（完全复原）、0.62 峰值、0.72–0.94 cubic InOut 收势；
+## - 时间轴（D6 M2-甲）：0–0.62 恒 0、0.62–0.72 ease-out 到峰值 1.0、0.72–0.94 cubic InOut 回 0（完全复原）；
 ## - 按 num/den 判 grow/shrink（1:1 / 非法不形变），不按正/反分色；
 ## - 按 motif 分发（egg_stone 才形变，禁止按棋子 id 硬编码；复制体同 motif 自动适用）；
 ## - PieceView set/clear/clear_morph 不动 Control.scale/position，不进入枚举的语义边框；
@@ -50,19 +50,29 @@ func _piece(motif := "egg_stone", piece_id := "luan_shen") -> Dictionary:
 	}
 
 
-func test_timeline_zero_and_restored_have_no_morph_and_peak_at_0_62() -> void:
+func test_timeline_zero_and_restored_have_no_morph_and_peak_at_0_72() -> void:
 	assert_almost_eq(FX.morph_t_at(0.0), 0.0, 0.0001, "start: no morph")
-	assert_true(FX.morph_t_at(0.35) > 0.25 and FX.morph_t_at(0.35) < 0.31, "P0 morph_t eased to 0.30")
-	assert_almost_eq(FX.morph_t_at(0.62), 1.0, 0.001, "peak morph_t = 1.0 at 0.62")
-	assert_almost_eq(FX.morph_t_at(0.67), 1.0, 0.001, "peak holds through P2")
+	assert_almost_eq(FX.morph_t_at(0.35), 0.0, 0.0001, "P0 no morph (M2-甲: morph delayed)")
+	assert_almost_eq(FX.morph_t_at(0.62), 0.0, 0.0001, "landing: morph starts at 0.62")
+	assert_almost_eq(FX.morph_t_at(0.67), 0.75, 0.001, "0.62–0.72 ease-out midpoint = 0.75")
+	assert_almost_eq(FX.morph_t_at(0.70), 0.96, 0.03, "ramp approaching peak")
+	assert_almost_eq(FX.morph_t_at(0.72), 1.0, 0.001, "peak morph_t = 1.0 at 0.72")
+	assert_almost_eq(FX.morph_t_at(0.83), 0.5, 0.02, "P3 cubic InOut midpoint ~0.5")
 	assert_almost_eq(FX.morph_t_at(0.94), 0.0, 0.0001, "0.94 fully restored")
 	assert_almost_eq(FX.morph_t_at(1.0), 0.0, 0.0001, "1.00 no morph left")
-	assert_almost_eq(FX.morph_t_at(0.83), 0.5, 0.02, "P3 cubic InOut midpoint ~0.5")
-	# P0 单调递增（ease-out 起步）；P1 单调到 1.0。
+	# 0–0.62 恒 0；0.62–0.72 单调递增；0.72–0.94 单调递减。
+	for i in range(0, 63):
+		assert_almost_eq(
+			FX.morph_t_at(float(i) * 0.01), 0.0, 0.0001, "no morph before landing"
+		)
 	var prev := 0.0
-	for i in range(1, 36):
+	for i in range(62, 73):
 		var value := FX.morph_t_at(float(i) * 0.01)
-		assert_true(value >= prev - 0.0001, "P0/P1 monotonic")
+		assert_true(value >= prev - 0.0001, "ramp monotonic non-decreasing")
+		prev = value
+	for i in range(73, 95):
+		var value := FX.morph_t_at(float(i) * 0.01)
+		assert_true(value <= prev + 0.0001, "restore monotonic non-increasing")
 		prev = value
 
 
@@ -71,6 +81,17 @@ func test_fade_alpha_between_0_88_and_1_00() -> void:
 	assert_almost_eq(FX.fade_alpha(0.88), 1.0, 0.0001, "no fade before 0.88")
 	assert_almost_eq(FX.fade_alpha(0.94), 0.5, 0.001, "mid fade")
 	assert_almost_eq(FX.fade_alpha(1.0), 0.0, 0.0001, "fully faded at 1.00")
+	assert_almost_eq(FX.fade_alpha(1.1), 0.0, 0.0001, "stays 0 after 1.00 (result label decoupled)")
+	assert_almost_eq(FX.result_alpha(0.0), 0.0, 0.0001)
+	assert_almost_eq(FX.result_alpha(0.20), 0.0, 0.0001, "no result text before landing (D5)")
+	assert_almost_eq(FX.result_alpha(0.61), 0.0, 0.0001, "still hidden at 0.61")
+	assert_almost_eq(FX.result_alpha(0.62), 0.0, 0.0001, "fade-in starts at 0.62")
+	assert_almost_eq(FX.result_alpha(0.64), 0.5, 0.001, "fade-in midpoint 0.62–0.66")
+	assert_almost_eq(FX.result_alpha(0.66), 1.0, 0.0001, "full at 0.66")
+	assert_almost_eq(FX.result_alpha(0.80), 1.0, 0.0001)
+	assert_almost_eq(FX.result_alpha(1.06), 1.0, 0.0001, "still full at 1.06")
+	assert_almost_eq(FX.result_alpha(1.105), 0.5, 0.005, "fade-out midpoint 1.06–1.15")
+	assert_almost_eq(FX.result_alpha(1.15), 0.0, 0.0001, "faded out at 1.15")
 
 
 func test_result_text_layout_is_centered_on_coin_center() -> void:
@@ -127,7 +148,11 @@ func test_morph_constants_match_design_lock() -> void:
 	assert_almost_eq(Morph.SHRINK_HIGHLIGHT_TO, 0.15, 0.0001)
 	assert_almost_eq(Morph.SHRINK_FOG_MAX_ALPHA, 0.22, 0.0001, "fog α≤0.22")
 	assert_almost_eq(Morph.SHRINK_ROCK_LINE_GROW, 0.02, 0.0001, "stone lines +0.02r")
-	assert_almost_eq(FX.DURATION, 1.0, 0.0001)
+	assert_almost_eq(FX.DURATION, 1.15, 0.0001, "tail extended to 1.15 for 0.40s result hold")
+	assert_almost_eq(FX.FADE_END, 1.0, 0.0001, "coin/FX fade still ends at 1.00")
+	assert_almost_eq(FX.RESULT_FADE_IN_START, 0.62, 0.0001, "D5: result fade-in starts at landing 0.62")
+	assert_almost_eq(FX.RESULT_FADE_IN_END, 0.66, 0.0001, "result full at 0.66")
+	assert_almost_eq(FX.RESULT_HOLD_END, 1.06, 0.0001, "result label holds full to 1.06")
 	assert_almost_eq(FX.TOSS_END, 0.35, 0.0001)
 	assert_almost_eq(FX.LAND_END, 0.62, 0.0001)
 	assert_almost_eq(FX.PEAK_END, 0.72, 0.0001)
@@ -261,20 +286,25 @@ func test_fx_drives_morph_timeline_and_clears_on_restore_and_cancel() -> void:
 		"morph_unit_id": "u1", "morph_kind": "grow", "num": 3, "den": 1,
 	})
 	fx._process(0.62)
-	assert_eq(view.kind, "grow", "FX drives grow morph at peak")
-	assert_almost_eq(view.t, 1.0, 0.001, "peak morph_t 1.0 at 0.62")
-	fx._process(0.32)
+	assert_eq(view.kind, "", "no morph before landing (M2-甲: morph delayed to 0.62+)")
+	fx._process(0.10)
+	assert_eq(view.kind, "grow", "FX drives grow morph at peak 0.72")
+	assert_almost_eq(view.t, 1.0, 0.001, "peak morph_t 1.0 at 0.72")
+	var calls_at_peak := view.clear_calls
+	fx._process(0.22)
 	assert_almost_eq(view.t, 0.0, 0.0001, "0.94 clears morph via t=0")
-	assert_true(view.clear_calls >= 1, "0.94 explicitly clears morph")
+	assert_true(view.clear_calls > calls_at_peak, "0.94 explicitly clears morph")
 	fx._process(0.08)
-	assert_false(fx.is_playing(), "1.00 frees FX")
+	assert_true(fx.is_playing(), "still alive at 1.02 (result label held full, coin faded)")
+	fx._process(0.13)
+	assert_false(fx.is_playing(), "1.15 frees FX")
 	# cancel_play（重赛 / 返回大厅）静默还原形变。
 	view.clear_calls = 0
 	fx.play(board, Vector2(200, 200), 64.0, "tails", "÷3", Vector2(140, 200), {
 		"morph_unit_id": "u1", "morph_kind": "shrink", "num": 1, "den": 3,
 	})
-	fx._process(0.3)
-	assert_eq(view.kind, "shrink")
+	fx._process(0.72)
+	assert_eq(view.kind, "shrink", "M2-甲: shrink morph shows at peak 0.72")
 	fx.cancel_play()
 	assert_false(view.kind != "", "cancel_play restores original emblem")
 	assert_true(view.clear_calls >= 1)

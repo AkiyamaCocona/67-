@@ -18,6 +18,9 @@ signal shield_immune_pulse(unit_id: String)
 signal immobilize_state_ended(unit_id: String, cell: Vector2i)
 ## 法天象地单位在释放当回合（已耗行动）被左键尝试移动：只弹「本回合已行动」toast，不改规则。
 signal fatian_press_blocked(unit_id: String)
+## 悬停棋盘安检墙格（墙格无单位）：只驱动墙介绍栏等被动提示层，不拦点击。
+signal wall_hovered(wall_id: String, cell: Vector2i)
+signal wall_hover_ended(wall_id: String, cell: Vector2i)
 
 const BoardStyle := preload("res://scripts/board/board_style.gd")
 const BoardCoordinates := preload("res://scripts/board/board_coordinates.gd")
@@ -39,6 +42,8 @@ const ART_SCRIPT := preload("res://scripts/board/board_art.gd")
 const BOARD_ORIENTATION := preload("res://scripts/board/board_orientation.gd")
 const BoardCombatFx := preload("res://scripts/board/board_combat_fx.gd")
 const GROUND_TREASURES_SCRIPT := preload("res://scripts/board/board_ground_treasures.gd")
+const WALL_LAYER_SCRIPT := preload("res://scripts/board/wall_layer.gd")
+const WALL_ART := preload("res://scripts/art/wall_art.gd")
 const FATIAN_HIGHLIGHT_SCRIPT := preload("res://scripts/board/fatian_highlight_view.gd")
 const FatianArtScript := preload("res://scripts/art/fatian_art.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
@@ -122,6 +127,12 @@ var _coord_layer: Control
 var _ground_fx_layer: Control
 ## 地面宝器层：定海神针亡语立绘（z 875），在贴地特效之上、棋子之下。
 var _ground_treasure_layer: Control
+## 安检墙层：程序绘制水墨长方墙（z 878 = WallArt.Z_LAYER），高于地面宝器、低于法天象地/棋子。
+var _wall_layer: Control
+## 安检墙视图层管理（新建/更新/移除/布局）。
+var _wall_views = null
+## 墙格查询：由 main 注入 state.board.wall_at（客机/本地均公开状态）；未注入时回退视图表。
+var _wall_resolver: Callable = Callable()
 ## 法天象地层：整块法相令牌（z 879）+ 绿格/攻击高亮；当前形态单位 id（空串表示无）。
 var _fatian_layer: Control
 var _fatian_highlight: Control
@@ -227,6 +238,13 @@ func _ready() -> void:
 	_ground_treasure_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_ground_treasure_layer)
 
+	_wall_layer = Control.new()
+	_wall_layer.name = "Walls"
+	_wall_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wall_layer.z_index = WALL_ART.Z_LAYER
+	_wall_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_wall_layer)
+
 	# 法天象地层：整块法相令牌（z 879，低于棋子 880、高于地面物 875）与其绿格/攻击高亮。
 	_fatian_layer = Control.new()
 	_fatian_layer.name = "FatianLayer"
@@ -262,6 +280,8 @@ func _ready() -> void:
 	_interaction.setup(self)
 	_ground_treasures = GROUND_TREASURES_SCRIPT.new()
 	_ground_treasures.setup(self)
+	_wall_views = WALL_LAYER_SCRIPT.new()
+	_wall_views.setup(self)
 
 	_board_layout.build_tiles()
 	_units.build_heroes()
@@ -306,10 +326,12 @@ func is_locked() -> bool:
 	return _locked
 
 
-## 设置当前视角的己方：视角另一侧的单位统一用红色边框区分。
+## 设置当前视角的己方：视角另一侧的单位与安检墙统一用红色边框区分。
 ## 只影响显示，不改坐标、归属或规则状态。
 func set_view_side(side: String) -> void:
 	_units.set_view_side(side)
+	if _wall_views != null:
+		_wall_views.set_view_side(side)
 
 
 ## 高亮当前回合可行动的单位；传空数组则全部取消。
@@ -841,6 +863,58 @@ func ground_treasure_view(cell: Vector2i):
 	return _ground_treasures.view_at(cell)
 
 
+# ---------------------------------------------------------------------------
+# 安检墙视图层（实现见 wall_layer.gd / wall_view.gd；只做显示与悬停识别）
+# ---------------------------------------------------------------------------
+
+## 墙格查询：注入 state.board.wall_at（公开状态）；未注入时按已有墙视图回退。
+func set_wall_resolver(resolver: Callable) -> void:
+	_wall_resolver = resolver
+
+
+func wall_id_for_cell(cell: Vector2i) -> String:
+	if _wall_resolver.is_valid():
+		return str(_wall_resolver.call(cell))
+	if _wall_views != null:
+		var view = _wall_views.view_at(cell)
+		if is_instance_valid(view):
+			return str(view.wall_id)
+	return ""
+
+
+func wall_manager():
+	return _wall_views
+
+
+func wall_view(wall_id: String):
+	if _wall_views == null:
+		return null
+	return _wall_views.view(wall_id)
+
+
+func wall_view_at(cell: Vector2i):
+	if _wall_views == null:
+		return null
+	return _wall_views.view_at(cell)
+
+
+func wall_view_count() -> int:
+	return _wall_views.view_count() if _wall_views != null else 0
+
+
+## 以状态墙条目对账墙视图（skip_hp_ids/keep_ids 供事件回放保留命中帧血量与销毁动画）。
+func sync_walls(
+	entries: Array, skip_hp_ids: Dictionary = {}, keep_ids: Dictionary = {}
+) -> void:
+	if _wall_views != null:
+		_wall_views.sync_entries(entries, skip_hp_ids, keep_ids)
+
+
+func clear_wall_views() -> void:
+	if _wall_views != null:
+		_wall_views.clear()
+
+
 ## 重赛时清空增益检测缓存，避免复用的单位 id 误飘字。
 func clear_stat_gain_cache() -> void:
 	_units.clear_stat_gain_cache()
@@ -920,6 +994,9 @@ func _layout() -> void:
 		style == Style.FRAMED or style == Style.DUNHUANG \
 			or style == Style.SPLASH or style == Style.SPLASH_CLEAN
 	)
+	# 翻转/缩放/换样式后按逻辑格重算墙块位置；只换位置/尺寸，不旋转墙图与数字。
+	if _wall_views != null:
+		_wall_views.layout_views()
 
 
 ## 移动选择中，点击棋盘以外的空白区域也取消选择。

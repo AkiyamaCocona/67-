@@ -1,0 +1,29 @@
+{
+  "id": "bao_an_anjian",
+  "schema_version": 3,
+  "name_key": "ability.bao_an_anjian.name",
+  "description_key": "ability.bao_an_anjian.desc",
+  "description_key_by_star": { "3": "ability.bao_an_anjian.desc_star3" },
+  "type": "active",
+  "gold_cost": 1,
+  "action_cost": "action",
+  "target": {
+    "selector": "empty_cell",
+    "pattern": "chebyshev",
+    "range": 4,
+    "exclude_self": true
+  },
+  "effects": [
+    {
+      "type": "wall_placement",
+      "wall_cells": 3,
+      "hp_per_cell": 30,
+      "wall_cells_by_star": { "2": 3, "3": 5 },
+      "hp_per_cell_by_star": { "2": 30, "3": 60 },
+      "max_active_per_caster": 1,
+      "blocks_enemy_movement": true,
+      "ally_pass_through": true
+    }
+  ],
+  "visual": { "skill": "anjian" }
+}

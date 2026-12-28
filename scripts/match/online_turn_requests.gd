@@ -256,22 +256,53 @@ func request_attack_unit(
 	return _send_with(_f.COMMAND_ATTACK_UNIT, payload)
 
 
-## 英雄主动技能：房主直接执行并广播；客机只发 use_ability 命令。
-func request_use_ability(caster_id: String, ability_id: String, target_id: String) -> bool:
-	if caster_id == "" or ability_id == "" or target_id == "":
+## 普通攻击安检墙：房主直接执行并广播；客机只发 attack_wall 命令。
+## target_cell = 玩家点的墙格；哨兵回退墙中间格（由房主 core 解析），载荷统一编码 {col,row}。
+func request_attack_wall(
+	attacker_id: String, wall_id: String, target_cell := Vector2i(-1, -1)
+) -> bool:
+	if attacker_id == "" or wall_id == "":
+		return false
+	if not _f._can_request(ActionGateRulesScript.CMD_ATTACK_WALL):
+		return false
+	if _f._host:
+		var result: Dictionary = _f.director.attack_wall(attacker_id, wall_id, target_cell)
+		if not bool(result.get("ok", false)):
+			return false
+		return _after_host_action()
+	return _send_with(_f.COMMAND_ATTACK_WALL, {
+		"attacker": attacker_id,
+		"wall": wall_id,
+		"target_cell": {"col": int(target_cell.x), "row": int(target_cell.y)},
+	})
+
+
+## 主动技能（英雄技能 / 普通棋子主动技能如「安检」）：房主直接执行并广播；
+## 客机只发 use_ability 命令。target_id 允许为空串（安检等选格技能）；
+## target_cell 非哨兵时随载荷带 {"col","row"}（缺省不带，兼容旧客户端 / 英雄技能）。
+func request_use_ability(
+	caster_id: String, ability_id: String, target_id: String,
+	target_cell := Vector2i(-1, -1)
+) -> bool:
+	if caster_id == "" or ability_id == "":
 		return false
 	if not _f._can_request(ActionGateRulesScript.CMD_USE_ABILITY):
 		return false
 	if _f._host:
-		var result: Dictionary = _f.director.use_ability(caster_id, ability_id, target_id)
+		var result: Dictionary = _f.director.use_ability(
+			caster_id, ability_id, target_id, target_cell
+		)
 		if not bool(result.get("ok", false)):
 			return false
 		return _after_host_action()
-	return _send_with(_f.COMMAND_USE_ABILITY, {
+	var payload := {
 		"caster": caster_id,
 		"ability": ability_id,
-		"target": target_id,
-	})
+		"target": String(target_id),
+	}
+	if target_cell != Vector2i(-1, -1):
+		payload["target_cell"] = {"col": int(target_cell.x), "row": int(target_cell.y)}
+	return _send_with(_f.COMMAND_USE_ABILITY, payload)
 
 
 ## 猴哥筋斗云：房主直接执行并广播；客机只发 use_cloud 命令。

@@ -101,7 +101,7 @@ func _freeze_morph_capture(main, board, cell: Vector2i, kind: String, result: St
 		{"morph_unit_id": LUAN_ID, "morph_kind": kind, "num": num, "den": den}
 	)
 	fx.set_process(false)
-	fx._t = 0.62
+	fx._t = 0.72
 	fx._apply_morph()
 	fx.modulate.a = 1.0
 	fx.queue_redraw()

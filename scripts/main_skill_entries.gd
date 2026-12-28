@@ -16,9 +16,11 @@ const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const HaomaoDataScript := preload("res://core/rules/haomao_rules_data.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 const COIN_FLIP_HELPER := preload("res://scripts/ui/coin_flip_skill_helper.gd")
+const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
 
@@ -131,6 +133,24 @@ func piece_skill_entries(unit) -> Array:
 		# 卵神两被动（以石击卵？/ 以卵击石？）：不可点击的被动行，不因召唤失调/冻结消失。
 		if COIN_FLIP_HELPER.is_coin_flip_passive(ability):
 			entries.append(coin_flip_passive_entry(ability, str(ability_id)))
+			continue
+		# 安检（保安 2★/3★ 主动技能；数据驱动：含 wall_placement 效果；1★ 技能列表没有此能力）。
+		# 绝不显示「未接入」；可用性由核心 can_cast_any 权威校验（含墙未毁/无空位/金币/行动）。
+		if AnjianWallRulesScript.is_anjian_ability(ability):
+			var wall_code: String = AnjianWallRulesScript.can_cast_any(state, unit, ability)
+			var wall_detail: String = WALL_HELPER.detail(wall_code)
+			if wall_code == AnjianWallRulesScript.ERR_CANNOT_ACT and action_skill_quota_spent(unit):
+				wall_detail = QUOTA_SPENT_DETAIL
+			entries.append({
+				"id": str(ability_id),
+				"name": _m._piece_display_name(ability, str(ability_id)),
+				"cost": maxi(0, int(ability.get("gold_cost", 0))),
+				"desc": WALL_HELPER.description(ability, int(unit.star)),
+				"detail": wall_detail,
+				"subtext": "",
+				"kind": WALL_HELPER.KIND,
+				"available": wall_code == "",
+			})
 			continue
 		if not CloudRulesScript.is_cloud_ability(ability):
 			continue

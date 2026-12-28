@@ -20,8 +20,12 @@ func setup(main) -> void:
 
 func sync_all() -> void:
 	# 左键按 footprint 命中（法天象地九宫任一格）：注入 cell -> 公开单位解析器。
+	# 安检墙格（无单位）：注入公开墙解析器驱动悬停介绍栏。
 	if is_instance_valid(_m._board):
 		_m._board.set_unit_resolver(Callable(self, "unit_at_cell"))
+		# 墙解析器为新增可选注入；旧测试假棋盘未实现时安全跳过。
+		if _m._board.has_method("set_wall_resolver"):
+			_m._board.set_wall_resolver(Callable(self, "wall_at_cell"))
 	if is_instance_valid(_m._warehouse):
 		_m._warehouse.set_interactive(_m._can_place_now())
 	# 救命毫毛：公开 haomao_events 到达即入队回放救回动画（本地/房主/客机同一路径）。
@@ -44,6 +48,11 @@ func sync_all() -> void:
 	# 原攻击/反击之前（待确认机制 §24 待用户拍板；房主客机同序，无不同步）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_counterattack(current_match_state())
+	# 安检墙：公开 walls / wall_events 全量累积按已消费条数切片回放（本地/房主/客机同一路径；
+	# 生成/受击/摧毁与输入锁由 wall_presentation 统一管理；必须早于 sync_board_units）。
+	var wall_presentation = _m.get("_wall_presentation")
+	if wall_presentation != null:
+		wall_presentation.sync(current_match_state())
 	sync_gold()
 	sync_shop_from_state()
 	sync_bench_from_state()
@@ -59,6 +68,8 @@ func sync_all() -> void:
 	_m._sync_sell_shovel()
 	_m._sync_result_view()
 	_m._refresh_piece_info()
+	if _m.has_method("_refresh_wall_info"):
+		_m._refresh_wall_info()
 	if is_instance_valid(_m._local_turn_flow):
 		_m._local_turn_flow.refresh_action_state()
 	elif is_instance_valid(_m._online_turn_flow):
@@ -76,6 +87,14 @@ func unit_at_cell(cell: Vector2i):
 	if state == null or state.board == null:
 		return null
 	return state.find_unit(str(state.board.unit_at(cell)))
+
+
+## 逻辑格上的公开墙 id（供棋盘墙格悬停识别；无墙返回空串；只读公开状态）。
+func wall_at_cell(cell: Vector2i) -> String:
+	var state = current_match_state()
+	if state == null or state.board == null:
+		return ""
+	return str(state.board.wall_at(cell))
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。

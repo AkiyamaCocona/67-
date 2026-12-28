@@ -10,6 +10,7 @@ const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const COIN_FLIP_PRESENTATION := preload("res://scripts/match/coin_flip_presentation.gd")
 const COUNTERATTACK_PRESENTATION := preload("res://scripts/match/counterattack_presentation.gd")
+const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
 const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
@@ -76,6 +77,10 @@ func reset() -> void:
 	var shenwai_visuals = _m.get("_shenwai_visuals")
 	if shenwai_visuals != null:
 		shenwai_visuals.reset()
+	# 安检墙：重赛/返回清空墙视图、销毁动画与已消费事件游标（静默，不播表现）。
+	var wall_presentation = _m.get("_wall_presentation")
+	if wall_presentation != null:
+		wall_presentation.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("set_fatian_active_id"):
 		_m._board.set_fatian_active_id("")
 	_last_shield_hint_msec = -SHIELD_HINT_COOLDOWN_MS
@@ -859,6 +864,7 @@ func setup_attack_gesture() -> void:
 	_m._attack_gesture.attack_requested.connect(on_attack_requested)
 	_m._attack_gesture.attack_blocked_by_taunt.connect(on_attack_blocked_by_taunt)
 	_m._attack_gesture.attack_blocked_by_shield.connect(on_attack_blocked_by_shield)
+	_m._attack_gesture.wall_attack_requested.connect(on_wall_attack_requested)
 
 
 func can_attack_now() -> bool:
@@ -972,6 +978,53 @@ func attack_error_text(code: String) -> String:
 			return "该 棋 子 本 回 合 已 行 动"
 		_:
 			return "无 法 攻 击"
+
+
+## 攻击手势松手在合法敌方安检墙格：按本地 / 联机命令提交（不本地执行规则/不重复播表现）。
+func on_wall_attack_requested(
+	attacker_id: String, wall_id: String, target_cell: Vector2i
+) -> void:
+	if not can_attack_now():
+		return
+	commit_wall_attack(attacker_id, wall_id, target_cell)
+
+
+## 普通攻击安检墙：本地走 LocalTurnFlow.attack_wall，联机走 OnlineTurnFlow.request_attack_wall；
+## 失败 toast「无法攻击该安检墙」并恢复同步；成功后只靠 sync_all 的公开 wall_events 切片播放表现。
+func commit_wall_attack(
+	attacker_id: String, wall_id: String, target_cell := Vector2i(-1, -1)
+) -> bool:
+	var state = null
+	if _m != null and _m.has_method("_current_match_state"):
+		state = _m._current_match_state()
+	var attacker = null
+	if typeof(state) == TYPE_OBJECT and state.has_method("find_unit"):
+		attacker = state.find_unit(attacker_id)
+	if attacker != null and SHENWAI_ART.is_clone(attacker):
+		return false
+	if _m._online:
+		if not is_instance_valid(_m._online_turn_flow):
+			return false
+		var sent: bool = _m._online_turn_flow.request_attack_wall(
+			attacker_id, wall_id, target_cell
+		)
+		if not sent:
+			_m._show_toast(WALL_HELPER.wall_attack_error_text(""))
+		_m._sync_all()
+		return sent
+	if not is_instance_valid(_m._local_turn_flow):
+		return false
+	var result: Dictionary = _m._local_turn_flow.attack_wall(
+		attacker_id, wall_id, target_cell
+	)
+	if not bool(result.get("ok", false)):
+		_m._show_toast(
+			WALL_HELPER.wall_attack_error_text(str(result.get("error_code", "")))
+		)
+		_m._sync_all()
+		return false
+	_m._sync_all()
+	return true
 
 
 func cancel_attack() -> void:

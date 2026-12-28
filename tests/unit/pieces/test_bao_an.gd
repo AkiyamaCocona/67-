@@ -14,6 +14,7 @@ const MergeRulesScript = preload("res://core/rules/merge_rules.gd")
 const DeploymentRulesScript = preload("res://core/rules/deployment_rules.gd")
 const KeywordRulesScript = preload("res://core/rules/keyword_rules.gd")
 const ConfigScript := preload("res://autoload/config_db.gd")
+const AbilityUnlockRulesScript := preload("res://core/rules/ability_unlock_rules.gd")
 
 const STAR_SCALING := {"hp": [1.0, 2.0, 4.0], "atk": [1.0, 2.0, 4.0]}
 
@@ -67,6 +68,39 @@ func test_bao_an_data_matches_spec() -> void:
 	assert_true((piece.get("traits", []) as Array).has("counterattack"), "trait counterattack")
 	var abilities: Array = piece.get("abilities", [])
 	assert_eq(abilities, ["basic_attack"], "basic_attack only")
+	var unlocks: Array = piece.get("ability_unlocks", [])
+	assert_eq(unlocks.size(), 1, "one ability_unlocks entry")
+	if unlocks.size() == 1:
+		var unlock: Dictionary = unlocks[0]
+		assert_eq(str(unlock.get("ability", "")), "bao_an_anjian", "unlock ability anjian")
+		assert_eq(int(unlock.get("min_star", 0)), 2, "unlock at 2 star")
+	assert_eq(
+		AbilityUnlockRulesScript.abilities_for_star(piece, 1),
+		["basic_attack"],
+		"1★ effective abilities unchanged"
+	)
+	assert_eq(
+		AbilityUnlockRulesScript.abilities_for_star(piece, 2),
+		["basic_attack", "bao_an_anjian"],
+		"2★ unlocks anjian"
+	)
+	assert_eq(
+		AbilityUnlockRulesScript.abilities_for_star(piece, 3),
+		["basic_attack", "bao_an_anjian"],
+		"3★ keeps anjian"
+	)
+	assert_false(
+		AbilityUnlockRulesScript.has_unlock_entry(piece, "bao_an_anjian", 1),
+		"1★ no unlock entry yet"
+	)
+	assert_true(
+		AbilityUnlockRulesScript.has_unlock_entry(piece, "bao_an_anjian", 2),
+		"2★ unlock entry active"
+	)
+	assert_false(
+		AbilityUnlockRulesScript.has_unlock_entry(piece, "basic_attack", 3),
+		"base abilities are not unlock entries"
+	)
 	assert_eq(str(piece.get("attack_pattern", "")), "any", "attack_pattern any")
 	var visual: Dictionary = piece.get("visual", {})
 	assert_eq(str(visual.get("motif", "")), "guard", "motif guard")
@@ -75,6 +109,28 @@ func test_bao_an_data_matches_spec() -> void:
 	assert_false(piece.has("keyword_values_by_star"), "no keyword_values_by_star")
 	assert_false(piece.has("stats_by_star"), "no stats_by_star")
 	assert_eq(db.keywords.get("counterattack", {}).get("id", ""), "counterattack", "keyword defined")
+	var anjian: Dictionary = db.get_ability("bao_an_anjian")
+	assert_false(anjian.is_empty(), "bao_an_anjian ability data exists")
+	assert_eq(str(anjian.get("type", "")), "active", "anjian is active ability")
+	assert_eq(int(anjian.get("gold_cost", 0)), 1, "anjian costs 1 gold")
+	assert_eq(str(anjian.get("action_cost", "")), "action", "anjian consumes action")
+	var target: Dictionary = anjian.get("target", {})
+	assert_eq(str(target.get("selector", "")), "empty_cell", "anjian targets empty cell")
+	assert_eq(str(target.get("pattern", "")), "chebyshev", "anjian uses chebyshev")
+	assert_eq(int(target.get("range", 0)), 4, "anjian range 4C")
+	var effect: Dictionary = (anjian.get("effects", []) as Array)[0]
+	assert_eq(str(effect.get("type", "")), "wall_placement", "anjian wall effect")
+	assert_eq(int(effect.get("wall_cells", 0)), 3, "wall_cells 3")
+	assert_eq(int(effect.get("hp_per_cell", 0)), 30, "hp_per_cell 30")
+	assert_eq(int(effect.get("max_active_per_caster", 0)), 1, "max active 1")
+	assert_eq(int(effect.get("wall_cells_by_star", {}).get("2", 0)), 3, "2★ wall_cells 3")
+	assert_eq(int(effect.get("wall_cells_by_star", {}).get("3", 0)), 5, "3★ wall_cells 5")
+	assert_eq(int(effect.get("hp_per_cell_by_star", {}).get("2", 0)), 30, "2★ hp_per_cell 30")
+	assert_eq(int(effect.get("hp_per_cell_by_star", {}).get("3", 0)), 60, "3★ hp_per_cell 60")
+	assert_eq(
+		str(anjian.get("description_key_by_star", {}).get("3", "")),
+		"ability.bao_an_anjian.desc_star3", "3★ description key"
+	)
 	assert_eq(db.errors.size(), 0, "no config errors")
 	db.free()
 
@@ -102,6 +158,10 @@ func test_star_scaling_12_2_to_24_4_to_48_8_rarity_stays_two() -> void:
 		assert_eq(unit.keyword_value("counterattack"), 1, "counterattack is one stack")
 		assert_true(KeywordRulesScript.has_counterattack(unit), "%d★ KeywordRules helper" % star)
 		assert_true(unit.abilities.has("basic_attack"), "basic_attack kept")
+		if star == 1:
+			assert_false(unit.abilities.has("bao_an_anjian"), "1★ unit has no anjian")
+		else:
+			assert_true(unit.abilities.has("bao_an_anjian"), "%d★ unit unlocks anjian" % star)
 	db.free()
 
 
@@ -152,6 +212,7 @@ func test_merge_preserves_counterattack_and_scales_to_three_star() -> void:
 		assert_eq(unit.atk, 4, "2★ atk 4")
 		assert_eq(unit.rarity, 2, "2★ rarity 2")
 		assert_true(KeywordRulesScript.has_counterattack(unit), "2★ has counterattack")
+		assert_true(unit.abilities.has("bao_an_anjian"), "2★ merged unit unlocks anjian")
 
 	var three_state = _state()
 	var three_player = three_state.get_player("player")
@@ -177,6 +238,7 @@ func test_merge_preserves_counterattack_and_scales_to_three_star() -> void:
 		assert_eq(three_unit.atk, 8, "3★ atk 8")
 		assert_eq(three_unit.rarity, 2, "3★ rarity 2")
 		assert_eq(three_unit.keyword_value("counterattack"), 1, "counterattack still one stack")
+		assert_true(three_unit.abilities.has("bao_an_anjian"), "3★ merged unit keeps anjian")
 	db.free()
 
 
@@ -187,7 +249,12 @@ func test_localization_rows_and_runtime_translation() -> void:
 		return
 	var text := file.get_as_text()
 	file.close()
-	for key in ["piece.bao_an.name", "piece.bao_an.desc", "keyword.counterattack.name", "keyword.counterattack.desc"]:
+	for key in [
+		"piece.bao_an.name", "piece.bao_an.desc", "keyword.counterattack.name",
+		"keyword.counterattack.desc", "ability.bao_an_anjian.name", "ability.bao_an_anjian.desc",
+		"ability.bao_an_anjian.desc_star3", "wall.anjian.name", "wall.anjian.desc",
+		"wall.anjian.prompt", "wall.anjian.per_cell",
+	]:
 		assert_true(text.contains(key + ","), "csv has %s" % key)
 	var previous_locale := str(TranslationServer.get_locale())
 	TranslationServer.set_locale("zh_CN")
@@ -196,4 +263,17 @@ func test_localization_rows_and_runtime_translation() -> void:
 		str(TranslationServer.translate("keyword.counterattack.desc")).contains("不再触发「反击」"),
 		"counterattack desc translated verbatim"
 	)
+	assert_eq(str(TranslationServer.translate("ability.bao_an_anjian.name")), "安检", "anjian name")
+	assert_eq(str(TranslationServer.translate("wall.anjian.name")), "安检墙", "wall name")
+	assert_eq(str(TranslationServer.translate("wall.anjian.prompt")), "请选择一个空格", "wall prompt")
+	var wall_desc := str(TranslationServer.translate("wall.anjian.desc"))
+	assert_true(wall_desc.contains("只能被敌方普通攻击伤害"), "wall desc sentence 1")
+	assert_true(wall_desc.contains("技能不能选墙"), "wall desc sentence 2")
+	assert_true(wall_desc.contains("己方无法攻击"), "wall desc sentence 3")
+	assert_true(wall_desc.contains("整面墙共用一个血池"), "wall desc keeps shared hp pool")
+	assert_false(wall_desc.contains("每格 30"), "wall desc no longer hardcodes 30")
+	var desc3 := str(TranslationServer.translate("ability.bao_an_anjian.desc_star3"))
+	assert_true(desc3.contains("1×5") and desc3.contains("60"), "3★ desc contains 1×5/60")
+	var per_cell := str(TranslationServer.translate("wall.anjian.per_cell"))
+	assert_true(per_cell.contains("每格") and per_cell.contains("%d"), "per_cell key contains placeholder")
 	TranslationServer.set_locale(previous_locale)

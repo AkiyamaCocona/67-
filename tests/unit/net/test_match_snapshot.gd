@@ -763,7 +763,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 30, "snapshot format 30")
+	assert_eq(int(snapshot.get("format", 0)), 31, "snapshot format 31")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -845,7 +845,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 30, "shield snapshot format 30")
+	assert_eq(int(snapshot.get("format", 0)), 31, "shield snapshot format 31")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1152,7 +1152,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 30, "santou snapshot format 30")
+	assert_eq(int(mid.get("format", 0)), 31, "santou snapshot format 31")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1470,7 +1470,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 30, "immobilize snapshot format 30")
+	assert_eq(int(snapshot.get("format", 0)), 31, "immobilize snapshot format 31")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1642,7 +1642,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 30, "haomao snapshot format 30")
+	assert_eq(int(snapshot.get("format", 0)), 31, "haomao snapshot format 31")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1786,8 +1786,8 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 30, "format 30")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 30 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 31, "format 31")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 31 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
 	assert_eq(
@@ -1797,7 +1797,7 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	)
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 30")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31")
 	var copied = mirror.find_unit("p_jg")
 	assert_true(copied != null, "unit recreated")
 	if copied != null:
@@ -1853,8 +1853,8 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 		"target_cell": Vector2i(3, 1),
 	}])
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 30, "snapshot format 30")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 30 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 31, "snapshot format 31")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 31 snapshot valid")
 	assert_eq(int(snapshot.get("attack_seq", 0)), 3, "attack seq captured")
 	var events: Array = snapshot.get("attack_events", [])
 	assert_eq(events.size(), 1, "one attack event captured")
@@ -1864,7 +1864,7 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 	assert_eq(event.get("target_cell", {}), {"col": 3, "row": 1}, "target_cell Vector2i -> {col,row}")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 30")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31")
 	assert_eq(int(mirror.get_meta("attack_seq", 0)), 3, "attack seq mirrored")
 	var mirrored_events: Array = mirror.get_meta("attack_events", [])
 	assert_eq(mirrored_events.size(), 1, "attack events mirrored")
@@ -1892,25 +1892,30 @@ func test_format28_missing_fields_default_and_compatible_with_30() -> void:
 	assert_eq(int(mirror.get_meta("attack_seq", 0)), 2, "seeded attack seq")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 2, "seeded shenwai seq")
 
-	# format 29（ACCEPTED 下界）：无 shenwai 字段 / 反击字段，仍须合法并回落 seq 0 / 空事件。
+	# format 30（ACCEPTED 下界）：无 format 31 walls / wall_seq / wall_events 字段，
+	# 以及缺省可选的 shenwai / 反击字段，仍须合法并回落 seq 0 / 空事件。
 	var stripped := full.duplicate(true)
 	stripped.erase("shenwai_seq")
 	stripped.erase("shenwai_events")
 	stripped.erase("counterattack_seq")
 	stripped.erase("counterattack_events")
+	stripped.erase("walls")
+	stripped.erase("wall_seq")
+	stripped.erase("wall_events")
 	for entry in stripped.get("units", []):
 		if typeof(entry) == TYPE_DICTIONARY:
 			(entry as Dictionary).erase("shenwai_caster_id")
 			(entry as Dictionary).erase("shenwai_born_turn")
-	stripped["format"] = 29
-	assert_true(SnapshotScript.is_valid(stripped), "format 29 (no shenwai fields) valid")
-	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 29 snapshot")
+	stripped["format"] = 30
+	assert_true(SnapshotScript.is_valid(stripped), "format 30 (no shenwai/wall fields) valid")
+	assert_true(SnapshotScript.apply(stripped, mirror), "apply format 30 snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
-	# format 28 已被 [29,30] 拒收。
+	assert_eq(int(FormatScript.wall_seq_of(mirror)), 0, "legacy snapshot wall seq cleared")
+	# format 29 已被 [30,31] 拒收。
 	var too_old := stripped.duplicate(true)
-	too_old["format"] = 28
-	assert_false(SnapshotScript.is_valid(too_old), "format 28 rejected by ACCEPTED [29,30]")
+	too_old["format"] = 29
+	assert_false(SnapshotScript.is_valid(too_old), "format 29 rejected by ACCEPTED [30,31]")
 
 
 func test_format27_default_no_events_and_invalid_fields_rejected() -> void:
@@ -2011,8 +2016,8 @@ func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	var snapshot := _shenwai_snapshot(state)
-	assert_eq(int(snapshot.get("format", 0)), 30, "snapshot format 30")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 30 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 31, "snapshot format 31")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 31 snapshot valid")
 	assert_eq(int(snapshot.get("shenwai_seq", 0)), 4, "shenwai seq captured")
 	var events: Array = snapshot.get("shenwai_events", [])
 	assert_eq(events.size(), 4, "four public shenwai events captured")
@@ -2040,7 +2045,7 @@ func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
 	assert_eq(str(_find_unit_info(snapshot, "p_caster").get("shenwai_caster_id", "")), "", "normal unit default")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 30")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 4, "shenwai seq mirrored")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 4, "shenwai events mirrored")
 	var mirrored_event: Dictionary = FormatScript.shenwai_events_of(mirror)[0]
@@ -2061,20 +2066,23 @@ func test_format28_missing_fields_default_and_clear_stale() -> void:
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 4, "seeded seq")
 	assert_eq(str(mirror.find_unit("shenwai_p_caster_1").shenwai_caster_id), "p_caster", "seeded field")
 
-	# 旧快照（format 29）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
+	# 旧快照（format 30）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 29
+	legacy["format"] = 30
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
 	for entry in legacy.get("units", []):
 		if typeof(entry) == TYPE_DICTIONARY:
 			(entry as Dictionary).erase("shenwai_caster_id")
 			(entry as Dictionary).erase("shenwai_born_turn")
-	# format 29 快照仍含分身单位（def_id=clone），字段缺省合法。
-	assert_true(SnapshotScript.is_valid(legacy), "format 29 snapshot valid")
-	assert_true(SnapshotScript.apply(legacy, mirror), "apply format 29 snapshot")
+	# format 30 快照仍含分身单位（def_id=clone），字段缺省合法。
+	assert_true(SnapshotScript.is_valid(legacy), "format 30 snapshot valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "apply format 30 snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
 	assert_eq(str(mirror.find_unit("shenwai_p_caster_1").shenwai_caster_id), "", "stale caster id cleared")
@@ -2183,8 +2191,8 @@ func test_format29_coinflip_events_roundtrip_and_public_fields() -> void:
 		_coinflip_event("coin_flip_in", "tails", "e_blade", "e_blade", "p_luan", 3, 1, 12, 4, {"col": 3, "row": 2}),
 		_coinflip_event("coin_flip_out", "tails", "p_luan", "p_luan", "e_blade", 1, 3, 9, 3, Vector2i(4, 5)),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 30, "snapshot format 30")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 30 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 31, "snapshot format 31")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 31 snapshot valid")
 	assert_eq(int(snapshot.get("coinflip_seq", 0)), 3, "coinflip seq = cumulative event count")
 	var events: Array = snapshot.get("coinflip_events", [])
 	assert_eq(events.size(), 3, "three public coinflip events captured")
@@ -2215,7 +2223,7 @@ func test_format29_coinflip_events_roundtrip_and_public_fields() -> void:
 	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 30 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 3, "coinflip seq mirrored")
 	var mirrored: Array = FormatScript.coinflip_events_of(mirror)
 	assert_eq(mirrored.size(), 3, "coinflip events mirrored")
@@ -2232,15 +2240,18 @@ func test_format29_coinflip_missing_fields_default_and_clear_stale() -> void:
 	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with coinflip events")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 2, "seeded coinflip seq")
 
-	# format 29 旧快照无 coinflip 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
+	# format 30 旧快照无 coinflip 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 29
+	legacy["format"] = 30
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
-	assert_true(SnapshotScript.is_valid(legacy), "format 29 (no coinflip fields) valid")
-	assert_true(SnapshotScript.apply(legacy, mirror), "format 29 snapshot applies without error")
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
+	assert_true(SnapshotScript.is_valid(legacy), "format 30 (no coinflip fields) valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 30 snapshot applies without error")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 0, "stale coinflip seq cleared")
 	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 0, "stale coinflip events cleared")
 
@@ -2479,8 +2490,8 @@ func test_format30_counterattack_events_roundtrip_and_public_fields() -> void:
 			0, 0, true, 10, 1, false
 		),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 30, "snapshot format 30")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 30 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 31, "snapshot format 31")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 31 snapshot valid")
 	# 共享常量字段表必须与实际公开的 12 个字段一致（capture/validate 同源，无未用常量）。
 	assert_eq(FormatScript.COUNTERATTACK_EVENT_FIELDS.size(), 12, "EVENT_FIELDS lists 12 fields")
 	var sorted_const: Array = FormatScript.COUNTERATTACK_EVENT_FIELDS.duplicate()
@@ -2531,7 +2542,7 @@ func test_format30_counterattack_events_roundtrip_and_public_fields() -> void:
 	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 30 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 3, "seq mirrored")
 	var mirrored: Array = FormatScript.counterattack_events_of(mirror)
 	assert_eq(mirrored.size(), 3, "events mirrored")
@@ -2549,13 +2560,16 @@ func test_format30_counterattack_missing_fields_default_and_clear_stale() -> voi
 	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with counterattack events")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 2, "seeded seq")
 
-	# format 29 旧快照无 counterattack 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
+	# format 30 旧快照无 counterattack 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 29
+	legacy["format"] = 30
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
-	assert_true(SnapshotScript.is_valid(legacy), "format 29 (no counterattack fields) valid")
-	assert_true(SnapshotScript.apply(legacy, mirror), "format 29 snapshot applies without error")
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
+	assert_true(SnapshotScript.is_valid(legacy), "format 30 (no counterattack fields) valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 30 snapshot applies without error")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 0, "stale counterattack seq cleared")
 	assert_eq(FormatScript.counterattack_events_of(mirror).size(), 0, "stale events cleared")
 
@@ -2711,3 +2725,689 @@ func test_format30_counterattack_core_extra_fields_tolerated() -> void:
 	var mirror = _state()
 	assert_true(SnapshotScript.apply(with_extras, mirror), "apply snapshot with extra fields")
 	assert_eq(FormatScript.counterattack_events_of(mirror).size(), 1, "extra fields do not break mirror")
+
+
+# ---------------------------------------------------------------------------
+# 格式 31：安检墙 walls[] / wall_seq / wall_events[]（全量累积、seq=size；
+# walls 每条恰好 6 字段、spawn 7 / damaged 11 / destroyed 5 字段；旧 30 缺省清残留；
+# 无新隐藏信息、无随机，见 spec §4.1）
+# ---------------------------------------------------------------------------
+
+const WALL_FIELDS_LIST := ["wall_id", "owner_id", "owner_side", "cells", "hp", "max_hp"]
+const WALL_SPAWN_FIELDS := [
+	"type", "wall_id", "owner_id", "owner_side", "cells", "hp", "max_hp",
+]
+const WALL_DAMAGED_FIELDS := [
+	"type", "wall_id", "owner_id", "owner_side", "attacker_id", "target_cell",
+	"cells", "damage", "hp", "max_hp", "ranged",
+]
+const WALL_DESTROYED_FIELDS := ["type", "wall_id", "owner_id", "owner_side", "cells"]
+const WALL_FIXTURE_CELLS := [Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5)]
+
+
+func _wall_cells_vec(cells = null) -> Array:
+	return (WALL_FIXTURE_CELLS if cells == null else cells).duplicate()
+
+
+func _wall_spawn_event(
+	cells = null, hp := 90, max_hp := 90, wall_id := "wall_1"
+) -> Dictionary:
+	return {
+		"type": "spawn", "wall_id": wall_id, "owner_id": "p_bao",
+		"owner_side": "player", "cells": _wall_cells_vec(cells),
+		"hp": hp, "max_hp": max_hp,
+	}
+
+
+func _wall_damaged_event(
+	target_cell := Vector2i(3, 5), damage := 50, hp := 40, max_hp := 90,
+	ranged := false, cells = null, attacker_id := "e_probe", wall_id := "wall_1"
+) -> Dictionary:
+	return {
+		"type": "damaged", "wall_id": wall_id, "owner_id": "p_bao",
+		"owner_side": "player", "attacker_id": attacker_id,
+		"target_cell": target_cell, "cells": _wall_cells_vec(cells),
+		"damage": damage, "hp": hp, "max_hp": max_hp, "ranged": ranged,
+	}
+
+
+func _wall_destroyed_event(cells = null, wall_id := "wall_1") -> Dictionary:
+	return {
+		"type": "destroyed", "wall_id": wall_id, "owner_id": "p_bao",
+		"owner_side": "player", "cells": _wall_cells_vec(cells),
+	}
+
+
+func _seed_wall_snapshot(
+	state, events: Array, with_wall := true, wall_hp := 40, wall_max_hp := 90, seq := -1,
+	wall_cells = null
+) -> Dictionary:
+	MatchFlowScript.start_match(state)
+	if with_wall:
+		assert_true(
+			state.board.place_wall(
+				"wall_1", "p_bao", "player", _wall_cells_vec(wall_cells),
+				wall_hp, wall_max_hp
+			),
+			"place wall fixture"
+		)
+	FormatScript.set_wall_events(state, events.size() if seq < 0 else seq, events)
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "seeded wall snapshot valid")
+	return snapshot
+
+
+func test_format31_walls_and_events_roundtrip_and_public_fields() -> void:
+	assert_eq(FormatScript.WALL_FIELDS, WALL_FIELDS_LIST, "WALL_FIELDS matches 6 fields")
+	assert_eq(FormatScript.WALL_EVENT_FIELDS["spawn"], WALL_SPAWN_FIELDS, "spawn fields")
+	assert_eq(FormatScript.WALL_EVENT_FIELDS["damaged"], WALL_DAMAGED_FIELDS, "damaged fields")
+	assert_eq(
+		FormatScript.WALL_EVENT_FIELDS["destroyed"], WALL_DESTROYED_FIELDS, "destroyed fields"
+	)
+	var state = _state()
+	var snapshot := _seed_wall_snapshot(state, [
+		_wall_spawn_event(),
+		_wall_damaged_event(Vector2i(3, 5), 50, 40, 90, false),
+	])
+	assert_eq(int(snapshot.get("format", 0)), 31, "snapshot format 31")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 31 snapshot valid")
+	assert_eq(int(snapshot.get("wall_seq", 0)), 2, "wall_seq == wall_events.size()")
+	var walls: Array = snapshot.get("walls", [])
+	assert_eq(walls.size(), 1, "one active wall captured")
+	var wall: Dictionary = walls[0]
+	assert_eq(wall.size(), 6, "wall entry exposes exactly 6 public fields")
+	for field in WALL_FIELDS_LIST:
+		assert_true(wall.has(field), "wall field %s present" % field)
+	assert_eq(str(wall.get("wall_id", "")), "wall_1", "wall id public")
+	assert_eq(str(wall.get("owner_id", "")), "p_bao", "owner id public")
+	assert_eq(str(wall.get("owner_side", "")), "player", "owner side public")
+	assert_eq(wall.get("cells", []), [
+		{"col": 2, "row": 5}, {"col": 3, "row": 5}, {"col": 4, "row": 5},
+	], "cells Vector2i -> public {col,row} in order")
+	assert_eq(int(wall.get("hp", 0)), 40, "wall hp public")
+	assert_eq(int(wall.get("max_hp", 0)), 90, "wall max_hp public")
+
+	var events: Array = snapshot.get("wall_events", [])
+	assert_eq(events.size(), 2, "two public wall events captured")
+	var spawn_event: Dictionary = events[0]
+	assert_eq(spawn_event.size(), 7, "spawn event exactly 7 fields")
+	for field in WALL_SPAWN_FIELDS:
+		assert_true(spawn_event.has(field), "spawn field %s present" % field)
+	assert_eq(str(spawn_event.get("type", "")), "spawn", "spawn type")
+	assert_eq(spawn_event.get("cells", []), [
+		{"col": 2, "row": 5}, {"col": 3, "row": 5}, {"col": 4, "row": 5},
+	], "spawn cells public")
+	assert_eq(int(spawn_event.get("hp", 0)), 90, "spawn hp public")
+	assert_eq(int(spawn_event.get("max_hp", 0)), 90, "spawn max_hp public")
+	var damaged_event: Dictionary = events[1]
+	assert_eq(damaged_event.size(), 11, "damaged event exactly 11 fields")
+	for field in WALL_DAMAGED_FIELDS:
+		assert_true(damaged_event.has(field), "damaged field %s present" % field)
+	assert_eq(str(damaged_event.get("attacker_id", "")), "e_probe", "attacker id public")
+	assert_eq(damaged_event.get("target_cell", {}), {"col": 3, "row": 5},
+		"target_cell Vector2i -> {col,row}")
+	assert_eq(int(damaged_event.get("damage", 0)), 50, "damage public")
+	assert_eq(int(damaged_event.get("hp", 0)), 40, "damaged hp public")
+	assert_eq(int(damaged_event.get("max_hp", 0)), 90, "damaged max_hp public")
+	assert_eq(typeof(damaged_event.get("ranged", null)), TYPE_BOOL, "ranged is bool")
+	assert_false(bool(damaged_event.get("ranged", true)), "ranged value public")
+
+	# 无新隐藏信息：按视角裁剪的快照仍带同一份公开 walls / 事件，池余量仍私有。
+	var online := SnapshotScript.capture(state, "enemy")
+	assert_true(online.has("walls") and online.has("wall_seq") and online.has("wall_events"),
+		"online snapshot carries public wall state/events")
+	assert_eq(online.get("walls"), walls, "both sides see identical walls")
+	assert_eq(online.get("wall_events"), events, "both sides see identical wall events")
+	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
+	assert_eq(mirror.wall_seq, 2, "wall_seq mirrored")
+	assert_eq(mirror.wall_events.size(), 2, "wall events mirrored")
+	var mirrored_wall: Dictionary = mirror.board.wall_info("wall_1")
+	assert_true(not mirrored_wall.is_empty(), "wall restored on mirror board")
+	assert_eq(mirrored_wall.get("cells", []), WALL_FIXTURE_CELLS, "wall cells restored as Vector2i")
+	assert_eq(int(mirrored_wall.get("hp", 0)), 40, "wall hp restored")
+	assert_eq(int(mirrored_wall.get("max_hp", 0)), 90, "wall max_hp restored")
+	assert_true(mirror.board.is_occupied(Vector2i(3, 5)), "mirror wall occupies cell")
+	assert_eq(str(mirror.board.unit_at(Vector2i(3, 5))), "", "wall is not a unit")
+	assert_eq(int(mirror.next_wall_serial), 2, "next_wall_serial derived from wall id")
+	var mirrored_spawn: Dictionary = mirror.wall_events[0]
+	assert_eq(mirrored_spawn.get("cells", []), WALL_FIXTURE_CELLS,
+		"mirrored spawn cells converted back to Vector2i")
+	var mirrored_damaged: Dictionary = mirror.wall_events[1]
+	assert_eq(mirrored_damaged.get("target_cell"), Vector2i(3, 5),
+		"mirrored target_cell converted back to Vector2i")
+	assert_eq(int(mirrored_damaged.get("damage", 0)), 50, "mirrored damage kept")
+
+
+func test_format31_destroyed_event_and_wall_removed_roundtrip() -> void:
+	var state = _state()
+	var snapshot := _seed_wall_snapshot(state, [
+		_wall_spawn_event(),
+		_wall_damaged_event(Vector2i(4, 5), 40, 0, 90, true),
+		_wall_destroyed_event(),
+	], false)
+	assert_eq((snapshot.get("walls", []) as Array).size(), 0, "no active walls after destroy")
+	assert_eq(int(snapshot.get("wall_seq", 0)), 3, "seq = 3 accumulated events")
+	var events: Array = snapshot.get("wall_events", [])
+	var destroyed_event: Dictionary = events[2]
+	assert_eq(destroyed_event.size(), 5, "destroyed event exactly 5 fields")
+	for field in WALL_DESTROYED_FIELDS:
+		assert_true(destroyed_event.has(field), "destroyed field %s present" % field)
+	assert_eq(destroyed_event.get("cells", []), [
+		{"col": 2, "row": 5}, {"col": 3, "row": 5}, {"col": 4, "row": 5},
+	], "destroyed cells public")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply destroyed snapshot")
+	assert_true(mirror.board.wall_ids().is_empty(), "mirror has no wall after destroyed")
+	assert_false(mirror.board.is_occupied(Vector2i(3, 5)), "destroyed wall cells freed")
+	assert_eq(mirror.wall_events.size(), 3, "destroyed events mirrored")
+	assert_eq(mirror.wall_events[2].get("cells", []), WALL_FIXTURE_CELLS,
+		"mirrored destroyed cells Vector2i")
+	assert_eq(int(mirror.next_wall_serial), 1, "no active walls -> next serial 1")
+
+
+func test_format31_legacy_format30_clears_wall_state() -> void:
+	var state = _state()
+	var snapshot := _seed_wall_snapshot(state, [
+		_wall_spawn_event(),
+		_wall_damaged_event(),
+	])
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with wall state")
+	assert_true(not mirror.board.wall_info("wall_1").is_empty(), "seeded wall present")
+	assert_eq(mirror.wall_seq, 2, "seeded seq")
+	assert_eq(mirror.wall_events.size(), 2, "seeded events")
+	assert_eq(int(mirror.next_wall_serial), 2, "seeded serial")
+
+	# format 30 旧快照无 walls / wall_seq / wall_events → 合法、无墙 / seq 0 / 空事件、清残留。
+	var legacy := snapshot.duplicate(true)
+	legacy["format"] = 30
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
+	assert_true(SnapshotScript.is_valid(legacy), "format 30 (no wall fields) valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 30 snapshot applies")
+	assert_true(mirror.board.wall_ids().is_empty(), "stale walls cleared by legacy snapshot")
+	assert_false(mirror.board.is_occupied(Vector2i(3, 5)), "stale wall cells freed")
+	assert_eq(mirror.wall_seq, 0, "stale wall seq cleared")
+	assert_eq(mirror.wall_events.size(), 0, "stale wall events cleared")
+	assert_eq(int(mirror.next_wall_serial), 1, "serial reset for legacy snapshot")
+
+
+func test_format31_walls_invalid_fields_rejected() -> void:
+	var state = _state()
+	var snapshot := _seed_wall_snapshot(state, [_wall_spawn_event()])
+	assert_true(SnapshotScript.is_valid(snapshot), "base wall snapshot valid")
+
+	var not_array := snapshot.duplicate(true)
+	not_array["walls"] = {}
+	assert_false(SnapshotScript.is_valid(not_array), "non-array walls rejected")
+	var entry_not_dict := snapshot.duplicate(true)
+	entry_not_dict["walls"] = ["wall_1"]
+	assert_false(SnapshotScript.is_valid(entry_not_dict), "non-dict wall entry rejected")
+
+	for field in WALL_FIELDS_LIST:
+		var missing := snapshot.duplicate(true)
+		((missing["walls"] as Array)[0] as Dictionary).erase(field)
+		assert_false(SnapshotScript.is_valid(missing), "wall missing field %s rejected" % field)
+
+	var empty_id := snapshot.duplicate(true)
+	((empty_id["walls"] as Array)[0] as Dictionary)["wall_id"] = ""
+	assert_false(SnapshotScript.is_valid(empty_id), "empty wall_id rejected")
+	var long_id := snapshot.duplicate(true)
+	((long_id["walls"] as Array)[0] as Dictionary)["wall_id"] = "x".repeat(33)
+	assert_false(SnapshotScript.is_valid(long_id), "overlong wall_id rejected")
+	var non_string_id := snapshot.duplicate(true)
+	((non_string_id["walls"] as Array)[0] as Dictionary)["wall_id"] = 7
+	assert_false(SnapshotScript.is_valid(non_string_id), "non-string wall_id rejected")
+	var duplicate_id := snapshot.duplicate(true)
+	var copy_wall: Dictionary = ((duplicate_id["walls"] as Array)[0] as Dictionary).duplicate(true)
+	copy_wall["cells"] = [{"col": 5, "row": 5}]
+	(duplicate_id["walls"] as Array).append(copy_wall)
+	assert_false(SnapshotScript.is_valid(duplicate_id), "duplicate wall_id rejected")
+	var empty_owner := snapshot.duplicate(true)
+	((empty_owner["walls"] as Array)[0] as Dictionary)["owner_id"] = ""
+	assert_false(SnapshotScript.is_valid(empty_owner), "empty owner_id rejected")
+	var bad_side := snapshot.duplicate(true)
+	((bad_side["walls"] as Array)[0] as Dictionary)["owner_side"] = "npc"
+	assert_false(SnapshotScript.is_valid(bad_side), "invalid owner_side rejected")
+
+	var bad_cells_variants := [
+		{}, [], [],
+		# format 31 / 3★ 1×5：cells 上限 WALL_CELLS_MAX=5 → 6 格连续非法（4/5 格连续合法）。
+		[{"col": 0, "row": 5}, {"col": 1, "row": 5}, {"col": 2, "row": 5},
+			{"col": 3, "row": 5}, {"col": 4, "row": 5}, {"col": 5, "row": 5}],
+		# 5 格非连续（0,1,2,4,5 缺 3；max-min+1=6 != 5）。
+		[{"col": 0, "row": 5}, {"col": 1, "row": 5}, {"col": 2, "row": 5},
+			{"col": 4, "row": 5}, {"col": 5, "row": 5}],
+		# 5 格跨行。
+		[{"col": 1, "row": 5}, {"col": 2, "row": 5}, {"col": 3, "row": 5},
+			{"col": 4, "row": 5}, {"col": 5, "row": 6}],
+		# 5 格重复。
+		[{"col": 1, "row": 5}, {"col": 2, "row": 5}, {"col": 2, "row": 5},
+			{"col": 3, "row": 5}, {"col": 4, "row": 5}],
+		# 5 格越界（col=8）。
+		[{"col": 4, "row": 5}, {"col": 5, "row": 5}, {"col": 6, "row": 5},
+			{"col": 7, "row": 5}, {"col": 8, "row": 5}],
+		[{"col": 8, "row": 5}],
+		[{"col": -1, "row": 5}],
+		[{"col": 2, "row": 5}, {"col": 2, "row": 5}],
+		[{"col": 2, "row": 5}, {"col": 3, "row": 6}],
+		[{"col": 2, "row": 5}, {"col": 4, "row": 5}],
+		# 4 格跨行 / 不连续仍非法。
+		[{"col": 1, "row": 5}, {"col": 2, "row": 5}, {"col": 3, "row": 5},
+			{"col": 4, "row": 6}],
+		[{"col": 1, "row": 5}, {"col": 2, "row": 5}, {"col": 4, "row": 5},
+			{"col": 5, "row": 5}],
+		[{"col": "x", "row": 5}],
+	]
+	for bad_cells in bad_cells_variants:
+		var bad := snapshot.duplicate(true)
+		((bad["walls"] as Array)[0] as Dictionary)["cells"] = bad_cells
+		assert_false(SnapshotScript.is_valid(bad), "invalid wall cells rejected: %s" % str(bad_cells))
+
+	var zero_hp := snapshot.duplicate(true)
+	((zero_hp["walls"] as Array)[0] as Dictionary)["hp"] = 0
+	assert_false(SnapshotScript.is_valid(zero_hp), "active wall hp=0 rejected")
+	var over_hp := snapshot.duplicate(true)
+	((over_hp["walls"] as Array)[0] as Dictionary)["hp"] = 91
+	assert_false(SnapshotScript.is_valid(over_hp), "active wall hp>max_hp rejected")
+	var negative_hp := snapshot.duplicate(true)
+	((negative_hp["walls"] as Array)[0] as Dictionary)["hp"] = -1
+	assert_false(SnapshotScript.is_valid(negative_hp), "negative wall hp rejected")
+	var bad_hp_type := snapshot.duplicate(true)
+	((bad_hp_type["walls"] as Array)[0] as Dictionary)["hp"] = "90"
+	assert_false(SnapshotScript.is_valid(bad_hp_type), "non-numeric wall hp rejected")
+	var zero_max := snapshot.duplicate(true)
+	((zero_max["walls"] as Array)[0] as Dictionary)["max_hp"] = 0
+	((zero_max["walls"] as Array)[0] as Dictionary)["hp"] = 0
+	assert_false(SnapshotScript.is_valid(zero_max), "wall max_hp<=0 rejected")
+	var huge_max := snapshot.duplicate(true)
+	((huge_max["walls"] as Array)[0] as Dictionary)["max_hp"] = 1000000
+	assert_false(SnapshotScript.is_valid(huge_max), "wall max_hp over limit rejected")
+	var too_many := snapshot.duplicate(true)
+	var many: Array = []
+	for i in 129:
+		var entry: Dictionary = ((snapshot["walls"] as Array)[0] as Dictionary).duplicate(true)
+		entry["wall_id"] = "wall_%d" % (i + 1)
+		many.append(entry)
+	too_many["walls"] = many
+	assert_false(SnapshotScript.is_valid(too_many), "over 128 walls rejected")
+
+
+func test_format31_wall_events_invalid_fields_rejected() -> void:
+	var state = _state()
+	var snapshot := _seed_wall_snapshot(state, [
+		_wall_spawn_event(),
+		_wall_damaged_event(),
+		_wall_destroyed_event(),
+	], false)
+	assert_true(SnapshotScript.is_valid(snapshot), "base wall events snapshot valid")
+
+	var negative_seq := snapshot.duplicate(true)
+	negative_seq["wall_seq"] = -1
+	assert_false(SnapshotScript.is_valid(negative_seq), "negative wall_seq rejected")
+	var mismatch := snapshot.duplicate(true)
+	mismatch["wall_seq"] = 2
+	assert_false(SnapshotScript.is_valid(mismatch), "wall_seq != events.size() rejected")
+	var only_seq := snapshot.duplicate(true)
+	only_seq.erase("wall_events")
+	assert_false(SnapshotScript.is_valid(only_seq), "wall_seq without wall_events rejected")
+	var only_events := snapshot.duplicate(true)
+	only_events.erase("wall_seq")
+	assert_false(SnapshotScript.is_valid(only_events), "wall_events without wall_seq rejected")
+	var bad_seq_type := snapshot.duplicate(true)
+	bad_seq_type["wall_seq"] = "3"
+	assert_false(SnapshotScript.is_valid(bad_seq_type), "non-numeric wall_seq rejected")
+	var empty_bad_seq := snapshot.duplicate(true)
+	empty_bad_seq["wall_events"] = []
+	empty_bad_seq["wall_seq"] = 1
+	assert_false(SnapshotScript.is_valid(empty_bad_seq), "empty events with non-zero seq rejected")
+	var empty_ok := snapshot.duplicate(true)
+	empty_ok["wall_events"] = []
+	empty_ok["wall_seq"] = 0
+	assert_true(SnapshotScript.is_valid(empty_ok), "empty events with seq 0 valid")
+	var non_array := snapshot.duplicate(true)
+	non_array["wall_events"] = {}
+	assert_false(SnapshotScript.is_valid(non_array), "non-array wall_events rejected")
+	var non_dict := snapshot.duplicate(true)
+	non_dict["wall_events"] = ["spawn"]
+	assert_false(SnapshotScript.is_valid(non_dict), "non-dict wall event rejected")
+	var bad_type := snapshot.duplicate(true)
+	bad_type["wall_events"] = [{"type": "explode"}]
+	bad_type["wall_seq"] = 1
+	assert_false(SnapshotScript.is_valid(bad_type), "unknown wall event type rejected")
+
+	# 三类事件必填字段：缺任一字段都拒。
+	for field in WALL_SPAWN_FIELDS:
+		var missing := snapshot.duplicate(true)
+		((missing["wall_events"] as Array)[0] as Dictionary).erase(field)
+		assert_false(SnapshotScript.is_valid(missing), "spawn missing %s rejected" % field)
+	for field in WALL_DAMAGED_FIELDS:
+		var missing := snapshot.duplicate(true)
+		((missing["wall_events"] as Array)[1] as Dictionary).erase(field)
+		assert_false(SnapshotScript.is_valid(missing), "damaged missing %s rejected" % field)
+	for field in WALL_DESTROYED_FIELDS:
+		var missing := snapshot.duplicate(true)
+		((missing["wall_events"] as Array)[2] as Dictionary).erase(field)
+		assert_false(SnapshotScript.is_valid(missing), "destroyed missing %s rejected" % field)
+
+	var bad_event_wall_id := snapshot.duplicate(true)
+	((bad_event_wall_id["wall_events"] as Array)[0] as Dictionary)["wall_id"] = ""
+	assert_false(SnapshotScript.is_valid(bad_event_wall_id), "event empty wall_id rejected")
+	var bad_event_side := snapshot.duplicate(true)
+	((bad_event_side["wall_events"] as Array)[0] as Dictionary)["owner_side"] = "npc"
+	assert_false(SnapshotScript.is_valid(bad_event_side), "event invalid owner_side rejected")
+	var bad_event_cells := snapshot.duplicate(true)
+	((bad_event_cells["wall_events"] as Array)[0] as Dictionary)["cells"] = []
+	assert_false(SnapshotScript.is_valid(bad_event_cells), "event empty cells rejected")
+	var bad_event_cells_gap := snapshot.duplicate(true)
+	((bad_event_cells_gap["wall_events"] as Array)[0] as Dictionary)["cells"] = [
+		{"col": 2, "row": 5}, {"col": 4, "row": 5},
+	]
+	assert_false(SnapshotScript.is_valid(bad_event_cells_gap), "event non-contiguous cells rejected")
+	var bad_event_hp := snapshot.duplicate(true)
+	((bad_event_hp["wall_events"] as Array)[0] as Dictionary)["hp"] = 91
+	assert_false(SnapshotScript.is_valid(bad_event_hp), "event hp>max_hp rejected")
+	var negative_event_hp := snapshot.duplicate(true)
+	((negative_event_hp["wall_events"] as Array)[1] as Dictionary)["hp"] = -1
+	assert_false(SnapshotScript.is_valid(negative_event_hp), "event negative hp rejected")
+	var zero_event_max := snapshot.duplicate(true)
+	((zero_event_max["wall_events"] as Array)[0] as Dictionary)["max_hp"] = 0
+	assert_false(SnapshotScript.is_valid(zero_event_max), "event max_hp<=0 rejected")
+	# G2：spawn 事件必须 hp >= 1（生成即满血，不接受 0）；damaged 的 hp == 0 仍合法（见摧毁用例）。
+	var zero_spawn_hp := snapshot.duplicate(true)
+	((zero_spawn_hp["wall_events"] as Array)[0] as Dictionary)["hp"] = 0
+	assert_false(SnapshotScript.is_valid(zero_spawn_hp), "spawn event hp=0 rejected")
+	var zero_damage := snapshot.duplicate(true)
+	((zero_damage["wall_events"] as Array)[1] as Dictionary)["damage"] = 0
+	assert_false(SnapshotScript.is_valid(zero_damage), "damaged damage<=0 rejected")
+	var negative_damage := snapshot.duplicate(true)
+	((negative_damage["wall_events"] as Array)[1] as Dictionary)["damage"] = -3
+	assert_false(SnapshotScript.is_valid(negative_damage), "damaged negative damage rejected")
+	var non_number_damage := snapshot.duplicate(true)
+	((non_number_damage["wall_events"] as Array)[1] as Dictionary)["damage"] = "50"
+	assert_false(SnapshotScript.is_valid(non_number_damage), "damaged non-numeric damage rejected")
+	var bad_ranged := snapshot.duplicate(true)
+	((bad_ranged["wall_events"] as Array)[1] as Dictionary)["ranged"] = 1
+	assert_false(SnapshotScript.is_valid(bad_ranged), "damaged non-bool ranged rejected")
+	var bad_attacker := snapshot.duplicate(true)
+	((bad_attacker["wall_events"] as Array)[1] as Dictionary)["attacker_id"] = ""
+	assert_false(SnapshotScript.is_valid(bad_attacker), "damaged empty attacker_id rejected")
+	var bad_target_cell := snapshot.duplicate(true)
+	((bad_target_cell["wall_events"] as Array)[1] as Dictionary)["target_cell"] = {
+		"col": 8, "row": 5,
+	}
+	assert_false(SnapshotScript.is_valid(bad_target_cell), "damaged target_cell out of board rejected")
+	var malformed_target_cell := snapshot.duplicate(true)
+	((malformed_target_cell["wall_events"] as Array)[1] as Dictionary)["target_cell"] = {
+		"col": "x", "row": 5,
+	}
+	assert_false(SnapshotScript.is_valid(malformed_target_cell),
+		"damaged malformed target_cell rejected")
+
+	# 超 4096 条拒绝（防御恶意超长数组）。
+	var too_many := snapshot.duplicate(true)
+	var bloated: Array = []
+	for i in 4097:
+		bloated.append(_wall_destroyed_event())
+	too_many["wall_events"] = bloated
+	too_many["wall_seq"] = 4097
+	assert_false(SnapshotScript.is_valid(too_many), "over 4096 wall events rejected")
+
+
+func test_format31_capture_seq_equals_events_size_and_extra_fields_whitelisted() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var event := _wall_spawn_event()
+	event["gold"] = 999
+	event["secret"] = "hidden"
+	FormatScript.set_wall_events(state, 99, [event])
+	var snapshot := SnapshotScript.capture(state)
+	assert_eq(int(snapshot.get("wall_seq", -1)), 1, "capture seq = events length")
+	var events: Array = snapshot.get("wall_events", [])
+	assert_eq(events.size(), 1, "one event captured")
+	var captured: Dictionary = events[0]
+	assert_eq(captured.size(), 7, "capture whitelists exactly 7 spawn fields")
+	assert_false(captured.has("gold"), "extra gold not exposed")
+	assert_false(captured.has("secret"), "extra secret not exposed")
+	assert_true(SnapshotScript.is_valid(snapshot), "normalized snapshot valid")
+
+	FormatScript.set_wall_events(state, 5, [])
+	var empty := SnapshotScript.capture(state)
+	assert_eq(int(empty.get("wall_seq", -1)), 0, "capture empty -> seq 0")
+	assert_true(SnapshotScript.is_valid(empty), "empty captured snapshot valid")
+
+	var with_extras := snapshot.duplicate(true)
+	(with_extras["wall_events"] as Array)[0]["grant"] = "gold"
+	assert_true(SnapshotScript.is_valid(with_extras), "validator tolerates extra wall fields")
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(with_extras, mirror), "apply snapshot with extra wall fields")
+	assert_eq(mirror.wall_events.size(), 1, "extra fields do not break mirror")
+
+
+## G1：walls 跨表/墙间重叠校验（validate 层拒绝，不等 apply 才失败）。
+## 墙格不得压单位 / 多格占位 board_cells / 地面宝器；同快照两面墙不得共享格；不重叠仍合法。
+func test_format31_walls_overlap_rejected_and_legal_non_overlap_ok() -> void:
+	var state = _state()
+	var snapshot := _seed_wall_snapshot(state, [_wall_spawn_event()])
+	assert_true(SnapshotScript.is_valid(snapshot), "base wall snapshot valid")
+	# 正例：墙与棋子（英雄在 (3,7)/(4,0)）不重叠的 wall+unit roundtrip 已在 roundtrip 用例覆盖；
+	# 这里再确认墙 + 不重叠地面宝器合法。
+	var legal_ground := snapshot.duplicate(true)
+	legal_ground["ground_treasures"] = [
+		{"col": 7, "row": 7, "treasure_id": "dinghai_shenzhen"},
+	]
+	assert_true(SnapshotScript.is_valid(legal_ground), "wall + non-overlapping ground valid")
+
+	# 负例 1：墙格压单位（敌方英雄在 (4,0)）。
+	var over_unit := snapshot.duplicate(true)
+	((over_unit["walls"] as Array)[0] as Dictionary)["cells"] = [
+		{"col": 3, "row": 0}, {"col": 4, "row": 0},
+	]
+	assert_false(SnapshotScript.is_valid(over_unit), "wall cells overlapping unit rejected")
+
+	# 负例 2：墙格压多格占位 board_cells（法天象地 footprint）。
+	var over_board_cell := snapshot.duplicate(true)
+	over_board_cell["board_cells"] = [
+		{"col": 2, "row": 5, "unit_id": "player_hero", "fatian": false},
+	]
+	assert_false(SnapshotScript.is_valid(over_board_cell), "wall cells overlapping board_cells rejected")
+	var legal_board_cell := snapshot.duplicate(true)
+	legal_board_cell["board_cells"] = [
+		{"col": 7, "row": 7, "unit_id": "player_hero", "fatian": false},
+	]
+	assert_true(SnapshotScript.is_valid(legal_board_cell), "wall + non-overlapping board_cells valid")
+
+	# 负例 3：墙格压地面宝器（walls 写入 seen_cells 后由既有一致性机制拒绝重叠）。
+	var over_ground := snapshot.duplicate(true)
+	over_ground["ground_treasures"] = [
+		{"col": 3, "row": 5, "treasure_id": "dinghai_shenzhen"},
+	]
+	assert_false(SnapshotScript.is_valid(over_ground), "wall cells overlapping ground treasure rejected")
+
+	# 负例 4：两墙共享格（wall_2 覆盖 wall_1 的 (4,5)）。
+	var overlap_walls := snapshot.duplicate(true)
+	var wall2: Dictionary = ((overlap_walls["walls"] as Array)[0] as Dictionary).duplicate(true)
+	wall2["wall_id"] = "wall_2"
+	wall2["cells"] = [{"col": 4, "row": 5}, {"col": 5, "row": 5}]
+	wall2["hp"] = 60
+	wall2["max_hp"] = 60
+	(overlap_walls["walls"] as Array).append(wall2)
+	assert_false(SnapshotScript.is_valid(overlap_walls), "two walls sharing a cell rejected")
+
+	# 正例：两面互不重叠的墙合法。
+	var disjoint_walls := snapshot.duplicate(true)
+	var wall2_ok: Dictionary = wall2.duplicate(true)
+	wall2_ok["cells"] = [{"col": 5, "row": 5}, {"col": 6, "row": 5}]
+	(disjoint_walls["walls"] as Array).append(wall2_ok)
+	assert_true(SnapshotScript.is_valid(disjoint_walls), "two non-overlapping walls valid")
+
+	# 旧 format 30（无 walls / wall_seq / wall_events）仍合法。
+	var legacy := snapshot.duplicate(true)
+	legacy["format"] = 30
+	legacy.erase("walls")
+	legacy.erase("wall_seq")
+	legacy.erase("wall_events")
+	assert_true(SnapshotScript.is_valid(legacy), "legacy format 30 still valid")
+
+
+## S3：pending_merge.unit_id 与 bench[].unit_id 可选字段（三合预留 / 毫毛救回保留）：
+## 存在时必须为非空 String 且长度 <= 64；缺省容忍；apply 原样恢复。
+func test_pending_merge_and_bench_unit_id_validation() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	var player = state.get_player("player")
+	player.ensure_bench()
+	state.pending_merge = {
+		"side": "player", "piece_id": "bao_an", "star": 2, "bonuses": {},
+		"unit_id": "player_bao_an_9",
+	}
+	player.set_bench_piece(0, "bao_an", 2, {}, [], 0, {}, "", "player_bao_an_10")
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "valid pending/bench unit_id snapshot")
+	assert_eq(str(state.pending_merge.get("unit_id", "")), "player_bao_an_9", "seed pending id")
+	var bench_entry: Dictionary = (snapshot["players"]["player"]["bench"] as Array)[0]
+	assert_eq(str(bench_entry.get("unit_id", "")), "player_bao_an_10", "captured bench id")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply snapshot with unit ids")
+	assert_eq(str(mirror.pending_merge.get("unit_id", "")), "player_bao_an_9", "pending id mirrored")
+	assert_eq(str(mirror.get_player("player").bench_unit_id(0)), "player_bao_an_10",
+		"bench id mirrored")
+
+	# 缺省容忍：清掉两处 unit_id 后仍合法。
+	var no_ids := snapshot.duplicate(true)
+	(no_ids["pending_merge"] as Dictionary).erase("unit_id")
+	((no_ids["players"] as Dictionary)["player"]["bench"] as Array)[0].erase("unit_id")
+	assert_true(SnapshotScript.is_valid(no_ids), "missing unit_id fields tolerated")
+
+	# pending_merge.unit_id 非法：空 / 非字符串 / 超长。
+	for bad in ["", 7, "u".repeat(65)]:
+		var bad_pending := snapshot.duplicate(true)
+		(bad_pending["pending_merge"] as Dictionary)["unit_id"] = bad
+		assert_false(SnapshotScript.is_valid(bad_pending),
+			"invalid pending_merge.unit_id rejected: %s" % str(bad))
+
+	# bench[].unit_id 非法：空 / 非字符串 / 超长。
+	for bad in ["", 7, "u".repeat(65)]:
+		var bad_bench := snapshot.duplicate(true)
+		var bench_list: Array = (bad_bench["players"] as Dictionary)["player"]["bench"]
+		(bench_list[0] as Dictionary)["unit_id"] = bad
+		assert_false(SnapshotScript.is_valid(bad_bench),
+			"invalid bench unit_id rejected: %s" % str(bad))
+
+
+# ---------------------------------------------------------------------------
+# 3★ 安检墙 1×5 / 每格 60（满 300）：format 仍 31，只把 cells 上限放宽到 1..5
+# ---------------------------------------------------------------------------
+
+const STAR3_WALL_CELLS := [
+	Vector2i(1, 5), Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5),
+]
+
+
+func test_format31_star3_wall_five_cells_roundtrip_and_bounds() -> void:
+	assert_eq(FormatScript.WALL_CELLS_MAX, 5, "WALL_CELLS_MAX is 5")
+	assert_eq(FormatScript.FORMAT_VERSION, 31, "format version stays 31")
+	var expected_cells_public: Array = []
+	for cell in STAR3_WALL_CELLS:
+		expected_cells_public.append({"col": cell.x, "row": cell.y})
+
+	# 5 格连续 / hp 200 max_hp 300：capture→validate→apply roundtrip。
+	var state = _state()
+	var snapshot5 := _seed_wall_snapshot(state, [
+		_wall_spawn_event(STAR3_WALL_CELLS, 300, 300),
+		_wall_damaged_event(Vector2i(4, 5), 100, 200, 300, true, STAR3_WALL_CELLS),
+	], true, 200, 300, -1, STAR3_WALL_CELLS)
+	assert_eq(int(snapshot5.get("format", 0)), 31, "3★ wall snapshot format 31")
+	assert_true(SnapshotScript.is_valid(snapshot5), "5-cell 300hp wall snapshot valid")
+	assert_eq(int(snapshot5.get("wall_seq", 0)), 2, "3★ wall seq 2")
+	var walls5: Array = snapshot5.get("walls", [])
+	assert_eq(walls5.size(), 1, "one 3★ wall captured")
+	var wall5: Dictionary = walls5[0]
+	assert_eq(wall5.size(), 6, "3★ wall still exactly 6 public fields")
+	assert_eq(wall5.get("cells", []), expected_cells_public, "5 cells in col order")
+	assert_eq(int(wall5.get("hp", 0)), 200, "3★ wall damaged hp 200")
+	assert_eq(int(wall5.get("max_hp", 0)), 300, "3★ wall max_hp 300")
+	var events5: Array = snapshot5.get("wall_events", [])
+	assert_eq(events5.size(), 2, "3★ wall two events")
+	var spawn5: Dictionary = events5[0]
+	assert_eq(spawn5.size(), 7, "3★ spawn 7 fields")
+	assert_eq(spawn5.get("cells", []), expected_cells_public, "3★ spawn cells 5")
+	assert_eq(int(spawn5.get("hp", 0)), 300, "3★ spawn hp 300")
+	assert_eq(int(spawn5.get("max_hp", 0)), 300, "3★ spawn max_hp 300")
+	var damaged5: Dictionary = events5[1]
+	assert_eq(damaged5.size(), 11, "3★ damaged 11 fields")
+	assert_eq(damaged5.get("target_cell", {}), {"col": 4, "row": 5}, "3★ damaged target cell")
+	assert_eq(int(damaged5.get("damage", 0)), 100, "3★ damaged damage")
+	assert_eq(int(damaged5.get("hp", 0)), 200, "3★ damaged hp 200")
+	assert_eq(int(damaged5.get("max_hp", 0)), 300, "3★ damaged max_hp 300")
+	assert_true(bool(damaged5.get("ranged", false)), "3★ damaged ranged public")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot5, mirror), "apply 3★ wall snapshot")
+	var mirrored: Dictionary = mirror.board.wall_info("wall_1")
+	assert_true(not mirrored.is_empty(), "3★ wall restored on mirror")
+	assert_eq(mirrored.get("cells", []), STAR3_WALL_CELLS, "mirror 5 cells Vector2i order")
+	assert_eq(int(mirrored.get("hp", 0)), 200, "mirror 3★ hp 200")
+	assert_eq(int(mirrored.get("max_hp", 0)), 300, "mirror 3★ max_hp 300")
+	for cell in STAR3_WALL_CELLS:
+		assert_true(mirror.board.is_occupied(cell), "3★ wall occupies %s" % str(cell))
+		assert_eq(str(mirror.board.unit_at(cell)), "", "3★ wall cell has no unit")
+	assert_eq(mirror.wall_seq, 2, "mirror 3★ seq 2")
+	assert_eq(mirror.wall_events[0].get("cells", []), STAR3_WALL_CELLS,
+		"mirror 3★ spawn cells Vector2i")
+	assert_eq(mirror.wall_events[1].get("target_cell"), Vector2i(4, 5),
+		"mirror 3★ damaged target Vector2i")
+	assert_eq(int(mirror.next_wall_serial), 2, "mirror serial 2")
+
+	# 摧毁：damaged(hp 0) + destroyed 同批，wall 从 walls[] 消失、5 格全释放。
+	var state_dead = _state()
+	var destroyed_snapshot := _seed_wall_snapshot(state_dead, [
+		_wall_spawn_event(STAR3_WALL_CELLS, 300, 300),
+		_wall_damaged_event(Vector2i(2, 5), 200, 0, 300, false, STAR3_WALL_CELLS),
+		_wall_destroyed_event(STAR3_WALL_CELLS),
+	], false)
+	assert_true(SnapshotScript.is_valid(destroyed_snapshot), "3★ destroyed snapshot valid")
+	assert_eq(int(destroyed_snapshot.get("wall_seq", 0)), 3, "3★ destroyed seq 3")
+	var mirror_dead = _state()
+	assert_true(SnapshotScript.apply(destroyed_snapshot, mirror_dead),
+		"apply 3★ destroyed snapshot")
+	assert_true(mirror_dead.board.wall_ids().is_empty(), "mirror 3★ wall removed")
+	for cell in STAR3_WALL_CELLS:
+		assert_false(mirror_dead.board.is_occupied(cell), "3★ destroyed cell freed %s" % str(cell))
+	assert_eq(mirror_dead.wall_events[2].get("cells", []), STAR3_WALL_CELLS,
+		"mirror 3★ destroyed cells Vector2i")
+
+	# 4 格连续合法（校验统一 1..5 连续）：1×4 / 240。
+	var state4 = _state()
+	var four_cells := [Vector2i(2, 5), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 5)]
+	var snapshot4 := _seed_wall_snapshot(state4, [
+		_wall_spawn_event(four_cells, 240, 240),
+	], true, 240, 240, -1, four_cells)
+	assert_true(SnapshotScript.is_valid(snapshot4), "4-cell contiguous wall valid")
+
+	# 边界负例：5 格 hp=301 > max_hp=300 拒绝；spawn hp=0 拒绝；max_hp=300 合法已由上覆盖；
+	# 事件 cells 超 5（6 格）/ 5 格非连续 也走同一校验拒绝。
+	var over_hp := snapshot5.duplicate(true)
+	((over_hp["walls"] as Array)[0] as Dictionary)["hp"] = 301
+	assert_false(SnapshotScript.is_valid(over_hp), "5-cell hp>max_hp rejected")
+	var spawn_zero := snapshot5.duplicate(true)
+	((spawn_zero["wall_events"] as Array)[0] as Dictionary)["hp"] = 0
+	assert_false(SnapshotScript.is_valid(spawn_zero), "5-cell spawn hp=0 rejected")
+	var six_cells_public: Array = []
+	for i in range(0, 6):
+		six_cells_public.append({"col": i, "row": 5})
+	var bad_event_six := destroyed_snapshot.duplicate(true)
+	((bad_event_six["wall_events"] as Array)[2] as Dictionary)["cells"] = six_cells_public
+	assert_false(SnapshotScript.is_valid(bad_event_six), "event cells >5 rejected")
+	var bad_event_gap := destroyed_snapshot.duplicate(true)
+	((bad_event_gap["wall_events"] as Array)[2] as Dictionary)["cells"] = [
+		{"col": 1, "row": 5}, {"col": 2, "row": 5}, {"col": 3, "row": 5},
+		{"col": 5, "row": 5}, {"col": 6, "row": 5},
+	]
+	assert_false(SnapshotScript.is_valid(bad_event_gap), "event 5-cell non-contiguous rejected")

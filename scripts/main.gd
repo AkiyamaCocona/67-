@@ -49,6 +49,11 @@ const COMBAT_VISUALS_SCRIPT := preload("res://scripts/main_combat_visuals.gd")
 const PROTECTION_SHIELD_VISUALS_SCRIPT := preload("res://scripts/board/protection_shield_visuals.gd")
 const FATIAN_VISUALS_SCRIPT := preload("res://scripts/board/fatian_visuals.gd")
 const SHENWAI_VISUALS_SCRIPT := preload("res://scripts/board/shenwai_visuals.gd")
+## 安检墙表现控制器（公开 wall_events 切片回放 + 攻击墙表现 + 输入锁）。
+const WALL_PRESENTATION_SCRIPT := preload("res://scripts/match/wall_presentation.gd")
+## 安检墙悬停介绍栏（节点 + 悬停接线）。
+const WALL_INFO_TIP_SCRIPT := preload("res://scripts/ui/wall_info_tip.gd")
+const WALL_INFO_WIRING_SCRIPT := preload("res://scripts/main_wall_info.gd")
 const STATE_SYNC_SCRIPT := preload("res://scripts/main_state_sync.gd")
 const GUARDS_SCRIPT := preload("res://scripts/main_guards.gd")
 const INPUT_ROUTER_SCRIPT := preload("res://scripts/main_input_router.gd")
@@ -61,6 +66,7 @@ const ATTACK_ARROW_SCRIPT := preload("res://scripts/ui/attack_arrow_layer.gd")
 const ATTACK_GESTURE_SCRIPT := preload("res://scripts/match/attack_gesture.gd")
 const SKILL_TARGET_GESTURE_SCRIPT := preload("res://scripts/match/skill_target_gesture.gd")
 const CLOUD_TARGET_GESTURE_SCRIPT := preload("res://scripts/match/cloud_target_gesture.gd")
+const WALL_TARGET_GESTURE_SCRIPT := preload("res://scripts/match/wall_target_gesture.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
@@ -169,6 +175,11 @@ var _shield_visuals = null
 var _fatian_visuals = null
 ## 身外化身表现控制器：召唤/移动/攻击/消散按公开事件回放，seq 幂等。
 var _shenwai_visuals = null
+## 安检墙表现控制器：公开 wall_events 全量累积切片回放（生成/受击/摧毁）+ 输入锁。
+var _wall_presentation = null
+## 安检墙悬停介绍栏节点与悬停接线。
+var _wall_info_tip: Control
+var _wall_info_wiring = null
 ## 状态同步。
 var _state_sync = null
 ## 操作守卫与界面杂项。
@@ -183,6 +194,8 @@ var _attack_arrow: Control
 var _attack_gesture: Node
 var _skill_target_gesture: Control
 var _cloud_target_gesture: Control
+## 安检选点手势（空格落点 + 1×3/1×2/1×1 预览）。
+var _wall_target_gesture: Control
 var _toast: Label
 var _toast_tween: Tween
 var _drag_source := ""
@@ -438,6 +451,17 @@ func _hide_piece_info() -> void:
 
 func _refresh_piece_info() -> void:
 	_piece_info_wiring.refresh()
+
+
+## 安检墙悬停介绍栏：收起（immediate=true 立即）/ 状态变化后刷新。
+func _hide_wall_info(immediate := false) -> void:
+	if _wall_info_wiring != null:
+		_wall_info_wiring.hide_info(immediate)
+
+
+func _refresh_wall_info() -> void:
+	if _wall_info_wiring != null:
+		_wall_info_wiring.refresh()
 
 
 func _sync_hero_stars() -> void:
