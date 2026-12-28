@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## 关键词印章视觉验收：1366×768 与 1600×1000 两个真实主场景窗口尺寸下，
-## 截取棋盘实际令牌（菱形朱砂印 / 单字印 / 上标数值 反2、减3、减6 /
+## 截取棋盘实际令牌（菱形朱砂印 / 单字印 / 上标数值 棘2、减3、减6 /
 ## 有沙漏 4 印满 + 5 印右格省略号 / 无沙漏 5 印满 + 6 印右下省略号）、
 ## 介绍框预览令牌 + 词条行，并另存局部放大图与 3× 对照表。
 ## 用法（需要真实渲染，不要加 --headless）：
@@ -182,7 +182,7 @@ func _to_image_rect(rect: Rect2, logical_scale: Vector2) -> Rect2:
 	return Rect2(rect.position * logical_scale, rect.size * logical_scale)
 
 
-## 把各令牌格裁出并放大拼成 3 列对照表（第一行：单字/减3/减6；第二行：反2/沙漏4印/沙漏5印省略号；
+## 把各令牌格裁出并放大拼成 3 列对照表（第一行：单字/减3/减6；第二行：棘2/沙漏4印/沙漏5印省略号；
 ## 第三行：无沙漏5印/无沙漏6印省略号/沙漏3印）。
 func _save_token_sheet(image: Image, cell_rects: Array, factor: int, file_name: String) -> void:
 	var tile := Vector2i.ZERO

@@ -46,7 +46,7 @@ var crit_multiplier := 1.5
 var tags: Array[String] = []
 ## 通用词条 id（如先攻 "first_strike"）；规则效果由 KeywordRules 解释。
 var traits: Array[String] = []
-## 词条层数/数值：id -> N（反伤 = 数值，其余默认 1）。
+## 词条层数/数值：id -> N（荆棘 = 数值，其余默认 1）。
 ## 与 traits 保持同步：traits 有 id 时这里至少 1。
 var keyword_stacks: Dictionary = {}
 ## 本回合已经普攻了几次（风怒最多 2 次）。

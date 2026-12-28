@@ -6,9 +6,9 @@ extends Node
 ## 期望：无新命令（被动，获取复用 use_cloud，本脚本直接构造等价状态），房主在伤害管线内权威减半：
 ##   1) 普通棋子普攻 3★ 金刚不坏猴哥 → 房主/客机 HP 一致，客机飘字为减半后数值；
 ##   2) 持定海神针的真伤普攻打金刚不坏 → 同样减半，客机真伤/砸击标记随快照反推；
-##   3) 目标带反伤 + 攻击方带金刚不坏 → 房主产出公开 thorns_events[]（jingang_halved=true、
+##   3) 目标带荆棘 + 攻击方带金刚不坏 → 房主产出公开 thorns_events[]（jingang_halved=true、
 ##      damage=减半后），客机按 seq 逐条分发 on_client_thorns_visual(event)（金印亮字表现入口）；
-##   4) 风怒两次反伤（两次攻击各自广播）→ 两条事件、客机累计两次分发不漏播；
+##   4) 风怒两次荆棘（两次攻击各自广播）→ 两条事件、客机累计两次分发不漏播；
 ##   5) format 24 公开字段到达客机：顶层 thorns_seq/thorns_events、units[].status_seal_order
 ##      与 units[].enhancements，无隐藏信息；旧快照缺字段不报错（缺省兼容由 online_turn_snapshot 保证）。
 ## 打印 LAN_JINGANG_OK。
@@ -44,7 +44,7 @@ const CELL_E_THORNS_WIND := Vector2i(0, 4)
 const HP_JINGANG := 40      # 偶数：减半取整口径不影响断言
 const HP_THORNS := 90
 const ATK_BLADE := 12       # 数据默认，减半后 6
-const ATK_MONKEY := 4       # 测试直接设置，减半后 2、反伤 2→1
+const ATK_MONKEY := 4       # 测试直接设置，减半后 2、荆棘 2→1
 const THORNS := 2
 
 ## coder-ui 表现入口替身：验证「每条公开事件逐条调用」，不依赖完整 main 场景。
@@ -215,7 +215,7 @@ func _host_check_thorns(state, attacker_id: String, target_id: String) -> void:
 	var target = state.find_unit(target_id)
 	_assert_hp(attacker, "attacker", HP_JINGANG - THORNS / 2)
 	_assert_hp(target, "thorns target", HP_THORNS - ATK_MONKEY)
-	# thorns_event: source_id = 反伤来源（被攻击者），target_id = 反伤承受者（攻击者）。
+	# thorns_event: source_id = 荆棘来源（被攻击者），target_id = 荆棘承受者（攻击者）。
 	_assert_thorns_batch(state, seq_before + 1, 1, target_id, attacker_id)
 
 

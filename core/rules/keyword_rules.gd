@@ -10,13 +10,18 @@ extends RefCounted
 ## - 嘲讽 taunt：射程内的敌方普攻必须先选它；隐身时失效；永久直到失去。
 ## - 风怒 windfury：每回合最多普攻两次。
 ## - 吸血 lifesteal：普攻造成伤害后回复；打普通棋子回自己，打英雄回己方英雄。
-## - 反伤 thorns：受到普攻伤害后对攻击者反伤；数值可叠加，上限 99。
+## - 荆棘 thorns：受到普攻伤害后对攻击者造成荆棘伤害；数值可叠加，上限 99。
 ##
 ## 2026-12-17 新增通用关键词：
 ## - 减伤 damage_cut：即将受到普通攻击伤害时使伤害减 N，最低到 1（圣盾先挡时不触发）。
-##   只对普通棋子自身生效；技能、反伤、百分比伤害暂不减。
+##   只对普通棋子自身生效；技能、荆棘、百分比伤害暂不减。
 ##   数值按棋子星级由棋子数据 keyword_values_by_star 给出（目涅 1/2/3 星 = 2/4/6）；
 ##   不纳入内卷关键词随机池（保持已确认的五词条等概率不变）。
+##
+## 2026-12-28 新增通用关键词（用户下单；decisions/0045）：
+## - 反击 counterattack：无参数、不可叠层（add_keyword 非 thorns 分支天然上限 1 层）。
+##   实际掉血后若有敌方来源则反击一次（不消耗行动；不纳入内卷随机池）。
+##   触发/结算顺序由 CombatResolution / AbilityRules 编排，这里只提供判定入口。
 
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
@@ -28,6 +33,7 @@ const WINDFURY := "windfury"
 const LIFESTEAL := "lifesteal"
 const THORNS := "thorns"
 const DAMAGE_CUT := "damage_cut"
+const COUNTERATTACK := "counterattack"
 const TAUNT_IMMUNE := "taunt_immune"
 
 const MAX_THORNS := 99
@@ -62,7 +68,7 @@ static func stacks(unit, keyword_id: String) -> int:
 
 
 ## 按词条规则获得一次：
-## - 反伤可叠加，数值相加并封顶 99；
+## - 荆棘可叠加，数值相加并封顶 99；
 ## - 其余不可重复：没有才加入 1 层，已有则不变（圣盾已破时等于刷新）。
 static func add_keyword(unit, keyword_id: String, amount := 1) -> Dictionary:
 	if unit == null or keyword_id == "":
@@ -111,7 +117,7 @@ static func star_keyword_values(data: Dictionary, star := 1) -> Dictionary:
 	return result
 
 
-## 棋子数据里的固有词条：traits + 可选 keyword_values（反伤数值等）。
+## 棋子数据里的固有词条：traits + 可选 keyword_values（荆棘数值等）。
 ## 传入 star 时优先用 keyword_values_by_star 的星级覆盖值。
 static func innate_keywords(data: Dictionary, star := 1) -> Dictionary:
 	var result: Dictionary = {}
@@ -190,7 +196,12 @@ static func has_lifesteal(unit) -> bool:
 	return has_keyword(unit, LIFESTEAL)
 
 
-## 反伤数值（层数）；没有为 0。
+## 通用关键词「反击」：拥有即触发（无参数，按 has_keyword 口径）。
+static func has_counterattack(unit) -> bool:
+	return has_keyword(unit, COUNTERATTACK)
+
+
+## 荆棘数值（层数）；没有为 0。
 static func thorns_value(unit) -> int:
 	return mini(MAX_THORNS, stacks(unit, THORNS))
 
@@ -210,7 +221,7 @@ static func damage_cut_value(unit) -> int:
 
 
 ## 普通攻击的减伤入口：把即将造成的普攻伤害减 N，最低到 1；原始伤害 <= 0 保持 0。
-## 仅用于普攻；技能伤害、反伤、百分比伤害不走这里。圣盾判断在调用方先行处理。
+## 仅用于普攻；技能伤害、荆棘、百分比伤害不走这里。圣盾判断在调用方先行处理。
 static func reduce_basic_attack_damage(target, amount: int) -> int:
 	var raw := maxi(0, int(amount))
 	if raw <= 0:

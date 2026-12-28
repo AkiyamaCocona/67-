@@ -1,8 +1,8 @@
 extends "res://tests/test_case.gd"
 
 ## 五种战斗关键词（2026-12-14 用户确认）：
-## 圣盾、嘲讽、风怒、吸血、反伤，以及它们的结算顺序
-## 伤害 → 反伤 → 吸血 → 死亡检查。
+## 圣盾、嘲讽、风怒、吸血、荆棘，以及它们的结算顺序
+## 伤害 → 荆棘 → 吸血 → 死亡检查。
 
 const MatchStateScript = preload("res://core/model/match_state.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")

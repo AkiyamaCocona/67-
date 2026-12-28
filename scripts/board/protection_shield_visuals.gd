@@ -236,7 +236,7 @@ func _spawn_collapse(
 	_collapses.append(fx)
 
 
-## 免疫伤害反馈（反伤打到罩内攻击者等）：罩面淡金涟漪 + 刻度珠轻亮。
+## 免疫伤害反馈（荆棘打到罩内攻击者等）：罩面淡金涟漪 + 刻度珠轻亮。
 func play_immune(unit_id: String) -> void:
 	var node = _shield_node(unit_id)
 	if is_instance_valid(node):

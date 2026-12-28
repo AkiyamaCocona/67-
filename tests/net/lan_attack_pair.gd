@@ -5,7 +5,7 @@ extends Node
 ##   godot --headless --path . res://tests/net/lan_attack_pair.tscn -- --role=client --delay=1.0
 ## 期望：房主把双方英雄摆到相邻格 → 攻击敌方英雄 → 客机收到 HP 快照；
 ##       定海神针猴哥普攻带减伤关键词的目涅 → 真伤 3（而非减伤后 1）与砸击/白字标记同步；
-##       攻击者被反伤打死并从快照移除 → 客机仍能从快照前公开信息反推真伤/砸击表现；
+##       攻击者被荆棘打死并从快照移除 → 客机仍能从快照前公开信息反推真伤/砸击表现；
 ##       风怒猴哥带定海神针连续两次普攻 → 客机两击都推断（第二击 acted 已为 true）且均带真伤/砸击；
 ##       换到客机回合后，客机发 attack_unit 命令 → 房主执行并广播。
 ## 打印 LAN_ATTACK_OK。
@@ -274,7 +274,7 @@ func _client_tick(state) -> void:
 		if _board.hero_cell("enemy") != Vector2i(4, 4) or _board.hero_cell("player") != Vector2i(3, 3):
 			_fail("client board lost hero positions")
 			return
-		# 房主英雄/普通/真伤/反伤致死/风怒两击 + 客机英雄/普通攻击共 8 次本地动画。
+		# 房主英雄/普通/真伤/荆棘致死/风怒两击 + 客机英雄/普通攻击共 8 次本地动画。
 		if _client_attack_visuals != 8:
 			_fail("client should see exactly eight attack visuals, got %d"
 				% _client_attack_visuals)
@@ -344,7 +344,7 @@ func _find_visuals(attacker_id: String, target_id: String) -> Array:
 	return result
 
 
-## 真伤表现断言：伤害 = ATK（未减伤）；活体攻击者与反伤致死攻击者都带 true_damage + 砸击。
+## 真伤表现断言：伤害 = ATK（未减伤）；活体攻击者与荆棘致死攻击者都带 true_damage + 砸击。
 func _assert_true_damage_visuals() -> bool:
 	var true_visual := _find_visual("p_monkey", "e_munie")
 	if true_visual.is_empty():

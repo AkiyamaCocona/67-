@@ -99,7 +99,7 @@ static func trait_rows(config, piece: Dictionary, opts: Dictionary) -> Array:
 		if desc_key != "":
 			var translated := str(TranslationServer.translate(desc_key))
 			desc = translated if translated != desc_key else ""
-		# 词条一行简写：反伤 / 减伤这类带数值的词条把数值缀在名字后（反伤 2、减伤 4）。
+		# 词条一行简写：荆棘 / 减伤这类带数值的词条把数值缀在名字后（荆棘 2、减伤 4）。
 		# 运行时没有层数时先按星级取 keyword_values_by_star，再回退棋子数据的 keyword_values。
 		var value := maxi(0, int(stacks.get(id, 0)))
 		if value <= 0:

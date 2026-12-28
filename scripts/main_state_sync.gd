@@ -37,6 +37,13 @@ func sync_all() -> void:
 	# 身外化身：公开 shenwai_seq/events 与 units[].shenwai_caster_id 对账（seq 幂等）。
 	if _m._shenwai_visuals != null:
 		_m._shenwai_visuals.sync(current_match_state())
+	# 反击：公开 counterattack_seq/events 到达即入队普攻命中表现（本地/房主/客机同一路径）。
+	# 必须排在 sync_board_units 之前：先锁住被反击者 / 反击者视图，避免被击杀视图提前移除；
+	# 同时排在原攻击 / 分身攻击表现之后（先攻后反击）。
+	# G1 已知表现顺序限制：上方 check_coinflip 先调用，嵌套反击触发的卵神抛硬币动画排在
+	# 原攻击/反击之前（待确认机制 §24 待用户拍板；房主客机同序，无不同步）。
+	if _m._combat_visuals != null:
+		_m._combat_visuals.check_counterattack(current_match_state())
 	sync_gold()
 	sync_shop_from_state()
 	sync_bench_from_state()

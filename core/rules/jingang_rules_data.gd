@@ -8,7 +8,7 @@ extends RefCounted
 ## - 获得走筋斗云 3★ 随机池，去占位即可；同名不重复、三合去重、出售随猴哥原身份返池。
 ## - 按当前形态判定：has_enhancement 即生效（七十二变复制体也可用；变身期间原身挂起、
 ##   变回恢复）；不做 unit_id / origin 绑定（与救命毫毛不同）。
-## - 减半对所有来源生效：普攻（含真伤）、英雄星级普攻、技能伤害、反伤。
+## - 减半对所有来源生效：普攻（含真伤）、英雄星级普攻、技能伤害、荆棘。
 ## - 管线：圣盾 / 保护罩先挡 → damage_cut 减 N → 这里 max(1, ceil(amount/2)) → take_damage。
 
 const ENHANCEMENT_ID := "monkey_enhance_jingang"

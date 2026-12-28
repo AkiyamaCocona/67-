@@ -5,7 +5,7 @@ extends SceneTree
 ##   unit_attacked 带出 true_damage / damage_cut / attack_fx；播放砸击 + 白色伤害数字；
 ##   命中帧才更新目标 HP；表现期间输入锁生效，结束后解锁；
 ## - 无宝器对照：同一目标被 damage_cut 减伤，不播砸击，数字不是白色；
-## - 回归：攻击者被目标反伤在同一批次打死并移出 state 后，unit_attacked 仍带
+## - 回归：攻击者被目标荆棘在同一批次打死并移出 state 后，unit_attacked 仍带
 ##   true_damage=true 与 attack_fx=dinghai_strike，白字与砸击表现不丢失。
 ## 用法：godot --headless --path . -s tests/integration/main_dinghai_true_damage_check.gd
 
@@ -215,7 +215,7 @@ func _run() -> void:
 	await _wait_until(func() -> bool: return not main._combat_visuals.is_busy(), 2.5)
 	await process_frame
 
-	# 3) 回归：攻击者被反伤打死（同批次移除）→ 真伤白字与砸击仍不丢失。
+	# 3) 回归：攻击者被荆棘打死（同批次移除）→ 真伤白字与砸击仍不丢失。
 	attack_events.clear()
 	var thorns_view = board.unit_view(THORNS_MU_ID)
 	if not is_instance_valid(thorns_view) or int(thorns_view.get("hp")) != 9:

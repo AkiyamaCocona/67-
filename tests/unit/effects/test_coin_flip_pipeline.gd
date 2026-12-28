@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## 卵神双被动在普攻批次中的固定插入点（decisions/0044 §4）：
-##   被动1(out) → damage_cut → 被动2(in) → UnitDamage.apply（护罩/圣盾/金刚不坏）→ 反伤 → 吸血 → 死亡。
+##   被动1(out) → damage_cut → 被动2(in) → UnitDamage.apply（护罩/圣盾/金刚不坏）→ 荆棘 → 吸血 → 死亡。
 ## 覆盖：镜像双触发顺序、圣盾/护罩不掷骰、金刚不坏在倍率之后、风怒两击各掷、
 ## 召唤失调不消失、七十二变继承、身外化身分身普攻触发被动2。
 

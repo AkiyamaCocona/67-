@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
-## 客机身外化身公开事件消费链路（format 29 下仍兼容）：
-## - 旧快照（format 28）无 shenwai_seq / shenwai_events → 缺省 0，不报错、不回放；
+## 客机身外化身公开事件消费链路（shenwai 字段自 format 28 起；当前快照 format 30 仍兼容）：
+## - 旧快照（format 29）无 shenwai_seq / shenwai_events → 缺省 0，不报错、不回放；
 ## - 只在 shenwai_seq 增长时按公开事件逐条分发一次（一次批量召唤 4 分身 → 一条 summon 事件，
 ##   同批多条 move/attack 不吞）；
 ## - 同一 seq 的重复快照不重播；重赛首帧抑制；
@@ -317,11 +317,13 @@ func test_legacy_format27_snapshot_defaults_and_clears_stale() -> void:
 	assert_eq(flow.received.size(), 3, "seeded dispatch (accumulated array)")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 3, "seeded seq")
 
-	# 旧快照（format 28）无 shenwai 字段 → 回落 0 / 空事件，不回放、清残留。
+	# 旧快照（format 29）无 shenwai 字段 → 回落 0 / 空事件，不回放、清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 28
+	legacy["format"] = 29
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
+	legacy.erase("counterattack_seq")
+	legacy.erase("counterattack_events")
 	apply.on_snapshot_received(legacy)
 	assert_eq(flow.received.size(), 3, "no replay on legacy snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale seq cleared")

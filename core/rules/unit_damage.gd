@@ -2,13 +2,13 @@ class_name UnitDamage
 extends RefCounted
 
 ## 单次伤害实例的统一入口：先过圣盾/保护罩，再吃目标「金刚不坏」减半，最后扣 HP 并报告实际掉血。
-## 不处理死亡移除、反伤、吸血；那些由 CombatResolution 在批次内编排。
+## 不处理死亡移除、荆棘、吸血；那些由 CombatResolution 在批次内编排。
 ## 纯逻辑：不碰场景树、输入、网络、文件。
 ##
 ## 管线顺序（用户已确认 2026-12-19）：
 ##   画地为牢护罩（免疫，伤害 0） → 圣盾（全额挡并破盾） → [上游 damage_cut 减 N]
 ##   → 金刚不坏 max(1, ceil(amount/2)) → take_damage 致命判定（救命毫毛在此之后）
-##   → 反伤/吸血按 hp_lost（减半后）结算。
+##   → 荆棘/吸血按 hp_lost（减半后）结算。
 ## damage_cut 由 CombatResolution 在调用本函数之前处理；这里只做减半与扣血。
 
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")

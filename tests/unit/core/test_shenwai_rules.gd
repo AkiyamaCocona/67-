@@ -790,7 +790,7 @@ func test_auto_attack_batches_thorns_events_across_clones() -> void:
 	var monkey = _monkey(state)
 	_enemies(state, 5)
 	assert_true(bool(_cast(state, monkey).get("ok", false)), "cast ok")
-	# 清掉默认敌人，放两枚带反伤 + 金刚不坏的目标，落在不同分身的 5x5 内。
+	# 清掉默认敌人，放两枚带荆棘 + 金刚不坏的目标，落在不同分身的 5x5 内。
 	for i in range(4):
 		var blade = state.find_unit("e_blade_%d" % i)
 		if blade != null:
@@ -804,7 +804,7 @@ func test_auto_attack_batches_thorns_events_across_clones() -> void:
 	var seq_before := int(state.thorns_seq)
 	var events := ShenwaiRulesScript.auto_attack(state, "player", null, _abilities())
 	assert_true(events.size() >= 2, "multiple clones attacked")
-	# 一个命令只写一批：seq +1，events 与攻击一一对应，且同批含多个反伤目标。
+	# 一个命令只写一批：seq +1，events 与攻击一一对应，且同批含多个荆棘目标。
 	assert_eq(int(state.thorns_seq), seq_before + 1, "single thorns batch")
 	assert_eq(state.thorns_events.size(), events.size(), "one thorns event per attack")
 	var sources: Dictionary = {}
@@ -1129,7 +1129,7 @@ func test_match_flow_end_turn_same_seed_is_reproducible() -> void:
 # 辅助
 # ---------------------------------------------------------------------------
 
-## 直接构造一枚分身（绕开前提校验，专测自动行为 / 消散 / 反伤批处理）。
+## 直接构造一枚分身（绕开前提校验，专测自动行为 / 消散 / 荆棘批处理）。
 func _add_clone(state, side: String, unit_id: String, pos: Vector2i, caster_id: String, hp := 100):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, "monkey_king_clone", _clone_def(), side, pos, 1)

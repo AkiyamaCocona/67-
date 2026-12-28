@@ -424,7 +424,7 @@ func _point_segment_distance(point: Vector2, a: Vector2, b: Vector2) -> float:
 
 
 func test_visible_keywords_keep_the_most_recent() -> void:
-	# 字典插入顺序 = 获得顺序：先攻最旧、反伤最新。
+	# 字典插入顺序 = 获得顺序：先攻最旧、荆棘最新。
 	# 溢出时最后一格是省略号，所以只留最近 4 枚。
 	var keywords := {
 		"first_strike": 1,
@@ -486,13 +486,27 @@ func test_stamp_slots_fill_left_then_right() -> void:
 
 
 func test_every_ordered_keyword_has_a_unique_glyph() -> void:
+	var expected := {
+		"divine_shield": "盾", "taunt": "嘲", "windfury": "怒", "lifesteal": "吸",
+		"thorns": "棘", "damage_cut": "减", "counterattack": "反", "first_strike": "先",
+	}
+	assert_eq(expected.size(), 8, "expected glyph table lists eight keywords")
 	var seen: Dictionary = {}
 	for keyword_id in Stamps.ORDER:
 		assert_true(Stamps.GLYPHS.has(keyword_id), "%s has a glyph" % keyword_id)
 		var glyph := str(Stamps.GLYPHS.get(keyword_id, ""))
 		assert_ne(glyph, "", "%s glyph is not empty" % keyword_id)
 		assert_false(seen.has(glyph), "%s glyph is unique" % keyword_id)
+		assert_eq(glyph, str(expected.get(keyword_id, "")), "%s glyph matches the mapping" % keyword_id)
 		seen[glyph] = keyword_id
+	assert_eq(seen.size(), 8, "all eight glyphs are distinct")
+	assert_eq(str(Stamps.GLYPHS.get("counterattack", "")), "反", "counterattack glyph is 反")
+	assert_ne(
+		str(Stamps.GLYPHS.get("counterattack", "")),
+		str(Stamps.GLYPHS.get("thorns", "")),
+		"counterattack 反 differs from thorns 棘"
+	)
+	assert_ne(str(Stamps.GLYPHS.get("counterattack", "")), "击", "counterattack no longer uses 击")
 
 
 func test_stamp_rects_stay_inside_the_token() -> void:
@@ -617,19 +631,75 @@ func test_damage_cut_shows_its_value_like_thorns() -> void:
 	assert_false(Stamps.shows_value("taunt", 5), "other keywords never show a number")
 
 
-func test_seven_keywords_keep_the_most_recent_four_and_overflow() -> void:
+func test_eight_keywords_keep_the_most_recent_four_and_overflow() -> void:
 	var keywords := {}
 	for keyword_id in Stamps.ORDER:
 		keywords[keyword_id] = 2 if keyword_id == "damage_cut" else 1
-	assert_true(Stamps.has_overflow(keywords), "seven keywords trigger the ellipsis")
+	assert_eq(Stamps.ORDER.size(), 8, "order now lists eight keywords")
+	assert_true(Stamps.has_overflow(keywords), "eight keywords trigger the ellipsis")
 	var shown := Stamps.visible_keywords(keywords)
 	assert_eq(shown.size(), Stamps.MAX_STAMPS - 1, "overflow keeps four stamps")
 	assert_false(shown.has("divine_shield"), "oldest dropped")
 	assert_false(shown.has("taunt"), "second oldest dropped")
 	assert_false(shown.has("windfury"), "third oldest dropped")
-	assert_true(shown.has("damage_cut"), "damage_cut stays among the recent keywords")
+	assert_false(shown.has("lifesteal"), "fourth oldest dropped")
+	assert_true(shown.has("counterattack"), "counterattack stays among the recent keywords")
 	assert_eq(
 		shown,
-		["lifesteal", "thorns", "damage_cut", "first_strike"],
+		["thorns", "damage_cut", "counterattack", "first_strike"],
 		"recent keywords keep the fixed order"
 	)
+
+
+func test_counterattack_sits_between_damage_cut_and_first_strike() -> void:
+	var cut_at := Stamps.ORDER.find("damage_cut")
+	var counter_at := Stamps.ORDER.find("counterattack")
+	var first_at := Stamps.ORDER.find("first_strike")
+	assert_ge(cut_at, 0, "damage_cut is in ORDER")
+	assert_eq(counter_at, cut_at + 1, "counterattack follows damage_cut")
+	assert_eq(first_at, counter_at + 1, "first_strike follows counterattack")
+	assert_eq(str(Stamps.GLYPHS.get("counterattack", "")), "反", "counterattack seal glyph is 反")
+	assert_eq(str(Stamps.GLYPHS.get("thorns", "")), "棘", "thorns seal glyph is 棘")
+	assert_ne(
+		str(Stamps.GLYPHS.get("counterattack", "")),
+		str(Stamps.GLYPHS.get("thorns", "")),
+		"counterattack must not reuse the thorns glyph 棘"
+	)
+	assert_false(Stamps.VALUE_KEYWORDS.has("counterattack"), "counterattack carries no value")
+	assert_false(Stamps.shows_value("counterattack", 3), "counterattack never shows a superscript")
+	assert_eq(
+		Stamps.visible_keywords({"first_strike": 1, "counterattack": 1, "damage_cut": 2}),
+		["damage_cut", "counterattack", "first_strike"],
+		"counterattack follows damage_cut and precedes first_strike"
+	)
+
+
+func test_thorns_glyph_is_ji() -> void:
+	# 2026-12-28：thorns 中文显示名「荆棘」、单字「棘」；counterattack 单字「反」，两者不同；
+	# id/顺序/数值上标口径全部不变。
+	assert_eq(str(Stamps.GLYPHS.get("thorns", "")), "棘", "thorns seal glyph is 棘")
+	assert_eq(str(Stamps.GLYPHS.get("counterattack", "")), "反", "counterattack seal glyph is 反")
+	assert_ne(
+		str(Stamps.GLYPHS.get("counterattack", "")),
+		str(Stamps.GLYPHS.get("thorns", "")),
+		"counterattack 反 and thorns 棘 stay distinct"
+	)
+	assert_eq(Stamps.ORDER.find("thorns"), 4, "thorns stays fifth in the fixed ORDER")
+	assert_true(Stamps.VALUE_KEYWORDS.has("thorns"), "thorns keeps its numeric superscript")
+	assert_eq(
+		Stamps.visible_keywords({"thorns": 2, "counterattack": 1}),
+		["thorns", "counterattack"],
+		"thorns stays ahead of counterattack in the fixed order"
+	)
+
+
+func test_column_keyword_ids_lists_all_eight_in_order() -> void:
+	var keywords := {}
+	for keyword_id in Stamps.ORDER:
+		keywords[keyword_id] = 1
+	var ids := Stamps.column_keyword_ids(keywords)
+	assert_eq(ids.size(), 8, "fatian column lists all eight keywords")
+	assert_eq(ids, Stamps.ORDER, "column order follows the fixed ORDER")
+	var centers: Array = Stamps.column_centers(Vector2.ZERO, 100.0, ids.size())
+	assert_eq(centers.size(), 8, "eight centers stack in the column")
+	assert_lt((centers[7] as Vector2).y, 300.0, "eight stamps still fit the 3x3 box height")

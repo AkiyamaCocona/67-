@@ -5,7 +5,7 @@ extends RefCounted
 ##
 ## 关键词 id → 单字的映射属于表现层（与 piece_emblems.gd 的 motif 映射同层）：
 ## 未知关键词不画，层数为 0 的不画；
-## 带数值词条（反伤 / 减伤）数值 > 1 时在汉字右上方画上标数字。
+## 带数值词条（荆棘 / 减伤）数值 > 1 时在汉字右上方画上标数字。
 ## 2026-12-18：红框旋转 45° 成菱形（手盖小倾斜保留在菱形上），汉字/上标保持正立居中；
 ## 汉字字号再放大、允许汉字探出菱形；红框边长 0.16→0.176→0.1936（连续两次 +10%），
 ## 两列外移并重新分配起点/行距，印章占满令牌周边，红框可压金框线或少量探出。
@@ -17,20 +17,23 @@ extends RefCounted
 ## 商店宽卡、英雄圆牌、三合动画暂不画印章（后续再做）。
 
 ## 固定顺序：无沙漏最多 5 枚（左 3 右 2）；有沙漏最多 4 枚（左 3 右 1）；再多交给介绍框。
+## 2026-12-28：新通用关键词「反击」counterattack 插在减伤与先攻之间（第 8 项）；
+## 单字用「反」；8 项单字 = 盾/嘲/怒/吸/棘/减/反/先唯一（「棘」属荆棘 thorns、「反」属反击 counterattack，两枚同时出现可区分）；无参数、不带数值上标。
 const ORDER := [
 	"divine_shield", "taunt", "windfury", "lifesteal", "thorns", "damage_cut",
-	"first_strike",
+	"counterattack", "first_strike",
 ]
 const GLYPHS := {
 	"divine_shield": "盾",
 	"taunt": "嘲",
 	"windfury": "怒",
 	"lifesteal": "吸",
-	"thorns": "反",
+	"thorns": "棘",
 	"damage_cut": "减",
+	"counterattack": "反",
 	"first_strike": "先",
 }
-## 带数值的词条：数值 > 1 时在汉字右上方缀上标数字（反伤 = 层数，减伤 = 星级数值 2/4/6）。
+## 带数值的词条：数值 > 1 时在汉字右上方缀上标数字（荆棘 = 层数，减伤 = 星级数值 2/4/6）。
 const VALUE_KEYWORDS := ["thorns", "damage_cut"]
 ## 每列容量：左列 3、右列 2（右列下缘避开 HP/ATK 数字；徽记底图绘制在印章上层）。
 const COLUMN_CAPACITY := [3, 2]
@@ -59,7 +62,7 @@ const GLYPH_SHIFT_VALUE := Vector2.ZERO
 ## 紧贴汉字右上角、落在汉字上半部（可轻微叠在字角上），数字顶部与汉字顶缘齐平或略低，
 ## 避免飘得过高、看起来像上一枚印章的下标，同时不压同列上一枚印章与令牌边界。
 const VALUE_OFFSET := Vector2(0.45, -0.20)
-## 两位数值（反伤 10–99）时上标字号再缩小一点，避免顶出令牌右缘。
+## 两位数值（荆棘 10–99）时上标字号再缩小一点，避免顶出令牌右缘。
 const MULTI_DIGIT_SCALE := 0.82
 ## 描边粗细相对各自字号：深墨描边保证字探出菱形后仍与牌面/红框分得开。
 const GLYPH_OUTLINE_SCALE := 0.075
@@ -250,7 +253,7 @@ static func _outline_size(font_size: int, scale: float) -> int:
 	return clampi(int(round(float(font_size) * scale)), 1, MAX_OUTLINE)
 
 
-## 在令牌上画关键词印章。keywords 是 id → 层数/数值（反伤 = 层数，减伤 = 数值）。
+## 在令牌上画关键词印章。keywords 是 id → 层数/数值（荆棘 = 层数，减伤 = 数值）。
 ## sick=true（右上角有召唤失调沙漏）时最多 4 印、省略号在右列第 1 格。
 static func draw(
 	canvas: CanvasItem,
@@ -279,7 +282,7 @@ static func draw(
 
 
 ## 竖向单列关键词印章（法天象地 3×3 左上角用，origin 为第一枚中心）：
-## 按固定 ORDER 顺序、等距向下堆叠；不改普通令牌两列布局；最多 7 枚（固定顺序全集）。
+## 按固定 ORDER 顺序、等距向下堆叠；不改普通令牌两列布局；最多 8 枚（固定顺序全集）。
 ## 180° 翻转只由调用方翻格位，本函数不旋转印章文字。
 static func draw_column(
 	canvas: CanvasItem, origin: Vector2, s: float,
@@ -300,7 +303,7 @@ static func draw_column(
 		)
 
 
-## 竖排可见关键词 id：沿用 ORDER 固定顺序，全量展示（3×3 高度容得下 7 枚）。
+## 竖排可见关键词 id：沿用 ORDER 固定顺序，全量展示（3×3 高度容得下 8 枚）。
 static func column_keyword_ids(keywords: Dictionary) -> Array:
 	var ids: Array = []
 	if typeof(keywords) != TYPE_DICTIONARY:

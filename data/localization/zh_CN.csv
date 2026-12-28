@@ -45,9 +45,9 @@ ability.monkey_enhance_fatiang.name,法天象地,Cosmic Body
 ability.monkey_enhance_fatiang.desc,消耗 3 金与本回合行动：以自身所在格为中心展开 3×3 九宫法相，九格同属一枚棋子并算一枚占用；生命、最大生命与攻击力放大 5 倍（底层面板不变，变回时整数回退）。九格内不可再进入其他棋子或宝器；法相内棋子可普攻与移动，攻击范围扩为以中心为原点的 7×7 去掉自身 3×3 共 40 格（8 向、无视线，嘲讽仍拦普攻、可按稀有度点伤英雄）。再次点击同一按钮可变回 1×1（不耗金、耗行动），落回中心格、释放周围 8 格，变回后可再次展开。展开前置：中心格周围 8 格须可落脚（空格或猴哥可拾取的地面宝器格，先拾取再展开），且未处于七十二变变身；变身中不能展开，展开期间使用七十二变则法相立即消散。三头六臂在法相期间失效、变回后恢复；护罩与法相互斥（展开时已有护罩直接破裂）。,
 ability.monkey_enhance_fatiang.line,法天象地：3 金 + 行动展开 3×3 九宫；面板 ×5、40 格攻击；再点变回 1×1（0 金 + 行动）。,Cosmic Body: 3 gold + action to expand a 3x3 body; x5 panel, 40-cell attacks; click again to revert (0 gold + action).
 ability.monkey_enhance_jingang.name,金刚不坏之躯,Indestructible Body
-ability.monkey_enhance_jingang.desc,被动：受到的一切伤害减半（向上取整，最低 1 点）。圣盾与画地为牢护罩优先，罩内伤害为 0 且不触发减半；目涅减伤先减 N，再按本技能减半。普攻（含定海神针真伤）、英雄星级普攻、技能伤害、反伤都吃减半；先减半再判定致命，因此更容易被救命毫毛救下。每次筋斗云只抽当前星级尚未拥有的一项，同名不重复；按当前形态判定，七十二变复制体也能生效，变回恢复。,
+ability.monkey_enhance_jingang.desc,被动：受到的一切伤害减半（向上取整，最低 1 点）。圣盾与画地为牢护罩优先，罩内伤害为 0 且不触发减半；目涅减伤先减 N，再按本技能减半。普攻（含定海神针真伤）、英雄星级普攻、技能伤害、荆棘都吃减半；先减半再判定致命，因此更容易被救命毫毛救下。每次筋斗云只抽当前星级尚未拥有的一项，同名不重复；按当前形态判定，七十二变复制体也能生效，变回恢复。,
 ability.monkey_enhance_haomao.name,救命毫毛,Life-Saving Hair
-ability.monkey_enhance_haomao.desc,被动：一次性免死。只有猴哥本人且是该技能原持有者时生效；受到会使生命降为 0 的伤害时，本次伤害完全抹掉、生命回满（含加成），并立即移到己方备战席空格（下排从左到右、上排从左到右，跳过锁格/占用格），不消耗金币或行动、不触发三合/宝箱，再上阵带召唤失调。圣盾优先挡下时不触发；反伤致死同样触发。触发后本局永久「已失效」；备战席无空格时正常死亡（含亡语）。七十二变复制来的该技能从获得起「无效果」，不触发也不消耗。救下不触发定海神针亡语、不结束其此前施加给别人的护罩；隐身/火眼标记/变身/定身/护罩清空，行动记录重置。激活时若为变身形态，救回的是原身猴哥（原身加成/强化/关键词，复制体变化丢弃）。,
+ability.monkey_enhance_haomao.desc,被动：一次性免死。只有猴哥本人且是该技能原持有者时生效；受到会使生命降为 0 的伤害时，本次伤害完全抹掉、生命回满（含加成），并立即移到己方备战席空格（下排从左到右、上排从左到右，跳过锁格/占用格），不消耗金币或行动、不触发三合/宝箱，再上阵带召唤失调。圣盾优先挡下时不触发；荆棘致死同样触发。触发后本局永久「已失效」；备战席无空格时正常死亡（含亡语）。七十二变复制来的该技能从获得起「无效果」，不触发也不消耗。救下不触发定海神针亡语、不结束其此前施加给别人的护罩；隐身/火眼标记/变身/定身/护罩清空，行动记录重置。激活时若为变身形态，救回的是原身猴哥（原身加成/强化/关键词，复制体变化丢弃）。,
 piece.monkey_king_clone.name,身外化身,Clone
 piece.monkey_king_clone.desc,猴哥以毫毛吹出的分身；不可操控，己方回合开始自动前进、回合结束自动攻击。,
 ability.monkey_enhance_shenwaihuashen.name,身外化身,Outside-Body Avatar
@@ -74,7 +74,7 @@ ability.luan_shen_yishi_jiluan.desc,被动：普攻命中前，若敌方普通�
 ability.luan_shen_yiluan_jishi.name,以卵击石？,Strike Stone with Egg?
 ability.luan_shen_yiluan_jishi.desc,被动：被敌方普通棋子普攻时，若攻击者的稀有度≤自身稀有度且星级≤自身星级，掷硬币；正面本次伤害变为向上取整的三分之一（最低 1），反面本次伤害×3。,
 ability.involution.name,内卷,Involution
-ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2 并有 20% 概率从五个关键词中随机获得一个（等概率；反伤可叠加，其余不可重复），3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
+ability.involution.desc,回合结束时若本回合未行动：1★ 获得 +1/+1（10% 概率改为 +10/+10），2★ 获得 +2/+2 并有 20% 概率从五个关键词中随机获得一个（等概率；荆棘可叠加，其余不可重复），3★ 获得 +4/+4。+N/+N 为攻击/生命，生命部分同时提高上限与当前值，不是回血。,
 faction.juan_wang.name,卷王,Juan Wang
 faction.juan_wang.desc,以不断内卷壮大的阵营。,
 keyword.divine_shield.name,圣盾,Divine Shield
@@ -85,10 +85,14 @@ keyword.windfury.name,风怒,Windfury
 keyword.windfury.desc,每回合可以普攻两次。,
 keyword.lifesteal.name,吸血,Lifesteal
 keyword.lifesteal.desc,普攻造成伤害后回复生命；攻击英雄时改为回复己方英雄。,
-keyword.thorns.name,反伤,Thorns
-keyword.thorns.desc,受到普攻伤害后，对攻击者造成等于反伤值的伤害。,
+keyword.thorns.name,荆棘,Thorns
+keyword.thorns.desc,受到普攻伤害后，对攻击者造成等于荆棘值的伤害。,
 keyword.damage_cut.name,减伤,
 keyword.damage_cut.desc,即将受到普通攻击伤害时，使该次伤害减少 N 点（最低为 1）；圣盾优先全额抵挡，此时不触发减伤。,
 
 treasure.dinghai_shenzhen.name,定海神针,
 treasure.dinghai_shenzhen.desc,普通攻击无视嘲讽，无视一切关键词/百分比减伤（如目涅减伤），攻击范围+1。持有者阵亡时留在原地，随机保留至多三个已习得强化；下一位来到该格的猴哥将其拾取并继承。,
+piece.bao_an.name,保安,
+piece.bao_an.desc,墨庭的看门人。皮糙肉厚、手短脚慢，谁打他一下，他就还谁一下。,
+keyword.counterattack.name,反击,
+keyword.counterattack.desc,受到伤害后，如果有伤害来源，则会攻击一次伤害来源（该攻击将不再触发「反击」）。,

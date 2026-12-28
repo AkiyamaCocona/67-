@@ -1,12 +1,14 @@
 extends RefCounted
 
 ## 棋子徽记矢量（基础组）：blade / orb / brush / ink_eye（目涅）。
+## guard（保安：墨盾 + 短棍）在 piece_emblem_guard.gd。
 ## jade_sword / dragon / monkey / root 在 piece_emblems_exotic.gd。
 ## 只被 piece_art.gd 调用来画中央图案；颜色由 piece_art 的 palette 提供。
 
 const EXOTIC := preload("res://scripts/art/piece_emblems_exotic.gd")
 const EGG_STONE := preload("res://scripts/art/piece_emblem_egg_stone.gd")
 const EGG_STONE_MORPH := preload("res://scripts/art/piece_emblem_egg_stone_morph.gd")
+const GUARD := preload("res://scripts/art/piece_emblem_guard.gd")
 ## 支持抛硬币形变的 motif（按 motif 分发，不按棋子 id 硬编码；七十二变复制体同样适用）。
 const COIN_FLIP_MORPH_MOTIFS := ["egg_stone"]
 
@@ -48,6 +50,8 @@ static func draw(
 			EXOTIC.draw_root(canvas, center, r, pal)
 		"egg_stone":
 			EGG_STONE.draw(canvas, center, r, pal)
+		"guard":
+			GUARD.draw(canvas, center, r, pal)
 		_:
 			_draw_blade(canvas, center, r, pal)
 

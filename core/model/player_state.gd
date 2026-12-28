@@ -288,7 +288,7 @@ func set_bench_piece(
 	# 三合保留的隐身剩余半回合数；0 时不写入，保持旧条目形状。
 	if int(stealth) > 0:
 		entry["stealth"] = int(stealth)
-	# 关键词层数（反伤数值等）；空时不写入，保持旧条目形状。
+	# 关键词层数（荆棘数值等）；空时不写入，保持旧条目形状。
 	if typeof(keywords) == TYPE_DICTIONARY and not (keywords as Dictionary).is_empty():
 		entry["keywords"] = (keywords as Dictionary).duplicate(true)
 	# 宝器（装备 id）；未装备时不写入。

@@ -17,7 +17,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
-const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
+const AttackDamageRulesScript := preload("res://core/rules/attack_damage_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
@@ -168,26 +168,14 @@ static func _apply_taunt(state, attacker, targets: Dictionary, treasures := {}) 
 ## 本次攻击造成的伤害（不含死亡结算）。
 ## 普通棋子→普通棋子：伤害类型取宝器 attack_modifier.damage_type（定海神针 = "true"）；
 ## 英雄攻击与普通棋子→英雄伤害规则不变（不受宝器影响）。
+## 计算统一委托 AttackDamageRules（与反击普攻共用同一 raw 口径）。
 static func damage_for(state, attacker, target, treasures := {}) -> int:
-	if attacker == null or target == null:
-		return 0
-	if attacker.is_hero:
-		return hero_damage_for(state, attacker)
-	if target.is_hero:
-		return maxi(0, int(attacker.rarity))
-	var damage_type: String = TreasureRulesScript.attack_damage_type(attacker, treasures)
-	return DamagePipelineScript.compute_damage(attacker, target, 1.0, 0, damage_type) \
-		+ HuoyanRulesScript.bonus_for(attacker, target)
+	return AttackDamageRulesScript.attack_damage_for(state, attacker, target, treasures)
 
 
 ## 英雄攻击的点数伤害：左上角展示星级 = 当前商店等级。
 static func hero_damage_for(state, attacker) -> int:
-	if state == null or attacker == null:
-		return 0
-	var player = state.get_player(attacker.side)
-	if player == null:
-		return 0
-	return maxi(0, int(player.shop_level))
+	return AttackDamageRulesScript.hero_damage_for(state, attacker)
 
 
 ## 执行一次攻击。返回 ok / error_code / damage / target_hp / ranged / winner / events。
@@ -249,10 +237,11 @@ static func apply_attack(
 	var true_damage: bool = str(profile.get("damage_type", "physical")) == "true"
 	var huoyan_bonus := HuoyanRulesScript.bonus_for(attacker, target)
 	var damage := damage_for(state, attacker, target, treasures)
-	# 战斗批次：伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 反伤 → 吸血；
+	# 战斗批次：伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 荆棘 → 吸血 → 受击者反击；
 	# 死亡检查在批次末尾统一做。
 	var resolution: Dictionary = CombatResolutionScript.resolve_basic_attack(
-		state, attacker, target, damage, true_damage, abilities, coin_flip_rng
+		state, attacker, target, damage, true_damage, abilities, coin_flip_rng,
+		true, treasures
 	)
 	var hp_lost := int(resolution.get("damage", 0))
 	var blocked := bool(resolution.get("blocked", false))
@@ -279,29 +268,13 @@ static func apply_attack(
 	}]
 	for effect_event in resolution.get("events", []):
 		events.append(effect_event)
-	# 反伤公开事件：房主唯一权威，每次攻击产出一个 thorns_batch（单条事件），
+	# 荆棘公开事件：房主唯一权威，每次攻击产出一个 thorns_batch，
 	# 以 state.thorns_events 覆盖 + thorns_seq 递增的方式供快照 / 表现层消费。
 	# 风怒两击是两次攻击命令 / 两次广播，客机按 seq 逐条到达各播一次，并非同批两条。
-	# cell 取反伤承受者（攻击者）所在格；value = 原始反伤 N，damage = 减半后结算值。
-	var thorns_batch: Array = []
-	for effect_event in resolution.get("events", []):
-		if typeof(effect_event) != TYPE_DICTIONARY \
-			or str((effect_event as Dictionary).get("type", "")) != "thorns_triggered":
-			continue
-		var thorn: Dictionary = effect_event
-		thorns_batch.append({
-			"source_id": str(thorn.get("source_id", "")),
-			"target_id": str(thorn.get("target_id", "")),
-			"value": int(thorn.get("value", 0)),
-			"damage": int(thorn.get("damage", 0)),
-			"jingang_halved": bool(thorn.get("jingang_halved", false)),
-			"blocked": bool(thorn.get("blocked", false)),
-			"hp_lost": int(thorn.get("hp_lost", 0)),
-			"cell": {"col": attacker.pos.x, "row": attacker.pos.y},
-		})
-	if not thorns_batch.is_empty():
-		state.thorns_events = thorns_batch
-		state.thorns_seq = int(state.thorns_seq) + 1
+	# 一批最多两条：外层荆棘 + 嵌套反击内荆棘，各自自带正确 cell（外层=荆棘承受者/攻击者，
+	# 嵌套=反击者格），缺省回落外层攻击者所在格；每条字段形状不变（8 字段）。
+	_record_thorns_batch(state, resolution, attacker)
+	var counterattack_events: Array = resolution.get("counterattack_events", [])
 	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})
@@ -342,7 +315,19 @@ static func apply_attack(
 		"huoyan_bonus": huoyan_bonus,
 		"winner": winner,
 		"events": events,
+		"counterattack_events": counterattack_events,
 	}
+
+
+## 把 resolution.events 里的荆棘事件写入 state.thorns_events（最新一批覆盖 + seq+1）。
+static func _record_thorns_batch(state, resolution: Dictionary, attacker) -> void:
+	var batch: Array = CombatResolutionScript.public_thorns_events(
+		resolution.get("events", []), attacker
+	)
+	if batch.is_empty():
+		return
+	state.thorns_events = batch
+	state.thorns_seq = int(state.thorns_seq) + 1
 
 
 static func _can_act_now(state, unit) -> bool:

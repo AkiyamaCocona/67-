@@ -1,9 +1,9 @@
 extends "res://tests/test_case.gd"
 
-## 反伤公开事件（format 24）：CombatResolution 产出 thorns_triggered，
+## 荆棘公开事件（format 24）：CombatResolution 产出 thorns_triggered，
 ## AttackRules 记录到 state.thorns_events / thorns_seq。
 ## 事件 {source_id,target_id,value(原始N),damage(减半后),jingang_halved,blocked,hp_lost,cell}。
-## 攻击者带金刚不坏时，反伤数值同样减半（UnitDamage.apply 统一处理）。
+## 攻击者带金刚不坏时，荆棘数值同样减半（UnitDamage.apply 统一处理）。
 
 const MatchStateScript = preload("res://core/model/match_state.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")

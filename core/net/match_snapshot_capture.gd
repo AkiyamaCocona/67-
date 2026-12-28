@@ -67,6 +67,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	# coinflip_seq 按**实际捕获后的事件数组长度**写（契约 seq == events.size()，
 	# 全量累积）；旧 format 28 状态无事件时自然为 0。
 	var coinflip_events := _capture_coinflip_events(state)
+	# 反击（format 30）：全量累积公开结算事件，seq 按实际捕获后长度写（seq == size）。
+	var counterattack_events := _capture_counterattack_events(state)
 
 	var snapshot := {
 		"format": FORMAT.FORMAT_VERSION,
@@ -103,7 +105,7 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 救命毫毛（3★）：公开救回事件；状态/绑定随 units 公开，无隐藏信息。
 		"haomao_seq": int(state.haomao_seq),
 		"haomao_events": state.haomao_events.duplicate(true),
-		# 反伤（公开）：含减半后数值；无新隐藏信息。
+		# 荆棘（公开）：含减半后数值；无新隐藏信息。
 		"thorns_seq": int(state.thorns_seq),
 		"thorns_events": state.thorns_events.duplicate(true),
 		# 攻击（format 27）：每次攻击命令一条公开事件，target_cell 由逻辑层 Vector2i
@@ -123,6 +125,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 全量累积、seq == events.size()；逻辑层 cell {col,row} 直接透传，无新隐藏信息。
 		"coinflip_seq": coinflip_events.size(),
 		"coinflip_events": coinflip_events,
+		# 反击（format 30）：全量累积、seq == events.size()、每条恰好 12 字段；
+		# 逻辑层 cell/target_cell Vector2i → 公开 {col,row}，无新隐藏信息。
+		"counterattack_seq": counterattack_events.size(),
+		"counterattack_events": counterattack_events,
 	}
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
@@ -156,7 +162,7 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 			var bench_stealth := int(entry.get("stealth", 0))
 			if bench_stealth > 0:
 				piece_entry["stealth"] = bench_stealth
-			# 关键词层数（反伤数值等）；空时不带。
+			# 关键词层数（荆棘数值等）；空时不带。
 			var bench_keywords = entry.get("keywords", {})
 			if typeof(bench_keywords) == TYPE_DICTIONARY and not (bench_keywords as Dictionary).is_empty():
 				piece_entry["keywords"] = (bench_keywords as Dictionary).duplicate(true)
@@ -338,6 +344,31 @@ static func _capture_coinflip_events(state) -> Array:
 		captured[FORMAT.COINFLIP_CELL_FIELD] = _coinflip_cell(
 			info.get(FORMAT.COINFLIP_CELL_FIELD, null)
 		)
+		out.append(captured)
+	return out
+
+
+## 反击公开事件（format 30）：白名单恰好 12 个字段（字段表取 FORMAT.COUNTERATTACK_*），
+## 逻辑层 cell / target_cell（Vector2i 或 {col,row}）收敛为公开 {col,row}；
+## 全部为公开结算结果，无新隐藏信息、不执行规则。
+static func _capture_counterattack_events(state) -> Array:
+	var out: Array = []
+	for raw in FORMAT.counterattack_events_of(state):
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw
+		var event_type := str(info.get("type", ""))
+		if not FORMAT.COUNTERATTACK_EVENT_TYPES.has(event_type):
+			continue
+		var captured: Dictionary = {"type": event_type}
+		for field in FORMAT.COUNTERATTACK_STRING_FIELDS:
+			captured[field] = str(info.get(field, ""))
+		for field in FORMAT.COUNTERATTACK_NUMERIC_FIELDS:
+			captured[field] = int(info.get(field, 0))
+		for field in FORMAT.COUNTERATTACK_BOOL_FIELDS:
+			captured[field] = bool(info.get(field, false))
+		for field in FORMAT.COUNTERATTACK_CELL_FIELDS:
+			captured[field] = _coinflip_cell(info.get(field, null))
 		out.append(captured)
 	return out
 

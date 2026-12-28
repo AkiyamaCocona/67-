@@ -14,7 +14,7 @@ signal unit_moved(unit_id: String, from_cell: Vector2i, to_cell: Vector2i)
 signal units_merged(events: Array)
 ## 单位攻击命中：供视图播放前冲/弹道/受击动画，不参与规则。
 ## true_damage / damage_cut 来自 apply_attack 本地结果；attack_fx 在结算前从攻击者宝器解析。
-## 三者都作为信号参数带出，避免攻击者被反伤打死移出 state 后回查失败丢表现。
+## 三者都作为信号参数带出，避免攻击者被荆棘打死移出 state 后回查失败丢表现。
 signal unit_attacked(
 	attacker_id: String,
 	target_id: String,

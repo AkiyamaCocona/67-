@@ -37,7 +37,7 @@ func _run() -> void:
 	main._sync_all()
 	await process_frame
 
-	# 棋盘令牌：买下一枚并给它圣盾 + 反伤 2。
+	# 棋盘令牌：买下一枚并给它圣盾 + 荆棘 2。
 	var cell := Vector2i(1, 7)
 	main._drag_wiring.on_shop_drag_started(0)
 	main._drop_wiring.on_drag_dropped(main._board.cell_global_rect(cell).get_center())

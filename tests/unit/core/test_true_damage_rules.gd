@@ -3,11 +3,11 @@ extends "res://tests/test_case.gd"
 ## 定海神针「真实伤害」数值管线（2026-12-17 用户确认）：
 ## - 仅定海神针持有者（宝器 attack_modifier.damage_type = "true"）的普通攻击走真伤；
 ##   风怒两次都算；七十二变挂起期间宝器无效 → 按物理伤害被减伤；变回恢复。
-## - 不绕圣盾：圣盾优先全额挡掉并破盾（不触发减伤/反伤/吸血）。
+## - 不绕圣盾：圣盾优先全额挡掉并破盾（不触发减伤/荆棘/吸血）。
 ## - 跳过 damage_cut 关键词减伤与通用 damage_reduction，仍受易伤 damage_taken_multiplier 影响。
 ## - 火眼金睛 +2 计入原始伤害：持宝器 = ATK + 2 全额真伤；无宝器 = max(1, ATK + 2 - N)。
 ## - 打英雄不变：普通棋子→英雄仍 rarity 点数；英雄普攻不受宝器影响。
-## - 反伤照常触发且为原值；吸血按真伤后的实际掉血回复。
+## - 荆棘照常触发且为原值；吸血按真伤后的实际掉血回复。
 
 const MatchStateScript = preload("res://core/model/match_state.gd")
 const MatchFlowScript = preload("res://core/rules/match_flow.gd")

@@ -942,7 +942,7 @@ func test_shield_immune_to_all_damage_and_keeps_existing_states() -> void:
 
 
 func test_shielded_attacker_keeps_attack_bonuses_and_thorns_immune() -> void:
-	# 罩内棋子可正常普攻；风怒、火眼金睛 +2、吸血照常；反伤对罩内为 0。
+	# 罩内棋子可正常普攻；风怒、火眼金睛 +2、吸血照常；荆棘对罩内为 0。
 	var state = _state()
 	var caster = _monkey(state, Vector2i(5, 6), "player", "p_caster")
 	var fighter = _add_unit(state, "player", "p_fighter", _fighter_monkey_def(), Vector2i(3, 5))
@@ -977,7 +977,7 @@ func test_shielded_attacker_keeps_attack_bonuses_and_thorns_immune() -> void:
 	assert_eq(enemy.hp, 10, "enemy took 4 more")
 	assert_true(ProtectionShieldRulesScript.is_shielded(fighter), "shield stays after 2 attacks")
 
-	# 反伤对罩内攻击者为 0：换成带反伤的敌人，罩内攻击者不受反伤。
+	# 荆棘对罩内攻击者为 0：换成带荆棘的敌人，罩内攻击者不受荆棘。
 	var state2 = _state()
 	var caster2 = _monkey(state2, Vector2i(5, 6), "player", "p_caster2")
 	var fighter2 = _add_unit(state2, "player", "p_fighter2", _fighter_monkey_def(), Vector2i(3, 5))

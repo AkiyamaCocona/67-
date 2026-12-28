@@ -197,8 +197,8 @@ static func auto_attack(state, side: String, rng = null, abilities: Dictionary =
 	if state == null or state.board == null or state.is_match_over():
 		return events
 	var effect := DataScript.clone_effect(abilities.get(ENHANCEMENT_ID, {}))
-	# 反伤公开事件：跨所有分身累积一批，本命令末尾一次性写入（与 attack_rules 同一字段映射）。
-	# 分身本身不带吸血关键词，吸血忽略；cell 取受反伤的攻击者（分身）所在格。
+	# 荆棘公开事件：跨所有分身累积一批，本命令末尾一次性写入（与 attack_rules 同一字段映射）。
+	# 分身本身不带吸血关键词，吸血忽略；cell 取受荆棘伤害的攻击者（分身）所在格。
 	var thorns_batch: Array = []
 	for clone in state.units_by_entry(side):
 		if not is_clone(clone) or not clone.is_alive():
@@ -271,22 +271,11 @@ static func _resolve_attack(
 	var resolution := CombatResolutionScript.resolve_basic_attack(
 		state, clone, target, raw, false, abilities
 	)
-	# 反伤事件字段映射与 attack_rules.gd 一致；cell 取分身（反伤承受者）所在格。
-	for effect_event in resolution.get("events", []):
-		if typeof(effect_event) != TYPE_DICTIONARY \
-			or str((effect_event as Dictionary).get("type", "")) != "thorns_triggered":
-			continue
-		var thorn: Dictionary = effect_event
-		thorns_batch.append({
-			"source_id": str(thorn.get("source_id", "")),
-			"target_id": str(thorn.get("target_id", "")),
-			"value": int(thorn.get("value", 0)),
-			"damage": int(thorn.get("damage", 0)),
-			"jingang_halved": bool(thorn.get("jingang_halved", false)),
-			"blocked": bool(thorn.get("blocked", false)),
-			"hp_lost": int(thorn.get("hp_lost", 0)),
-			"cell": {"col": clone.pos.x, "row": clone.pos.y},
-		})
+	# 荆棘事件映射与 attack_rules.gd 一致（事件自带 cell，缺省回落分身所在格）；
+	# resolve_basic_attack 默认 allow_counterattack=true：被打的受击者会反击分身。
+	thorns_batch.append_array(
+		CombatResolutionScript.public_thorns_events(resolution.get("events", []), clone)
+	)
 	var damage := int(resolution.get("reported_damage", 0))
 	var died: bool = target.hp <= 0
 	return DataScript.attack_event(

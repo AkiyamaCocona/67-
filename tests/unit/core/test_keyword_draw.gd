@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## 关键词抽取（2026-12-14 用户确认）：
-## 有效份数即时计算、不可重复项过滤、反伤可叠加上限 99、
+## 有效份数即时计算、不可重复项过滤、荆棘可叠加上限 99、
 ## 破盾的圣盾算失去、隐身中的嘲讽仍算拥有、全部满层时不抽。
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")

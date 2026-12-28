@@ -21,8 +21,9 @@ const LABELS := {
 	"taunt": "嘲讽",
 	"windfury": "风怒",
 	"lifesteal": "吸血",
-	"thorns": "反伤",
+	"thorns": "荆棘",
 	"damage_cut": "减伤",
+	"counterattack": "反击",
 	"first_strike": "先攻",
 }
 const TOKEN_X := 330.0
@@ -41,10 +42,11 @@ var _order_label: Label
 
 
 func _ready() -> void:
-	# 默认全员拥有；先攻作为固有词条最旧，所以 6 个都在时它先被挤出。
+	# 默认全员拥有 8 个关键词；先攻作为固有词条最旧，8 个都在时它先被挤出；
+	# 默认 sick=true（沙漏）时 8 个触发省略号，只展示最近若干枚（3 枚）。
 	_acquired = [
 		"first_strike", "divine_shield", "taunt",
-		"windfury", "lifesteal", "thorns", "damage_cut",
+		"windfury", "lifesteal", "thorns", "damage_cut", "counterattack",
 	]
 	_apply_ui_font()
 	_build_background()
@@ -117,7 +119,7 @@ func _build_controls() -> void:
 
 	var thorns_row := HBoxContainer.new()
 	var thorns_label := Label.new()
-	thorns_label.text = "反伤数值"
+	thorns_label.text = "荆棘数值"
 	thorns_row.add_child(thorns_label)
 	var thorns_spin := SpinBox.new()
 	thorns_spin.min_value = 1

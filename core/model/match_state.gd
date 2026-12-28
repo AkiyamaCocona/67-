@@ -57,7 +57,7 @@ var immobilize_seq := 0
 ## 由 HaomaoRules 写入；联机 format 23 快照携带，无隐藏信息）。
 var haomao_events: Array = []
 var haomao_seq := 0
-## 最近一次反伤事件（公开信息；含减半后数值，由 AttackRules 记录，联机快照携带）。
+## 最近一次荆棘事件（公开信息；含减半后数值，由 AttackRules 记录，联机快照携带）。
 var thorns_events: Array = []
 var thorns_seq := 0
 ## 最近一次法天象地事件（公开信息：cast / revert / move；由 FatianRules 记录，
@@ -74,6 +74,11 @@ var shenwai_seq := 0
 ## 联机 format 29 快照携带供客机镜像铜钱动画，无隐藏信息；开局 / 重赛 / 返回后 []。
 var coinflip_events: Array = []
 var coinflip_seq := 0
+## 本局全量反击公开事件累积数组（type=counterattack，恰好 12 字段；decisions/0045 §3.3）；
+## 由 CombatResolution 写入，counterattack_seq == counterattack_events.size()（单调递增）。
+## 联机 format 30 快照携带供客机回放，无隐藏信息；setup / 开局 / 重赛清空。
+var counterattack_events: Array = []
+var counterattack_seq := 0
 ## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
 var shenwai_clone_seq := 0
 ## 每方最近一次成功施放身外化身的己方回合序号（房主权威，每己方回合至多 1 次）。
@@ -131,6 +136,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shenwai_seq = 0
 	coinflip_events = []
 	coinflip_seq = 0
+	counterattack_events = []
+	counterattack_seq = 0
 	shenwai_clone_seq = 0
 	shenwai_cast_turn = {}
 	entry_seq_counter = 0

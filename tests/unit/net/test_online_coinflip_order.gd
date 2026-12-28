@@ -340,7 +340,7 @@ func test_client_snapshot_order_coinflip_before_shenwai_attack() -> void:
 	var abilities := _abilities()
 	var host_state = _host_end_turn_state(abilities)
 	var snapshot := SnapshotScript.capture(host_state, "enemy")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 29 snapshot valid")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 30 snapshot valid")
 
 	var mirror = _state()
 	var parts := _make_main(mirror)

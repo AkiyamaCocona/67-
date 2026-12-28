@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## CombatResolution.resolve_basic_attack：reported_damage 取 UnitDamage.apply.applied
-## （圣盾挡下为 0），反伤事件携带减半后 damage / jingang_halved / hp_lost。
+## （圣盾挡下为 0），荆棘事件携带减半后 damage / jingang_halved / hp_lost。
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const CombatResolutionScript = preload("res://core/rules/combat_resolution.gd")

@@ -22,6 +22,7 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 const CoinFlipRulesScript := preload("res://core/rules/coin_flip_rules.gd")
+const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -50,6 +51,8 @@ static func start_match(
 	# 下一局从对局种子重新派生，旧事件不残留。
 	CoinFlipRulesScript.clear_events(state)
 	CoinFlipRulesScript.reset_rng(state)
+	# 反击公开事件（decisions/0045）：开局 / 重赛清空累积数组与 seq（属性 + meta 同步清 [] / 0）。
+	CombatResolutionScript.clear_counterattack_events(state)
 	state.shenwai_clone_seq = 0
 	state.shenwai_cast_turn = {}
 

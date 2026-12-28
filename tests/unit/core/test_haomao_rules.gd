@@ -2,7 +2,7 @@ extends "res://tests/test_case.gd"
 
 ## 猴哥 3★ 强化「救命毫毛」（2026-12-18 decisions/0037）：
 ## 被动一次性免死；有效 = 是猴哥 + 是该技能原持有者 + 未用过；致命伤害拦截、回满血、
-## 移到备战席空格；圣盾优先、反伤致死也救、无空格真死含亡语、变身中救回原身、一次性。
+## 移到备战席空格；圣盾优先、荆棘致死也救、无空格真死含亡语、变身中救回原身、一次性。
 
 const MatchStateScript = preload("res://core/model/match_state.gd")
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")

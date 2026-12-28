@@ -363,7 +363,7 @@ static func _merge_treasure(selected: Array) -> String:
 	return ""
 
 
-## 三合关键词：取并集；可叠加的（反伤）数值相加，其余只留 1 层。
+## 三合关键词：取并集；可叠加的（荆棘）数值相加，其余只留 1 层。
 static func _merge_keywords(selected: Array) -> Dictionary:
 	var merged: Dictionary = {}
 	for copy in selected:

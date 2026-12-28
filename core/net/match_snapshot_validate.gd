@@ -156,7 +156,7 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	if snapshot.has("haomao_events") \
 		and not _is_haomao_events(snapshot.get("haomao_events")):
 		return false
-	# 反伤（format 24）：seq >= 0，事件形状校验；字段缺省兼容旧快照。
+	# 荆棘（format 24）：seq >= 0，事件形状校验；字段缺省兼容旧快照。
 	if snapshot.has("thorns_seq"):
 		var thorns_seq = snapshot.get("thorns_seq")
 		if not _is_number(thorns_seq) or int(thorns_seq) < 0:
@@ -200,6 +200,19 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if not _is_coinflip_events(snapshot.get("coinflip_events")):
 			return false
 		if int(coinflip_seq) != (snapshot.get("coinflip_events") as Array).size():
+			return false
+	# 反击（format 30）：可选字段，缺省兼容 format 29（两者皆缺 → seq 0 / 空）。
+	# 契约：顶层全量累积、seq == events.size()；只出现其一或长度不一致都拒绝。
+	# 旧快照（format 29）无这两个字段 → 整段跳过，仍合法。
+	if snapshot.has("counterattack_seq") or snapshot.has("counterattack_events"):
+		if not snapshot.has("counterattack_seq") or not snapshot.has("counterattack_events"):
+			return false
+		var counterattack_seq = snapshot.get("counterattack_seq")
+		if not _is_number(counterattack_seq) or int(counterattack_seq) < 0:
+			return false
+		if not _is_counterattack_events(snapshot.get("counterattack_events")):
+			return false
+		if int(counterattack_seq) != (snapshot.get("counterattack_events") as Array).size():
 			return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -789,7 +802,7 @@ static func _is_attack_events(value: Variant) -> bool:
 	return true
 
 
-## 反伤公开事件：字段表取 FORMAT.THORNS_* 常量（与 capture/apply 同一份定义）。
+## 荆棘公开事件：字段表取 FORMAT.THORNS_* 常量（与 capture/apply 同一份定义）。
 ## 只校验形状与取值（缺省字段兼容，不在 net 层执行规则 / 不引入隐藏信息）。
 static func _is_thorns_events(value: Variant) -> bool:
 	if typeof(value) != TYPE_ARRAY:
@@ -1051,6 +1064,65 @@ static func _is_coinflip_events(value: Variant) -> bool:
 		if not _is_coinflip_cell(info.get(FORMAT.COINFLIP_CELL_FIELD, null)):
 			return false
 		if info.has("side") and not FORMAT.SIDES.has(str(info.get("side", ""))):
+			return false
+	return true
+
+
+## 反击公开事件（format 30）：每条必须携带恰好 12 个公开字段且类型/取值合法：
+##   type == counterattack、trigger ∈ attack/skill/thorns、attacker_id/target_id 非空字符串(<=64)、
+##   damage/hp_lost/target_hp/reflected 为 >= 0 的数字、blocked/ranged 为 bool、
+##   cell/target_cell 必须在 8×8 棋盘内（col/row 0..7，越界拒绝）。
+## 未知额外字段前向兼容不拒；全量累积上限 4096（挡恶意超长数组）。
+## 只校验形状与取值，不执行规则 / 不本地判定反击 / 不预测。
+static func _is_counterattack_events(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY:
+		return false
+	if (value as Array).size() > FORMAT.COUNTERATTACK_EVENTS_MAX:
+		return false
+	for raw in value:
+		if typeof(raw) != TYPE_DICTIONARY:
+			return false
+		var info: Dictionary = raw
+		# 12 个公开字段必填（字段表取 FORMAT.COUNTERATTACK_EVENT_FIELDS，与 capture 白名单同源）。
+		for field in FORMAT.COUNTERATTACK_EVENT_FIELDS:
+			if not info.has(field):
+				return false
+		if str(info.get("type", "")) != "counterattack":
+			return false
+		for field in ["attacker_id", "target_id"]:
+			var text = info.get(field, null)
+			if typeof(text) != TYPE_STRING or str(text) == "" or str(text).length() > 64:
+				return false
+		if not FORMAT.COUNTERATTACK_TRIGGERS.has(str(info.get("trigger", ""))):
+			return false
+		for field in FORMAT.COUNTERATTACK_NUMERIC_FIELDS:
+			var amount = info.get(field, null)
+			if not _is_number(amount) or int(amount) < 0:
+				return false
+		for field in FORMAT.COUNTERATTACK_BOOL_FIELDS:
+			if typeof(info.get(field, null)) != TYPE_BOOL:
+				return false
+		for field in FORMAT.COUNTERATTACK_CELL_FIELDS:
+			if not _is_counterattack_cell(info.get(field, null)):
+				return false
+	return true
+
+
+## 反击事件格：Vector2i 或 {col,row}，必须在 8×8 棋盘内（含边界）。
+static func _is_counterattack_cell(value: Variant) -> bool:
+	if typeof(value) == TYPE_VECTOR2I:
+		var cell: Vector2i = value
+		return cell.x >= 0 and cell.y >= 0 \
+			and cell.x <= FORMAT.COUNTERATTACK_CELL_MAX \
+			and cell.y <= FORMAT.COUNTERATTACK_CELL_MAX
+	if typeof(value) != TYPE_DICTIONARY:
+		return false
+	var cell_info: Dictionary = value
+	for axis in ["col", "row"]:
+		if not _is_number(cell_info.get(axis, null)):
+			return false
+		var amount := int(cell_info.get(axis, -1))
+		if amount < 0 or amount > FORMAT.COUNTERATTACK_CELL_MAX:
 			return false
 	return true
 

@@ -63,8 +63,12 @@ func _host_tick() -> void:
 	if _step == 0:
 		if _since_start < 1.0:
 			return
+		# 测试预设了商店格（1 枚 ink_blade）；关闭回合开始自动刷新，避免换手时
+		# refresh_turn_start 重抽商店格导致客机买不到预设棋子（确定性夹具，同 lan_sell_pair）。
+		_flow.director.shop_pool["auto_refresh_on_turn_start"] = false
 		var enemy = state.get_player("enemy")
 		enemy.gold = 100
+		enemy.shop_locked = false
 		enemy.ensure_bench()
 		for i in enemy.bench.size():
 			enemy.set_bench_piece(i, "jade_spirit", 1)

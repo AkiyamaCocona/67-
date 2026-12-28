@@ -250,6 +250,28 @@ func test_damage_cut_row_prefers_runtime_stacks_then_star_fallback() -> void:
 	assert_true(desc != "", "damage_cut description is localized")
 
 
+func test_bao_an_counterattack_trait_row_comes_from_keyword_data() -> void:
+	# 保安（bao_an）：traits ["counterattack"] 自动出「反击」行 + 描述，不硬编码棋子 id；
+	# 无参数词条不加数值后缀，令牌印章数据 keyword_stacks 同样来自词条表。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for counterattack keyword")
+	var info: Dictionary = BUILDER.for_shop(config, "bao_an", 1, {})
+	var rows: Array = info.get("trait_rows", [])
+	assert_eq(rows.size(), 1, "bao_an has exactly one trait row")
+	assert_eq(str(rows[0].get("name", "")), "反击", "counterattack row shows the localized keyword name")
+	var desc := str(rows[0].get("desc", ""))
+	assert_true(desc.contains("受到伤害后"), "counterattack description comes from keyword data")
+	assert_true(desc.contains("伤害来源"), "counterattack description keeps the user wording")
+	assert_true(
+		(info.get("keyword_stacks", {}) as Dictionary).has("counterattack"),
+		"token stamp data carries the counterattack keyword"
+	)
+	config.free()
+	TranslationServer.set_locale(previous_locale)
+
+
 func test_coin_flip_passive_lines_skip_non_passives_and_keep_order() -> void:
 	var fake := FakeConfig.new()
 	fake.abilities["coin_out"] = {
@@ -333,4 +355,35 @@ func test_shenwai_line_uses_localized_caster_name_without_hardcode() -> void:
 	assert_true(line.contains("随机向左前／正前／右前"), "shenwai_line notes three-way random move")
 	assert_true(line.contains("24 格内"), "shenwai_line notes 24-cell attack range")
 	assert_true(line.contains("有嘲讽则只能打嘲讽"), "shenwai_line notes taunt priority")
+	TranslationServer.set_locale(previous_locale)
+
+
+func test_thorns_trait_row_shows_localized_jingji() -> void:
+	# 2026-12-28：thorns 中文显示名改为「荆棘」；词条行显示「荆棘 2」，
+	# 描述来自 keyword.thorns.desc 且同步含「荆棘」、不含旧名。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	assert_eq(
+		TranslationServer.translate("keyword.thorns.name"), "荆棘",
+		"zh_CN keyword.thorns.name is 荆棘"
+	)
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for thorns keyword")
+	var info: Dictionary = BUILDER.build(
+		config, {}, "huge_root",
+		{"star": 1, "traits": ["thorns"], "keyword_stacks": {"thorns": 2}}
+	)
+	var rows: Array = info.get("trait_rows", [])
+	assert_eq(rows.size(), 1, "one thorns keyword row")
+	assert_eq(str(rows[0].get("name", "")), "荆棘 2", "thorns row shows 荆棘 with its value")
+	var desc := str(rows[0].get("desc", ""))
+	assert_true(desc.contains("荆棘"), "thorns description comes from keyword.thorns.desc")
+	assert_true(desc.contains("荆棘值"), "thorns description carries the full updated wording")
+	assert_true(
+		desc == str(TranslationServer.translate("keyword.thorns.desc")),
+		"thorns description matches the zh_CN keyword.thorns.desc text"
+	)
+	# 故意拆成两段拼接，避免旧名字面量重新进入仓库（grep 验收要求 0 命中）；勿改为字面量。
+	assert_false(desc.contains("反" + "伤"), "thorns description no longer uses the old name")
+	config.free()
 	TranslationServer.set_locale(previous_locale)

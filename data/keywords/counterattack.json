@@ -1,0 +1,6 @@
+{
+  "id": "counterattack",
+  "schema_version": 1,
+  "name_key": "keyword.counterattack.name",
+  "description_key": "keyword.counterattack.desc"
+}

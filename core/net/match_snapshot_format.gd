@@ -3,13 +3,12 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 29
-## format 29 对 28 缺省兼容：旧快照（format 28 及更早）仍可通过校验并 apply。
-## 本版新增顶层公开 coinflip_seq / coinflip_events[]（卵神抛硬币结果：房主独立
-## coin_flip_rng 的公开结算事件，全量累积、seq=size、客机按新切片回放），
-## 字段结构其余不变、无新命令 / 新隐藏信息；format 28 及更早无这些字段时按
-## seq 0 / 空事件回落。
-const ACCEPTED_FORMATS := [28, 29]
+const FORMAT_VERSION := 30
+## format 30 对 29 缺省兼容：旧快照（format 29）仍可通过校验并 apply。
+## 本版新增顶层公开 counterattack_seq / counterattack_events[]（通用关键词「反击」
+## 的公开结算事件：全量累积、seq=size、每条恰好 12 个公开字段，客机按新切片回放），
+## 字段结构其余不变、无新命令 / 新隐藏信息；format 29 无这些字段时按 seq 0 / 空事件回落。
+const ACCEPTED_FORMATS := [29, 30]
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
@@ -69,7 +68,27 @@ const COINFLIP_EVENTS_META := "coinflip_events"
 const COINFLIP_SEQ_META := "coinflip_seq"
 ## 抛硬币事件格子的 8×8 棋盘坐标上界（含 0）；越界格在校验层拒绝。
 const COINFLIP_CELL_MAX := 7
-## 反伤公开事件字段分组（校验器从这里取，避免字段表漂移）。
+## 反击（通用关键词 counterattack，format 30）公开事件：每条恰好 12 个公开字段。
+## 触发来源 trigger ∈ attack/skill/thorns；全量累积、seq == events.size()；
+## 均为公开结算结果（棋盘坐标 / 单位 id / 数值），无新隐藏信息、不执行规则。
+const COUNTERATTACK_EVENT_TYPES := ["counterattack"]
+const COUNTERATTACK_TRIGGERS := ["attack", "skill", "thorns"]
+const COUNTERATTACK_STRING_FIELDS := ["attacker_id", "target_id", "trigger"]
+const COUNTERATTACK_NUMERIC_FIELDS := ["damage", "hp_lost", "target_hp", "reflected"]
+const COUNTERATTACK_BOOL_FIELDS := ["blocked", "ranged"]
+const COUNTERATTACK_CELL_FIELDS := ["cell", "target_cell"]
+const COUNTERATTACK_EVENT_FIELDS := (
+	["type"] + COUNTERATTACK_STRING_FIELDS + COUNTERATTACK_NUMERIC_FIELDS
+	+ COUNTERATTACK_BOOL_FIELDS + COUNTERATTACK_CELL_FIELDS
+)
+## 反击事件在 MatchState 上的存储键（属性优先、meta 兜底，仿 coinflip_*）。
+const COUNTERATTACK_EVENTS_META := "counterattack_events"
+const COUNTERATTACK_SEQ_META := "counterattack_seq"
+## 反击事件全量累积上限（防御性；正常对局远低于此，挡住恶意超长数组）。
+const COUNTERATTACK_EVENTS_MAX := 4096
+## 反击事件格子的 8×8 棋盘坐标上界（含 0）；越界格在校验层拒绝。
+const COUNTERATTACK_CELL_MAX := 7
+## 荆棘公开事件字段分组（校验器从这里取，避免字段表漂移）。
 const THORNS_STRING_FIELDS := ["source_id", "target_id"]
 const THORNS_NUMERIC_FIELDS := ["value", "damage", "hp_lost"]
 const THORNS_BOOL_FIELDS := ["jingang_halved", "blocked"]
@@ -203,6 +222,54 @@ static func set_coinflip_events(state, seq: int, events: Array) -> void:
 		state.set("coinflip_seq", safe_seq)
 	state.set_meta(COINFLIP_EVENTS_META, copy)
 	state.set_meta(COINFLIP_SEQ_META, safe_seq)
+
+
+## 反击公开事件镜像读写：核心可能用真实属性或 meta 存同一份数据，两种都认。
+## 缺省 / 非法形状回落空事件 / seq 0，兼容 format 29 及更早快照。
+static func counterattack_events_of(state) -> Array:
+	if state == null:
+		return []
+	var value = null
+	if typeof(state) == TYPE_DICTIONARY:
+		value = (state as Dictionary).get("counterattack_events", [])
+	elif "counterattack_events" in state:
+		value = state.get("counterattack_events")
+	else:
+		value = state.get_meta(COUNTERATTACK_EVENTS_META, [])
+	return value if value is Array else []
+
+
+static func counterattack_seq_of(state) -> int:
+	if state == null:
+		return 0
+	var value = null
+	if typeof(state) == TYPE_DICTIONARY:
+		value = (state as Dictionary).get("counterattack_seq", 0)
+	elif "counterattack_seq" in state:
+		value = state.get("counterattack_seq")
+	else:
+		value = state.get_meta(COUNTERATTACK_SEQ_META, 0)
+	if value == null:
+		return 0
+	return maxi(0, int(value))
+
+
+static func set_counterattack_events(state, seq: int, events: Array) -> void:
+	if state == null:
+		return
+	var copy := events.duplicate(true)
+	var safe_seq := maxi(0, seq)
+	if typeof(state) == TYPE_DICTIONARY:
+		(state as Dictionary)["counterattack_events"] = copy
+		(state as Dictionary)["counterattack_seq"] = safe_seq
+		return
+	# 真实属性存在时写属性（房主 / 客机镜像 UI 直接读），meta 同时写保证跨层一致。
+	if "counterattack_events" in state:
+		state.set("counterattack_events", copy)
+	if "counterattack_seq" in state:
+		state.set("counterattack_seq", safe_seq)
+	state.set_meta(COUNTERATTACK_EVENTS_META, copy)
+	state.set_meta(COUNTERATTACK_SEQ_META, safe_seq)
 
 
 ## 分身身份字段读写：核心 BattleUnit 暴露真实属性时走属性，否则退回 meta，

@@ -9,6 +9,7 @@ const COMBAT_QUEUE_SCRIPT := preload("res://scripts/match/combat_presentation_qu
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const COIN_FLIP_PRESENTATION := preload("res://scripts/match/coin_flip_presentation.gd")
+const COUNTERATTACK_PRESENTATION := preload("res://scripts/match/counterattack_presentation.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
 const TAUNT_HINT_TEXT := "请 攻 击 带 有 嘲 讽 的 棋 子"
@@ -37,6 +38,8 @@ var _last_haomao_key := ""
 var _queue = null
 ## 抛硬币（卵神被动）：只读公开 coinflip_seq/events，与攻击共用同一队列与全锁。
 var _coin_flip_presentation = null
+## 反击（通用关键词 counterattack）：只读公开 counterattack_seq/events，复用普攻动画与队列/全锁。
+var _counterattack_presentation = null
 ## 本地/房主刚提交的攻击指定格：unit_attacked 信号未带 target_cell 时兜底，
 ## 保证命中特效落在玩家点击的 footprint 格；提交失败立即清掉，不污染下一次攻击。
 var _pending_attack_cell := Vector2i(-1, -1)
@@ -50,6 +53,8 @@ func setup(main) -> void:
 	_queue.busy_changed.connect(_on_queue_busy_changed)
 	_coin_flip_presentation = COIN_FLIP_PRESENTATION.new()
 	_coin_flip_presentation.setup(main, Callable(self, "_enqueue"))
+	_counterattack_presentation = COUNTERATTACK_PRESENTATION.new()
+	_counterattack_presentation.setup(main, Callable(self, "_enqueue"))
 
 
 ## 是否有战斗表现还在播（后续输入门控会用它）。
@@ -82,6 +87,8 @@ func reset() -> void:
 	_last_haomao_key = ""
 	if _coin_flip_presentation != null:
 		_coin_flip_presentation.reset()
+	if _counterattack_presentation != null:
+		_counterattack_presentation.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
 		_m._board.clear_haomao_suppressed()
 	if _queue != null:
@@ -234,7 +241,7 @@ func merge_animation_center(points: Array) -> Vector2:
 
 ## 本地/热座/房主：攻击表现入队；HP/死亡等目标数值等命中帧再更新。
 ## true_damage / attack_fx 直接用 signal 带出的结算时结果，不再事后回查 state：
-## 攻击者被反伤打死移出 state 时，白字与砸击表现仍能正常播放。
+## 攻击者被荆棘打死移出 state 时，白字与砸击表现仍能正常播放。
 func on_unit_attacked(
 	attacker_id: String,
 	target_id: String,
@@ -278,13 +285,13 @@ func _current_immune_units() -> Array:
 	var raw = director.get("last_attack_immune_units")
 	var out: Array = (raw as Array).duplicate() if typeof(raw) == TYPE_ARRAY else []
 	if typeof(raw) == TYPE_ARRAY:
-		# 消费后清零：避免下一次非反伤/失败攻击读到上一次的残留。
+		# 消费后清零：避免下一次非荆棘/失败攻击读到上一次的残留。
 		director.set("last_attack_immune_units", [])
 	return out
 
 
 ## 客机：快照确认后先播攻击动画，再同步 HP/死亡/可行动状态。
-## true_damage 由客机快照攻击反推经本地信号带出（攻击者被反伤打死移出 state 时仍有效）。
+## true_damage 由客机快照攻击反推经本地信号带出（攻击者被荆棘打死移出 state 时仍有效）。
 func on_client_attack_visual(
 	attacker_id: String,
 	target_id: String,
@@ -346,7 +353,7 @@ func _attacker_attack_fx_id(attacker_id: String) -> String:
 
 
 ## 入队一次攻击表现；目标先上数值锁，命中帧由 unit_attack_fx 解锁。
-## shield_immune：命中帧要播保护罩淡金涟漪的单位（反伤被罩免疫等）。
+## shield_immune：命中帧要播保护罩淡金涟漪的单位（荆棘被罩免疫等）。
 func _enqueue_attack(
 	attacker_id: String,
 	target_id: String,
@@ -359,6 +366,45 @@ func _enqueue_attack(
 	shield_immune: Array = [],
 	target_cell := Vector2i(-1, -1)
 ) -> void:
+	var plan := _prepare_attack_play(
+		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
+		true_damage, attack_fx, shield_immune, target_cell
+	)
+	_enqueue("attack", plan["play"], float(plan["estimate"]))
+
+
+## 反击攻击表现准备（复用普攻同一套 hold + 命中动画）：额外锁住反击者视图
+## （反击者可能在本批伤害里已阵亡，视图须保留到表现播完；队列空闲 clear_unit_holds 统一释放）。
+## 由 counterattack_presentation 在 sync_board_units 之前调用，再以 kind="counterattack" 入队。
+func prepare_counterattack_attack(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool,
+	target_hp: int,
+	target_cell := Vector2i(-1, -1)
+) -> Dictionary:
+	if attacker_id != "" and is_instance_valid(_m._board):
+		_m._board.hold_unit(attacker_id)
+	return _prepare_attack_play(
+		attacker_id, target_id, damage, ranged, target_hp, 0, false, "", [], target_cell
+	)
+
+
+## 普攻命中表现准备：同步锁目标视图（致命英雄提前标记），返回 {play, estimate}；
+## 入队 kind 由调用方决定（普攻 "attack" / 反击 "counterattack"），动画与 hold 完全同源。
+func _prepare_attack_play(
+	attacker_id: String,
+	target_id: String,
+	damage: int,
+	ranged: bool,
+	target_hp: int,
+	huoyan_bonus: int,
+	true_damage := false,
+	attack_fx := "",
+	shield_immune: Array = [],
+	target_cell := Vector2i(-1, -1)
+) -> Dictionary:
 	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
 	if hold:
 		_m._board.hold_unit(target_id)
@@ -388,7 +434,7 @@ func _enqueue_attack(
 		if duration <= 0.0 and hold:
 			_m._board.release_unit(target_id)
 		return duration
-	_enqueue("attack", play, 1.0 + _jingang_extra(target_id, damage, immune))
+	return {"play": play, "estimate": 1.0 + _jingang_extra(target_id, damage, immune)}
 
 
 ## 本地/房主：技能表现入队；HP/死亡等目标数值等命中帧再更新。
@@ -482,7 +528,7 @@ func check_haomao(state) -> void:
 			on_haomao_rescue(event, seq)
 
 
-## 单条公开救回事件 → 入队播放救回动画；反伤致死时自然排在该次攻击表现之后。
+## 单条公开救回事件 → 入队播放救回动画；荆棘致死时自然排在该次攻击表现之后。
 ## 去重键含 seq + unit_id + from_cell + bench_index，连续不同事件不会被同一 key 吞掉。
 func on_haomao_rescue(event: Dictionary, seq: int) -> void:
 	var kind := str(event.get("type", ""))
@@ -560,7 +606,7 @@ func on_client_huoyan_visual(events: Array) -> void:
 		)
 
 
-## 反伤事件（客机按公开 thorns_events[] 回放）：目标若被金刚不坏减半则亮「金」印。
+## 荆棘事件（客机按公开 thorns_events[] 回放）：目标若被金刚不坏减半则亮「金」印。
 ## 只读公开事件字段，不本地判定伤害、不写 HP；与攻击/技能表现同一队列串行播放。
 func on_client_thorns_visual(event: Dictionary) -> void:
 	var target_id := str(event.get("target_id", ""))
@@ -696,7 +742,7 @@ func bind_immobilize_signals() -> void:
 			flow.immobilize_visual_requested.connect(on_client_visual)
 
 
-## 客机反伤表现接线（format 24）：online_turn_snapshot 已按 seq 逐条 emit，
+## 客机荆棘表现接线（format 24）：online_turn_snapshot 已按 seq 逐条 emit，
 ## 这里幂等连接； setups 阶段/换手/重赛重接都不重复连。
 func bind_thorns_signals() -> void:
 	if _m == null:
@@ -708,7 +754,7 @@ func bind_thorns_signals() -> void:
 
 
 ## 与 coder-ui 的约定入口：每条公开 thorns_event 逐条调用表现层
-## on_client_thorns_visual(event: Dictionary)。风怒两次反伤同批两条事件 → 本入口被调两次，
+## on_client_thorns_visual(event: Dictionary)。风怒两次荆棘同批两条事件 → 本入口被调两次，
 ## 不按 unit_id 去重、不漏播；减半数值直接读公开 event.damage，客机不重算。
 func on_client_thorns_events(event: Dictionary) -> void:
 	if _m == null or event.is_empty():
@@ -776,11 +822,20 @@ func _check_coinflip_state() -> void:
 	check_coinflip(_m._current_match_state())
 
 
+## 反击：公开 counterattack_seq/events 由状态同步驱动（本地/房主/客机同一路径，无新 signal）。
+## 只读公开事件、不本地判定反击；与攻击共用队列，先播原攻击再播反击。
+## G1 已知表现顺序限制：嵌套反击触发的卵神抛硬币动画（check_coinflip 先于本入口调用）排在
+## 原攻击/反击之前（待确认机制 §24 待用户拍板；房主客机同序，无不同步）。
+func check_counterattack(state) -> void:
+	if _counterattack_presentation != null:
+		_counterattack_presentation.check(state)
+
+
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。
 func setup_attack_gesture() -> void:
 	# 定身术：接线放在流程构建后（setup 阶段棋盘尚未 build）；放在早退前以支持换手/重赛重接。
 	bind_immobilize_signals()
-	# 反伤（含金刚不坏减半）：同上，客机按公开 thorns_events 回放入队。
+	# 荆棘（含金刚不坏减半）：同上，客机按公开 thorns_events 回放入队。
 	bind_thorns_signals()
 	if is_instance_valid(_m._attack_gesture):
 		return

@@ -78,7 +78,7 @@ func _run() -> void:
 	var munie_color := Color("#3f493f")
 	var monkey_color := Color("#b58a45")
 
-	# 第一行：旧位置 / 新位置 / 新位置 + 2★ + 3 印 + 右格省略号（含反²上标）。
+	# 第一行：旧位置 / 新位置 / 新位置 + 2★ + 3 印 + 右格省略号（含棘²上标）。
 	var old := OldTokenView.new()
 	old.piece = jade
 	old.faction_color = jade_color
@@ -91,7 +91,7 @@ func _run() -> void:
 	_add_piece(
 		host, jade, jade_color, 2, 0, 2,
 		{"divine_shield": 1, "taunt": 1, "windfury": 1, "lifesteal": 1, "thorns": 2},
-		"新 + 2★ + 3 印 + 右格省略号（吸 / 反² 上标）"
+		"新 + 2★ + 3 印 + 右格省略号（吸 / 棘² 上标）"
 	)
 	# 第二行：3★ + 减⁶；隐身烟雾 + 印章；七十二变朱印 + 3 印 + 省略号。
 	_add_piece(

@@ -48,7 +48,7 @@ signal shenwai_visual_requested(events: Array)
 ## main_combat_visuals.check_coinflip() → coin_flip_presentation.check(state) 按 seq 去重幂等、
 ## 不重播；全量遍历 + 索引/内容去重实现「新切片回放不重播」，与攻击共用队列；
 ## 客机只读公开 coinflip_seq/events，不本地掷骰 / 不预测 / 不回滚。
-## 客机收到新快照时，房主在伤害管线里结算的公开反伤事件逐条到达（format 24）。
+## 客机收到新快照时，房主在伤害管线里结算的公开荆棘事件逐条到达（format 24）。
 ## 事件与 state.thorns_events[] 一致：{source_id,target_id,value,damage,jingang_halved,
 ## blocked,hp_lost,cell:{col,row}}；含 3★ 金刚不坏减半标记，全是公开信息。
 ## 客机只按公开事件回放表现，不本地计算减半、不预测、不回滚。

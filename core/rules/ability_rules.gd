@@ -21,6 +21,7 @@ const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -152,6 +153,9 @@ static func apply_ability(
 	var applied: int = 0 if blocked else int(hit.get("applied", damage))
 	# 荣誉击杀：伤害结算后 HP 恰好为 0（过量伤害不算；护盾吸收后 HP 恰好为 0 也算）。
 	var honorable := _is_honorable_kill(hp_before, target.hp)
+	# 反击（decisions/0045）：实际掉血 > 0 时受击者若拥有 counterattack 反击施法者。
+	var counterattack_events: Array = _counterattack_after_skill(
+		state, target, caster, hit, abilities, treasures)
 	player.gold = maxi(0, int(player.gold) - int(cast["gold_cost"]))
 	caster.mark_action_skill_used()
 
@@ -177,7 +181,30 @@ static func apply_ability(
 	}
 	state.ability_events = [event]
 	state.ability_seq = int(state.ability_seq) + 1
-	return _finish_event(state, event, abilities, treasures, rng)
+	return _finish_event(state, event, abilities, treasures, rng, counterattack_events)
+
+
+## 技能掉血 > 0 → 受击者反击施法者（trigger=skill，无链）；嵌套荆棘写 state.thorns_events。
+## 返回公开反击事件数组（无触发为空）。
+static func _counterattack_after_skill(
+	state, target, caster, hit: Dictionary, abilities: Dictionary, treasures: Dictionary
+) -> Array:
+	var counterattack_events: Array = []
+	if int(hit.get("hp_lost", 0)) <= 0:
+		return counterattack_events
+	var counter: Dictionary = CombatResolutionScript.try_counterattack(
+		state, target, caster, "skill", abilities, treasures
+	)
+	if counter.is_empty():
+		return counterattack_events
+	counterattack_events.append(counter.get("public_event", {}))
+	var batch: Array = CombatResolutionScript.public_thorns_events(
+		counter.get("events", []), target
+	)
+	if not batch.is_empty():
+		state.thorns_events = batch
+		state.thorns_seq = int(state.thorns_seq) + 1
+	return counterattack_events
 
 
 ## 施法前置校验；成功时返回 caster / target / player / gold_cost。
@@ -224,7 +251,8 @@ static func _finish_event(
 	event: Dictionary,
 	abilities: Dictionary = {},
 	treasures: Dictionary = {},
-	rng = null
+	rng = null,
+	counterattack_events: Array = []
 ) -> Dictionary:
 	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	var events: Array = [event]
@@ -244,6 +272,7 @@ static func _finish_event(
 		"damage_bonus_delta": int(event.get("damage_bonus_delta", 0)),
 		"winner": winner,
 		"events": events,
+		"counterattack_events": counterattack_events,
 	}
 
 

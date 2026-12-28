@@ -9,7 +9,7 @@ const TargetingRulesScript := preload("res://core/rules/targeting_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 
-## 快照前单位的轻量只读代理：攻击者在同一批次被反伤打死并从快照移除后，
+## 快照前单位的轻量只读代理：攻击者在同一批次被荆棘打死并从快照移除后，
 ## 仍可用公开的射程/宝器信息做表现反推（不执行规则、不改 state）。
 class BeforeUnit:
 	var battle_unit_id := ""
@@ -79,7 +79,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 			"rng": int(unit.rng),
 			"transformed": bool(unit.is_transformed()),
 			"attacks_made": int(unit.attacks_made_this_turn),
-			# 公开状态（用于反推保护罩免疫反伤的表现；不新增命令/隐藏信息）。
+			# 公开状态（用于反推保护罩免疫荆棘的表现；不新增命令/隐藏信息）。
 			"shielded": bool(unit.has_protection_shield()),
 			"thorns": int(KeywordRulesScript.thorns_value(unit)),
 		}
@@ -97,7 +97,7 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 	# format 27 公开攻击事件：直接从房主快照 dict 读取（事件权威，与镜像 state 无关）；
 	# 旧快照（26）/未落地字段缺省为 0，不报错、不回放，回退 HP 差反推（中心格）现状。
 	var attack_seq_before := _attack_seq_seen
-	# format 24 公开反伤事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
+	# format 24 公开荆棘事件：旧快照/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var thorns_seq_before := _snapshot_seq(state, "thorns_seq")
 	# format 28 身外化身公开事件：旧快照（27）/未落地字段缺省为 0，不报错、不回放（缺省兼容）。
 	var shenwai_seq_before := FORMAT.shenwai_seq_of(state)
@@ -217,9 +217,9 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 		elif not inferred.is_empty():
 			_emit_attack_visual(inferred, Vector2i(-1, -1))
 
-	# format 24 反伤（含金刚不坏减半）：按 seq 增长逐条分发公开事件，排在攻击表现之后。
-	# 每次攻击最多产出一条反伤事件、随快照按 seq 逐条到达客机（不按 unit_id 去重）；
-	# 风怒两击 = 两次命令 / 两次广播，客机按 seq 各播一次，不漏播。
+	# format 24 荆棘（含金刚不坏减半）：按 seq 增长逐条分发公开事件，排在攻击表现之后。
+	# 同一批次可含最多两条 thorns_events（原攻击荆棘 + 嵌套反击内荆棘），客机按 seq 增长
+	# 循环逐条 emit；同 seq 不重播（风怒两击 = 两次命令 / 两次广播，各播一次，不漏播）。
 	# 旧快照无 thorns_seq/thorns_events → 前后都为 0，直接跳过，缺省行为正确。
 	var thorns_seq_after := _snapshot_seq(state, "thorns_seq")
 	if not suppress_visual and thorns_seq_after > thorns_seq_before:
@@ -305,7 +305,7 @@ func _infer_attack_visual(
 		)
 		if not inferred.is_empty():
 			return inferred
-	# 攻击者被反伤等同一批次效果打死并被快照移除：退回快照前记录的公开信息反推。
+	# 攻击者被荆棘等同一批次效果打死并被快照移除：退回快照前记录的公开信息反推。
 	# 此时拿不到移除后的 attacks_made，不再按 acted 过滤（风怒第二击前 acted 已是 true）。
 	for before_id in units_before:
 		var before_info = units_before[before_id]
@@ -403,7 +403,7 @@ func _before_unit(unit_id: String, info: Dictionary) -> BeforeUnit:
 	return proxy
 
 
-## 客机攻击反推的宝器普攻表现：优先读攻击后状态；攻击者被反伤打死移出状态时，
+## 客机攻击反推的宝器普攻表现：优先读攻击后状态；攻击者被荆棘打死移出状态时，
 ## 退回快照前记录的公开 treasure_id，保证仍能播对应表现。
 func _inferred_attack_fx(
 	attacker, attacker_id: String, units_before: Dictionary, treasures: Dictionary

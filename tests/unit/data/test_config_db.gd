@@ -58,6 +58,7 @@ func test_required_data_exists() -> void:
 	for keyword_id in ["divine_shield", "taunt", "windfury", "lifesteal", "thorns"]:
 		assert_true(db.keywords.has(keyword_id), "%s keyword missing" % keyword_id)
 	assert_true(db.keywords.has("damage_cut"), "damage_cut keyword missing")
+	assert_true(db.keywords.has("counterattack"), "counterattack keyword missing")
 	assert_true(
 		(db.pieces.get("monkey_king", {}).get("traits", []) as Array).has("first_strike"),
 		"monkey_king should have first_strike"
@@ -231,7 +232,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 9, "nine shop pieces after luan_shen")
+	assert_eq(ids.size(), 10, "ten shop pieces after bao_an")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
@@ -388,6 +389,73 @@ func test_mu_nie_data() -> void:
 			"damage_cut stays out of involution equal-share pool"
 		)
 	db.free()
+
+
+func test_bao_an_data() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads bao_an data")
+	var piece: Dictionary = db.get_piece("bao_an")
+	assert_false(piece.is_empty(), "bao_an piece data exists")
+	assert_eq(int(piece.get("schema_version", 0)), 3, "schema_version 3")
+	assert_eq(str(piece.get("name_key", "")), "piece.bao_an.name", "name key")
+	assert_eq(str(piece.get("description_key", "")), "piece.bao_an.desc", "desc key")
+	assert_eq(str(piece.get("faction", "")), "ink_court", "faction")
+	assert_eq(str(piece.get("class", "")), "tank", "class")
+	assert_eq(int(piece.get("rarity", 0)), 2, "rarity 2")
+	assert_eq(int(piece.get("cost", 0)), 3, "cost 3")
+	var stats: Dictionary = piece.get("stats", {})
+	assert_eq(int(stats.get("hp", 0)), 12, "1★ hp 12")
+	assert_eq(int(stats.get("atk", 0)), 2, "1★ atk 2")
+	assert_eq(int(stats.get("mov", 0)), 1, "mov 1")
+	assert_eq(int(stats.get("rng", 0)), 2, "rng 2")
+	assert_eq(str(piece.get("attack_pattern", "")), "any", "attack_pattern any")
+	assert_eq(str(piece.get("move_pattern", "")), "orthogonal", "move_pattern orthogonal")
+	assert_eq(str(piece.get("ai_role", "")), "frontline", "ai_role frontline")
+	var tags: Array = piece.get("tags", [])
+	assert_true(tags.has("human") and tags.has("guard"), "tags human/guard")
+	var traits: Array = piece.get("traits", [])
+	assert_eq(traits.size(), 1, "exactly one trait")
+	assert_true(traits.has("counterattack"), "traits counterattack")
+	assert_false(piece.has("keyword_values"), "no keyword_values (counterattack is parameterless)")
+	assert_false(piece.has("keyword_values_by_star"), "no keyword_values_by_star")
+	assert_false(piece.has("stats_by_star"), "no stats_by_star (global star scaling)")
+	var abilities: Array = piece.get("abilities", [])
+	assert_true(abilities.has("basic_attack"), "abilities basic_attack")
+	var visual: Dictionary = piece.get("visual", {})
+	assert_eq(str(visual.get("motif", "")), "guard", "motif guard")
+	assert_eq(str(visual.get("theme", "")), "ink", "theme ink")
+	var flags: Dictionary = piece.get("flags", {})
+	assert_false(bool(flags.get("unique", true)), "not unique")
+	assert_true(bool(flags.get("copyable", false)), "copyable")
+	assert_true(bool(flags.get("shop_eligible", false)), "shop eligible")
+	assert_true(bool(flags.get("sellable", false)), "sellable")
+	assert_true(bool(flags.get("benchable", false)), "benchable")
+	var keyword: Dictionary = db.keywords.get("counterattack", {})
+	assert_eq(str(keyword.get("name_key", "")), "keyword.counterattack.name", "keyword name key")
+	assert_eq(
+		str(keyword.get("description_key", "")), "keyword.counterattack.desc",
+		"keyword description key"
+	)
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	assert_true(_pool_has(pool, "bao_an"), "bao_an in standard_pool")
+	assert_eq(int((pool.get("copies_by_rarity", {}) as Dictionary).get("2", 0)), 18, "rarity 2 => 18 copies")
+	assert_eq(db.errors.size(), 0, "no config errors")
+	# 内卷池保持五词条等概率：反击不纳入。
+	var involution: Dictionary = db.get_ability("involution")
+	var two_star: Array = involution.get("star_effects", {}).get("2", [])
+	var two_star_option: Dictionary = two_star[0] if not two_star.is_empty() else {}
+	var keyword_pool: Array = two_star_option.get("keyword_pool", [])
+	assert_eq(keyword_pool.size(), 5, "involution keyword pool remains five keywords")
+	for entry in keyword_pool:
+		assert_ne(str(entry.get("keyword", "")), "counterattack", "counterattack stays out of involution")
+	db.free()
+
+
+func _pool_has(pool: Dictionary, piece_id: String) -> bool:
+	for entry in pool.get("entries", []):
+		if str((entry as Dictionary).get("piece_id", "")) == piece_id:
+			return true
+	return false
 
 
 func test_match_references() -> void:

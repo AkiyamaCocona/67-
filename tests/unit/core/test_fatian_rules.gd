@@ -782,7 +782,7 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	var monkey = _monkey(state, Vector2i(3, 4))
 	_cast(state, monkey)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 29, "format 29")
+	assert_eq(int(snap.get("format", 0)), 30, "format 30")
 	assert_true(SnapshotScript.is_valid(snap), "snapshot valid")
 	var fatian_info: Dictionary = {}
 	# units 顺序按 players 字典：英雄先，monkey 在后；用 id 精确查。
@@ -795,20 +795,22 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	assert_eq(int(snap.get("fatian_seq", 0)), 1, "cast event seq")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snap, mirror), "apply format 29")
+	assert_true(SnapshotScript.apply(snap, mirror), "apply format 30")
 	var copied = mirror.find_unit(monkey.battle_unit_id)
 	assert_true(copied.fatian_active, "mirror fatian active")
 	assert_eq(copied.atk, 60, "mirror amplified panel")
 	assert_eq(mirror.board.unit_at(Vector2i(3, 4)), monkey.battle_unit_id, "mirror center")
 	assert_eq(mirror.board.unit_at(Vector2i(2, 4)), monkey.battle_unit_id, "mirror ring")
 
-	# format 28→29 缺省兼容：旧快照缺新字段仍可通过校验并 apply（27 已被 [28,29] 拒收）。
+	# format 29→30 缺省兼容：旧快照缺新字段仍可通过校验并 apply（28 已被 [29,30] 拒收）。
 	var old := snap.duplicate(true)
-	old["format"] = 28
+	old["format"] = 29
 	old.erase("attack_seq")
 	old.erase("attack_events")
-	assert_true(SnapshotScript.is_valid(old), "format 28 snapshot still valid")
-	assert_true(SnapshotScript.apply(old, mirror), "format 28 snapshot still applies")
+	old.erase("counterattack_seq")
+	old.erase("counterattack_events")
+	assert_true(SnapshotScript.is_valid(old), "format 29 snapshot still valid")
+	assert_true(SnapshotScript.apply(old, mirror), "format 29 snapshot still applies")
 
 
 func test_snapshot_format26_carries_effective_attack_radius_without_double_count() -> void:
@@ -818,17 +820,17 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 	monkey.equip_treasure("dinghai_shenzhen")
 	_cast(state, monkey, treasures)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 29, "format 29")
+	assert_eq(int(snap.get("format", 0)), 30, "format 30")
 	var info: Dictionary = {}
 	for entry in snap.get("units", []):
 		if str(entry.get("id", "")) == monkey.battle_unit_id:
 			info = entry.get("fatian", {})
 	assert_eq(int(info.get("attack_radius", 0)), 4, "snapshot carries effective radius 4")
 	assert_false(info.has("base_attack_radius"), "base radius not public")
-	assert_true(SnapshotScript.is_valid(snap), "format 29 snapshot valid")
+	assert_true(SnapshotScript.is_valid(snap), "format 30 snapshot valid")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snap, mirror), "apply format 29")
+	assert_true(SnapshotScript.apply(snap, mirror), "apply format 30")
 	var copied = mirror.find_unit(monkey.battle_unit_id)
 	assert_eq(int((copied.fatian_form as Dictionary).get("attack_radius", 0)), 4, "mirror effective radius")
 	# 客机 form 无 base_attack_radius，按快照有效值算高亮/命中，不重复叠加宝器加成。
@@ -838,13 +840,15 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 		"client range check uses effective value"
 	)
 
-	# 28→29 缺省兼容：format 28（无 coinflip 字段）快照照常通过。
+	# 29→30 缺省兼容：format 29（无 coinflip / counterattack 字段）快照照常通过。
 	var old := snap.duplicate(true)
-	old["format"] = 28
+	old["format"] = 29
 	old.erase("attack_seq")
 	old.erase("attack_events")
-	assert_true(SnapshotScript.is_valid(old), "format 28 snapshot still valid")
-	assert_true(SnapshotScript.apply(old, mirror), "format 28 snapshot still applies")
+	old.erase("counterattack_seq")
+	old.erase("counterattack_events")
+	assert_true(SnapshotScript.is_valid(old), "format 29 snapshot still valid")
+	assert_true(SnapshotScript.apply(old, mirror), "format 29 snapshot still applies")
 
 
 func test_snapshot_rejects_invalid_fatian_state_and_board_cells() -> void:
@@ -934,7 +938,7 @@ func test_thorns_and_heal_not_amplified() -> void:
 	assert_eq(monkey.hp, 45, "amplified hp +5 only")
 	assert_eq(int(monkey.fatian_form.get("base_hp", 0)), 9, "base +ceil(5/5)=1")
 
-	# 反伤 N 不乘：目标反伤 3 → 攻击者只掉 3（不是 15）。
+	# 荆棘 N 不乘：目标荆棘 3 → 攻击者只掉 3（不是 15）。
 	var thorns_target = _add_unit(state, "enemy", "e_thorns_fatian", _blade_def(), Vector2i(3, 1))
 	thorns_target.set_keyword("thorns", 3)
 	var res: Dictionary = CombatResolutionScript.resolve_basic_attack(state, monkey, thorns_target, 60)

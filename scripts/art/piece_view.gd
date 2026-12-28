@@ -43,7 +43,7 @@ var stealth_turns := 0
 ## 七十二变：变身中显示朱印「变」+ 剩余完整回合数（纯表现）。
 var transform := false
 var transform_turns := 0
-## 关键词印章：id → 层数/数值（反伤）；只做显示，不参与规则。
+## 关键词印章：id → 层数/数值（荆棘）；只做显示，不参与规则。
 var keywords: Dictionary = {}
 ## 定身术：赭金黄框 + 细金锁链 + 朱印「定」覆盖绿/红/先攻边框；只做显示。
 var immobilized := false
@@ -281,7 +281,7 @@ func set_transform(value: bool, turns := 0) -> void:
 	queue_redraw()
 
 
-## 关键词印章：id → 层数/数值（反伤）。只改显示，不参与规则。
+## 关键词印章：id → 层数/数值（荆棘）。只改显示，不参与规则。
 func set_keywords(values: Dictionary) -> void:
 	var next: Dictionary = values.duplicate(true) if typeof(values) == TYPE_DICTIONARY else {}
 	if next == keywords:

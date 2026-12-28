@@ -100,7 +100,7 @@ func attack_unit(
 		return {"ok": false, "error_code": MergeRulesScript.ERR_PENDING_MERGE, "events": []}
 	if state.is_pending_chest():
 		return {"ok": false, "error_code": ChestRulesScript.ERR_PENDING_CHEST, "events": []}
-	# 攻击者可能在 apply_attack 的同一批次里被反伤打死并移出 state；
+	# 攻击者可能在 apply_attack 的同一批次里被荆棘打死并移出 state；
 	# 宝器普攻表现 id 在结算前解析，避免事后回查拿不到。
 	var attacker = state.find_unit(attacker_id)
 	var attack_fx := ""
@@ -112,7 +112,7 @@ func attack_unit(
 	if not bool(result.get("ok", false)):
 		return result
 	result["attack_fx"] = attack_fx
-	# 表现层用：本次普攻中保护罩免疫了哪些伤害（如反伤打到罩内攻击者）；
+	# 表现层用：本次普攻中保护罩免疫了哪些伤害（如荆棘打到罩内攻击者）；
 	# 核心结果已带 events/blocked/immune，脚本层只做只读提取，不改规则结果。
 	_d.last_attack_immune_units = _shield_immune_units_from_attack_result(
 		result, attacker_id, state
@@ -318,7 +318,7 @@ func use_enhancement(
 
 
 ## 本次普攻被保护罩免疫伤害的单位（纯表现提取）：
-## - 反伤事件 blocked 且受击攻击者此刻在护罩内 → 攻击者；
+## - 荆棘事件 blocked 且受击攻击者此刻在护罩内 → 攻击者；
 ## - 目标本身 immune（规则层通常已拒绝选中，兜底）→ 目标。
 static func _shield_immune_units_from_attack_result(
 	result: Dictionary, attacker_id: String, state

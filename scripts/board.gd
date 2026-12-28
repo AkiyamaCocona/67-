@@ -12,7 +12,7 @@ signal selection_cancelled()
 ## 指针进入/离开有棋子的格子（含棋子本体）：只用于介绍框等被动提示层。
 signal unit_hovered(unit_id: String)
 signal unit_hover_ended(unit_id: String)
-## 保护罩免疫伤害表现（反伤打到罩内攻击者等）：只做罩面涟漪，不产生数值/受击。
+## 保护罩免疫伤害表现（荆棘打到罩内攻击者等）：只做罩面涟漪，不产生数值/受击。
 signal shield_immune_pulse(unit_id: String)
 ## 公开状态里某单位定身从 >0 变为 0：只做到期墨屑淡出表现（本地/房主/客机同一路径）。
 signal immobilize_state_ended(unit_id: String, cell: Vector2i)
