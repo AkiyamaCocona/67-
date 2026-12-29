@@ -148,6 +148,9 @@ func layout() -> void:
 				treasure, _m._skill_actor_global_rect(actor), skill_rect, skill_showing, s, ui
 			)
 
+	if _m._sandbox_adjust != null:
+		_m._sandbox_adjust.reposition_for_screen(s, ui)
+
 	if is_instance_valid(_m._chest_reward):
 		_m._chest_reward.layout_for(s, ui)
 

@@ -108,6 +108,11 @@ static func clear_units(state) -> Dictionary:
 	return {"ok": true, "error_code": "", "removed": removed}
 
 
+## 沙盒命令公共 gate（供沙盒规则各模块复用；错误码与返回结构同 _check）。
+static func check_state(state) -> Dictionary:
+	return _check(state)
+
+
 static func _check(state) -> Dictionary:
 	if state == null:
 		return _fail(ERR_NO_MATCH)

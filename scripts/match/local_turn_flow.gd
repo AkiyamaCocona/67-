@@ -208,6 +208,26 @@ func sandbox_clear() -> Dictionary:
 	return result
 
 
+## 单机沙盒：增减棋盘单位（含英雄 / 分身）的 atk 或 hp 属性。
+func sandbox_adjust_stat(unit_id: String, stat: String, delta: int) -> Dictionary:
+	if director == null or director.state == null:
+		return {"ok": false, "error_code": ActionGateRulesScript.ERR_NO_MATCH}
+	var result: Dictionary = director.sandbox_adjust_stat(unit_id, stat, delta)
+	if bool(result.get("ok", false)):
+		_after_sandbox_change()
+	return result
+
+
+## 单机沙盒：把棋盘单位属性重置回当前星级基准并回满血。
+func sandbox_reset_stats(unit_id: String) -> Dictionary:
+	if director == null or director.state == null:
+		return {"ok": false, "error_code": ActionGateRulesScript.ERR_NO_MATCH}
+	var result: Dictionary = director.sandbox_reset_stats(unit_id)
+	if bool(result.get("ok", false)):
+		_after_sandbox_change()
+	return result
+
+
 ## 沙盒改动后刷新可行动高亮；其余同步由 main._sync_all() 统一处理。
 func _after_sandbox_change() -> void:
 	_clear_selection()

@@ -205,6 +205,18 @@ func build_skill_menu() -> void:
 	_m._treasure_menu.setup(_m._kai_font)
 
 
+## 单机沙盒「沙盒调整」面板：右键沙盒棋盘任意棋子 / 英雄弹出（与技能栏同一层级/上下文）。
+## 只在单机沙盒显示；纯视图，调整经 main_sandbox_adjust → LocalTurnFlow → 核心规则。
+func build_sandbox_stat_menu() -> void:
+	_m._sandbox_stat_menu = _m.SANDBOX_STAT_MENU_SCRIPT.new()
+	_m._sandbox_stat_menu.name = "SandboxStatMenu"
+	_m.add_child(_m._sandbox_stat_menu)
+	_m._sandbox_stat_menu.setup(_m._kai_font)
+	_m._sandbox_stat_menu.adjust_requested.connect(_m._sandbox_adjust.on_adjust_requested)
+	_m._sandbox_stat_menu.value_chosen.connect(_m._sandbox_adjust.on_value_chosen)
+	_m._sandbox_stat_menu.reset_requested.connect(_m._sandbox_adjust.on_reset_requested)
+
+
 ## 对局结算层：胜负/平局 + 再来一局 + 返回大厅。
 func build_result_view() -> void:
 	_m._result_view = _m.RESULT_VIEW_SCRIPT.new()

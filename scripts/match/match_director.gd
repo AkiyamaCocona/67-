@@ -67,6 +67,7 @@ const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const SandboxRulesScript := preload("res://core/rules/sandbox_rules.gd")
+const SandboxStatRulesScript := preload("res://core/rules/sandbox_stat_rules.gd")
 const BattleRNGScript := preload("res://core/rng/battle_rng.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
 
@@ -82,6 +83,7 @@ var economy: Dictionary = {}
 var shop_pool: Dictionary = {}
 var chest_reward: Dictionary = {}
 var pieces: Dictionary = {}
+var heroes: Dictionary = {}
 var abilities: Dictionary = {}
 var treasures: Dictionary = {}
 var shop_rng = null
@@ -126,6 +128,7 @@ func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
 	shop_pool = config.get_shop_pool(str(match_data.get("shop_pool_id", "standard_pool")))
 	chest_reward = config.get_reward(str(match_data.get("chest_reward_id", "chest_reward")))
 	pieces = config.pieces
+	heroes = config.heroes
 	abilities = config.abilities
 	treasures = config.treasures
 
@@ -356,3 +359,13 @@ func sandbox_spawn(
 ## 单机沙盒：清空双方普通棋子与备战席，保留英雄。
 func sandbox_clear() -> Dictionary:
 	return SandboxRulesScript.clear_units(state)
+
+
+## 单机沙盒：增减棋盘单位（含英雄 / 分身）的 atk 或 hp（按上限）属性。
+func sandbox_adjust_stat(unit_id: String, stat: String, delta: int) -> Dictionary:
+	return SandboxStatRulesScript.adjust_stat(state, unit_id, stat, delta, pieces, heroes)
+
+
+## 单机沙盒：把棋盘单位的 atk / hp 重置回当前星级基准并回满血。
+func sandbox_reset_stats(unit_id: String) -> Dictionary:
+	return SandboxStatRulesScript.reset_stats(state, unit_id, pieces, heroes)

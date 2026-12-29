@@ -75,7 +75,11 @@ func handle_input(event: InputEvent) -> void:
 func _any_menu_showing() -> bool:
 	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
 		return true
-	return is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing()
+	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
+		return true
+	if is_instance_valid(_m._sandbox_stat_menu) and _m._sandbox_stat_menu.is_showing():
+		return true
+	return false
 
 
 func _contains_any_menu_point(point: Vector2) -> bool:
@@ -85,10 +89,20 @@ func _contains_any_menu_point(point: Vector2) -> bool:
 	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing() \
 		and _m._treasure_menu.contains_global_point(point):
 		return true
+	if is_instance_valid(_m._sandbox_stat_menu) and _m._sandbox_stat_menu.is_showing() \
+		and _m._sandbox_stat_menu.contains_global_point(point):
+		return true
 	return false
 
 
+## 单机沙盒状态（只有沙盒才启用「沙盒调整」面板；联机/热座无此入口）。
+func _is_sandbox_state(state) -> bool:
+	return _m._sandbox_mode and state != null and state.is_sandbox()
+
+
 ## 右键位置的主人：英雄优先，其次是带技能或已装备宝器的当前方普通棋子。
+## 单机沙盒内放宽为任意棋盘存活棋子 / 英雄（双方、包括分身、已行动 / 召唤失调），
+## 技能栏/宝器栏是否同时打开仍由 open_menu 按原资格判断。
 func skill_owner_at_global(global_pos: Vector2) -> Dictionary:
 	if not is_instance_valid(_m._board):
 		return {}
@@ -109,6 +123,8 @@ func skill_owner_at_global(global_pos: Vector2) -> Dictionary:
 	var unit = state.find_unit(unit_id)
 	if unit == null or unit.is_hero or not unit.is_alive():
 		return {}
+	if _is_sandbox_state(state):
+		return {"kind": "piece", "side": str(unit.side), "unit_id": unit_id}
 	# 身外化身分身不可被玩家操控：右键不开技能栏（介绍框仍可悬停）。
 	if SHENWAI_ART.is_clone(unit):
 		return {}
@@ -129,6 +145,8 @@ func is_same_skill_actor(actor: Dictionary) -> bool:
 
 
 ## 打开菜单只做 UI 校验，不扣金币、不消耗行动、不改任何状态。
+## 单机沙盒：任意棋盘棋子 / 英雄都可开「沙盒调整」面板；若同时满足原技能栏 / 宝器栏
+## 资格（当前方 & display 侧 & 有技能或宝器），则并进同一块右键上下文（同开同关）。
 func open_menu(actor: Dictionary) -> bool:
 	if _m._settings.is_open():
 		return false
@@ -136,27 +154,53 @@ func open_menu(actor: Dictionary) -> bool:
 	if _m._combat_visuals != null and _m._combat_visuals.is_busy():
 		return false
 	var state = _m._current_match_state()
+	if not _can_open_state(state):
+		return false
+	var side := str(actor.get("side", ""))
+	var player = state.get_player(side)
+	if player == null:
+		return false
+	var contexts := _resolve_open_contexts(state, side, actor)
+	if contexts.is_empty():
+		return false
+	_prepare_open()
+	_store_open_actor(actor, state)
+	_show_open_contexts(contexts, player)
+	set_context_panel_open(true)
+	return true
+
+
+func _can_open_state(state) -> bool:
 	if state == null or state.is_match_over():
 		return false
 	if state.phase != _m.MatchFlowScript.PHASE_TURN_ACTIONS:
 		return false
-	var side := str(actor.get("side", ""))
-	if str(state.active_side) != side or _m._display_side() != side:
-		return false
 	if state.is_pending_merge() or state.is_pending_chest():
 		return false
-	if _m.ActionGateRulesScript.check(
-		state, side, _m.ActionGateRulesScript.CMD_INTERACT
-	) != "":
-		return false
-	var player = state.get_player(side)
-	if player == null:
-		return false
+	return true
 
-	var context := menu_context(state, side, actor)
-	if context.is_empty():
-		return false
 
+## 解析本次右键可开的上下文：非沙盒只有技能栏 / 宝器栏；沙盒额外有调整面板。
+func _resolve_open_contexts(state, side: String, actor: Dictionary) -> Dictionary:
+	var can_skill: bool = str(state.active_side) == side \
+		and _m._display_side() == side \
+		and _m.ActionGateRulesScript.check(
+			state, side, _m.ActionGateRulesScript.CMD_INTERACT
+		) == ""
+	var context := {}
+	var sandbox_context := {}
+	if _is_sandbox_state(state):
+		sandbox_context = _m._sandbox_adjust.menu_context(state, actor)
+		if can_skill and has_skill_context(state, side, actor):
+			context = menu_context(state, side, actor)
+	elif can_skill:
+		context = menu_context(state, side, actor)
+	if context.is_empty() and sandbox_context.is_empty():
+		return {}
+	return {"skill": context, "sandbox": sandbox_context}
+
+
+func _prepare_open() -> void:
 	_m._clear_board_selection()
 	_m._cancel_attack_gesture()
 	_m._cancel_cloud_targeting()
@@ -168,37 +212,59 @@ func open_menu(actor: Dictionary) -> bool:
 	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
 		_m._sell_shovel.cancel()
 
-	_m._skill_side = side
-	_m._skill_actor_kind = str(context["kind"])
-	_m._skill_unit_id = str(context["unit_id"])
-	var skills: Array = context["skills"]
-	var treasure: Dictionary = context["treasure"]
+
+func _store_open_actor(actor: Dictionary, state) -> void:
+	_m._skill_side = str(actor.get("side", ""))
+	_m._skill_actor_kind = str(actor.get("kind", ""))
+	_m._skill_unit_id = str(actor.get("unit_id", ""))
+	_m._skill_active_side = str(state.active_side)
+
+
+## 按解析结果打开技能栏 / 宝器栏，并在沙盒把调整面板叠到同一列（同左缘，上/下）。
+func _show_open_contexts(contexts: Dictionary, player) -> void:
+	var context: Dictionary = contexts.get("skill", {})
+	var sandbox_context: Dictionary = contexts.get("sandbox", {})
+	var skills: Array = context.get("skills", [])
+	var treasure: Dictionary = context.get("treasure", {})
+	var anchor: Rect2 = context.get("anchor", Rect2())
 	var skill_showing := false
 	var skill_rect := Rect2()
 	if not skills.is_empty():
 		_m._skill_menu.show_for(
-			context["anchor"],
-			str(context["title"]),
-			skills,
-			int(player.gold),
-			bool(context["can_act"]),
-			_m.size,
-			_m._skill_ui()
+			anchor, str(context["title"]), skills,
+			int(player.gold), bool(context["can_act"]),
+			_m.size, _m._skill_ui()
 		)
 		skill_showing = _m._skill_menu.is_showing()
 		if skill_showing:
 			skill_rect = _m._skill_menu.panel_global_rect()
 	if not treasure.is_empty() and is_instance_valid(_m._treasure_menu):
 		_m._treasure_menu.show_for(
-			treasure,
-			context["anchor"],
-			skill_rect,
-			skill_showing,
-			_m.size,
-			_m._skill_ui()
+			treasure, anchor, skill_rect, skill_showing, _m.size, _m._skill_ui()
 		)
-	set_context_panel_open(true)
-	return true
+	if not sandbox_context.is_empty() and is_instance_valid(_m._sandbox_stat_menu):
+		var column: Dictionary = _m._sandbox_adjust.column_rect(skill_showing, skill_rect)
+		_m._sandbox_stat_menu.show_for(
+			sandbox_context["anchor"], column["rect"], bool(column["has"]),
+			str(sandbox_context["title"]),
+			int(sandbox_context["atk"]), int(sandbox_context["hp"]),
+			int(sandbox_context["max_hp"]),
+			_m.size, _m._skill_ui()
+		)
+
+
+## 该主人当前是否有可显示的技能栏内容（英雄技能 / 棋子技能 / 宝器）。
+## 沙盒里用于避免无技能英雄触发「该英雄尚无技能」toast，只开调整面板。
+func has_skill_context(state, side: String, actor: Dictionary) -> bool:
+	if str(actor.get("kind", "")) == "hero":
+		return not _m._skill_entries.hero_skill_entries(side).is_empty()
+	var unit = state.find_unit(str(actor.get("unit_id", "")))
+	if unit == null or not unit.is_alive():
+		return false
+	if not _m._skill_entries.piece_skill_entries(unit).is_empty():
+		return true
+	return _m._treasure_entries != null \
+		and not _m._treasure_entries.treasure_entry(unit).is_empty()
 
 
 ## 技能主的技能行/标题/锚点/可行动状态；空字典表示这个主人没有可开的技能栏。
@@ -252,9 +318,12 @@ func close_menu(animate := true) -> void:
 		_m._skill_menu.hide_menu(animate)
 	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
 		_m._treasure_menu.hide_menu(animate)
+	if is_instance_valid(_m._sandbox_stat_menu) and _m._sandbox_stat_menu.is_showing():
+		_m._sandbox_stat_menu.hide_menu(animate)
 	_m._skill_side = ""
 	_m._skill_actor_kind = ""
 	_m._skill_unit_id = ""
+	_m._skill_active_side = ""
 	set_context_panel_open(false)
 
 
@@ -278,32 +347,60 @@ func sync_menu() -> void:
 	if not _any_menu_showing():
 		return
 	var state = _m._current_match_state()
-	if state == null or state.is_match_over() or _m._settings.is_open() \
-		or state.is_pending_merge() or state.is_pending_chest() \
-		or state.phase != _m.MatchFlowScript.PHASE_TURN_ACTIONS \
-		or str(state.active_side) != _m._skill_side or _m._display_side() != _m._skill_side:
+	if not _sync_state_ok(state):
 		close_menu(false)
+		return
+	if _is_sandbox_state(state):
+		_m._sandbox_adjust.sync_context(self)
 		return
 	var unit = state.find_unit(_m._skill_unit_id)
 	var player = state.get_player(_m._skill_side)
-	if unit == null or not unit.is_alive() or player == null:
+	if unit == null or not unit.is_alive() or player == null \
+		or str(state.active_side) != _m._skill_side or _m._display_side() != _m._skill_side:
 		close_menu(false)
 		return
+	var context := _non_sandbox_context(unit)
+	if context.is_empty():
+		close_menu(false)
+		return
+	_refresh_regular_menus(context, int(player.gold))
+	set_context_panel_open(_any_menu_showing())
+
+
+func _sync_state_ok(state) -> bool:
+	if state == null or state.is_match_over() or _m._settings.is_open():
+		return false
+	if state.is_pending_merge() or state.is_pending_chest():
+		return false
+	return state.phase == _m.MatchFlowScript.PHASE_TURN_ACTIONS
+
+
+## 非沙盒（热座 / 联机）技能栏 / 宝器栏内容与锚点；空字典表示没有可显示的菜单。
+func _non_sandbox_context(unit) -> Dictionary:
 	var skills: Array = []
 	var treasure: Dictionary = {}
 	if _m._skill_actor_kind == "piece":
 		skills = _m._skill_entries.piece_skill_entries(unit)
 		treasure = _m._treasure_entries.treasure_entry(unit) if _m._treasure_entries != null else {}
 		if skills.is_empty() and treasure.is_empty():
-			close_menu(false)
-			return
+			return {}
 	else:
 		skills = _m._skill_entries.hero_skill_entries(_m._skill_side)
 		if skills.is_empty():
-			close_menu(false)
-			return
-	var anchor: Rect2 = _m._skill_entries.actor_global_rect(unit)
-	var treasure_showing: bool = is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing()
+			return {}
+	return {
+		"skills": skills,
+		"treasure": treasure,
+		"anchor": _m._skill_entries.actor_global_rect(unit),
+	}
+
+
+func _refresh_regular_menus(context: Dictionary, gold: int) -> void:
+	var skills: Array = context["skills"]
+	var treasure: Dictionary = context["treasure"]
+	var anchor: Rect2 = context["anchor"]
+	var treasure_showing: bool = is_instance_valid(_m._treasure_menu) \
+		and _m._treasure_menu.is_showing()
 	# 技能栏内容变化（如强化被移除/变身）时按需关闭或刷新。
 	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
 		if skills.is_empty():
@@ -312,7 +409,7 @@ func sync_menu() -> void:
 			var can_act: bool = _m._skill_entries.hero_actionable_now(_m._skill_side) \
 				if _m._skill_actor_kind == "hero" else true
 			_m._skill_menu.reposition(anchor, _m.size, _m._skill_ui())
-			_m._skill_menu.update_context(int(player.gold), can_act)
+			_m._skill_menu.update_context(gold, can_act)
 	# 宝器栏跟随：宝器被卸下/变化（含变身挂起状态）时刷新或关闭。
 	if treasure_showing:
 		if treasure.is_empty():
@@ -323,7 +420,6 @@ func sync_menu() -> void:
 			_m._treasure_menu.reposition(
 				treasure, anchor, skill_rect, skill_showing, _m.size, _m._skill_ui()
 			)
-	set_context_panel_open(_any_menu_showing())
 
 
 ## 瞄准中若回合/待处理状态/设置变化，立即退出，避免对着过期目标释放。

@@ -45,6 +45,8 @@ const LAYOUT_WIRING_SCRIPT := preload("res://scripts/main_layout.gd")
 const BUILD_SCRIPT := preload("res://scripts/main_build.gd")
 const ORNAMENTS_SCRIPT := preload("res://scripts/main_ornaments.gd")
 const SANDBOX_WAREHOUSE_WIRING_SCRIPT := preload("res://scripts/main_sandbox_warehouse.gd")
+const SANDBOX_STAT_MENU_SCRIPT := preload("res://scripts/sandbox/sandbox_stat_menu.gd")
+const SANDBOX_ADJUST_SCRIPT := preload("res://scripts/main_sandbox_adjust.gd")
 const COMBAT_VISUALS_SCRIPT := preload("res://scripts/main_combat_visuals.gd")
 const PROTECTION_SHIELD_VISUALS_SCRIPT := preload("res://scripts/board/protection_shield_visuals.gd")
 const FATIAN_VISUALS_SCRIPT := preload("res://scripts/board/fatian_visuals.gd")
@@ -126,7 +128,11 @@ var _result_view: Control
 var _skill_menu: Control
 ## 宝器栏：右键已装备宝器的本方棋子时在左侧弹出（左侧放不下时叠在技能栏上/下）。
 var _treasure_menu: Control
+## 单机沙盒「沙盒调整」面板（右键沙盒任意棋盘棋子 / 英雄；与技能栏 / 宝器栏同一块上下文）。
+var _sandbox_stat_menu: Control
 var _skill_side := ""
+## 右键上下文打开时的行动方：沙盒调整面板允许挂非当前方，换手时据此关闭。
+var _skill_active_side := ""
 ## 当前技能栏的主人：hero / piece；piece 时用 unit_id（猴哥筋斗云）。
 var _skill_actor_kind := ""
 var _skill_unit_id := ""
@@ -170,6 +176,8 @@ var _build_wiring = null
 var _ornaments = null
 ## 单机沙盒仓库接线。
 var _sandbox_wiring = null
+## 单机沙盒「沙盒调整」面板接线（调整走 LocalTurnFlow → 核心 SandboxStatRules）。
+var _sandbox_adjust = null
 ## 战斗表现事件接线。
 var _combat_visuals = null
 ## 保护罩（画地为牢）表现控制器：护罩挂接/刻度珠/收拢淡出/拦截与免疫反馈。
