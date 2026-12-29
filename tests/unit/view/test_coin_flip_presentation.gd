@@ -3,7 +3,7 @@ extends TestCase
 ## 抛硬币表现调度单测（不加载主场景）：
 ## - 只读公开 coinflip_seq/events；seq 增长才回放，新切片不重播；
 ## - 事件类型白名单、去重键、格位三种序列化格式、倍率文案；
-## - 入队 kind / estimate（1.150s 与 FX 时长一致）；重赛 seq 归零清计数；
+## - 入队 kind / estimate（1.350s 与 FX 时长一致）；重赛 seq 归零清计数；
 ## - 错误/缺失事件不入队、不锁输入；
 ## - 形变落点（out→source / in→target，缺省 caster 回退）、起飞方向对方单位、
 ##   按 num/den 判 grow/shrink（1:1 / 非法不形变）、起飞点用 board.unit_edge_point。
@@ -94,7 +94,7 @@ func test_new_slice_enqueues_coin_flip_with_fx_duration() -> void:
 	assert_eq(str(entry.get("kind", "")), "coin_flip", "enqueued into combat queue")
 	assert_almost_eq(float(entry.get("estimate", 0.0)), FX.DURATION, 0.001, \
 		"estimate matches FX duration")
-	assert_almost_eq(FX.DURATION, 1.15, 0.001, "animation is 1.150s (red label held 0.40s)")
+	assert_almost_eq(FX.DURATION, 1.35, 0.001, "animation is 1.350s (result held 0.60s)")
 	assert_true((entry.get("play") as Callable).is_valid(), "play callback is valid")
 
 
@@ -203,8 +203,8 @@ func test_multiplier_direction_chooses_morph_state_and_never_colors_by_face() ->
 	assert_eq(FX.morph_kind_for(0, 3), "", "invalid num -> no morph")
 	assert_eq(FX.morph_kind_for(3, 0), "", "invalid den -> no morph")
 	assert_eq(FX.morph_kind_for(-1, 2), "", "negative -> no morph")
-	assert_eq(ART.mult_color(3, 1), Color("#f2c659"), "grow multiplier text is warm gold")
-	assert_eq(ART.mult_color(1, 3), Color("#9fb0ab"), "shrink multiplier text is cold gray")
+	assert_eq(ART.mult_color(3, 1), Color("#8a560c"), "grow multiplier paper text is deep ochre ink")
+	assert_eq(ART.mult_color(1, 3), Color("#33605c"), "shrink multiplier paper text is deep teal ink")
 	# 同倍率方向不同正/反结果，配色一致（不按正/反分色）。
 	assert_eq(ART.mult_color(3, 1), ART.mult_color(3, 1), "color depends only on num/den")
 
@@ -227,7 +227,7 @@ func test_play_uses_edge_point_and_passes_morph_opts() -> void:
 	assert_eq(str(fx._morph_kind), "grow", "3:1 passes grow morph")
 	assert_eq(fx._from, Vector2(100, 50), "launch point comes from unit_edge_point")
 	assert_eq(fx._center, Vector2(360, 72), "coin lands on the other unit's cell, not the roller token")
-	assert_eq(fx._mult_color, Color("#f2c659"), "multiplier text tint follows direction")
+	assert_eq(fx._mult_color, Color("#8a560c"), "multiplier paper text ink follows direction")
 	fx.free()
 
 
@@ -248,5 +248,8 @@ func test_same_multiplier_with_shrink_event_has_no_edge_when_missing() -> void:
 	var fx = board.fx_nodes[0]
 	assert_eq(str(fx._morph_kind), "", "1:1 does not morph")
 	assert_eq(str(fx._morph_unit_id), "p_luan", "in fallback resolves caster_id when target missing")
-	assert_eq(fx._mult_color, ART.GOLD, "1:1 falls back to default gold tint")
+	assert_eq(fx._mult_color, ART.MULT_FALLBACK_INK, "1:1 falls back to deep fallback ink")
+	assert_eq(ART.MULT_FALLBACK_INK, Color("#6b4a1a"))
+	assert_eq(ART.GROW_TINT, Color("#f2c659"), "bright TINT kept for morph / FX pulse only")
+	assert_eq(ART.SHRINK_TINT, Color("#9fb0ab"), "bright TINT kept for morph / FX pulse only")
 	fx.free()

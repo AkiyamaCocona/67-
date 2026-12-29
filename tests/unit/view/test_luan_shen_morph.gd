@@ -89,9 +89,11 @@ func test_fade_alpha_between_0_88_and_1_00() -> void:
 	assert_almost_eq(FX.result_alpha(0.64), 0.5, 0.001, "fade-in midpoint 0.62–0.66")
 	assert_almost_eq(FX.result_alpha(0.66), 1.0, 0.0001, "full at 0.66")
 	assert_almost_eq(FX.result_alpha(0.80), 1.0, 0.0001)
+	assert_almost_eq(FX.result_alpha(1.0), 1.0, 0.0001, "still full after coin faded at 1.00")
 	assert_almost_eq(FX.result_alpha(1.06), 1.0, 0.0001, "still full at 1.06")
-	assert_almost_eq(FX.result_alpha(1.105), 0.5, 0.005, "fade-out midpoint 1.06–1.15")
-	assert_almost_eq(FX.result_alpha(1.15), 0.0, 0.0001, "faded out at 1.15")
+	assert_almost_eq(FX.result_alpha(1.26), 1.0, 0.0001, "full hold ends at 1.26 (0.60s)")
+	assert_almost_eq(FX.result_alpha(1.305), 0.5, 0.005, "fade-out midpoint 1.26–1.35")
+	assert_almost_eq(FX.result_alpha(1.35), 0.0, 0.0001, "faded out at 1.35")
 
 
 func test_result_text_layout_is_centered_on_coin_center() -> void:
@@ -99,18 +101,24 @@ func test_result_text_layout_is_centered_on_coin_center() -> void:
 	var width := 90.0
 	var layout := ART.result_text_layout(center, width)
 	var box: Rect2 = layout["box"]
-	# draw_string 的 x 是文本盒左缘：必须传 center.x - width/2，文字组整体才以铜钱中心居中。
-	assert_almost_eq(box.position.x, 155.0, 0.0001, "text box left edge = center.x - width/2")
-	assert_almost_eq(box.get_center().x, center.x, 0.0001, "text box centered on coin center")
+	var ribbon: Rect2 = layout["ribbon"]
+	assert_false(layout.has("label_pos"), "red result label removed (single-line multiplier only)")
+	assert_false(layout.has("label_size"), "no label size")
+	# draw_string 的 x 是文本盒左缘：必须传 center.x - width/2，单行倍率水平居中于铜钱中心。
+	assert_almost_eq(box.position.x, 155.0, 0.0001, "card left edge = center.x - width/2")
+	assert_almost_eq(box.get_center().x, center.x, 0.0001, "card centered on coin center")
 	assert_almost_eq(float(layout["text_x"]), 155.0, 0.0001)
-	var label_pos: Vector2 = layout["label_pos"]
+	# 单行半透明宣纸小牌：x=center.x−0.5w、y=center.y+0.36w、宽 w、高 0.40w。
+	assert_almost_eq(ribbon.position.y, center.y + width * 0.36, 0.0001)
+	assert_almost_eq(ribbon.size.x, width, 0.0001)
+	assert_almost_eq(ribbon.size.y, width * 0.40, 0.0001)
 	var mult_pos: Vector2 = layout["mult_pos"]
-	assert_almost_eq(label_pos.x, box.position.x, 0.0001, "label draw_string x is box left edge")
 	assert_almost_eq(mult_pos.x, box.position.x, 0.0001, "mult draw_string/outline x is box left edge")
-	assert_almost_eq(label_pos.y, center.y + width * 0.42, 0.0001)
-	assert_almost_eq(mult_pos.y, center.y + width * 0.72, 0.0001)
-	assert_almost_eq(float(layout["label_size"]), 23.4, 0.01, "label size width*0.26")
-	assert_almost_eq(float(layout["mult_size"]), 18.0, 0.01, "mult size width*0.20")
+	assert_almost_eq(mult_pos.y, center.y + width * 0.654, 0.0001, "mult baseline 0.654w (single line centered)")
+	assert_almost_eq(float(layout["mult_size"]), 23.4, 0.01, "mult size width*0.26")
+	var gc: Vector2 = layout["group_center"]
+	assert_almost_eq(gc.x, center.x, 0.0001)
+	assert_almost_eq(gc.y, center.y + width * 0.56, 0.0001, "pop/rise group center = card center 0.56w")
 	var layout2 := ART.result_text_layout(Vector2(50.5, 10.0), 120.0)
 	assert_almost_eq((layout2["box"] as Rect2).get_center().x, 50.5, 0.0001, "centered for other width/center")
 	assert_almost_eq(float(layout2["text_x"]), 50.5 - 60.0, 0.0001)
@@ -123,8 +131,8 @@ func test_morph_kind_follows_num_den_direction() -> void:
 	assert_eq(FX.morph_kind_for(1, 1), "", "1:1 no morph")
 	assert_eq(FX.morph_kind_for(0, 1), "", "invalid no morph")
 	assert_eq(FX.morph_kind_for(2, 0), "", "invalid no morph")
-	assert_eq(ART.mult_color(3, 1), Color("#f2c659"), "×N warm gold")
-	assert_eq(ART.mult_color(1, 3), Color("#9fb0ab"), "÷N cold gray")
+	assert_eq(ART.mult_color(3, 1), Color("#8a560c"), "×N deep ochre ink on paper")
+	assert_eq(ART.mult_color(1, 3), Color("#33605c"), "÷N deep teal ink on paper")
 
 
 func test_morph_constants_match_design_lock() -> void:
@@ -136,7 +144,9 @@ func test_morph_constants_match_design_lock() -> void:
 	assert_eq(Morph.SHRINK_LINE, Color("#6f7671"))
 	assert_eq(Morph.SHRINK_ROCK, Color("#7d7f78"))
 	assert_eq(Morph.SHRINK_MULT, Color("#9fb0ab"))
-	assert_eq(ART.SEAL, Color("#a64230"), "正/反 label stays cinnabar")
+	var art_script: GDScript = load("res://scripts/art/coin_flip_art.gd")
+	assert_false(art_script.get_script_constant_map().has("SEAL"), "正/反 red result label removed")
+	assert_false(art_script.get_script_constant_map().has("HEADS_LABEL"), "no face label text constant left")
 	assert_almost_eq(Morph.CRACK_WIDTH_RATIO, 0.060, 0.0001, "crack width r×0.060")
 	assert_almost_eq(Morph.CRACK_MIN_WIDTH, 1.2, 0.0001, "min crack width 1.2")
 	assert_almost_eq(Morph.GROW_SEAM_WIDTH_RATIO, 0.06, 0.0001, "seam gap 0.06r")
@@ -148,11 +158,11 @@ func test_morph_constants_match_design_lock() -> void:
 	assert_almost_eq(Morph.SHRINK_HIGHLIGHT_TO, 0.15, 0.0001)
 	assert_almost_eq(Morph.SHRINK_FOG_MAX_ALPHA, 0.22, 0.0001, "fog α≤0.22")
 	assert_almost_eq(Morph.SHRINK_ROCK_LINE_GROW, 0.02, 0.0001, "stone lines +0.02r")
-	assert_almost_eq(FX.DURATION, 1.15, 0.0001, "tail extended to 1.15 for 0.40s result hold")
+	assert_almost_eq(FX.DURATION, 1.35, 0.0001, "tail extended to 1.35 for 0.60s result hold")
 	assert_almost_eq(FX.FADE_END, 1.0, 0.0001, "coin/FX fade still ends at 1.00")
 	assert_almost_eq(FX.RESULT_FADE_IN_START, 0.62, 0.0001, "D5: result fade-in starts at landing 0.62")
 	assert_almost_eq(FX.RESULT_FADE_IN_END, 0.66, 0.0001, "result full at 0.66")
-	assert_almost_eq(FX.RESULT_HOLD_END, 1.06, 0.0001, "result label holds full to 1.06")
+	assert_almost_eq(FX.RESULT_HOLD_END, 1.26, 0.0001, "result label holds full to 1.26")
 	assert_almost_eq(FX.TOSS_END, 0.35, 0.0001)
 	assert_almost_eq(FX.LAND_END, 0.62, 0.0001)
 	assert_almost_eq(FX.PEAK_END, 0.72, 0.0001)
@@ -297,7 +307,9 @@ func test_fx_drives_morph_timeline_and_clears_on_restore_and_cancel() -> void:
 	fx._process(0.08)
 	assert_true(fx.is_playing(), "still alive at 1.02 (result label held full, coin faded)")
 	fx._process(0.13)
-	assert_false(fx.is_playing(), "1.15 frees FX")
+	assert_true(fx.is_playing(), "still alive at 1.15 (0.60s full hold extends to 1.26)")
+	fx._process(0.25)
+	assert_false(fx.is_playing(), "1.35 frees FX")
 	# cancel_play（重赛 / 返回大厅）静默还原形变。
 	view.clear_calls = 0
 	fx.play(board, Vector2(200, 200), 64.0, "tails", "÷3", Vector2(140, 200), {

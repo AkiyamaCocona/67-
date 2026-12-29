@@ -3,7 +3,7 @@ extends SceneTree
 ## 卵神铜钱两面美术区分（方案 A「卵阳 / 石阴」）视觉预览（真实渲染，不要加 --headless）：
 ## 用法：F:\godot\Godot_v4.7-stable_win64_console.exe --path . -s tests/visual/coin_flip_faces_preview.gd
 ## 产物（preview/，图片不进 git）：coin_flip_faces_sizes.png（48/59/77px 1:1 两面）/
-## coin_flip_faces_zoom.png（×3 放大）/ coin_flip_faces_keyframes_<tag>.png（0.20–1.12 关键帧）/
+## coin_flip_faces_zoom.png（×3 放大）/ coin_flip_faces_keyframes_<tag>.png（0.20–1.30 关键帧）/
 ## coin_flip_faces_flip180.png（180° 不旋转）/ coin_flip_faces_composite_<kind>_<tag>.png（主场景合成）/
 ## coin_flip_faces_scene_<kind>_<tag>.png（1366×768 整屏 grow / shrink）。
 
@@ -16,7 +16,7 @@ const LUAN_ID := "preview_luan_shen"
 const LUAN_CELL := Vector2i(3, 6)
 const TARGET_ID := "preview_target"
 const TARGET_CELL := Vector2i(3, 4)
-const KEYFRAMES := [0.20, 0.35, 0.485, 0.62, 0.80, 1.06, 1.12]
+const KEYFRAMES := [0.20, 0.35, 0.485, 0.62, 0.80, 1.06, 1.26, 1.30]
 const STATES := [
 	{"kind": "grow", "result": "heads", "num": 3, "den": 1},
 	{"kind": "shrink", "result": "tails", "num": 1, "den": 3},
@@ -248,7 +248,7 @@ func _capture_frame(main, board, state: Dictionary, time: float, box := Rect2())
 	return {"full": full, "crop": crop, "rotation": rotation}
 
 
-## 裁切：覆盖掷骰方令牌（形变 + FX 外沿脉冲）与铜钱落点（对方单位 + 正/反大字）两格及外沿余量。
+## 裁切：覆盖掷骰方令牌（形变 + FX 外沿脉冲）与铜钱落点（对方单位 + 单行倍率牌）两格及外沿余量。
 func _crop_around(main, board, image: Image) -> Image:
 	var luan_rect: Rect2 = board.cell_global_rect(LUAN_CELL)
 	var target_rect: Rect2 = board.cell_global_rect(TARGET_CELL)

@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## 卵神抛硬币令牌形变视觉预览（方案 A「蛋裂金 / 石凝灰」）：
-## - 关键帧 0.00 / 0.35 / 0.62 / 0.67 / 0.72 / 0.83 / 0.94 / 1.06（grow ×3 / shrink ÷3）拼成联系表
+## - 关键帧 0.00 / 0.35 / 0.62 / 0.67 / 0.72 / 0.83 / 0.94 / 1.26（grow ×3 / shrink ÷3）拼成联系表
 ##   （D6 M2-甲：0–0.62 无形变；0.62–0.72 ease-out 峰值；0.72–0.94 cubic InOut 复原）；
 ## - 1600×1000 与 1366×768 两个分辨率各一份；至少 6 套盘面的 0.72 峰值联系表；
 ## - 另外保存每个分辨率 grow/shrink 峰值整屏图，便于核对 HUD / 商店 / 棋盘布局。
@@ -19,7 +19,7 @@ const LUAN_ID := "preview_luan_shen"
 const LUAN_CELL := Vector2i(3, 6)
 const TARGET_ID := "preview_target"
 const TARGET_CELL := Vector2i(3, 4)
-const KEYFRAMES := [0.0, 0.35, 0.62, 0.67, 0.72, 0.83, 0.94, 1.06]
+const KEYFRAMES := [0.0, 0.35, 0.62, 0.67, 0.72, 0.83, 0.94, 1.26]
 const STATES := [
 	{"kind": "grow", "result": "heads", "num": 3, "den": 1},
 	{"kind": "shrink", "result": "tails", "num": 1, "den": 3},
@@ -145,7 +145,7 @@ func _capture_frame(main, board, state: Dictionary, time: float) -> Dictionary:
 	fx.set_process(false)
 	fx._t = time
 	fx._apply_morph()
-	# 铜钱/FX 与红字 alpha 已在 FX._draw 内按时间独立处理（不再整节点 modulate）。
+	# 铜钱/FX 与结果牌 alpha 已在 FX._draw 内按时间独立处理（不再整节点 modulate）。
 	fx.queue_redraw()
 	await process_frame
 	await process_frame
@@ -156,7 +156,7 @@ func _capture_frame(main, board, state: Dictionary, time: float) -> Dictionary:
 	return {"full": full, "crop": crop}
 
 
-## 裁切：覆盖掷骰方令牌（形变 + FX 外沿脉冲）与铜钱落点（对方单位 + 正/反大字）两格及外沿余量。
+## 裁切：覆盖掷骰方令牌（形变 + FX 外沿脉冲）与铜钱落点（对方单位 + 单行倍率牌）两格及外沿余量。
 func _crop_around(main, board, image: Image) -> Image:
 	var luan_rect: Rect2 = board.cell_global_rect(LUAN_CELL)
 	var target_rect: Rect2 = board.cell_global_rect(TARGET_CELL)

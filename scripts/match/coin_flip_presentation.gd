@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## 抛硬币表现调度：只读权威状态的公开 coinflip_seq / coinflip_events[]，
-## 按新事件逐条入队到战斗表现队列（与攻击/技能同一队列串行、全锁共用、每条独立 1.150s）。
+## 按新事件逐条入队到战斗表现队列（与攻击/技能同一队列串行、全锁共用、每条独立 1.350s）。
 ## 客机不本地判定、不预测、不回滚；每条事件的内容（正反面 / 倍率 / 伤害前后）都来自公开快照。
 ## 按「索引 + 内容」去重：全量累积快照重投不重播；seq 回退（重赛/新局）清计数。
 ## 形变目标（掷骰方卵神令牌）：coin_flip_out → source_id（攻击方）/ coin_flip_in → target_id（受击方），
@@ -80,7 +80,7 @@ func check(state) -> void:
 		on_event(event)
 
 
-## 单条公开事件 → 入队一枚铜钱动画；estimate 与 FX 时长一致（1.150s，超时兜底由队列负责）。
+## 单条公开事件 → 入队一枚铜钱动画；estimate 与 FX 时长一致（1.350s，超时兜底由队列负责）。
 func on_event(event: Dictionary) -> void:
 	var board = _m._board if _m != null else null
 	if not is_instance_valid(board):

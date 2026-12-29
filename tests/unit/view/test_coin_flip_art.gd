@@ -10,14 +10,44 @@ extends TestCase
 ## - 翻面 D1–D3：heads 4 半圈 / tails 5 半圈、0.35 非结果面、0.485 边立、0.62 结果面全宽、
 ##   0.10/0.20/0.30 两结果采样一致（不提前泄露）、面切换次数 = 4 / 5、不镜像（纯函数无镜像参数）；
 ## - 铜钱半径新常量直径 ≤ 0.8 格、coin_state 返回 spin/face 与时间点；
-## - 红字独立时间轴（D5）：DURATION 1.15 / 0.62–0.66 淡入 / 0.66–1.06 全显 0.40s / 1.06–1.15 淡出，
-##   铜钱/FX fade_alpha 仍 0.88–1.00 与红字 alpha 解耦。
+## - 结果组时间轴：DURATION 1.35 / 0.62–0.66 淡入 / 0.66–1.26 全显 0.60s / 1.26–1.35 淡出，
+##   铜钱/FX fade_alpha 仍 0.88–1.00 与结果组 alpha 解耦；
+## - 结果文字醒目化（coin_flip_result_art.gd，2026-12-29 二次修改）：去掉「正 面 / 反 面」红字，
+##   只保留单行倍率字 0.26w + 单行半透明宣纸小牌（核心 α 0.92 + 外沿 4 层羽化 + 1px 细双线）、
+##   深版倍率墨色在半透合成后的最坏 5 种底色上仍 ≥ 4.5:1、pop/rise 纯函数。
 
 const FACE := preload("res://scripts/art/coin_flip_face_art.gd")
 const ART := preload("res://scripts/art/coin_flip_art.gd")
 const FX := preload("res://scripts/board/coin_flip_fx.gd")
 const PALETTE := preload("res://scripts/art/coin_flip_tails_palette.gd")
 const RIM := preload("res://scripts/art/coin_flip_rim_art.gd")
+const RESULT := preload("res://scripts/art/coin_flip_result_art.gd")
+const PLACEMENT := preload("res://scripts/art/coin_flip_result_placement.gd")
+
+
+class FakeViewRect extends RefCounted:
+	var rect := Rect2()
+	func get_global_rect() -> Rect2:
+		return rect
+	func is_visible_in_tree() -> bool:
+		return true
+
+
+class FakePlacementBoard extends RefCounted:
+	var _unit_views: Dictionary = {}
+	var origin := Vector2.ZERO
+	var cell_size := 100.0
+	func cell_global_rect(cell: Vector2i) -> Rect2:
+		return Rect2(origin + Vector2(cell.x, cell.y) * cell_size, Vector2(cell_size, cell_size))
+	func cell_global_center(cell: Vector2i) -> Vector2:
+		return cell_global_rect(cell).get_center()
+	func unit_global_center(unit_id: String) -> Vector2:
+		var view = _unit_views.get(unit_id, null)
+		return view.get_global_rect().get_center() if view != null else Vector2.ZERO
+	func unit_edge_point(unit_id: String, dir: Vector2) -> Vector2:
+		return unit_global_center(unit_id) + dir.normalized() * 45.0
+	func add_fx(_node) -> void:
+		pass
 
 
 func test_heads_square_hole_vs_tails_diamond_hole() -> void:
@@ -110,7 +140,7 @@ func test_tails_default_variant_is_stone_with_clear_face_separation() -> void:
 	assert_true(heads_hue_diff >= 90.0, "cool gray vs warm copper hue opposite (>= 90°)")
 	# 与语义色（朱砂红 / ×3 暖金 / ÷3 冷灰青）色相拉开：不撞 ×3/朱砂；
 	# ÷3 冷灰青同为冷色系（色相差 45°），由深色裂纹/外缘与浅色带描边小字区分。
-	var vs_seal := absf(wrapf(PALETTE.hue_deg(active["base"]) - PALETTE.hue_deg(ART.SEAL), -180.0, 180.0))
+	var vs_seal := absf(wrapf(PALETTE.hue_deg(active["base"]) - PALETTE.hue_deg(Color("#a64230")), -180.0, 180.0))
 	assert_true(vs_seal >= 90.0, "stone gray vs cinnabar red hue separated (>= 90°)")
 	var vs_grow := absf(wrapf(PALETTE.hue_deg(active["base"]) - PALETTE.hue_deg(ART.GROW_TINT), -180.0, 180.0))
 	assert_true(vs_grow >= 90.0, "stone gray vs ×3 warm gold hue separated (>= 90°)")
@@ -162,7 +192,7 @@ func test_glyph_colors_contrast_on_their_faces() -> void:
 		"heads ink outline vs copper >= 4:1 (edge separation)"
 	)
 	# 小字色不与语义色撞：反面无红 / 暖金 / 冷灰青；正面小字保持象牙白（非语义色）。
-	assert_true(tails_pal["glyph"] != ART.SEAL and tails_pal["glyph"] != ART.GROW_TINT)
+	assert_true(tails_pal["glyph"] != Color("#a64230") and tails_pal["glyph"] != ART.GROW_TINT)
 	assert_true(tails_pal["glyph"] != ART.SHRINK_TINT, "tails glyph is not multiplier shrink tint")
 
 
@@ -175,10 +205,15 @@ func test_glyph_size_and_outline() -> void:
 	assert_almost_eq(FACE.GLYPH_OUTLINE_RATIO, 0.05, 0.0001, "outline ≈0.05r")
 	assert_eq(FACE.glyph_outline(40.0), 2, "round(0.05r) = 2px")
 	assert_eq(FACE.glyph_outline(10.0), 1, "min 1px outline")
-	# 正/反两字仍为既有的「正 / 反」，大字标签朱砂不变。
+	# 铜钱面内小字仍为「正 / 反」；朱砂红字结果标签已按用户决定移除。
 	assert_eq(ART.HEADS_GLYPH, "正")
 	assert_eq(ART.TAILS_GLYPH, "反")
-	assert_eq(ART.SEAL, Color("#a64230"), "positive/negative label stays cinnabar")
+	var art_script: GDScript = load("res://scripts/art/coin_flip_art.gd")
+	var result_script: GDScript = load("res://scripts/art/coin_flip_result_art.gd")
+	assert_false(art_script.get_script_constant_map().has("SEAL"), "cinnabar result label constant removed")
+	assert_false(result_script.get_script_constant_map().has("SEAL"), "result art has no cinnabar label")
+	assert_false(result_script.get_script_constant_map().has("HEADS_LABEL"), "no face label text")
+	assert_false(result_script.get_script_constant_map().has("TAILS_LABEL"), "no face label text")
 	assert_eq(ART.GROW_TINT, Color("#f2c659"), "multiplier grow tint is separate from faces")
 	assert_eq(ART.SHRINK_TINT, Color("#9fb0ab"), "multiplier shrink tint is separate from faces")
 
@@ -278,10 +313,10 @@ func test_glyph_hidden_when_squeezed_and_rim_alpha() -> void:
 
 
 func test_result_timeline_is_decoupled_from_coin_fade() -> void:
-	assert_almost_eq(FX.DURATION, 1.15, 0.0001, "total 1.15s unchanged")
-	assert_almost_eq(FX.RESULT_FADE_IN_START, 0.62, 0.0001, "D5: result starts at LAND_END")
+	assert_almost_eq(FX.DURATION, 1.35, 0.0001, "total 1.35s (0.60s full hold)")
+	assert_almost_eq(FX.RESULT_FADE_IN_START, 0.62, 0.0001, "result starts at LAND_END")
 	assert_almost_eq(FX.RESULT_FADE_IN_END, 0.66, 0.0001)
-	assert_almost_eq(FX.RESULT_HOLD_END, 1.06, 0.0001)
+	assert_almost_eq(FX.RESULT_HOLD_END, 1.26, 0.0001)
 	assert_almost_eq(FX.TOSS_END, 0.35, 0.0001)
 	assert_almost_eq(FX.LAND_END, 0.62, 0.0001)
 	assert_almost_eq(FX.PEAK_END, 0.72, 0.0001)
@@ -289,21 +324,318 @@ func test_result_timeline_is_decoupled_from_coin_fade() -> void:
 	assert_almost_eq(FX.FADE_START, 0.88, 0.0001)
 	assert_almost_eq(FX.FADE_END, 1.0, 0.0001)
 	assert_almost_eq(FX.FX_SPAN, 0.15, 0.0001)
-	# 0–0.62 全程红字为 0（0.35 / 0.61 不可见）。
+	# 0–0.62 全程结果组为 0（不提前泄露）。
 	for i in range(0, 63):
 		assert_almost_eq(FX.result_alpha(float(i) * 0.01), 0.0, 0.0001, "hidden until landing")
-	# 0.62–0.66 线性 0→1；0.66–1.06 恒 1（全显 0.40s）；1.06–1.15 线性 1→0。
+	# 0.62–0.66 线性 0→1；0.66–1.26 恒 1（全显 0.60s）；1.26–1.35 线性 1→0。
 	assert_almost_eq(FX.result_alpha(0.62), 0.0, 0.0001)
 	assert_almost_eq(FX.result_alpha(0.64), 0.5, 0.001, "fade-in midpoint")
 	assert_almost_eq(FX.result_alpha(0.66), 1.0, 0.0001)
 	assert_almost_eq(FX.result_alpha(0.80), 1.0, 0.0001)
-	assert_almost_eq(FX.result_alpha(1.06), 1.0, 0.0001, "full hold ends at 1.06")
-	assert_almost_eq(FX.result_alpha(1.105), 0.5, 0.005, "fade-out midpoint")
-	assert_almost_eq(FX.result_alpha(1.15), 0.0, 0.0001)
-	assert_almost_eq(FX.RESULT_HOLD_END - FX.RESULT_FADE_IN_END, 0.40, 0.0001, "0.40s full hold")
-	# 铜钱/FX alpha 仍 0.88–1.00 淡出：1.06 铜钱已透明、红字仍全显（解耦）。
+	assert_almost_eq(FX.result_alpha(1.0), 1.0, 0.0001, "still full after coin fades out")
+	assert_almost_eq(FX.result_alpha(1.06), 1.0, 0.0001)
+	assert_almost_eq(FX.result_alpha(1.26), 1.0, 0.0001, "full hold ends at 1.26")
+	assert_almost_eq(FX.result_alpha(1.305), 0.5, 0.005, "fade-out midpoint")
+	assert_almost_eq(FX.result_alpha(1.35), 0.0, 0.0001)
+	assert_almost_eq(FX.result_alpha(1.5), 0.0, 0.0001, "stays hidden after release")
+	assert_almost_eq(FX.RESULT_HOLD_END - FX.RESULT_FADE_IN_END, 0.60, 0.0001, "0.60s full hold")
+	# 铜钱/FX alpha 仍 0.88–1.00 淡出：1.06 铜钱已透明、结果组仍全显（解耦）。
 	assert_almost_eq(FX.fade_alpha(0.80), 1.0, 0.0001)
 	assert_almost_eq(FX.fade_alpha(1.0), 0.0, 0.0001)
 	assert_almost_eq(FX.fade_alpha(1.06), 0.0, 0.0001)
-	var fading := FX.result_alpha(1.12)
-	assert_true(fading > 0.0 and fading < 1.0, "red label fading at 1.12")
+	var fading := FX.result_alpha(1.30)
+	assert_true(fading > 0.0 and fading < 1.0, "result group fading at 1.30")
+
+
+func test_result_ribbon_geometry_colors_contrast_and_pop_rise() -> void:
+	# 颜色常量：倍率深版墨 + 亮 TINT 保留给形变 / FX；无朱砂结果红字。
+	assert_eq(RESULT.GROW_INK, Color("#8a560c"))
+	assert_eq(RESULT.SHRINK_INK, Color("#33605c"))
+	assert_eq(RESULT.MULT_FALLBACK_INK, Color("#6b4a1a"))
+	assert_eq(RESULT.GROW_OUTLINE_INK, Color("#5c3a06"))
+	assert_eq(RESULT.SHRINK_OUTLINE_INK, Color("#1f3e3b"))
+	assert_eq(ART.GROW_TINT, Color("#f2c659"), "bright grow tint kept for morph / FX only")
+	assert_eq(ART.SHRINK_TINT, Color("#9fb0ab"), "bright shrink tint kept for morph / FX only")
+	assert_eq(ART.mult_color(3, 1), RESULT.GROW_INK)
+	assert_eq(ART.mult_color(1, 3), RESULT.SHRINK_INK)
+	assert_eq(ART.mult_color(1, 1), RESULT.MULT_FALLBACK_INK)
+	assert_eq(ART.mult_color(0, 3), RESULT.MULT_FALLBACK_INK)
+	assert_eq(ART.mult_color(2, 2), RESULT.MULT_FALLBACK_INK)
+	assert_eq(RESULT.mult_outline_color(RESULT.GROW_INK), RESULT.GROW_OUTLINE_INK)
+	assert_eq(RESULT.mult_outline_color(RESULT.SHRINK_INK), RESULT.SHRINK_OUTLINE_INK)
+	assert_eq(RESULT.mult_outline_color(RESULT.MULT_FALLBACK_INK), RESULT.MULT_FALLBACK_OUTLINE_INK)
+	# 半透明纸芯（α 0.92）在最坏 5 种背景上的有效合成对比度：倍率字填充与描边都 ≥ 4.5:1。
+	assert_almost_eq(RESULT.RIBBON_CORE_ALPHA, 0.92, 0.0001, "translucent core alpha")
+	var backgrounds := [
+		Color("#262c31"),  # 最坏暗格
+		Color("#c4b795"),  # 亮格
+		Color("#efe5cc"),  # 宣纸
+		Color("#b04a2e"),  # 敦煌暗格
+		Color("#8e938c"),  # 墨框暗格
+	]
+	for bg in backgrounds:
+		var eff: Color = (bg as Color).lerp(RESULT.RIBBON_FILL, RESULT.RIBBON_CORE_ALPHA)
+		assert_true(PALETTE.contrast_ratio(RESULT.GROW_INK, eff) >= 4.5,
+			"× ink vs translucent card on %s >= 4.5" % (bg as Color).to_html(false))
+		assert_true(PALETTE.contrast_ratio(RESULT.SHRINK_INK, eff) >= 4.5,
+			"÷ ink vs translucent card on %s >= 4.5" % (bg as Color).to_html(false))
+		assert_true(PALETTE.contrast_ratio(RESULT.MULT_FALLBACK_INK, eff) >= 4.5,
+			"fallback ink vs translucent card on %s >= 4.5" % (bg as Color).to_html(false))
+		assert_true(PALETTE.contrast_ratio(RESULT.GROW_OUTLINE_INK, eff) >= 4.5)
+		assert_true(PALETTE.contrast_ratio(RESULT.SHRINK_OUTLINE_INK, eff) >= 4.5)
+	var worst_bg: Color = Color("#262c31")
+	var worst_eff: Color = worst_bg.lerp(RESULT.RIBBON_FILL, RESULT.RIBBON_CORE_ALPHA)
+	var worst_grow := PALETTE.contrast_ratio(RESULT.GROW_INK, worst_eff)
+	assert_true(worst_grow >= 4.5, "worst-case grow contrast >= 4.5 (got %.2f)" % worst_grow)
+	assert_almost_eq(worst_grow, 4.56, 0.15, "worst-case grow contrast ~4.56:1")
+	# 不透明纸面仍 ≥ 4.5（上界 sanity）。
+	assert_true(PALETTE.contrast_ratio(RESULT.GROW_INK, RESULT.RIBBON_FILL) >= 4.5)
+	# 细边框 / 羽化参数。
+	assert_almost_eq(RESULT.RIBBON_BORDER_WIDTH_RATIO, 0.004, 0.0001, "outer ink line thinner")
+	assert_almost_eq(RESULT.RIBBON_INNER_LINE_WIDTH_RATIO, 0.005, 0.0001, "inner gold line thinner")
+	assert_almost_eq(maxf(1.0, 90.0 * RESULT.RIBBON_BORDER_WIDTH_RATIO), 1.0, 0.0001, "1px floor at small size")
+	assert_eq(RESULT.FEATHER_LAYERS.size(), 4, "4 feather layers")
+	for i in range(1, RESULT.FEATHER_LAYERS.size()):
+		var outer: Dictionary = RESULT.FEATHER_LAYERS[i - 1]
+		var inner: Dictionary = RESULT.FEATHER_LAYERS[i]
+		assert_true(float(outer["grow"]) > float(inner["grow"]), "feather shrinks inward")
+		assert_true(float(outer["alpha"]) < float(inner["alpha"]), "feather alpha rises inward")
+	# 单行几何：w=90、center=(200,300) → cell=60。
+	var center := Vector2(200.0, 300.0)
+	var width := 90.0
+	var layout := RESULT.result_text_layout(center, width)
+	assert_false(layout.has("label_pos"), "no result label layout")
+	assert_false(layout.has("label_size"), "no result label size")
+	assert_false(layout.has("divider_y"), "no divider between label and multiplier")
+	var ribbon: Rect2 = layout["ribbon"]
+	assert_almost_eq(ribbon.position.x, 155.0, 0.0001)
+	assert_almost_eq(ribbon.position.y, 332.4, 0.0001, "single-line card top = center.y + 0.36w")
+	assert_almost_eq(ribbon.size.x, 90.0, 0.0001)
+	assert_almost_eq(ribbon.size.y, 36.0, 0.0001, "single-line card height = 0.40w")
+	assert_almost_eq((layout["mult_pos"] as Vector2).y, 358.86, 0.0001, "mult baseline 0.654w")
+	assert_almost_eq(float(layout["mult_size"]), 23.4, 0.01, "mult size 0.26w")
+	var gc: Vector2 = layout["group_center"]
+	assert_almost_eq(gc.x, 200.0, 0.0001)
+	assert_almost_eq(gc.y, 350.4, 0.0001, "group center 0.56w")
+	# 牌顶 332.4：低于铜钱下缘 322.8（+9.6）且低于单位格底 330.0（+2.4）→ 不压铜钱也不压格底角标。
+	var cell := width / 1.5
+	var coin_bottom := center.y + 0.38 * cell
+	var cell_bottom := center.y + 0.5 * cell
+	assert_almost_eq(ribbon.position.y - coin_bottom, 9.6, 0.001, "card sits 0.1067w below coin bottom")
+	assert_almost_eq(ribbon.position.y - cell_bottom, 2.4, 0.001, "card top clears cell-bottom badges")
+	# 圆角多边形：4 角 × (segments+1) 点，全部落在矩形内。
+	var pts := RESULT._rounded_rect(ribbon, width * RESULT.RIBBON_RADIUS)
+	assert_eq(pts.size(), 4 * (RESULT.ROUNDED_SEGMENTS + 1))
+	for p in pts:
+		var v: Vector2 = p
+		assert_true(v.x >= ribbon.position.x - 0.001 and v.x <= ribbon.end.x + 0.001)
+		assert_true(v.y >= ribbon.position.y - 0.001 and v.y <= ribbon.end.y + 0.001)
+	# pop：0.62=0.90、0.70=1.05、0.82=1.00，之后恒 1.00；0.62 前取 0.90。
+	assert_almost_eq(RESULT.result_pop_scale(0.62), 0.90, 0.0001)
+	assert_almost_eq(RESULT.result_pop_scale(0.70), 1.05, 0.0001)
+	assert_almost_eq(RESULT.result_pop_scale(0.82), 1.0, 0.0001)
+	assert_almost_eq(RESULT.result_pop_scale(0.90), 1.0, 0.0001)
+	assert_almost_eq(RESULT.result_pop_scale(0.50), 0.90, 0.0001)
+	assert_true(RESULT.result_pop_scale(0.66) > 0.90 and RESULT.result_pop_scale(0.66) < 1.05)
+	# rise：0.62=+0.045w（向下）、0.72=0，之后恒 0；0.67 介于两者之间。
+	assert_almost_eq(RESULT.result_rise_offset(0.62, width), width * 0.045, 0.0001)
+	assert_almost_eq(RESULT.result_rise_offset(0.72, width), 0.0, 0.0001)
+	assert_almost_eq(RESULT.result_rise_offset(0.90, width), 0.0, 0.0001)
+	var mid := RESULT.result_rise_offset(0.67, width)
+	assert_true(mid > 0.0 and mid < width * 0.045, "rise eases out between 0.62 and 0.72")
+	# 传入避让后的 plate_rect：文字/组中心/牌都跟随新牌位（不再固定于铜钱正下方）。
+	var plate := Rect2(550.0, 200.0, 90.0, 36.0)
+	var placed := RESULT.result_text_layout(center, width, plate)
+	assert_eq(placed["ribbon"], plate)
+	assert_almost_eq(float(placed["text_x"]), 550.0, 0.0001, "text box left = plate left")
+	assert_almost_eq(float(placed["text_width"]), 90.0, 0.0001, "text box width = plate width")
+	assert_almost_eq((placed["mult_pos"] as Vector2).y, 200.0 + 36.0 * 0.735, 0.0001)
+	assert_eq(placed["group_center"], Vector2(595.0, 218.0), "pop/rise center follows plate center")
+
+
+func _block(center: Vector2, cell: float) -> Rect2:
+	return Rect2(center - Vector2(cell, cell) * 0.5, Vector2(cell, cell))
+
+
+func test_result_plate_placement_empty_board_defaults_down() -> void:
+	var cell := 100.0
+	var center := Vector2(400.0, 400.0)
+	var board := Rect2(0.0, 0.0, 800.0, 800.0)
+	var res := PLACEMENT.place_result_plate(center, cell, [], board)
+	assert_eq(str(res["direction"]), "down", "empty board -> default directly below")
+	assert_false(bool(res["fallback"]), "primary candidate, not fallback")
+	assert_true(bool(res["within_board"]), "inside board")
+	assert_almost_eq(float(res["overlap_area"]), 0.0, 0.0001)
+	var rect: Rect2 = res["rect"]
+	assert_almost_eq(rect.size.x, cell * 1.5, 0.0001, "plate width 1.5 cell")
+	assert_almost_eq(rect.size.y, cell * 0.6, 0.0001, "plate height 0.60 cell")
+	assert_almost_eq(rect.position.x, center.x - cell * 0.75, 0.0001)
+	assert_almost_eq(rect.position.y, center.y + cell * 0.54, 0.0001, "0.04 cell gap below cell edge")
+	# 无 board_rect 时同样默认正下、不判出界。
+	var no_board := PLACEMENT.place_result_plate(center, cell, [])
+	assert_eq(str(no_board["direction"]), "down")
+	assert_true(bool(no_board["within_board"]))
+
+
+func test_result_plate_placement_avoids_adjacent_pieces_like_screenshot() -> void:
+	var cell := 100.0
+	var board := Rect2(0.0, 0.0, 800.0, 800.0)
+	var upper := Vector2(400.0, 300.0)  # coin lands here (attack target/source)
+	var lower := Vector2(400.0, 400.0)  # adjacent luan_shen below
+	var blocked := [_block(upper, cell), _block(lower, cell)]
+	var res := PLACEMENT.place_result_plate(upper, cell, blocked, board)
+	var rect: Rect2 = res["rect"]
+	assert_eq(str(res["direction"]), "up", "below blocked by adjacent piece -> above")
+	assert_false(bool(res["fallback"]))
+	assert_almost_eq(float(res["overlap_area"]), 0.0, 0.0001, "does not overlap either piece")
+	for b in blocked:
+		assert_false(rect.grow(cell * 0.02).intersects(b), "plate clears adjacent pieces")
+	# 上/右/左也被占：改用右下对角位（仍不压任何棋子）。
+	var extra := [
+		_block(Vector2(400.0, 200.0), cell), _block(Vector2(500.0, 300.0), cell),
+		_block(Vector2(300.0, 300.0), cell),
+	]
+	var crowded: Array = blocked.duplicate()
+	crowded.append_array(extra)
+	var dres := PLACEMENT.place_result_plate(upper, cell, crowded, board)
+	var drect: Rect2 = dres["rect"]
+	assert_eq(str(dres["direction"]), "down_right", "falls to next priority diagonal")
+	assert_false(bool(dres["fallback"]))
+	assert_almost_eq(float(dres["overlap_area"]), 0.0, 0.0001)
+	for b in crowded:
+		assert_false(drect.grow(cell * 0.02).intersects(b), "diagonal plate clears every piece")
+	# 180° 翻转视角：遮挡矩形已是翻转后的全局位置（原下方棋子变到上方），仍不遮挡。
+	var flipped_upper := Vector2(400.0, 400.0)
+	var flipped_below_view := Vector2(400.0, 300.0)  # luan rendered above in flipped view
+	var flipped_blocked := [_block(flipped_upper, cell), _block(flipped_below_view, cell)]
+	var fres := PLACEMENT.place_result_plate(flipped_upper, cell, flipped_blocked, board)
+	assert_eq(str(fres["direction"]), "down", "flipped view: below is clear -> down")
+	var frect: Rect2 = fres["rect"]
+	for b in flipped_blocked:
+		assert_false(frect.grow(cell * 0.02).intersects(b), "flipped view plate still clears pieces")
+
+
+func test_result_plate_placement_grid_search_and_min_overlap_fallback() -> void:
+	var cell := 100.0
+	var center := Vector2(400.0, 400.0)
+	var big_board := Rect2(-1000.0, -1000.0, 2000.0, 2000.0)
+	var size := Vector2(cell * PLACEMENT.PLATE_WIDTH_RATIO, cell * PLACEMENT.PLATE_HEIGHT_RATIO)
+	# 把 8 个主候选位置都堵上（用主候选自身作为遮挡）→ 走网格搜索，仍 free 且不重叠。
+	var primary := PLACEMENT._primary_candidates(center, cell, size)
+	var blocked: Array = []
+	for item in primary:
+		blocked.append((item["rect"] as Rect2).grow(cell * 0.03))
+	var gres := PLACEMENT.place_result_plate(center, cell, blocked, big_board)
+	assert_eq(str(gres["direction"]), "grid", "all 8 primary blocked -> grid search")
+	assert_false(bool(gres["fallback"]), "grid found a free in-board spot")
+	assert_almost_eq(float(gres["overlap_area"]), 0.0, 0.0001)
+	var grect: Rect2 = gres["rect"]
+	for b in blocked:
+		assert_false(grect.grow(cell * 0.02).intersects(b), "grid plate clears all blocked rects")
+	# 被完全包围（整个棋盘都是遮挡）→ 兜底选重叠面积最小者，且确定性可复现。
+	var full_board := Rect2(0.0, 0.0, 800.0, 800.0)
+	var full_block := [Rect2(-100.0, -100.0, 1000.0, 1000.0)]
+	var fres := PLACEMENT.place_result_plate(center, cell, full_block, full_board)
+	assert_true(bool(fres["fallback"]), "all blocked -> fallback")
+	assert_true(float(fres["overlap_area"]) > 0.0, "fallback reports overlap area")
+	var fres2 := PLACEMENT.place_result_plate(center, cell, full_block, full_board)
+	assert_eq(fres["rect"], fres2["rect"], "fallback deterministic")
+	assert_eq(str(fres["direction"]), str(fres2["direction"]))
+	assert_almost_eq(
+		(fres["rect"] as Rect2).get_area(), size.x * size.y, 0.0001, "plate size unchanged"
+	)
+	# 棋盘太小且 primary 均出界但 free → 返回首选方位并标 fallback（仍不重叠）。
+	var tiny_board := Rect2(48.0, 48.0, 4.0, 4.0)
+	var ores := PLACEMENT.place_result_plate(Vector2(50.0, 50.0), 40.0, [], tiny_board)
+	assert_true(bool(ores["fallback"]), "free but outside tiny board -> fallback flag")
+	assert_false(bool(ores["within_board"]))
+	assert_almost_eq(float(ores["overlap_area"]), 0.0, 0.0001)
+
+
+func test_placement_local_rect_from_global_with_rotation_and_translation() -> void:
+	# 180° 旋转 + 平移的 FX 逆变换：矩形两角变换后仍得到正向 Rect2（尺寸不变、位置正确）。
+	var inv := Transform2D(PI, Vector2(800.0, 600.0))
+	var g := Rect2(10.0, 20.0, 30.0, 40.0)
+	var local := PLACEMENT.local_rect_from_global(inv, g)
+	assert_almost_eq(local.position.x, 760.0, 0.001, "180° rotated rect x = 800 - (10+30)")
+	assert_almost_eq(local.position.y, 540.0, 0.001, "180° rotated rect y = 600 - (20+40)")
+	assert_almost_eq(local.size.x, 30.0, 0.001)
+	assert_almost_eq(local.size.y, 40.0, 0.001)
+	var shift := Transform2D(0.0, Vector2(-100.0, -50.0))
+	assert_eq(PLACEMENT.local_rect_from_global(shift, g), Rect2(-90.0, -30.0, 30.0, 40.0),
+		"translation maps both corners then normalizes")
+	# 正变换 + 逆变换往返回到原矩形。
+	var back := PLACEMENT.local_rect_from_global(inv, PLACEMENT.local_rect_from_global(inv.affine_inverse(), g))
+	assert_almost_eq(back.position.x, g.position.x, 0.001)
+	assert_almost_eq(back.position.y, g.position.y, 0.001)
+	assert_almost_eq(back.size.x, g.size.x, 0.001)
+	assert_almost_eq(back.size.y, g.size.y, 0.001)
+
+
+func test_fx_play_collects_unit_views_and_places_plate_without_overlap() -> void:
+	var cell := 100.0
+	var board := FakePlacementBoard.new()
+	board.origin = Vector2(100.0, 100.0)
+	board.cell_size = cell
+	var upper_cell := Vector2i(3, 4)
+	var lower_cell := Vector2i(3, 5)
+	var upper_rect := board.cell_global_rect(upper_cell).grow(-2.0)
+	var lower_rect := board.cell_global_rect(lower_cell).grow(-2.0)
+	var v_upper := FakeViewRect.new()
+	v_upper.rect = upper_rect
+	var v_lower := FakeViewRect.new()
+	v_lower.rect = lower_rect
+	board._unit_views = {"enemy": v_upper, "luan": v_lower}
+	var fx = FX.new()
+	fx.play(board, board.cell_global_center(upper_cell), cell, "heads", "×3",
+		board.unit_edge_point("luan", Vector2.UP),
+		{"morph_unit_id": "luan", "morph_kind": "grow", "num": 3, "den": 1})
+	assert_eq(fx._blocked_rects.size(), 2, "both unit view rects collected")
+	var expected_board := board.cell_global_rect(Vector2i(0, 0)).merge(
+		board.cell_global_rect(Vector2i(7, 7)))
+	assert_eq(fx._board_rect, expected_board, "board rect = corner cells union")
+	var expected: Dictionary = PLACEMENT.place_result_plate(
+		fx._center, cell, fx._blocked_rects, fx._board_rect)
+	assert_eq(fx._plate_rect, expected["rect"], "FX plate_rect equals placement result")
+	assert_eq(str(expected["direction"]), "up", "adjacent luan below blocks default down -> up")
+	for b in [upper_rect, lower_rect]:
+		assert_false((fx._plate_rect as Rect2).grow(cell * 0.02).intersects(b),
+			"plate clears real unit view rect")
+	fx.cancel_play()
+	fx.free()
+	# 180° 翻转视角：视图矩形位于翻转后的全局格位（另一枚在上、落点在下）→ 牌落到下方空位不压棋子。
+	var board2 := FakePlacementBoard.new()
+	board2.origin = Vector2(100.0, 100.0)
+	board2.cell_size = cell
+	var top_rect := board2.cell_global_rect(Vector2i(3, 3)).grow(-2.0)
+	var bottom_rect := board2.cell_global_rect(upper_cell).grow(-2.0)
+	var vt := FakeViewRect.new()
+	vt.rect = top_rect
+	var vb := FakeViewRect.new()
+	vb.rect = bottom_rect
+	board2._unit_views = {"luan": vt, "enemy": vb}
+	var fx2 = FX.new()
+	fx2.play(board2, board2.cell_global_center(upper_cell), cell, "tails", "÷3",
+		board2.unit_edge_point("enemy", Vector2.UP),
+		{"morph_unit_id": "luan", "morph_kind": "shrink", "num": 1, "den": 3})
+	assert_eq(fx2._blocked_rects.size(), 2)
+	assert_eq(fx2._plate_rect,
+		PLACEMENT.place_result_plate(fx2._center, cell, fx2._blocked_rects, fx2._board_rect)["rect"])
+	assert_true((fx2._plate_rect as Rect2).position.y > board2.cell_global_rect(upper_cell).end.y,
+		"flipped view: plate placed below the lower piece")
+	for b in [top_rect, bottom_rect]:
+		assert_false((fx2._plate_rect as Rect2).grow(cell * 0.02).intersects(b),
+			"flipped view plate clears both pieces")
+	fx2.cancel_play()
+	fx2.free()
+
+
+func test_result_plate_not_drawn_when_mult_empty() -> void:
+	assert_eq(ART.multiplier_text(1, 1), "", "1:1 has no multiplier text")
+	assert_eq(ART.multiplier_text(0, 3), "", "invalid has no multiplier text")
+	# mult 为空时应在画任何牌/字前早退：传 null canvas 不报错（若仍画牌会访问 canvas 报错）。
+	RESULT.draw_result(null, Vector2(200.0, 300.0), 90.0, "heads", "", 1.0, ART.coin_font())
+	ART.draw_result(null, Vector2(200.0, 300.0), 90.0, "heads", "", 1.0, ART.coin_font())
+	# 有字时布局仍可用（负面对照：先确认参数可被调用）。
+	var layout := RESULT.result_text_layout(Vector2(200.0, 300.0), 90.0)
+	assert_true(layout["ribbon"] is Rect2)

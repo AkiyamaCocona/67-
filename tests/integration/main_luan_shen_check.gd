@@ -202,7 +202,8 @@ func _check_coinflip_and_morph(main, board) -> bool:
 	var peak_scale := scale_before
 	var peak_opts: Dictionary = {}
 	var start := Time.get_ticks_msec()
-	while main._combat_visuals.is_busy() and Time.get_ticks_msec() - start < 3000:
+	# 单条铜钱表现 1.35s（DURATION 1.35），轮询窗口留足余量 4500ms。
+	while main._combat_visuals.is_busy() and Time.get_ticks_msec() - start < 4500:
 		var strength: float = float(view.coin_flip_morph_strength())
 		if strength > max_t:
 			max_t = strength
@@ -251,7 +252,8 @@ func _check_shrink_reset_and_flip(main, board) -> void:
 	await process_frame
 	var shrink_state := FakeCoinState.new()
 	shrink_state.coinflip_events = [_event("coin_flip_in", LUAN_ID, "e_attacker", "tails", 1, 3)]
-	shrink_state.coinflip_seq = 1
+	# 递增 seq（2）：不依赖中间 _sync_all 用真实 state seq=0 触发的隐式 reset，去掉隐性依赖。
+	shrink_state.coinflip_seq = 2
 	main._combat_visuals.check_coinflip(shrink_state)
 	await process_frame
 	var fx: Node = _find_named(board, "CoinFlipFX")
@@ -266,7 +268,7 @@ func _check_shrink_reset_and_flip(main, board) -> void:
 	var peak_kind := ""
 	var peak_opts: Dictionary = {}
 	var start := Time.get_ticks_msec()
-	while main._combat_visuals.is_busy() and Time.get_ticks_msec() - start < 3000:
+	while main._combat_visuals.is_busy() and Time.get_ticks_msec() - start < 4500:
 		if is_instance_valid(view) and view.has_method("coin_flip_morph_strength"):
 			var strength: float = float(view.coin_flip_morph_strength())
 			if strength > max_t:
@@ -298,7 +300,8 @@ func _check_shrink_reset_and_flip(main, board) -> void:
 	# 重赛/返回大厅静默清空：动画进行中 reset → FX 取消 + 形变复原 + 计数清零。
 	var running := FakeCoinState.new()
 	running.coinflip_events = [_event("coin_flip_out", LUAN_ID, "e_target", "tails", 1, 3)]
-	running.coinflip_seq = 1
+	# 递增 seq（3）：必须大于上一条 2 才进入新事件，不依赖隐式 reset。
+	running.coinflip_seq = 3
 	main._combat_visuals.check_coinflip(running)
 	await process_frame
 	if not main._combat_visuals.is_busy():

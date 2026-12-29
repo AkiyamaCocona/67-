@@ -6,8 +6,8 @@ extends SceneTree
 ## 产物（preview/，图片不进 git）：
 ## - coin_flip_tails_variants_sizes.png：三变体 48/59/77px 1:1 + 正面亮铜 77px 参照；
 ## - coin_flip_tails_variants_zoom.png：同三档 ×3 放大；
-## - coin_flip_tails_variants_composite_1366x768.png：三行 × 四列（tails ×3/÷3 的 0.80 / 1.06）；
-## - coin_flip_tails_<变体>_composite_1366x768.png：每变体单独一张（2×2：0.80/1.06 与 ×3/÷3）。
+## - coin_flip_tails_variants_composite_1366x768.png：三行 × 四列（tails ×3/÷3 的 0.80 / 1.26）；
+## - coin_flip_tails_<变体>_composite_1366x768.png：每变体单独一张（2×2：0.80/1.26 与 ×3/÷3）。
 
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const FX := preload("res://scripts/board/coin_flip_fx.gd")
@@ -164,7 +164,7 @@ func _paint_and_save(fn: Callable, file_name: String) -> void:
 	await process_frame
 
 
-## ---------- 1366×768 真实主场景（墨框盘）：tails ×3 / ÷3 在 0.80（全显）/ 1.06（红字保持） ----------
+## ---------- 1366×768 真实主场景（墨框盘）：tails ×3 / ÷3 在 0.80（全显）/ 1.26（保持末帧） ----------
 
 func _run_composites() -> void:
 	root.size = Vector2i(1366, 768)
@@ -198,14 +198,14 @@ func _run_composites() -> void:
 		await process_frame
 		var t080_grow: Dictionary = await _capture(main, board, STATES[0], 0.80, box)
 		var t080_shrink: Dictionary = await _capture(main, board, STATES[1], 0.80, box)
-		var t106_grow: Dictionary = await _capture(main, board, STATES[0], 1.06, box)
-		var t106_shrink: Dictionary = await _capture(main, board, STATES[1], 1.06, box)
-		var row_a := _compose_sheet([t080_grow["crop"], t106_grow["crop"]], 2)
-		var row_b := _compose_sheet([t080_shrink["crop"], t106_shrink["crop"]], 2)
+		var t126_grow: Dictionary = await _capture(main, board, STATES[0], 1.26, box)
+		var t126_shrink: Dictionary = await _capture(main, board, STATES[1], 1.26, box)
+		var row_a := _compose_sheet([t080_grow["crop"], t126_grow["crop"]], 2)
+		var row_b := _compose_sheet([t080_shrink["crop"], t126_shrink["crop"]], 2)
 		_save_image(_compose_sheet([row_a, row_b], 1),
 			"coin_flip_tails_%s_composite_1366x768.png" % str(item["id"]))
 		compare_rows.append(_compose_sheet([
-			t080_grow["crop"], t080_shrink["crop"], t106_grow["crop"], t106_shrink["crop"],
+			t080_grow["crop"], t080_shrink["crop"], t126_grow["crop"], t126_shrink["crop"],
 		], 4))
 	PALETTE.reset_variant()
 	_save_image(_compose_sheet(compare_rows, 1), "coin_flip_tails_variants_composite_1366x768.png")

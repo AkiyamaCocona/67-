@@ -3,19 +3,20 @@ extends RefCounted
 ## 铜钱抛掷的程序绘制：正面「卵阳」（正放方孔 + 阳文圆珠）/ 反面「石阴」（菱形孔 + 断环
 ## + 残石缺口 + 碎三角 + 裂纹），两面美术区分在 coin_flip_face_art.gd（方案 A，纯程序绘制，无外部图片）；
 ## 翻面（D1–D3）：face_at/squash_for 由 spin 推出（不水平镜像），heads 4 半圈 / tails 5 半圈；
-## 侧壁在 coin_flip_rim_art.gd。本文件保留调度 / 轨迹 / 落地大字与倍率提示 / FX 脉冲。
+## 侧壁在 coin_flip_rim_art.gd；单行倍率字 / 半透明宣纸小牌 / 入场 pop 在 coin_flip_result_art.gd
+## （避让摆放 coin_flip_result_placement.gd）。
+## 本文件保留调度 / 轨迹 / 铜钱 / FX 脉冲，并保留结果排版薄转发兼容旧调用。
 ## 只读公开事件里的 result / multiplier_num / multiplier_den，不判定规则、不预测。
 ## 180° 视角只改格位：铜钱与文字都在棋盘本地坐标正向绘制，不随视角旋转。
-## 朱砂大字「正 面 / 反 面」保持 #a64230；倍率字按倍率方向着色（×N 暖金 #f2c659 /
-## ÷N 冷灰 #9fb0ab）+ 深墨描边（不按正/反分色、不按星级分档）。
+## 2026-12-29 用户二次修改：结果不再写「正 面 / 反 面」红字，只在半透明宣纸小牌上写单行倍率字
+## （× #8a560c / ÷ #33605c / 回落 #6b4a1a）；亮粉彩 TINT（#f2c659 / #9fb0ab）仍只给令牌形变 / FX 脉冲。
 
 const FACE := preload("res://scripts/art/coin_flip_face_art.gd")
 const RIM := preload("res://scripts/art/coin_flip_rim_art.gd")
+const RESULT := preload("res://scripts/art/coin_flip_result_art.gd")
 
 const HEADS_GLYPH := "正"
 const TAILS_GLYPH := "反"
-const HEADS_LABEL := "正 面"
-const TAILS_LABEL := "反 面"
 
 const COPPER := FACE.COPPER
 const COPPER_LIGHT := FACE.COPPER_LIGHT
@@ -24,8 +25,10 @@ const COPPER_TAILS := FACE.COPPER_TAILS
 const GOLD := FACE.GOLD
 const IVORY := FACE.IVORY
 const INK := FACE.INK
-const SEAL := Color("#a64230")
-## 倍率配色（方案 A「蛋裂金 / 石凝灰」）：放大态金、缩小态冷灰。
+const GROW_INK := RESULT.GROW_INK
+const SHRINK_INK := RESULT.SHRINK_INK
+const MULT_FALLBACK_INK := RESULT.MULT_FALLBACK_INK
+## 倍率粉彩 TINT（方案 A「蛋裂金 / 石凝灰」）：放大态金、缩小态冷灰（只给令牌形变 / FX 脉冲）。
 const GROW_TINT := Color("#f2c659")
 const SHRINK_TINT := Color("#9fb0ab")
 
@@ -49,7 +52,7 @@ const EMBLEM_RADIUS_RATIO := 0.285
 const COIN_RADIUS_RATIO := 0.38
 ## 起飞起点半径比例（相对落地半径；原 0.24/0.34）。
 const COIN_LAUNCH_RATIO := 0.70
-## 铜钱本地时间点（绝对秒；总时长 1.15s 下仍保持这些时刻不变）。
+## 铜钱本地时间点（绝对秒；总时长 1.35s 下仍保持这些时刻不变）。
 const TOSS_END := 0.35
 const LAND_END := 0.62
 ## 翻面（D1–D3）：cos(spin)≥0 → heads 否则 tails；横向压扁 abs(cos)（下限 0.14，不镜像）。
@@ -78,13 +81,9 @@ static func is_heads(result: String) -> bool:
 	return result == "heads"
 
 
-## result -> 正面/反面大字。
+## result -> 铜钱面内「正 / 反」小字（不再用于结果红字）。
 static func glyph_for(result: String) -> String:
 	return HEADS_GLYPH if is_heads(result) else TAILS_GLYPH
-
-
-static func label_for(result: String) -> String:
-	return HEADS_LABEL if is_heads(result) else TAILS_LABEL
 
 
 ## 倍率提示：den=1 显示「×N」、num=1 显示「÷N」；num/den 都 >1 时「×N/M」。
@@ -101,11 +100,12 @@ static func multiplier_text(num: int, den: int) -> String:
 	return "×%d/%d" % [num, den]
 
 
-## 倍率方向 → 字色：num>den 暖金 GROW_TINT；num<den 冷灰 SHRINK_TINT；1:1 / 非法回落 GOLD。
+## 纸面倍率字色（深版墨）：num>den GROW_INK（×）；num<den SHRINK_INK（÷）；1:1 / 非法回落 MULT_FALLBACK_INK。
+## 亮粉彩 GROW_TINT / SHRINK_TINT 不用于纸上文字（只用于令牌形变 / FX 脉冲）。
 static func mult_color(num: int, den: int) -> Color:
 	if num <= 0 or den <= 0 or num == den:
-		return GOLD
-	return GROW_TINT if num > den else SHRINK_TINT
+		return MULT_FALLBACK_INK
+	return GROW_INK if num > den else SHRINK_INK
 
 
 ## 翻面半圈数（D2）：heads 4（2.0 圈）/ tails 5（2.5 圈）。
@@ -142,7 +142,7 @@ static func glyph_visible(squash: float) -> bool:
 	return squash >= GLYPH_HIDE_SQUASH
 
 
-## 铜钱位置 / 自转 / 半径 / 辉光（time 为绝对秒，与 1.15s 总时长解耦）：
+## 铜钱位置 / 自转 / 半径 / 辉光（time 为绝对秒，与 1.35s 总时长解耦）：
 ## 位置 P0 0–0.35 上抛 → P1 0.35–0.62 落定（squash=1）→ 余下保持；spin 见 spin_angle，face 见 face_at。
 static func coin_state(
 	time: float, center: Vector2, from: Vector2, has_from: bool, cell: float, result := "heads"
@@ -240,25 +240,14 @@ static func draw_coin(
 	RIM.draw_rim(canvas, center, r, squash, alpha)
 
 
-## 落地大字 / 倍率字排版（纯几何，供绘制与单测）：draw_string 的 x 是文本盒**左缘**，
-## 水平居中必须以 center.x 为盒中心 → text_x = center.x - width/2，文本盒 [text_x, text_x + width]。
-## 返回 box（以 center.x 为水平中心的文本盒）、label_pos / mult_pos（均为左缘锚点）与字号。
-static func result_text_layout(center: Vector2, width: float) -> Dictionary:
-	var text_x := center.x - width * 0.5
-	var label_size := maxf(12.0, width * 0.26)
-	var mult_size := maxf(11.0, width * 0.20)
-	return {
-		"box": Rect2(text_x, center.y, width, width * 0.80),
-		"text_x": text_x,
-		"label_pos": Vector2(text_x, center.y + width * 0.42),
-		"mult_pos": Vector2(text_x, center.y + width * 0.72),
-		"label_size": label_size,
-		"mult_size": mult_size,
-	}
+## 结果排版薄转发（实现在 coin_flip_result_art.gd；保留给旧调用 / 单测；plate_rect 为空走默认正下方）。
+static func result_text_layout(
+	center: Vector2, width: float, plate_rect := Rect2()
+) -> Dictionary:
+	return RESULT.result_text_layout(center, width, plate_rect)
 
 
-## 落地大字 + 倍率提示：center 为铜钱中心（文字组以 center.x 水平居中）；
-## alpha 控制淡入淡出。正/反面朱砂大字保持 #a64230；倍率字用 mult_color（默认 GOLD）+ 深墨描边。
+## 结果牌绘制薄转发（底衬 + 单行倍率 + pop/rise；实现在 coin_flip_result_art.gd）。
 static func draw_result(
 	canvas: CanvasItem,
 	center: Vector2,
@@ -267,26 +256,8 @@ static func draw_result(
 	mult: String,
 	alpha: float,
 	font: Font = null,
-	mult_color: Color = GOLD
+	mult_color: Color = MULT_FALLBACK_INK,
+	time := 999.0,
+	plate_rect := Rect2()
 ) -> void:
-	if font == null or alpha <= 0.001 or width <= 0.0:
-		return
-	var a := clampf(alpha, 0.0, 1.0)
-	var layout := result_text_layout(center, width)
-	var seal_color := Color(SEAL.r, SEAL.g, SEAL.b, a)
-	canvas.draw_string(
-		font, layout["label_pos"], label_for(result),
-		HORIZONTAL_ALIGNMENT_CENTER, width, float(layout["label_size"]), seal_color
-	)
-	if mult != "":
-		var color := Color(mult_color.r, mult_color.g, mult_color.b, a)
-		var fs := float(layout["mult_size"])
-		var pos: Vector2 = layout["mult_pos"]
-		var outline := maxi(2, int(round(fs * 0.12)))
-		canvas.draw_string_outline(
-			font, pos, mult, HORIZONTAL_ALIGNMENT_CENTER, width, int(round(fs)),
-			outline, Color(INK, a)
-		)
-		canvas.draw_string(
-			font, pos, mult, HORIZONTAL_ALIGNMENT_CENTER, width, fs, color
-		)
+	RESULT.draw_result(canvas, center, width, result, mult, alpha, font, mult_color, time, plate_rect)

@@ -2,13 +2,13 @@ extends SceneTree
 
 ## 卵神抛硬币「翻面连帧」视觉预览（D1–D8，真实渲染，不要加 --headless）：
 ## 1366×768 真实主场景 FX（墨框盘）：上排 heads 结果（×3）、下排 tails 结果（÷3）；
-## 帧：0.00 / 0.10 / 0.20 / 0.30 / 0.35 / 0.42 / 0.485 / 0.52 / 0.62 / 0.80 / 1.06 / 1.12。
+## 帧：0.00 / 0.10 / 0.20 / 0.30 / 0.35 / 0.42 / 0.485 / 0.52 / 0.62 / 0.80 / 1.06 / 1.26 / 1.30。
 ## 用法：F:\godot\Godot_v4.7-stable_win64_console.exe --path . -s tests/visual/coin_flip_flip_preview.gd
 ## 产物（preview/，图片不进 git）：
-## - coin_flip_flip_frames_1366x768.png：两面结果 × 12 关键帧（含 0.485 边立 / 侧壁、0.35 非结果面全宽、
-##   0.62 结果面全宽 + 红字 0 起淡入、0.80 全显、1.06 红字仍全显、1.12 淡出中）；
+## - coin_flip_flip_frames_1366x768.png：两面结果 × 13 关键帧（含 0.485 边立 / 侧壁、0.35 非结果面全宽、
+##   0.62 结果面全宽 + 结果组 0 起淡入、0.80 全显、1.06 仍全显、1.26 全显结束、1.30 淡出中）；
 ## - coin_flip_flip_edge_zoom.png：0.485 过边立（侧壁）放大 4× 对照（heads / tails）；
-## - coin_flip_flip_flip180.png：180° 翻转视角 0.62 帧（铜钱 / 红字 / 侧壁不旋转）。
+## - coin_flip_flip_flip180.png：180° 翻转视角 0.62 帧（铜钱 / 结果牌与倍率字 / 侧壁不旋转）。
 
 const BattleUnitScript := preload("res://core/model/battle_unit.gd")
 const FX := preload("res://scripts/board/coin_flip_fx.gd")
@@ -20,7 +20,7 @@ const LUAN_ID := "preview_luan_shen"
 const LUAN_CELL := Vector2i(3, 6)
 const TARGET_ID := "preview_target"
 const TARGET_CELL := Vector2i(3, 4)
-const FRAMES := [0.00, 0.10, 0.20, 0.30, 0.35, 0.42, 0.485, 0.52, 0.62, 0.80, 1.06, 1.12]
+const FRAMES := [0.00, 0.10, 0.20, 0.30, 0.35, 0.42, 0.485, 0.52, 0.62, 0.80, 1.06, 1.26, 1.30]
 const STATES := [
 	{"kind": "grow", "result": "heads", "num": 3, "den": 1},
 	{"kind": "shrink", "result": "tails", "num": 1, "den": 3},
@@ -67,7 +67,7 @@ func _run() -> void:
 		for t in FRAMES:
 			var shot: Dictionary = await _capture(main, board, st, float(t), box)
 			tiles.append(shot["crop"])
-			if t in [0.0, 0.35, 0.485, 0.62, 1.06, 1.12]:
+			if t in [0.0, 0.35, 0.485, 0.62, 1.06, 1.26, 1.30]:
 				_print_frame(st, float(t))
 			if is_equal_approx(float(t), 0.485):
 				var tight: Rect2 = target_rect.grow(cell * 0.15)

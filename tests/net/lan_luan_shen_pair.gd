@@ -7,7 +7,7 @@ extends Node
 ##   1) 真实 command 链路：房主本地 request_attack_unit 让卵神 p_luan 普攻敌方卵神 e_luan
 ##      （镜像双被动：被动1 out + 被动2 in 同批各掷一次）→ 房主核心真实产出 2 条公开事件
 ##      （coin_flip_out → coin_flip_in），无手工注入 / 无新命令；
-##      顶层 coinflip_seq == coinflip_events.size()，快照 format 31、每条事件仅 10 个公开字段；
+##      顶层 coinflip_seq == coinflip_events.size()，快照 format 32、每条事件仅 10 个公开字段；
 ##   2) 客机是行动方时再发真实 attack_unit 命令：e_luan_atk 普攻 p_target 触发被动1 → 房主核心
 ##      真实产出第 3 条 coin_flip_out；全量累积 seq=3，客机新切片回放不重播（历史前两条不变），
 ##      双方公开事件/字段/倍率/前后伤害/公开 cell{col,row} 逐字段一致，无新隐藏信息（池余量私有）；
@@ -58,7 +58,7 @@ var _host_finish_wait := 0.0
 
 # 客机阶段
 var _client_snapshot_count := 0
-var _client_saw_format31 := false
+var _client_saw_format32 := false
 var _client_saw_setup := false
 var _client_saw_host_attack := false
 var _client_first_batch: Array = []
@@ -130,7 +130,8 @@ func _host_tick(state, delta: float) -> void:
 		_host_real_attack(state)
 		return
 
-	if _host_attacked and not _host_ended and _since_start > 2.8:
+	# 两条公开抛币事件串行表现 2×1.35 = 2.70s（输入锁），等解锁后再点结束回合（真实守卫门控）。
+	if _host_attacked and not _host_ended and _since_start > 2.8 and not _board.is_locked():
 		_host_ended = true
 		_flow._on_end_turn_pressed()
 		if state.active_side != "enemy":
@@ -278,7 +279,7 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 	if format != 32:
 		_fail("client expected format 32, got %d" % format)
 		return
-	_client_saw_format31 = true
+	_client_saw_format32 = true
 	if not snapshot.has("coinflip_seq") or typeof(snapshot.get("coinflip_events")) != TYPE_ARRAY:
 		_fail("format 32 snapshot missing coinflip_seq / coinflip_events")
 		return
@@ -306,7 +307,7 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup and state.find_unit(P_LUAN_ID) != null:
 		_client_saw_setup = true
-		if not _client_saw_format31:
+		if not _client_saw_format32:
 			_fail("client never saw format 32 snapshot")
 			return
 		if SnapshotFormatScript.coinflip_seq_of(state) != 0:
