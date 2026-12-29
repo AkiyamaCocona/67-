@@ -1,7 +1,8 @@
 extends TestCase
 
 ## 小雪（xiaoxue）表现层单测（不加载主场景）：
-## - penguin 徽记：数据 motif / 模块加载 / 纯几何辅助（真实画布绘制在 main_xiaoxue_check 探针验证）；
+## - penguin 徽记：数据 motif / 模块加载 / 纯几何辅助（外部 4 图已入库、矢量 penguin 保留作缺图回退；
+##   真实画布绘制在 main_xiaoxue_check 探针验证）；
 ## - 误打准星 / 闪避 / 雪中迷途 三个表现控制器：公开事件按数组长度切片、幂等、reset、
 ##   kind / estimate、事件字段/格子格式解析、缺视图跳过、持续「迷」印状态对账；
 ## - 180°：只用 board 提供的屏幕坐标（测试断言控制器不自行翻转坐标）。
@@ -101,7 +102,7 @@ class FakeHost extends RefCounted:
 
 # --- penguin emblem ---------------------------------------------------------
 
-func test_xiaoxue_data_uses_penguin_motif_without_external_art() -> void:
+func test_xiaoxue_data_uses_penguin_motif_with_external_art() -> void:
 	var piece := _json("res://data/pieces/zoo/xiaoxue.json")
 	assert_false(piece.is_empty(), "xiaoxue data readable")
 	assert_eq(str(piece.get("visual", {}).get("motif", "")), "penguin", "motif is penguin")
@@ -115,13 +116,22 @@ func test_xiaoxue_data_uses_penguin_motif_without_external_art() -> void:
 		if str(method.get("name", "")) == "draw":
 			has_draw = true
 	assert_true(has_draw, "penguin emblem exposes draw(canvas, center, r, pal)")
+	# 2026-12-29：外部 4 图（head/token/full/shop_bg）已入库；motif/theme 保留，矢量 penguin 仍作缺图回退。
 	PieceArtAssets.clear_cache()
+	assert_eq(PieceArtAssets.missing_slots(piece), [], "four external art slots installed")
 	assert_eq(
-		PieceArtAssets.missing_slots(piece),
-		["head", "shop_bg", "token", "full"],
-		"no external art -> every slot falls back to the vector penguin emblem"
+		PieceArtAssets.missing_report({"xiaoxue": piece}), [],
+		"xiaoxue omitted from missing-art report"
 	)
-	assert_eq(PieceArtAssets.token_texture(piece), null, "token falls back to vector")
+	assert_true(PieceArtAssets.token_texture(piece) != null, "token.png loads")
+	assert_true(PieceArtAssets.full_texture(piece) != null, "full.png loads")
+	assert_true(PieceArtAssets.shop_head_texture(piece) != null, "head.png loads")
+	assert_true(PieceArtAssets.shop_bg_texture(piece) != null, "shop_bg.png loads")
+	assert_eq(
+		PieceArtAssets.token_bg_color(piece, Color("#3f493f")),
+		Color("#f5f1e6"),
+		"xiaoxue keeps the warm paper token background"
+	)
 
 
 func test_penguin_emblem_geometry_stays_within_the_token() -> void:

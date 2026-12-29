@@ -3,7 +3,10 @@ extends TestCase
 ## 外部插画透明抠图守卫：
 ## 1) 透明图位（head / token / full）必须带真实透明区域，避免整张不透明/忘记导 alpha；
 ## 2) 猴哥翎子与头冠围出的封闭白底（只从画布边缘泛洪会漏掉的白色口袋）必须保持透明；
-## 3) 保安 bao_an 举棍/持盾/手臂贴身围出的封闭白底口袋（令牌为上半身特写，仅左臂与躯干口袋在画面内）必须保持透明。
+## 3) 保安 bao_an 举棍/持盾/手臂贴身围出的封闭白底口袋（令牌为上半身特写，仅左臂与躯干口袋在画面内）必须保持透明；
+## 4) 小雪 xiaoxue：head 原图为白底圆形（圆内不透明白底泛洪 + white-to-alpha，雪点保留）；
+##    token / full 上游已带透明通道、仅做 white-to-alpha；抬鳍雪花/雪雾与脚边积雪的透明缺口必须保持透明；
+##    白肚 / 白脸必须保留不透明（白肚红线由 `XIAOXUE_BELLY_SAMPLES` 采样点守卫，透明占比范围只做辅助）。
 ## 只读本地图片资源，不涉及规则、网络或隐藏信息。
 
 const ART_ROOT := "res://assets/art/pieces"
@@ -31,6 +34,55 @@ const GAP_RADIUS := 2
 const ALPHA_EPSILON := 0.02
 const SAMPLE_STEP := 13
 const MIN_TRANSPARENT_RATIO := 0.02
+
+## 小雪 xiaoxue：token / full 上游已带透明通道，成品仅做 white-to-alpha 白色边缘解混；
+## head 原图是白底圆形（圆外透明、圆内不透明白底），成品圆内白底泛洪（按色距停在暖白肚皮/脸外）
+## + white-to-alpha + 去 <4px 碎点。抬鳍雪花 / 雪雾与两脚间积雪的封闭透明缺口必须保持透明；
+## 白肚皮 / 白脸颊必须保持不透明（红线：不能把白肚抠掉，由 XIAOXUE_BELLY_SAMPLES 守卫）。
+const XIAOXUE_DIR := "res://assets/art/pieces/zoo/xiaoxue/"
+## 封闭透明缺口种子点（成品像素坐标，5×5 邻域 α<0.02）：
+## token (327,221) = 抬鳍上雪花 / 雪雾中心透明洞；full (746,296) = 抬鳍雪雾洞、
+## full (543,844) / (536,866) = 两脚间积雪洞。不是白底口袋，也不是白肚（白肚由 BELLY_SAMPLES 守护）。
+const XIAOXUE_GAP_SEEDS := [
+	{"file": "token.png", "seed": Vector2i(327, 221)},
+	{"file": "full.png", "seed": Vector2i(746, 296)},
+	{"file": "full.png", "seed": Vector2i(543, 844)},
+	{"file": "full.png", "seed": Vector2i(536, 866)},
+]
+const XIAOXUE_BELLY_SAMPLES := [
+	{"file": "head.png", "point": Vector2i(256, 460), "label": "chest"},
+	{"file": "head.png", "point": Vector2i(231, 415), "label": "belly"},
+	{"file": "head.png", "point": Vector2i(290, 470), "label": "belly"},
+	{"file": "head.png", "point": Vector2i(200, 190), "label": "left face"},
+	{"file": "head.png", "point": Vector2i(220, 200), "label": "left cheek"},
+	{"file": "head.png", "point": Vector2i(300, 210), "label": "right cheek"},
+	{"file": "head.png", "point": Vector2i(280, 215), "label": "right face"},
+	{"file": "token.png", "point": Vector2i(256, 280), "label": "belly"},
+	{"file": "token.png", "point": Vector2i(240, 320), "label": "belly"},
+	{"file": "token.png", "point": Vector2i(275, 330), "label": "belly"},
+	{"file": "token.png", "point": Vector2i(256, 350), "label": "lower belly"},
+	{"file": "token.png", "point": Vector2i(235, 220), "label": "left face"},
+	{"file": "token.png", "point": Vector2i(240, 290), "label": "belly"},
+	{"file": "full.png", "point": Vector2i(500, 600), "label": "belly"},
+	{"file": "full.png", "point": Vector2i(450, 500), "label": "belly"},
+	{"file": "full.png", "point": Vector2i(560, 500), "label": "belly"},
+	{"file": "full.png", "point": Vector2i(530, 700), "label": "belly"},
+	{"file": "full.png", "point": Vector2i(490, 650), "label": "belly"},
+	{"file": "full.png", "point": Vector2i(460, 280), "label": "left face"},
+	{"file": "full.png", "point": Vector2i(570, 320), "label": "right face"},
+	{"file": "full.png", "point": Vector2i(600, 350), "label": "right cheek"},
+]
+## 透明占比范围（SAMPLE_STEP=13、a/255<0.02 同口径，实测见注释）：
+## - head 实测 0.5719（白底圆形已去，落在 [0.50, 0.65]）；
+## - full 实测 0.7206（上游透明 + white-to-alpha，落在 [0.66, 0.78]）；
+## - token 实测 0.9131（上游透明 + 163px 取景）；全图亮白像素仅约 4%，即使白肚整片被误抠也只到
+##   ~0.953，所以上界收紧到 0.935 —— 上界只防「整片主体被误删」，token 白肚红线实际由
+##   XIAOXUE_BELLY_SAMPLES（6 个 token 采样点）守住；下界 0.86 守「不残留大片白底」。
+const XIAOXUE_TRANSPARENT_RANGES := {
+	"head.png": Vector2(0.50, 0.65),
+	"token.png": Vector2(0.86, 0.935),
+	"full.png": Vector2(0.66, 0.78),
+}
 
 
 func test_monkey_headdress_gap_is_transparent() -> void:
@@ -62,6 +114,51 @@ func test_monkey_headdress_gap_is_transparent() -> void:
 
 func test_bao_an_enclosed_paper_gaps_are_transparent() -> void:
 	_assert_gap_seeds(BAO_AN_DIR, BAO_AN_GAP_SEEDS)
+
+
+func test_xiaoxue_snowflake_and_snow_ground_gaps_stay_transparent() -> void:
+	_assert_gap_seeds(XIAOXUE_DIR, XIAOXUE_GAP_SEEDS)
+
+
+func test_xiaoxue_belly_and_face_stay_opaque() -> void:
+	for entry in XIAOXUE_BELLY_SAMPLES:
+		var file_name := str(entry["file"])
+		var point: Vector2i = entry["point"]
+		var label := str(entry["label"])
+		var image := _load_image(XIAOXUE_DIR + file_name)
+		assert_true(image != null, "%s loadable" % file_name)
+		if image == null:
+			continue
+		var min_alpha := 1.0
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				min_alpha = minf(min_alpha, image.get_pixelv(point + Vector2i(dx, dy)).a)
+		assert_ge(
+			min_alpha, 0.98,
+			"%s %s at %s must stay opaque (min alpha=%.3f)" % [file_name, label, str(point), min_alpha]
+		)
+
+
+func test_xiaoxue_transparent_coverage_stays_in_range() -> void:
+	for file_name in XIAOXUE_TRANSPARENT_RANGES:
+		var bounds: Vector2 = XIAOXUE_TRANSPARENT_RANGES[file_name]
+		var image := _load_image(XIAOXUE_DIR + str(file_name))
+		assert_true(image != null, "%s loadable" % str(file_name))
+		if image == null:
+			continue
+		assert_true(
+			image.detect_alpha() != Image.ALPHA_NONE,
+			"%s uses real alpha transparency" % str(file_name)
+		)
+		var ratio := _transparent_ratio(image)
+		assert_ge(
+			ratio, bounds.x,
+			"%s transparent coverage too low (leftover white background?)" % str(file_name)
+		)
+		assert_le(
+			ratio, bounds.y,
+			"%s transparent coverage too high (mass over-erasure? belly/face red line is guarded by XIAOXUE_BELLY_SAMPLES)" % str(file_name)
+		)
 
 
 func _assert_gap_seeds(dir_path: String, seeds: Array) -> void:

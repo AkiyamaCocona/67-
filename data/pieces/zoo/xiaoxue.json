@@ -35,7 +35,8 @@
   "ai_role": "backline",
   "visual": {
     "motif": "penguin",
-    "theme": "snow"
+    "theme": "snow",
+    "token_bg": "#f5f1e6"
   },
   "flags": {
     "unique": false,

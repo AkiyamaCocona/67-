@@ -3,7 +3,8 @@ extends SceneTree
 ## Headless check: 小雪（xiaoxue）+ 关键词「闪避」+ 3★ 限定技能「雪中迷途」主场景接线
 ## （2026-12-29；纯表现层 + 现有命令 use_ability，无新命令/快照字段/signal/隐藏信息）。
 ## 覆盖：
-## - penguin 矢量徽记真实 Control._draw 调用（无外部图 → 回退矢量）；
+## - penguin 徽记：外部 4 图已入库（draw_board_token 走图片令牌分支），penguin 矢量徽记保留作
+##   缺图回退、由真实 Control._draw 内直接 Emblems.draw("penguin") 覆盖；
 ## - 1★/2★/3★ 部署属性 mov/rng 覆盖、2★ 闪避 30 词条/印章数据、1★ 无；
 ## - 技能栏：1★/2★ 只有被动行（无价签/不可点/无未接入），3★ 多 4 金「雪中迷途」；
 ## - 3★ 主动点击自施放（本地 use_ability ""）→ 扣 4 金/耗行动/limited_used/confusion_cast/
@@ -24,6 +25,7 @@ const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_r
 const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const Emblems := preload("res://scripts/art/piece_emblems.gd")
 const PieceArt := preload("res://scripts/art/piece_art.gd")
+const PieceArtAssets := preload("res://scripts/art/piece_art_assets.gd")
 
 const SCREEN := Vector2(1600, 1000)
 const X1_ID := "x_x1"
@@ -249,6 +251,12 @@ func _check_penguin_emblem_real_draw(host) -> bool:
 	if piece.is_empty() or Emblems.motif_for(piece) != "penguin":
 		_fail("xiaoxue data should resolve to penguin motif")
 		return false
+	PieceArtAssets.clear_cache()
+	if not PieceArtAssets.missing_slots(piece).is_empty() or PieceArtAssets.token_texture(piece) == null:
+		_fail("xiaoxue four art slots must be installed and token.png loadable")
+		return false
+	# 真实 xiaoxue 令牌走图片令牌分支；penguin 矢量徽记仅作缺图回退，由探针里的
+	# 直接 Emblems.draw(..., "penguin", pal) 覆盖（不是空壳断言）。
 	var probe := PenguinDrawProbe.new()
 	probe.piece = piece
 	probe.position = Vector2(8, 8)

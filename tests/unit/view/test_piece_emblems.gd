@@ -1,10 +1,11 @@
 extends TestCase
 
-## 目涅（mu_nie）与保安（bao_an）的矢量徽记：数据用专属 motif（`ink_eye` / `guard`），
-## 不与其他棋子撞图案。目涅仍无外部 PNG、全部回退矢量；保安 4 张外部插画已入库（head/token/full/shop_bg），
-## 矢量 guard 徽记保留作缺图回退（缺 slot 时按 motif 回退绘制）。纯表现层检查。
-## guard 的真实画布绘制验证（S4-7）在 tests/integration/main_counterattack_check.gd
-## （真实 Control._draw 内调用 Emblems.draw / PieceArt.draw_board_token）。
+## 目涅（mu_nie）与保安（bao_an）、小雪（xiaoxue）的矢量徽记：数据用专属 motif
+## （`ink_eye` / `guard` / `penguin`），不与其他棋子撞图案。目涅仍无外部 PNG、全部回退矢量；
+## 保安与小雪 4 张外部插画已入库（head/token/full/shop_bg），矢量徽记保留作缺图回退
+## （缺 slot 时按 motif 回退绘制）。纯表现层检查。
+## guard / penguin 的真实画布绘制验证在 tests/integration/main_counterattack_check.gd /
+## main_xiaoxue_check.gd（真实 Control._draw 内直接调用 Emblems.draw）。
 
 const Emblems := preload("res://scripts/art/piece_emblems.gd")
 const PieceArtAssets := preload("res://scripts/art/piece_art_assets.gd")
@@ -26,6 +27,10 @@ func _mu_nie() -> Dictionary:
 
 func _bao_an() -> Dictionary:
 	return _piece_json("res://data/pieces/ink_court/bao_an.json")
+
+
+func _xiaoxue() -> Dictionary:
+	return _piece_json("res://data/pieces/zoo/xiaoxue.json")
 
 
 func test_mu_nie_uses_its_own_ink_eye_motif() -> void:
@@ -100,3 +105,38 @@ func test_guard_motif_dispatch_and_blade_fallback() -> void:
 	assert_true((guard_script as Script).can_instantiate(), "guard emblem draw module instantiates")
 	var fallback_piece := {"id": "synthetic_tmp", "visual": {"motif": "", "theme": "ink"}}
 	assert_eq(Emblems.motif_for(fallback_piece), "blade", "empty motif falls back to blade")
+
+
+## 小雪（xiaoxue）：专属 motif `penguin`（企鹅圆身 / 白肚 / 橙喙脚 / 红围巾）；外部 4 图已入库，
+## 无外部图的合成 penguin 棋子仍按 motif 回退矢量企鹅徽记（缺图兜底路径保留）。
+func test_xiaoxue_uses_penguin_motif_and_keeps_vector_fallback() -> void:
+	var piece := _xiaoxue()
+	assert_false(piece.is_empty(), "xiaoxue data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "penguin", "xiaoxue motif is the dedicated penguin")
+	assert_false(EXISTING_MOTIFS.has(motif), "penguin does not reuse an existing emblem")
+	assert_eq(Emblems.motif_for(piece), "penguin", "dispatcher resolves the penguin motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "snow", "snow theme kept")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece), [],
+		"xiaoxue external 4-slot art is installed"
+	)
+	assert_true(PieceArtAssets.token_texture(piece) != null, "xiaoxue token.png loads")
+	assert_true(PieceArtAssets.full_texture(piece) != null, "xiaoxue full.png loads")
+	var penguin_script = load("res://scripts/art/piece_emblem_penguin.gd")
+	assert_true(penguin_script != null, "penguin emblem draw module loads")
+	assert_true((penguin_script as Script).can_instantiate(), "penguin emblem draw module instantiates")
+	var synthetic := {
+		"id": "synthetic_penguin_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "penguin", "theme": "snow"},
+	}
+	assert_eq(
+		PieceArtAssets.missing_slots(synthetic),
+		["head", "shop_bg", "token", "full"],
+		"no PNG -> every slot falls back"
+	)
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector penguin emblem")
+	assert_eq(PieceArtAssets.shop_head_texture(synthetic), null, "shop head falls back to vector penguin emblem")
+	assert_eq(Emblems.motif_for(synthetic), "penguin", "fallback still dispatches to penguin motif")

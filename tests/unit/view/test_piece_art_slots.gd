@@ -174,3 +174,98 @@ func test_bao_an_art_set_is_complete() -> void:
 		Color("#f5f1e6"),
 		"bao_an uses warm paper token background"
 	)
+
+
+func test_xiaoxue_art_set_is_complete() -> void:
+	var file := FileAccess.open("res://data/pieces/zoo/xiaoxue.json", FileAccess.READ)
+	assert_true(file != null, "xiaoxue data readable")
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var piece: Dictionary = parsed
+	PieceArtAssets.clear_cache()
+	assert_eq(PieceArtAssets.missing_slots(piece), [], "xiaoxue has all four art files")
+	assert_eq(
+		PieceArtAssets.missing_report({"xiaoxue": piece}), [],
+		"xiaoxue is omitted from the missing-art report"
+	)
+	var head := PieceArtAssets.shop_head_texture(piece)
+	var bg := PieceArtAssets.shop_bg_texture(piece)
+	var token := PieceArtAssets.token_texture(piece)
+	var full := PieceArtAssets.full_texture(piece)
+	assert_true(head != null, "head.png loads")
+	assert_true(bg != null, "shop_bg.png loads")
+	assert_true(token != null, "token.png loads")
+	assert_true(full != null, "full.png loads")
+	if head != null:
+		assert_eq(head.get_width(), 512, "head width")
+		assert_eq(head.get_height(), 512, "head height")
+	if token != null:
+		assert_eq(token.get_width(), 512, "token width")
+		assert_eq(token.get_height(), 512, "token height")
+	if full != null:
+		assert_eq(full.get_width(), 1024, "full width")
+		assert_eq(full.get_height(), 1024, "full height")
+	if bg != null:
+		assert_eq(bg.get_width(), 1024, "shop_bg width")
+		assert_eq(bg.get_height(), 256, "shop_bg height")
+	if full != null and token != null:
+		assert_true(
+			PieceArtAssets.showcase_texture(piece) == full,
+			"info panel prefers dedicated full.png over token.png"
+		)
+	# 外部图按约定目录解析，与 motif/矢量回退解耦：改 motif 仍命中同一套 4 图，矢量 penguin 仅作缺图兜底。
+	var motif_swapped: Dictionary = piece.duplicate(true)
+	motif_swapped["visual"]["motif"] = "blade"
+	assert_eq(
+		PieceArtAssets.missing_slots(motif_swapped), [],
+		"motif change does not affect external art lookup"
+	)
+	assert_true(
+		PieceArtAssets.token_texture(motif_swapped) == token,
+		"motif change still resolves the same token.png"
+	)
+	assert_eq(
+		PieceArtAssets.token_bg_color(piece, Color("#3f493f")),
+		Color("#f5f1e6"),
+		"xiaoxue uses warm paper token background"
+	)
+
+
+func test_missing_report_lists_only_the_remaining_seven_pieces() -> void:
+	var pieces := {}
+	_collect_piece_data("res://data/pieces", pieces)
+	var report := PieceArtAssets.missing_report(pieces)
+	var ids: Array = []
+	for row in report:
+		ids.append(str(row["id"]))
+	assert_eq(
+		ids,
+		["huge_root", "ink_blade", "ink_dragon", "ink_scribe", "jade_spirit", "jade_warden", "mu_nie"],
+		"only the seven pieces without external art remain in the missing report"
+	)
+
+
+func _collect_piece_data(dir_path: String, out: Dictionary) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if entry.begins_with("."):
+			entry = dir.get_next()
+			continue
+		var full_path := dir_path.path_join(entry)
+		if dir.current_is_dir():
+			_collect_piece_data(full_path, out)
+		elif entry.ends_with(".json"):
+			var file := FileAccess.open(full_path, FileAccess.READ)
+			if file != null:
+				var parsed: Variant = JSON.parse_string(file.get_as_text())
+				if typeof(parsed) == TYPE_DICTIONARY and (parsed as Dictionary).has("id"):
+					out[str((parsed as Dictionary)["id"])] = parsed
+		entry = dir.get_next()
+	dir.list_dir_end()
