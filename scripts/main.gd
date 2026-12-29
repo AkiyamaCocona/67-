@@ -314,9 +314,7 @@ func _return_to_lobby() -> void:
 	_settings_flow.return_to_lobby()
 
 
-# ---------------------------------------------------------------------------
 # Local turn flow
-# ---------------------------------------------------------------------------
 
 func _sync_result_view() -> void:
 	_result_flow.sync_result_view()
@@ -330,10 +328,7 @@ func _cancel_attack_gesture() -> void:
 	_combat_visuals.cancel_attack()
 
 
-# ---------------------------------------------------------------------------
 # 技能瞄准：选定技能后按住左键拉箭，松开在合法目标上释放
-# ---------------------------------------------------------------------------
-
 
 func _skill_targeting_active() -> bool:
 	return _skill_targeting.is_active()
@@ -352,9 +347,7 @@ func _setup_cloud_target_gesture() -> void:
 	_skill_targeting.setup_cloud_target_gesture()
 
 
-# ---------------------------------------------------------------------------
 # 技能菜单（右键英雄 / 带技能的普通棋子 + 其所在格）
-# ---------------------------------------------------------------------------
 
 ## 技能栏是临时上下文面板：只有「面板内部」的点击属于它。
 ## 左键外部：关闭后让原操作继续；右键外部：关闭并吃掉这次右键。
@@ -421,6 +414,12 @@ func _sync_all() -> void:
 	_state_sync.sync_all()
 
 
+## 小雪（迷途/误打）：net 的 online_turn_snapshot 在 apply 后、emit 前调用；dodge 由 sync_all 兜底。
+func check_xiaoxue_before_events(state) -> void:
+	if _combat_visuals != null and _combat_visuals.has_method("check_xiaoxue_events"):
+		_combat_visuals.check_xiaoxue_events(state)
+
+
 func _display_side() -> String:
 	return _state_sync.display_side()
 
@@ -468,8 +467,7 @@ func _sync_hero_stars() -> void:
 	_state_sync.sync_hero_stars()
 
 
-## 棋盘视角的「己方」：单机/热座固定 player（不翻转），联机固定 local_side。
-## 视角另一侧即敌方，棋子统一用红色边框区分。
+## 棋盘视角的「己方」：单机/热座固定 player（不翻转），联机固定 local_side；另一侧为敌方红框。
 func _board_view_side() -> String:
 	if _online and _net != null:
 		return str(_net.local_side)
@@ -559,10 +557,7 @@ func _show_toast_at(
 	_guards.show_toast_at(text, anchor, color)
 
 
-# ---------------------------------------------------------------------------
 # Online session
-# ---------------------------------------------------------------------------
-
 
 func is_online_match() -> bool:
 	return _online_session.is_online_match()

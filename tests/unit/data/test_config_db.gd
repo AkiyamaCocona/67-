@@ -59,6 +59,7 @@ func test_required_data_exists() -> void:
 		assert_true(db.keywords.has(keyword_id), "%s keyword missing" % keyword_id)
 	assert_true(db.keywords.has("damage_cut"), "damage_cut keyword missing")
 	assert_true(db.keywords.has("counterattack"), "counterattack keyword missing")
+	assert_true(db.keywords.has("dodge"), "dodge keyword missing")
 	assert_true(
 		(db.pieces.get("monkey_king", {}).get("traits", []) as Array).has("first_strike"),
 		"monkey_king should have first_strike"
@@ -232,7 +233,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 10, "ten shop pieces after bao_an")
+	assert_eq(ids.size(), 11, "eleven shop pieces after xiaoxue")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
@@ -627,6 +628,140 @@ func test_anjian_wall_data_and_validation() -> void:
 		bad._validate_wall_placement_effects(case, "bad_ability")
 		assert_gt(float(bad.errors.size()), 0.0, "invalid wall_placement rejected: %s" % str(case))
 		bad.free()
+	db.free()
+
+
+func test_xiaoxue_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads xiaoxue data")
+	var piece: Dictionary = db.get_piece("xiaoxue")
+	assert_false(piece.is_empty(), "xiaoxue exists")
+	assert_eq(int(piece.get("rarity", 0)), 4, "rarity 4")
+	assert_eq(str(piece.get("faction", "")), "zoo", "faction zoo")
+	assert_eq(int(piece.get("keyword_values", {}).get("dodge", 0)), 30, "dodge 30")
+	var unlocks: Array = piece.get("keyword_unlocks", [])
+	assert_eq(unlocks.size(), 1, "one keyword_unlock")
+	assert_eq(str((unlocks[0] as Dictionary).get("keyword", "")), "dodge", "unlock dodge")
+	assert_eq(int((unlocks[0] as Dictionary).get("min_star", 0)), 2, "unlock at 2★")
+	var by_star: Dictionary = piece.get("stats_by_star", {})
+	assert_eq(int(by_star.get("2", {}).get("mov", 0)), 3, "2★ mov override")
+	assert_eq(int(by_star.get("3", {}).get("rng", 0)), 3, "3★ rng override")
+	assert_true(_pool_has(db.shop_pools.get("standard_pool", {}), "xiaoxue"), "in standard_pool")
+	assert_true(db.abilities.has("xiaoxue_wudawuzhuang"), "misdirect ability loaded")
+	assert_true(db.abilities.has("xiaoxue_xuezhongmitu"), "confusion ability loaded")
+	assert_eq(db.errors.size(), 0, "no config errors")
+	# keyword_unlocks 负例。
+	var base_piece := {
+		"name_key": "n", "faction": "zoo", "class": "all-around", "rarity": 4,
+		"cost": 3, "abilities": ["basic_attack"], "stats": {"hp": 16, "atk": 12, "mov": 2, "rng": 2},
+	}
+	for case in [
+		{"keyword_unlocks": "not_array"},
+		{"keyword_unlocks": ["not_object"]},
+		{"keyword_unlocks": [{"keyword": "not_a_keyword", "min_star": 2}]},
+		{"keyword_unlocks": [{"keyword": "", "min_star": 2}]},
+		{"keyword_unlocks": [{"keyword": "dodge", "min_star": 0}]},
+		{"keyword_unlocks": [{"keyword": "dodge", "min_star": 4}]},
+		{"keyword_unlocks": [{"keyword": "dodge", "min_star": 1.5}]},
+		{"keyword_unlocks": [{"keyword": "dodge"}]},
+		{"keyword_unlocks": [
+			{"keyword": "dodge", "min_star": 2}, {"keyword": "dodge", "min_star": 3},
+		]},
+	]:
+		var bad = _new_db()
+		bad.load_all()
+		bad.errors.clear()
+		var payload: Dictionary = base_piece.duplicate(true)
+		payload.merge(case, true)
+		bad._validate_piece("bad_piece", payload)
+		assert_gt(float(bad.errors.size()), 0.0, "invalid keyword_unlocks rejected: %s" % str(case))
+		bad.free()
+	# attack_misdirect 负例。
+	var good = _new_db()
+	good._validate_attack_misdirect_effects({
+		"type": "passive", "trigger": "on_basic_attack",
+		"effects": [{"type": "attack_misdirect", "chance": 0.5}],
+	}, "good")
+	assert_eq(good.errors.size(), 0, "valid attack_misdirect passes")
+	good.free()
+	for case in [
+		{"type": "active", "effects": [{"type": "attack_misdirect", "chance": 0.5}]},
+		{"type": "passive", "effects": [{"type": "attack_misdirect", "chance": 0}]},
+		{"type": "passive", "effects": [{"type": "attack_misdirect", "chance": 1.5}]},
+		{"type": "passive", "effects": [{"type": "attack_misdirect", "chance": "0.5"}]},
+		{"type": "passive", "effects": [{"type": "attack_misdirect"}]},
+		{"type": "passive", "effects": [
+			{"type": "attack_misdirect", "chance": 0.5},
+			{"type": "attack_misdirect", "chance": 0.5},
+		]},
+	]:
+		var bad2 = _new_db()
+		bad2._validate_attack_misdirect_effects(case, "bad")
+		assert_gt(float(bad2.errors.size()), 0.0, "invalid attack_misdirect rejected: %s" % str(case))
+		bad2.free()
+	# target_confusion 负例（含缺 target 自施放 / gold / action_cost / chance / duration / bool）。
+	var good3 = _new_db()
+	good3._validate_target_confusion_effects({
+		"type": "active", "gold_cost": 4, "action_cost": "action",
+		"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true}],
+	}, "good")
+	assert_eq(good3.errors.size(), 0, "valid target_confusion passes")
+	good3.free()
+	for case in [
+		{"type": "passive", "gold_cost": 4, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action", "target": {},
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "none",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true}]},
+		{"type": "active", "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 100, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0, "duration_turns": 1, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 0, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 13, "once_per_game": true}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action",
+			"effects": [{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": "yes"}]},
+		{"type": "active", "gold_cost": 4, "action_cost": "action",
+			"effects": [
+				{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true},
+				{"type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true},
+			]},
+	]:
+		var bad3 = _new_db()
+		bad3._validate_target_confusion_effects(case, "bad")
+		assert_gt(float(bad3.errors.size()), 0.0, "invalid target_confusion rejected: %s" % str(case))
+		bad3.free()
+	# stats_by_star mov/rng：合法可选 / 非法值拒绝。
+	var good4 = _new_db()
+	good4._validate_stats_by_star({
+		"stats_by_star": {
+			"1": {"hp": 16, "atk": 12, "mov": 2, "rng": 2},
+			"2": {"hp": 32, "atk": 24, "mov": 3},
+			"3": {"hp": 64, "atk": 48, "rng": 3},
+		},
+	}, "good")
+	assert_eq(good4.errors.size(), 0, "optional mov/rng accepted")
+	good4.free()
+	for case in [
+		{"stats_by_star": {"2": {"hp": 32, "atk": 24, "mov": -1}}},
+		{"stats_by_star": {"2": {"hp": 32, "atk": 24, "mov": 1.5}}},
+		{"stats_by_star": {"2": {"hp": 32, "atk": 24, "mov": "3"}}},
+		{"stats_by_star": {"2": {"hp": 32, "atk": 24, "rng": 0}}},
+		{"stats_by_star": {"2": {"hp": 32, "atk": 24, "rng": 2.5}}},
+		{"stats_by_star": {"2": {"hp": 32, "atk": 24, "rng": "2"}}},
+		{"stats_by_star": {"2": {"hp": 32, "mov": 2}}},
+	]:
+		var bad4 = _new_db()
+		bad4._validate_stats_by_star(case, "bad")
+		assert_gt(float(bad4.errors.size()), 0.0, "invalid stats_by_star rejected: %s" % str(case))
+		bad4.free()
 	db.free()
 
 

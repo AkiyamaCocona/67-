@@ -23,6 +23,9 @@ const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 const CoinFlipRulesScript := preload("res://core/rules/coin_flip_rules.gd")
 const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
+const MisTargetRulesScript := preload("res://core/rules/mis_target_rules.gd")
+const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
+const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -53,6 +56,12 @@ static func start_match(
 	CoinFlipRulesScript.reset_rng(state)
 	# 反击公开事件（decisions/0045）：开局 / 重赛清空累积数组与 seq（属性 + meta 同步清 [] / 0）。
 	CombatResolutionScript.clear_counterattack_events(state)
+	# 小雪：误打误撞 / 雪中迷途 / 闪避公开事件与独立 RNG；开局 / 重赛统一清空并从种子重新派生。
+	MisTargetRulesScript.clear_events(state)
+	MisTargetRulesScript.reset_rng(state)
+	TargetConfusionRulesScript.clear_events(state)
+	DodgeRulesScript.clear_events(state)
+	DodgeRulesScript.reset_rng(state)
 	# 安检墙（decisions/0046）：开局 / 重赛清空全部墙、事件、seq 与 serial。
 	if state.board != null:
 		state.board.clear_walls()
@@ -146,6 +155,7 @@ static func end_turn(
 	var transform_events_this_turn: Array = []
 	var shield_events_this_turn: Array = []
 	var immobilize_events_this_turn: Array = []
+	var confusion_events_this_turn: Array = []
 
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
@@ -161,6 +171,9 @@ static func end_turn(
 		elif duration_type == "immobilize_expired" or duration_type == "immobilize_cleared":
 			# 定身到期 / 失效事件公开，供联机快照与表现层回放。
 			immobilize_events_this_turn.append(event)
+		elif duration_type == "confusion_expired":
+			# 雪中迷途到期事件追加进 public confusion_events（全量累积）。
+			confusion_events_this_turn.append(event)
 	if not transform_events_this_turn.is_empty():
 		state.transform_events = transform_events_this_turn.duplicate(true)
 		state.transform_seq = int(state.transform_seq) + 1
@@ -168,6 +181,8 @@ static func end_turn(
 		ProtectionShieldRulesScript.record_events(state, shield_events_this_turn)
 	if not immobilize_events_this_turn.is_empty():
 		ImmobilizeRulesScript.record_events(state, immobilize_events_this_turn)
+	if not confusion_events_this_turn.is_empty():
+		TargetConfusionRulesScript.record_events(state, confusion_events_this_turn)
 
 	# T1 未确认：状态 tick 留空接口。
 	check_match_end(state, abilities, treasures, rng)

@@ -33,6 +33,9 @@ extends RefCounted
 ##   公开事件全量累积到 state.counterattack_events，
 ##   counterattack_seq == counterattack_events.size()（decisions/0045 §3.3 恰好 12 字段）。
 ## - thorns_events 一批最多两条（外层荆棘 + 嵌套反击内荆棘，各自自带正确 cell，字段形状不变 8 字段）。
+## - 闪避 dodge（2026-12-29 按 spec 推荐默认）：严格在 护罩 / 圣盾 之后、上游修正（卵神/减伤）之前；
+##   护罩或圣盾在场时不掷骰；闪避成功整个伤害实例无效（hp_lost 0、不触发减伤/金刚/毫毛/卵神币/
+##   荆棘/吸血/反击），dodge 公开事件由 DodgeRules 记录（source_kind attack/counterattack/thorns）。
 ##
 ## 纯逻辑：不碰场景树、输入、网络、文件。
 
@@ -43,10 +46,12 @@ const CoinFlipRulesScript := preload("res://core/rules/coin_flip_rules.gd")
 const AttackDamageRulesScript := preload("res://core/rules/attack_damage_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
+const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
+const CombatEventsRulesScript := preload("res://core/rules/combat_events_rules.gd")
 
 ## 反击公开事件存储键（与快照 format 30 / MatchState 字段同名）。
-const COUNTERATTACK_EVENTS_META := "counterattack_events"
-const COUNTERATTACK_SEQ_META := "counterattack_seq"
+const COUNTERATTACK_EVENTS_META := CombatEventsRulesScript.COUNTERATTACK_EVENTS_META
+const COUNTERATTACK_SEQ_META := CombatEventsRulesScript.COUNTERATTACK_SEQ_META
 const COUNTERATTACK_TRIGGERS := ["attack", "skill", "thorns"]
 
 
@@ -106,15 +111,26 @@ static func _resolve_flip(
 
 
 ## 一次普攻批次。allow_counterattack=true 时按固定插入点触发反击（嵌套调用传 false）；
-## treasures 透传给反击 raw 计算与 ranged 判定；返回含 counterattack_events。
+## treasures 透传给反击 raw 计算与 ranged 判定；source_kind ∈ attack/counterattack（闪避来源类型）。
+## 返回含 counterattack_events / dodged。
 static func resolve_basic_attack(
 	state, attacker, target, raw_damage: int, true_damage := false,
 	abilities: Dictionary = {}, coin_flip_rng = null,
-	allow_counterattack := true, treasures: Dictionary = {}
+	allow_counterattack := true, treasures: Dictionary = {},
+	source_kind := DodgeRulesScript.SOURCE_ATTACK
 ) -> Dictionary:
 	var events: Array = []
 	var counterattack_events: Array = []
 	var raw := maxi(0, int(raw_damage))
+	# 闪避：护罩 / 圣盾优先（不掷不破盾）；成功则整个伤害实例无效（不掷卵神币、不走减伤/金刚/毫毛）。
+	if raw > 0 and _dodge_blocks_damage(state, target, attacker, source_kind):
+		return {
+			"damage": 0, "reported_damage": 0, "raw_damage": raw, "damage_cut": 0,
+			"true_damage": true_damage, "blocked": false, "immune": false,
+			"shield_broken": false, "reflected": 0, "reflected_value": 0, "healed": 0,
+			"coin_flip_events": [], "events": events,
+			"counterattack_events": counterattack_events, "dodged": true,
+		}
 	var mods := _damage_modifiers(
 		state, attacker, target, raw, true_damage, abilities, coin_flip_rng
 	)
@@ -151,7 +167,18 @@ static func resolve_basic_attack(
 		"coin_flip_events": flip_events,
 		"events": events,
 		"counterattack_events": counterattack_events,
+		"dodged": false,
 	}
+
+
+## 闪避判定唯一入口：护罩（免疫）或圣盾先手 → 不掷骰；否则由 DodgeRules 掷骰并记录事件。
+static func _dodge_blocks_damage(state, target, source, source_kind: String) -> bool:
+	if target == null or source == null:
+		return false
+	if ProtectionShieldRulesScript.blocks_damage(target) \
+		or KeywordRulesScript.has_divine_shield(target):
+		return false
+	return DodgeRulesScript.roll(state, target, source, source_kind)
 
 
 ## 实际掉血后的固定顺序：荆棘（含被荆棘命中者反击 trigger=thorns）→ 吸血 → 受击者反击（trigger=attack）。
@@ -193,6 +220,21 @@ static func _apply_thorns_reflect(
 		if source_rarity <= 0:
 			source_rarity = thorns
 		reflected_value = mini(source_rarity, thorns)
+	# 荆棘伤害可被闪避（来源 = 荆棘拥有者 target；护罩 / 圣盾优先不掷）；成功则不产后续反击。
+	if _dodge_blocks_damage(state, attacker, target, DodgeRulesScript.SOURCE_THORNS):
+		events.append({
+			"type": "thorns_triggered",
+			"source_id": target.battle_unit_id,
+			"target_id": attacker.battle_unit_id,
+			"value": reflected_value,
+			"damage": 0,
+			"jingang_halved": false,
+			"blocked": false,
+			"hp_lost": 0,
+			"cell": Vector2i(attacker.pos),
+			"dodged": true,
+		})
+		return {"value": reflected_value, "reflected": 0}
 	var reflect_hit: Dictionary = UnitDamageScript.apply(attacker, reflected_value)
 	var reflected := int(reflect_hit.get("hp_lost", 0))
 	events.append({
@@ -249,14 +291,16 @@ static func try_counterattack(
 		TreasureRulesScript.attack_damage_type(victim, treasures)
 	) == "true"
 	# 嵌套 allow_counterattack=false：反击本体及其引发的荆棘不再触发任何反击（无链、深度 ≤1）。
+	# source_kind = counterattack（闪避事件的来源类型）；被闪避时事件照写 damage 0 / hp_lost 0。
 	var res := resolve_basic_attack(
-		state, victim, source, raw, true_damage, abilities, null, false, treasures
+		state, victim, source, raw, true_damage, abilities, null, false, treasures,
+		DodgeRulesScript.SOURCE_COUNTERATTACK
 	)
 	# 反击是一次攻击：攻击后立即破隐；命中火眼标记目标同样消耗标记（与普攻一致，
 	# 避免同一标记在反击 + 下一次普攻各 +2 却只消耗一次）；不调 mark_attack / 不写 attack_events。
 	victim.break_stealth()
 	HuoyanRulesScript.consume_mark(victim, source)
-	var event := _counterattack_event(victim, source, trigger, res, treasures)
+	var event := CombatEventsRulesScript.counterattack_event(victim, source, trigger, res, treasures)
 	record_counterattack_event(state, event)
 	return {"public_event": event, "events": res.get("events", [])}
 
@@ -290,27 +334,6 @@ static func _unit_present(state, unit) -> bool:
 	return state.find_unit(str(unit.battle_unit_id)) == unit
 
 
-## 公开事件：恰好 12 个字段（decisions/0045 §3.3），不加 ability_id / direction 等额外字段。
-static func _counterattack_event(
-	victim, source, trigger: String, res: Dictionary, treasures: Dictionary
-) -> Dictionary:
-	var profile: Dictionary = TreasureRulesScript.effective_attack(victim, treasures)
-	return {
-		"type": "counterattack",
-		"attacker_id": str(victim.battle_unit_id),
-		"target_id": str(source.battle_unit_id),
-		"trigger": trigger,
-		"cell": Vector2i(victim.pos),
-		"target_cell": Vector2i(source.pos),
-		"damage": int(res.get("reported_damage", 0)),
-		"hp_lost": int(res.get("damage", 0)),
-		"blocked": bool(res.get("blocked", false)),
-		"target_hp": maxi(0, int(source.hp)),
-		"reflected": int(res.get("reflected", 0)),
-		"ranged": int(profile.get("rng", victim.rng)) > 1,
-	}
-
-
 ## 触发并把结果并入外层：public_event 进 counterattack_events，嵌套事件进 events。
 static func _append_counterattack(
 	state, victim, source, trigger: String, abilities: Dictionary,
@@ -325,71 +348,19 @@ static func _append_counterattack(
 
 ## 反击公开事件全量累积（属性优先、meta 兜底；seq == events.size()）。
 static func record_counterattack_event(state, event: Dictionary) -> void:
-	if state == null or event.is_empty():
-		return
-	var all := recorded_counterattack_events(state).duplicate(true)
-	all.append(event.duplicate(true))
-	if "counterattack_events" in state:
-		state.set("counterattack_events", all)
-	if "counterattack_seq" in state:
-		state.set("counterattack_seq", all.size())
-	state.set_meta(COUNTERATTACK_EVENTS_META, all)
-	state.set_meta(COUNTERATTACK_SEQ_META, all.size())
+	CombatEventsRulesScript.record_counterattack_event(state, event)
 
 
 static func recorded_counterattack_events(state) -> Array:
-	if state == null:
-		return []
-	var raw = null
-	if "counterattack_events" in state:
-		raw = state.get("counterattack_events")
-	elif state.has_meta(COUNTERATTACK_EVENTS_META):
-		raw = state.get_meta(COUNTERATTACK_EVENTS_META)
-	return raw if raw is Array else []
+	return CombatEventsRulesScript.recorded_counterattack_events(state)
 
 
 ## 清空反击公开事件（属性与 meta 同步清成 [] / 0，两边一致；开局 / 重赛调用）。
 static func clear_counterattack_events(state) -> void:
-	if state == null:
-		return
-	if "counterattack_events" in state:
-		state.set("counterattack_events", [])
-	if "counterattack_seq" in state:
-		state.set("counterattack_seq", 0)
-	state.set_meta(COUNTERATTACK_EVENTS_META, [])
-	state.set_meta(COUNTERATTACK_SEQ_META, 0)
+	CombatEventsRulesScript.clear_counterattack_events(state)
 
 
 ## 把一次 resolution 的 events 里的荆棘事件映射为公开 thorns 批次（cell 取事件自带的
 ## 荆棘承受者格；缺省回落 fallback 所在格）。供 AttackRules / ShenwaiRules / AbilityRules 共用。
 static func public_thorns_events(events: Array, fallback) -> Array:
-	var batch: Array = []
-	for raw in events:
-		if typeof(raw) != TYPE_DICTIONARY:
-			continue
-		var event: Dictionary = raw
-		if str(event.get("type", "")) != "thorns_triggered":
-			continue
-		batch.append({
-			"source_id": str(event.get("source_id", "")),
-			"target_id": str(event.get("target_id", "")),
-			"value": int(event.get("value", 0)),
-			"damage": int(event.get("damage", 0)),
-			"jingang_halved": bool(event.get("jingang_halved", false)),
-			"blocked": bool(event.get("blocked", false)),
-			"hp_lost": int(event.get("hp_lost", 0)),
-			"cell": _public_cell(event.get("cell", null), fallback),
-		})
-	return batch
-
-
-static func _public_cell(raw, fallback) -> Dictionary:
-	if typeof(raw) == TYPE_VECTOR2I:
-		var cell: Vector2i = raw
-		return {"col": cell.x, "row": cell.y}
-	if typeof(raw) == TYPE_DICTIONARY:
-		var dict: Dictionary = raw
-		return {"col": int(dict.get("col", 0)), "row": int(dict.get("row", 0))}
-	if fallback != null:
-		return {"col": int(fallback.pos.x), "row": int(fallback.pos.y)}
-	return {"col": 0, "row": 0}
+	return CombatEventsRulesScript.public_thorns_events(events, fallback)

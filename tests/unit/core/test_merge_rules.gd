@@ -390,6 +390,36 @@ func test_pending_merge_carries_keywords() -> void:
 		assert_true(unit.has_trait("windfury"), "placed unit keeps windfury")
 
 
+func test_merge_dodge_unlock_and_limited_used_union() -> void:
+	var pieces: Dictionary = _pieces()
+	pieces["xiaoxue"] = {
+		"id": "xiaoxue", "rarity": 4, "cost": 3, "is_hero": false,
+		"flags": {"shop_eligible": true},
+		"stats": {"hp": 16, "atk": 12, "mov": 2, "rng": 2},
+		"traits": [], "keyword_unlocks": [{"keyword": "dodge", "min_star": 2}],
+		"keyword_values": {"dodge": 30},
+	}
+	var state = _state()
+	var player = state.get_player("player")
+	for i in 3:
+		var lim: Array = ["xiaoxue_xuezhongmitu"] if i == 0 else []
+		player.set_bench_piece(i, "xiaoxue", 1, {}, [], 0, {}, "", "", 0, {}, false, lim)
+	var merged: Dictionary = MergeRulesScript.try_merge(state, "player", "xiaoxue", 1, pieces)
+	assert_true(bool(merged.get("ok", false)), "2★ merge ok")
+	var idx := int(((merged.get("merges", []) as Array)[0] as Dictionary).get("index", -1))
+	assert_eq(int(player.bench_keywords(idx).get("dodge", 0)), 30, "merge adds unlocked dodge 30")
+	assert_eq(player.bench_limited_used(idx), ["xiaoxue_xuezhongmitu"], "merge unions limited_used")
+	var second = _state()
+	var p2 = second.get_player("player")
+	for i in 3:
+		var lim2: Array = ["xiaoxue_xuezhongmitu"] if i == 1 else []
+		p2.set_bench_piece(i, "xiaoxue", 2, {}, [], 0, {"dodge": 30}, "", "", 0, {}, false, lim2)
+	var merged2: Dictionary = MergeRulesScript.try_merge(second, "player", "xiaoxue", 2, pieces)
+	var idx2 := int(((merged2.get("merges", []) as Array)[0] as Dictionary).get("index", -1))
+	assert_eq(int(p2.bench_keywords(idx2).get("dodge", 0)), 30, "3★ merge keeps dodge 30 (max, not 1)")
+	assert_eq(p2.bench_limited_used(idx2), ["xiaoxue_xuezhongmitu"], "3★ merge union limited_used")
+
+
 func test_heroes_and_shop_slots_do_not_count() -> void:
 	var state = _state()
 	var player = state.get_player("player")

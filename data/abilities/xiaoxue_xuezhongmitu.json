@@ -1,0 +1,13 @@
+{
+  "id": "xiaoxue_xuezhongmitu",
+  "schema_version": 3,
+  "name_key": "ability.xiaoxue_xuezhongmitu.name",
+  "description_key": "ability.xiaoxue_xuezhongmitu.desc",
+  "type": "active",
+  "gold_cost": 4,
+  "action_cost": "action",
+  "effects": [
+    { "type": "target_confusion", "chance": 0.5, "duration_turns": 1, "once_per_game": true }
+  ],
+  "visual": { "skill": "xuezhongmitu" }
+}

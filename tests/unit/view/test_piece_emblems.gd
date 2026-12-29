@@ -1,7 +1,8 @@
 extends TestCase
 
 ## 目涅（mu_nie）与保安（bao_an）的矢量徽记：数据用专属 motif（`ink_eye` / `guard`），
-## 不与其他棋子撞图案；外部 4 张图片缺省时全部回退矢量（不要求新建 PNG）。纯表现层检查。
+## 不与其他棋子撞图案。目涅仍无外部 PNG、全部回退矢量；保安 4 张外部插画已入库（head/token/full/shop_bg），
+## 矢量 guard 徽记保留作缺图回退（缺 slot 时按 motif 回退绘制）。纯表现层检查。
 ## guard 的真实画布绘制验证（S4-7）在 tests/integration/main_counterattack_check.gd
 ## （真实 Control._draw 内调用 Emblems.draw / PieceArt.draw_board_token）。
 
@@ -53,7 +54,7 @@ func test_mu_nie_falls_back_to_vector_until_images_are_imported() -> void:
 	assert_eq(PieceArtAssets.full_texture(piece), null, "full falls back to vector token")
 
 
-## 保安（bao_an）：专属 motif `guard`（墨盾 + 短棍），纯程序矢量；未知 motif 仍回落 blade。
+## 保安（bao_an）：专属 motif `guard`（墨盾 + 短棍）；外部 4 图已入库，矢量徽记仅作缺图回退；未知 motif 仍回落 blade。
 func test_bao_an_uses_its_own_guard_motif() -> void:
 	var piece := _bao_an()
 	assert_false(piece.is_empty(), "bao_an data is readable")
@@ -62,6 +63,31 @@ func test_bao_an_uses_its_own_guard_motif() -> void:
 	assert_false(EXISTING_MOTIFS.has(motif), "guard does not reuse an existing emblem")
 	assert_eq(Emblems.motif_for(piece), "guard", "dispatcher resolves the guard motif")
 	assert_eq(str(piece.get("visual", {}).get("theme", "")), "ink", "ink theme kept")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece), [],
+		"bao_an external 4-slot art is installed"
+	)
+	assert_true(PieceArtAssets.token_texture(piece) != null, "bao_an token.png loads")
+	assert_true(PieceArtAssets.full_texture(piece) != null, "bao_an full.png loads")
+
+
+## 无外部图的 guard 棋子仍按 motif 回退矢量徽记（保安缺图时的兜底路径保留）。
+func test_guard_vector_emblem_remains_as_missing_image_fallback() -> void:
+	PieceArtAssets.clear_cache()
+	var synthetic := {
+		"id": "synthetic_guard_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "guard", "theme": "ink"},
+	}
+	assert_eq(
+		PieceArtAssets.missing_slots(synthetic),
+		["head", "shop_bg", "token", "full"],
+		"no PNG -> every slot falls back"
+	)
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector guard emblem")
+	assert_eq(PieceArtAssets.shop_head_texture(synthetic), null, "shop head falls back to vector guard emblem")
+	assert_eq(Emblems.motif_for(synthetic), "guard", "fallback still dispatches to guard motif")
 
 
 ## S4-7：真实 `Emblems.draw(..., "guard", ...)` + 统一令牌入口的离屏画布绘制验证

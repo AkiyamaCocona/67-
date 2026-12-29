@@ -1,0 +1,47 @@
+{
+  "id": "xiaoxue",
+  "schema_version": 3,
+  "name_key": "piece.xiaoxue.name",
+  "description_key": "piece.xiaoxue.desc",
+  "faction": "zoo",
+  "class": "all-around",
+  "rarity": 4,
+  "cost": 3,
+  "stats": {
+    "hp": 16,
+    "atk": 12,
+    "mov": 2,
+    "rng": 2
+  },
+  "stats_by_star": {
+    "1": { "hp": 16, "atk": 12, "mov": 2, "rng": 2 },
+    "2": { "hp": 32, "atk": 24, "mov": 3, "rng": 2 },
+    "3": { "hp": 64, "atk": 48, "mov": 3, "rng": 3 }
+  },
+  "tags": ["animal", "penguin", "ranged"],
+  "traits": [],
+  "keyword_unlocks": [
+    { "keyword": "dodge", "min_star": 2 }
+  ],
+  "keyword_values": {
+    "dodge": 30
+  },
+  "abilities": ["basic_attack", "xiaoxue_wudawuzhuang"],
+  "ability_unlocks": [
+    { "ability": "xiaoxue_xuezhongmitu", "min_star": 3 }
+  ],
+  "attack_pattern": "any",
+  "move_pattern": "orthogonal",
+  "ai_role": "backline",
+  "visual": {
+    "motif": "penguin",
+    "theme": "snow"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": true,
+    "shop_eligible": true,
+    "sellable": true,
+    "benchable": true
+  }
+}

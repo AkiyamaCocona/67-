@@ -267,7 +267,8 @@ func set_bench_piece(
 	unit_id := "",
 	entry_seq := 0,
 	enhancement_origins: Dictionary = {},
-	haomao_spent := false
+	haomao_spent := false,
+	limited_used: Array = []
 ) -> bool:
 	if not is_valid_bench_index(index):
 		return false
@@ -305,8 +306,27 @@ func set_bench_piece(
 		entry["enhancement_origins"] = (enhancement_origins as Dictionary).duplicate(true)
 	if bool(haomao_spent):
 		entry["haomao_spent"] = true
+	# 限定技已用列表（整局一次）；空时不写入，保持旧条目形状。
+	var stored_limited := _normalize_limited_used(limited_used)
+	if not stored_limited.is_empty():
+		entry["limited_used"] = stored_limited
 	bench[index] = entry
 	return true
+
+
+## 备战席棋子的限定技已用列表；非棋子/无记录返回空。
+func bench_limited_used(index: int) -> Array[String]:
+	return _normalize_limited_used(bench_entry(index).get("limited_used", []))
+
+
+static func _normalize_limited_used(values) -> Array[String]:
+	var result: Array[String] = []
+	if values is Array:
+		for value in values:
+			var ability_id := str(value)
+			if ability_id != "" and not result.has(ability_id):
+				result.append(ability_id)
+	return result
 
 
 ## 备战席棋子的宝器 id；非棋子/未装备返回空。

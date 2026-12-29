@@ -1,6 +1,6 @@
 extends Node
 
-## 局域网 3★ 安检墙（1×5 / 每格 60 / 满 300）双进程协议验收（format 仍 31）：
+## 局域网 3★ 安检墙（1×5 / 每格 60 / 满 300）双进程协议验收（format 仍 32）：
 ##   godot --headless --path . res://tests/net/lan_anjian_star3_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_anjian_star3_pair.tscn -- --role=client --delay=0.8
 ## 期望（spec §9.3 / decisions/0046 3★ 升级，无新字段 / 无新命令 / 无新 signal / 无隐藏信息）：
@@ -330,15 +330,15 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_client_snapshot_count += 1
 	_client_last_snapshot = snapshot.duplicate(true)
 	var format := int(snapshot.get("format", 0))
-	if format != 31:
-		_fail("client expected format 31, got %d" % format)
+	if format != 32:
+		_fail("client expected format 32, got %d" % format)
 		return
 	if not snapshot.has("walls") or typeof(snapshot.get("walls")) != TYPE_ARRAY:
-		_fail("format 31 snapshot missing walls array")
+		_fail("format 32 snapshot missing walls array")
 		return
 	if not snapshot.has("wall_seq") or not snapshot.has("wall_events") \
 		or typeof(snapshot.get("wall_events")) != TYPE_ARRAY:
-		_fail("format 31 snapshot missing wall_seq / wall_events")
+		_fail("format 32 snapshot missing wall_seq / wall_events")
 		return
 	var events: Array = snapshot.get("wall_events", [])
 	if int(snapshot.get("wall_seq", 0)) != events.size():
@@ -371,7 +371,7 @@ func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup:
 		if state.find_unit(P_BAO_ID) != null and state.find_unit(E_PROBE_ID) != null:
 			if _client_snapshot_count <= 0:
-				_fail("client never saw format 31 snapshot")
+				_fail("client never saw format 32 snapshot")
 				return
 			if SnapshotFormatScript.wall_seq_of(state) != 0 \
 				or not state.board.wall_ids().is_empty():

@@ -15,6 +15,8 @@ const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
+const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
+const MENU_TEXT := preload("res://scripts/ui/skill_menu_error_text.gd")
 
 var _m = null
 
@@ -484,6 +486,8 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			)
 		"transform":
 			_m._show_toast("变 身 中 · 剩 %d 回 合" % int(unit.transform_remaining_turns()))
+		XIAOXUE_HELPER.KIND_CONFUSION:
+			_cast_confusion(unit, entry)
 		"fatian":
 			_cast_fatian(unit, entry)
 		"shenwai":
@@ -492,6 +496,37 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			_cast_enhancement(unit, entry)
 		_:
 			pass
+
+
+## 小雪 3★ 限定主动「雪中迷途」：无目标自施放（不进入选目标手势）。
+## 核心 TargetConfusionRules 权威校验/扣金/耗行动/限定已用；失败零副作用只弹 toast。
+## 本地/房主经 use_ability("", 哨兵)；联机客机只发命令，不本地扣金。
+func _cast_confusion(unit, entry: Dictionary) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var ability_id := str(entry.get("id", ""))
+	var ability: Dictionary = (config.get_ability(ability_id) if config != null else {}).duplicate()
+	if str(ability.get("id", "")) == "":
+		ability["id"] = ability_id
+	var code: String = XIAOXUE_HELPER.check(state, unit, ability)
+	if code != "":
+		_m._show_toast(XIAOXUE_HELPER.error_text(code, unit))
+		return
+	var unit_id := str(unit.battle_unit_id)
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) \
+			and not _m._online_turn_flow.request_use_ability(
+				unit_id, ability_id, "", Vector2i(-1, -1)
+			):
+			_m._show_toast(XIAOXUE_HELPER.TOAST_FALLBACK)
+		else:
+			_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_ability(unit_id, ability_id, "")
+		if not bool(result.get("ok", false)):
+			_m._show_toast(XIAOXUE_HELPER.error_text(str(result.get("error_code", "")), unit))
+		_m._sync_all()
 
 
 ## 法天象地（猴哥 3★）：同一按钮无 target，本地/房主经 use_enhancement 释放或变回。
@@ -528,25 +563,7 @@ func _cast_fatian(unit, entry: Dictionary) -> void:
 
 
 func _fatian_error_text(code: String) -> String:
-	match code:
-		FatianRulesScript.ERR_OCCUPIED:
-			return "周 围 8 格 须 可 落 脚"
-		FatianRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		FatianRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		FatianRulesScript.ERR_ALREADY_TRANSFORMED:
-			return "七 十 二 变 变 身 中"
-		FatianRulesScript.ERR_NOT_ACTIVE:
-			return "未 处 于 法 相 形 态"
-		FatianRulesScript.ERR_ALREADY_ACTIVE:
-			return "法 相 已 展 开"
-		FatianRulesScript.ERR_NOT_YOUR_TURN, FatianRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		FatianRulesScript.ERR_PENDING_MERGE, FatianRulesScript.ERR_PENDING_CHEST:
-			return "请 先 处 理 当 前 选 择"
-		_:
-			return "无 法 展 开 法 相"
+	return MENU_TEXT.fatian_error_text(code)
 
 
 ## 身外化身（猴哥 3★）：无 target，核心校验后走 use_enhancement 释放。
@@ -653,64 +670,12 @@ func _quota_skill_spent(unit) -> bool:
 
 
 func _shield_error_text(code: String, state = null, unit = null) -> String:
-	match code:
-		ProtectionShieldRulesScript.ERR_SHIELD_EXISTS:
-			var remaining := 0
-			if state != null and unit != null:
-				var own: Dictionary = ProtectionShieldRulesScript.active_shield(
-					state, str(unit.side)
-				)
-				remaining = maxi(0, int(own.get("remaining_turns", 0)))
-			if remaining > 0:
-				return "护 罩 仍 在 · 剩 %d 回 合" % remaining
-			return "护 罩 仍 在 场 上"
-		ProtectionShieldRulesScript.ERR_ALREADY_USED:
-			return "本 回 合 已 用 过 画 地 为 牢"
-		ProtectionShieldRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		ProtectionShieldRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		ProtectionShieldRulesScript.ERR_NO_TARGET, ProtectionShieldRulesScript.ERR_INVALID_TARGET:
-			return "没 有 可 选 的 友 方 目 标"
-		ProtectionShieldRulesScript.ERR_NO_CASTER:
-			return "施 法 者 不 在 场"
-		ProtectionShieldRulesScript.ERR_NOT_YOUR_TURN, ProtectionShieldRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		ProtectionShieldRulesScript.ERR_PENDING_MERGE, ProtectionShieldRulesScript.ERR_PENDING_CHEST:
-			return "请 先 处 理 当 前 选 择"
-		_:
-			return "无 法 使 用 画 地 为 牢"
+	return MENU_TEXT.shield_error_text(code, state, unit)
 
 
 func _immobilize_error_text(code: String) -> String:
-	match code:
-		ImmobilizeRulesScript.ERR_ALREADY_USED:
-			return "本 回 合 已 施 放 过 定 身 术"
-		ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
-			return "不 能 连 续 定 身 同 一 目 标"
-		ImmobilizeRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		ImmobilizeRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		ImmobilizeRulesScript.ERR_NO_TARGET, ImmobilizeRulesScript.ERR_INVALID_TARGET:
-			return "没 有 可 选 的 敌 方 目 标"
-		ImmobilizeRulesScript.ERR_PENDING_MERGE, ImmobilizeRulesScript.ERR_PENDING_CHEST:
-			return "请 先 处 理 当 前 选 择"
-		ImmobilizeRulesScript.ERR_NOT_YOUR_TURN, ImmobilizeRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 使 用 定 身 术"
+	return MENU_TEXT.immobilize_error_text(code)
 
 
 func _enhancement_error_text(code: String) -> String:
-	match code:
-		StealthRulesScript.ERR_ALREADY_STEALTHED:
-			return "隐 身 中 · 不 能 续 放"
-		StealthRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		StealthRulesScript.ERR_CANNOT_ACT:
-			return "本 回 合 已 行 动"
-		StealthRulesScript.ERR_NOT_YOUR_TURN, StealthRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 使 用 隐 身 法"
+	return MENU_TEXT.enhancement_error_text(code)

@@ -19,6 +19,8 @@ const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 const MAX_TURNS := 12
 ## 定身术（ImmobilizeRules.EFFECT_KIND）：叶子计时模块不 preload 规则，直接用 kind 字面量。
 const IMMOBILIZE_KIND := "immobilize"
+## 雪中迷途（TargetConfusionRules.EFFECT_KIND）：同一口径，直接字面量。
+const TARGET_CONFUSION_KIND := "target_confusion"
 
 
 ## 数据效果声明的完整回合数：优先 duration_turns；旧字段 own_turns/enemy_turns 兼容换算。
@@ -126,6 +128,14 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 					"owner_side": str(effect.get("owner_side", unit.side)),
 					"reason": reason,
 					"effect_id": int(effect.get("id", -1)),
+				})
+			elif kind == TARGET_CONFUSION_KIND:
+				# 雪中迷途：挂在敌方英雄上（owner_side=施法方），敌方下一个完整回合结束到期。
+				events.append({
+					"type": "confusion_expired",
+					"target_side": str(unit.side),
+					"owner_side": str(effect.get("owner_side", unit.side)),
+					"reason": reason,
 				})
 			else:
 				events.append({

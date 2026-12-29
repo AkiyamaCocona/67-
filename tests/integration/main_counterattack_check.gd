@@ -4,7 +4,8 @@ extends SceneTree
 ## 覆盖：
 ## - 数据/徽记/印章：motif guard（墨盾+短棍）、counterattack 单字「反」（≠ 荆棘「棘」）、
 ##   顺序在 damage_cut 与 first_strike 之间、无上标数值；
-## - S4-7：真实离屏 Control._draw 内调用 Emblems.draw("guard") + PieceArt.draw_board_token；
+## - S4-7：真实离屏 Control._draw 内直接调用 Emblems.draw("guard")（guard 矢量徽记保留作缺图回退；
+##   真实 bao_an 已有 4 张外部插画，PieceArt.draw_board_token 命中图片令牌分支 + 「反」印章）；
 ## - 介绍框自动出「反击」+ 描述（traits + ConfigDB 词条，不硬编码棋子 id）；
 ## - 棋盘令牌 keywords 含 counterattack；普攻保安 → 公开 counterattack_events 1 条 12 字段、
 ##   反击表现入队（kind=counterattack，全锁：can_place_now=false / 棋盘锁 / HUD 禁用，设置例外）；
@@ -29,8 +30,9 @@ const MU_CELL := Vector2i(2, 4)
 
 
 ## S4-7：真实 CanvasItem 画布上的 guard 徽记绘制探针。
-## 在引擎真实 `_draw()` 回调内调用统一入口 `Emblems.draw(..., "guard", ...)` 与
-## `PieceArt.draw_board_token(...)`（令牌 → guard 分发 + 「反」印章）；headless 无真实帧缓冲，
+## 在引擎真实 `_draw()` 回调内直接调用 `Emblems.draw(..., "guard", ...)`（guard 矢量徽记保留作
+## 缺图回退，由这里直接覆盖）与 `PieceArt.draw_board_token(...)`（真实 bao_an 已有 4 图，走图片
+## 令牌分支画 token.png + 「反」印章）；headless 无真实帧缓冲，
 ## 以「_draw 被引擎调用 + Emblems.draw 完整返回（未早退/未崩）+ 调色板键齐全」为绘制证据，
 ## 若绘制内部任何脚本错误都会被 integration runner 的 SCRIPT ERROR 扫描判失败。
 class GuardDrawProbe extends Control:
@@ -50,7 +52,7 @@ class GuardDrawProbe extends Control:
 		# 真实调用 guard 徽记（未知 motif 同场回落 blade，验证不崩）。
 		P_EMBLEMS.draw(self, Vector2(80.0, 88.0), 48.0, "guard", pal)
 		P_EMBLEMS.draw(self, Vector2(80.0, 88.0), 48.0, "__unknown_motif__", pal)
-		# 统一绘制入口：棋盘令牌（guard 分发 + 「反」关键词印章）。
+		# 统一绘制入口：真实 bao_an 令牌走图片令牌分支（token.png + 「反」关键词印章；guard 矢量仅缺图回退）。
 		P_PIECE_ART.draw_board_token(
 			self, Rect2(160.0, 20.0, 100.0, 100.0), piece, Color("#3f493f"),
 			{"keywords": {"counterattack": 1}}
@@ -141,7 +143,8 @@ func _check_data_and_emblem(config) -> bool:
 	return true
 
 
-## S4-7：`Emblems.draw(..., "guard", ...)` 真实画布调用（不是只断言 motif 字符串 / 源码文本）。
+## S4-7：`Emblems.draw(..., "guard", ...)` 真实画布调用（不是只断言 motif 字符串 / 源码文本）；
+## 真实 bao_an 令牌已走图片分支，guard 矢量徽记保留作缺图回退，由本探针的直接调用覆盖。
 func _check_guard_emblem_real_draw(host, config) -> bool:
 	var piece: Dictionary = config.get_piece("bao_an")
 	var probe := GuardDrawProbe.new()

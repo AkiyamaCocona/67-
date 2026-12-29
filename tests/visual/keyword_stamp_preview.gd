@@ -19,6 +19,7 @@ const GALLERY_GAP := 18.0
 const LABELS := {
 	"divine_shield": "圣盾",
 	"taunt": "嘲讽",
+	"dodge": "闪避",
 	"windfury": "风怒",
 	"lifesteal": "吸血",
 	"thorns": "荆棘",
@@ -45,7 +46,7 @@ func _ready() -> void:
 	# 默认全员拥有 8 个关键词；先攻作为固有词条最旧，8 个都在时它先被挤出；
 	# 默认 sick=true（沙漏）时 8 个触发省略号，只展示最近若干枚（3 枚）。
 	_acquired = [
-		"first_strike", "divine_shield", "taunt",
+		"first_strike", "divine_shield", "taunt", "dodge",
 		"windfury", "lifesteal", "thorns", "damage_cut", "counterattack",
 	]
 	_apply_ui_font()

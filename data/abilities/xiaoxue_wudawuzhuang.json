@@ -1,0 +1,12 @@
+{
+  "id": "xiaoxue_wudawuzhuang",
+  "schema_version": 3,
+  "name_key": "ability.xiaoxue_wudawuzhuang.name",
+  "description_key": "ability.xiaoxue_wudawuzhuang.desc",
+  "type": "passive",
+  "trigger": "on_basic_attack",
+  "effects": [
+    { "type": "attack_misdirect", "chance": 0.5 }
+  ],
+  "visual": { "skill": "xiaoxue_wudawuzhuang" }
+}

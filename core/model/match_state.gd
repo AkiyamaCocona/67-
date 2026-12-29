@@ -8,6 +8,7 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const BoardStateScript = preload("res://core/model/board_state.gd")
 const PlayerStateScript = preload("res://core/model/player_state.gd")
 const ShopPoolStateScript = preload("res://core/model/shop_pool_state.gd")
+const MatchStateDataScript := preload("res://core/model/match_state_data.gd")
 
 var board
 var players: Dictionary = {}      # "player" / "enemy" -> PlayerState
@@ -83,6 +84,18 @@ var counterattack_seq := 0
 ## 由 AnjianWallRules 写入；format 31 快照携带供客机回放，无隐藏信息；setup / 开局 / 重赛清空。
 var wall_events: Array = []
 var wall_seq := 0
+## 本局全量被动「误打误撞」公开事件（misdirect_attack，恰好 15 字段）。
+## 由 MisTargetRules 写入，misdirect_seq == misdirect_events.size()；setup / 开局 / 重赛清空。
+var misdirect_events: Array = []
+var misdirect_seq := 0
+## 本局全量 3★「雪中迷途」公开事件（confusion_cast / confusion_redirect / confusion_expired）。
+## 由 TargetConfusionRules 写入，confusion_seq == confusion_events.size()；setup / 开局 / 重赛清空。
+var confusion_events: Array = []
+var confusion_seq := 0
+## 本局全量关键词「闪避」公开事件（dodge，恰好 5 字段）。
+## 由 DodgeRules 写入，dodge_seq == dodge_events.size()；setup / 开局 / 重赛清空。
+var dodge_events: Array = []
+var dodge_seq := 0
 ## 安检墙 wall_id 递增序号（确定性生成，创建顺序一致）。
 var next_wall_serial := 1
 ## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
@@ -115,7 +128,7 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shop_pool = ShopPoolStateScript.new()
 	shop_pool_public_sold_out.clear()
 	shop_pool_seed = 0
-	star_scaling = _star_scaling_from_data(match_data)
+	star_scaling = MatchStateDataScript.star_scaling_from_data(match_data)
 	pending_merge = {}
 	pending_chest = {}
 	merge_events = []
@@ -146,11 +159,17 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	counterattack_seq = 0
 	wall_events = []
 	wall_seq = 0
+	misdirect_events = []
+	misdirect_seq = 0
+	confusion_events = []
+	confusion_seq = 0
+	dodge_events = []
+	dodge_seq = 0
 	next_wall_serial = 1
 	shenwai_clone_seq = 0
 	shenwai_cast_turn = {}
 	entry_seq_counter = 0
-	deployment = _deployment_from_data(board_data)
+	deployment = MatchStateDataScript.deployment_from_data(board_data)
 
 	var hero_map: Dictionary = match_data.get("heroes", {})
 	var starts: Dictionary = board_data.get("hero_start", {})
@@ -322,43 +341,6 @@ func check_hero_winner() -> String:
 	if enemy_dead:
 		return "player"
 	return ""
-
-
-## 三合一属性成长默认：2★ ×2、3★ ×4（2026-12-09 用户确认）。
-static func _star_scaling_from_data(match_data: Dictionary) -> Dictionary:
-	var configured = match_data.get("star_scaling", {})
-	if typeof(configured) == TYPE_DICTIONARY:
-		var hp = configured.get("hp", [])
-		var atk = configured.get("atk", [])
-		if typeof(hp) == TYPE_ARRAY and hp.size() >= 3 \
-			and typeof(atk) == TYPE_ARRAY and atk.size() >= 3:
-			return {
-				"hp": [float(hp[0]), float(hp[1]), float(hp[2])],
-				"atk": [float(atk[0]), float(atk[1]), float(atk[2])],
-			}
-	return {"hp": [1.0, 2.0, 4.0], "atk": [1.0, 2.0, 4.0]}
-
-
-## 某方的友方区域行范围（含首尾）。缺省：player 最下两行、enemy 最上两行。
-static func _deployment_from_data(board_data: Dictionary) -> Dictionary:
-	var result := {}
-	var rows_data: Dictionary = board_data.get("deployment", {})
-	for side in ["player", "enemy"]:
-		var default_rows := [6, 7] if side == "player" else [0, 1]
-		var side_data = rows_data.get(side, {})
-		var rows: Array = default_rows
-		if typeof(side_data) == TYPE_DICTIONARY:
-			var configured = side_data.get("rows", default_rows)
-			if typeof(configured) == TYPE_ARRAY and (configured as Array).size() >= 2:
-				rows = configured
-		var first := int(rows[0])
-		var last := int(rows[1])
-		if first > last:
-			var swap := first
-			first = last
-			last = swap
-		result[side] = Vector2i(first, last)
-	return result
 
 
 func deployment_rows(side: String) -> Vector2i:

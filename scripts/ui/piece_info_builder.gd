@@ -281,17 +281,17 @@ static func for_bench(
 ) -> Dictionary:
 	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
 	var stats := StarRulesScript.stats_for(piece, star, star_scaling, bonuses)
-	var base: Dictionary = piece.get("stats", {})
-	# 固有词条 + 三合/装备等额外关键词；trait_rows 只看 opts.traits。
-	var trait_ids: Array = []
-	for value in piece.get("traits", []):
-		trait_ids.append(str(value))
+	var base: Dictionary = StarRulesScript.base_stats_for(piece, star, star_scaling)
+	# 固有词条（traits + keyword_unlocks 按星解锁）+ 三合/装备等额外关键词；
+	# trait_rows 只看 opts.traits（2★+ 小雪据此自动出现「闪避 30%」）。
+	var innate: Dictionary = KeywordRulesScript.innate_keywords(piece, star)
+	var trait_ids: Array = innate.keys()
 	for key in keywords:
 		var keyword_id := str(key)
 		if keyword_id != "" and not trait_ids.has(keyword_id):
 			trait_ids.append(keyword_id)
 	# 令牌印章需要层数：固有词条打底，备战席保存的完整状态覆盖。
-	var stacks: Dictionary = KeywordRulesScript.innate_keywords(piece, star)
+	var stacks: Dictionary = innate
 	for key in keywords:
 		stacks[str(key)] = int(keywords[key])
 	return build(config, piece, piece_id, {
@@ -300,8 +300,8 @@ static func for_bench(
 		"hp": int(stats.get("hp", 0)),
 		"max_hp": int(stats.get("hp", 0)),
 		"atk": int(stats.get("atk", 0)),
-		"mov": int(base.get("mov", 0)),
-		"rng": int(base.get("rng", 0)),
+		"mov": int(base.get("mov", piece.get("stats", {}).get("mov", 0))),
+		"rng": int(base.get("rng", piece.get("stats", {}).get("rng", 0))),
 		"bonuses": bonuses,
 		"traits": trait_ids,
 		"keyword_stacks": stacks,

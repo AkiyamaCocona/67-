@@ -18,6 +18,7 @@ const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const EnhancementRulesScript := preload("res://core/rules/enhancement_rules.gd")
+const LimitedSkillRulesScript := preload("res://core/rules/limited_skill_rules.gd")
 
 const TARGET_BOARD := "board"
 const TARGET_BENCH := "bench"
@@ -153,6 +154,7 @@ static func deploy_from_bench(
 	var stored_entry_seq: int = player.bench_entry_seq(bench_index)
 	var stored_origins: Dictionary = player.bench_enhancement_origins(bench_index)
 	var stored_spent: bool = player.bench_haomao_spent(bench_index)
+	var stored_limited: Array = player.bench_limited_used(bench_index)
 	var piece: Dictionary = pieces.get(piece_id, {})
 	if piece.is_empty():
 		return _fail(ERR_UNKNOWN_PIECE)
@@ -169,7 +171,7 @@ static func deploy_from_bench(
 	var unit = _make_unit(
 		unit_id, piece_id, piece, side, cell, star, bonuses, state.star_scaling,
 		enhancements, stealth, abilities, keywords, treasure_id,
-		stored_origins, stored_spent
+		stored_origins, stored_spent, stored_limited
 	)
 	unit.entry_seq = stored_entry_seq if stored_entry_seq > 0 else state.next_entry_seq()
 	if not state.board.place(unit_id, cell):
@@ -258,13 +260,15 @@ static func _make_unit(
 	keywords: Dictionary = {},
 	treasure_id := "",
 	enhancement_origins: Dictionary = {},
-	haomao_spent := false
+	haomao_spent := false,
+	limited_used: Array = []
 ):
 	var unit = BattleUnitScript.new()
 	unit.setup_from_data(unit_id, piece_id, piece, side, cell, star, bonuses)
 	# 救回保管的身份/绑定字段：普通部署为空，保持默认新单位。
 	unit.enhancement_origins = enhancement_origins.duplicate(true)
 	unit.haomao_spent = bool(haomao_spent)
+	LimitedSkillRulesScript.set_used(unit, limited_used)
 	# 完整关键词状态覆盖；空表示沿用棋子固有词条。
 	if not keywords.is_empty():
 		KeywordRulesScript.restore_keyword_state(unit, keywords)

@@ -1,0 +1,6 @@
+{
+  "id": "dodge",
+  "schema_version": 1,
+  "name_key": "keyword.dodge.name",
+  "description_key": "keyword.dodge.desc"
+}

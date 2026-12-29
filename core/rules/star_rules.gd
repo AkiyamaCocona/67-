@@ -20,15 +20,21 @@ static func default_scaling() -> Dictionary:
 ## 某枚棋子在该星级下的基础属性（未计永久增益）。
 ## 棋子数据可用 `stats_by_star` 显式覆盖默认值（键 "1"/"2"/"3"），
 ## 用于默认值不再是简单「数据属性 × 星级倍率」的棋子；缺失时回退倍率。
+## 覆盖条目可额外含可选 mov / rng（按星级覆盖移动 / 射程；缺省不返回该键）。
 ## 该值同时是规则层星级基础属性与徽记“高于默认值变绿”的判断基准。
 static func base_stats_for(piece: Dictionary, star: int, star_scaling: Dictionary = {}) -> Dictionary:
 	var index := clampi(star, 1, MAX_STAR)
 	var override := _stats_by_star_entry(piece, index)
 	if not override.is_empty():
-		return {
+		var result := {
 			"hp": maxi(1, int(override.get("hp", 1))),
 			"atk": maxi(0, int(override.get("atk", 0))),
 		}
+		if override.has("mov"):
+			result["mov"] = maxi(0, int(override.get("mov", 0)))
+		if override.has("rng"):
+			result["rng"] = maxi(1, int(override.get("rng", 1)))
+		return result
 
 	var stats: Dictionary = piece.get("stats", {})
 	var base_hp := maxi(1, int(stats.get("hp", 1)))
@@ -78,6 +84,7 @@ static func stats_for(
 
 
 ## 把星级属性写入一个普通单位（英雄不调用）。保持当前 HP 不高于新上限。
+## 覆盖条目含 mov / rng 时一并写入（旧棋子无字段行为不变）。
 static func apply_to_unit(unit, piece: Dictionary, star_scaling: Dictionary = {}) -> void:
 	if unit == null:
 		return
@@ -85,6 +92,10 @@ static func apply_to_unit(unit, piece: Dictionary, star_scaling: Dictionary = {}
 	unit.max_hp = maxi(1, int(stats["hp"]))
 	unit.hp = unit.max_hp
 	unit.atk = maxi(0, int(stats["atk"]))
+	if stats.has("mov"):
+		unit.mov = maxi(0, int(stats["mov"]))
+	if stats.has("rng"):
+		unit.rng = maxi(1, int(stats["rng"]))
 
 
 ## 三枚棋子的永久增益相加。

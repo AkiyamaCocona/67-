@@ -116,3 +116,61 @@ func test_monkey_king_art_set_is_complete() -> void:
 			PieceArtAssets.showcase_texture(piece) == full,
 			"info panel prefers dedicated full.png over token.png"
 		)
+
+
+func test_bao_an_art_set_is_complete() -> void:
+	var file := FileAccess.open("res://data/pieces/ink_court/bao_an.json", FileAccess.READ)
+	assert_true(file != null, "bao_an data readable")
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var piece: Dictionary = parsed
+	PieceArtAssets.clear_cache()
+	assert_eq(PieceArtAssets.missing_slots(piece), [], "bao_an has all four art files")
+	assert_eq(
+		PieceArtAssets.missing_report({"bao_an": piece}), [],
+		"bao_an is omitted from the missing-art report"
+	)
+	var head := PieceArtAssets.shop_head_texture(piece)
+	var bg := PieceArtAssets.shop_bg_texture(piece)
+	var token := PieceArtAssets.token_texture(piece)
+	var full := PieceArtAssets.full_texture(piece)
+	assert_true(head != null, "head.png loads")
+	assert_true(bg != null, "shop_bg.png loads")
+	assert_true(token != null, "token.png loads")
+	assert_true(full != null, "full.png loads")
+	if head != null:
+		assert_eq(head.get_width(), 512, "head width")
+		assert_eq(head.get_height(), 512, "head height")
+	if token != null:
+		assert_eq(token.get_width(), 512, "token width")
+		assert_eq(token.get_height(), 512, "token height")
+	if full != null:
+		assert_eq(full.get_width(), 1024, "full width")
+		assert_eq(full.get_height(), 1024, "full height")
+	if bg != null:
+		assert_eq(bg.get_width(), 1024, "shop_bg width")
+		assert_eq(bg.get_height(), 256, "shop_bg height")
+	if full != null and token != null:
+		assert_true(
+			PieceArtAssets.showcase_texture(piece) == full,
+			"info panel prefers dedicated full.png over token.png"
+		)
+	# 外部图按约定目录解析，与 motif/矢量回退解耦：改主题/清 motif 仍命中同一套 4 图，矢量 guard 仅作缺图兜底。
+	var motif_swapped: Dictionary = piece.duplicate(true)
+	motif_swapped["visual"]["motif"] = "blade"
+	assert_eq(
+		PieceArtAssets.missing_slots(motif_swapped), [],
+		"motif change does not affect external art lookup"
+	)
+	assert_true(
+		PieceArtAssets.token_texture(motif_swapped) == token,
+		"motif change still resolves the same token.png"
+	)
+	assert_eq(
+		PieceArtAssets.token_bg_color(piece, Color("#3f493f")),
+		Color("#f5f1e6"),
+		"bao_an uses warm paper token background"
+	)

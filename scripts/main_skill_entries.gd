@@ -21,6 +21,8 @@ const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 const COIN_FLIP_HELPER := preload("res://scripts/ui/coin_flip_skill_helper.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
+const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
+const DETAIL_TEXT := preload("res://scripts/ui/piece_skill_detail_text.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
 
@@ -130,6 +132,13 @@ func piece_skill_entries(unit) -> Array:
 	var entries: Array = []
 	for ability_id in unit.abilities:
 		var ability: Dictionary = config.get_ability(str(ability_id))
+		# 小雪：被动「误打误撞」常驻行（1★ 起）+ 3★ 限定主动「雪中迷途」（ability_unlocks 已进 abilities）。
+		if XIAOXUE_HELPER.is_misdirect_passive(ability):
+			entries.append(xiaoxue_passive_entry(ability, str(ability_id)))
+			continue
+		if XIAOXUE_HELPER.is_confusion_ability(ability):
+			entries.append(xiaoxue_confusion_entry(state, unit, ability, str(ability_id)))
+			continue
 		# 卵神两被动（以石击卵？/ 以卵击石？）：不可点击的被动行，不因召唤失调/冻结消失。
 		if COIN_FLIP_HELPER.is_coin_flip_passive(ability):
 			entries.append(coin_flip_passive_entry(ability, str(ability_id)))
@@ -324,6 +333,37 @@ func coin_flip_passive_entry(ability: Dictionary, ability_id: String) -> Diction
 	}
 
 
+## 小雪被动「误打误撞」行：不可点击、无价签、悬停可看描述、绝不显示「未接入」。
+func xiaoxue_passive_entry(ability: Dictionary, ability_id: String) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": XIAOXUE_HELPER.description(ability),
+		"detail": XIAOXUE_HELPER.passive_detail(),
+		"subtext": "",
+		"kind": XIAOXUE_HELPER.KIND_PASSIVE,
+		"passive": true,
+		"available": false,
+	}
+
+
+## 小雪 3★ 限定主动「雪中迷途」行：4 金价签；可用性由 core 权威校验；
+## 已用时置灰并显示「限定技已用」；点击自施放（无选目标手势）。
+func xiaoxue_confusion_entry(state, unit, ability: Dictionary, ability_id: String) -> Dictionary:
+	var code: String = XIAOXUE_HELPER.check(state, unit, ability)
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": maxi(0, int(ability.get("gold_cost", 0))),
+		"desc": XIAOXUE_HELPER.description(ability),
+		"detail": XIAOXUE_HELPER.confusion_detail(state, unit, ability),
+		"subtext": "",
+		"kind": XIAOXUE_HELPER.KIND_CONFUSION,
+		"available": code == "",
+	}
+
+
 ## 三头六臂等纯被动强化行：无价签、不可释放、悬停可看描述。
 func passive_quota_entry(ability: Dictionary, enhancement_id: String, desc: String) -> Dictionary:
 	return {
@@ -402,23 +442,7 @@ func _transform_target_name(unit) -> String:
 
 
 func qishier_detail(code: String) -> String:
-	match code:
-		QishierRulesScript.ERR_ALREADY_TRANSFORMED:
-			return "变身中"
-		QishierRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金币不足"
-		QishierRulesScript.ERR_CANNOT_ACT:
-			return "已行动"
-		QishierRulesScript.ERR_NO_TARGET:
-			return "无目标"
-		QishierRulesScript.ERR_PENDING_MERGE, QishierRulesScript.ERR_PENDING_CHEST:
-			return "请先处理当前选择"
-		QishierRulesScript.ERR_NOT_YOUR_TURN, QishierRulesScript.ERR_PHASE:
-			return "非我方回合"
-		"":
-			return ""
-		_:
-			return "不可用"
+	return DETAIL_TEXT.qishier_detail(code)
 
 
 ## 当前唯一合法目标是否被「连续限制」拦下（只读公开连续记录与 effect 数据）。
@@ -445,50 +469,12 @@ func immobilize_only_consecutive_target(state, unit, ability: Dictionary) -> boo
 
 ## 定身术禁用的短状态；连续目标错误单独显示「不能连续定身同一目标」。
 func immobilize_detail(code: String) -> String:
-	match code:
-		ImmobilizeRulesScript.ERR_ALREADY_USED:
-			return "本回合已施放"
-		ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
-			return "不能连续定身同一目标"
-		ImmobilizeRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金币不足"
-		ImmobilizeRulesScript.ERR_CANNOT_ACT:
-			return "已行动"
-		ImmobilizeRulesScript.ERR_NO_TARGET, ImmobilizeRulesScript.ERR_INVALID_TARGET:
-			return "无目标"
-		ImmobilizeRulesScript.ERR_PENDING_MERGE, ImmobilizeRulesScript.ERR_PENDING_CHEST:
-			return "请先处理当前选择"
-		ImmobilizeRulesScript.ERR_NOT_YOUR_TURN, ImmobilizeRulesScript.ERR_PHASE:
-			return "非我方回合"
-		"":
-			return ""
-		_:
-			return "不可用"
+	return DETAIL_TEXT.immobilize_detail(code)
 
 
 ## 画地为牢禁用的短状态（罩存在时单独显示「罩剩N」）。
 func shield_detail(code: String) -> String:
-	match code:
-		ProtectionShieldRulesScript.ERR_SHIELD_EXISTS:
-			return "罩仍在场"
-		ProtectionShieldRulesScript.ERR_ALREADY_USED:
-			return "已用"
-		ProtectionShieldRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金币不足"
-		ProtectionShieldRulesScript.ERR_CANNOT_ACT:
-			return "已行动"
-		ProtectionShieldRulesScript.ERR_NO_TARGET, ProtectionShieldRulesScript.ERR_INVALID_TARGET:
-			return "无目标"
-		ProtectionShieldRulesScript.ERR_PENDING_MERGE, ProtectionShieldRulesScript.ERR_PENDING_CHEST:
-			return "请先处理当前选择"
-		ProtectionShieldRulesScript.ERR_NOT_YOUR_TURN, ProtectionShieldRulesScript.ERR_PHASE:
-			return "非我方回合"
-		ProtectionShieldRulesScript.ERR_NO_CASTER, ProtectionShieldRulesScript.ERR_NO_EFFECT:
-			return "不可用"
-		"":
-			return ""
-		_:
-			return "不可用"
+	return DETAIL_TEXT.shield_detail(code)
 
 
 ## 技能栏悬停描述末尾的完整护罩状态：我方护罩 · 剩 N 回合（目标：XX）。
@@ -510,23 +496,7 @@ func shield_status_text(state, shield_info: Dictionary) -> String:
 
 ## 法天象地技能行短状态：释放/变回两态，禁用原因用错误码映射，绝不出现「未接入」。
 func fatian_detail(code: String, active: bool) -> String:
-	if code != "":
-		match code:
-			FatianRulesScript.ERR_NOT_ENOUGH_GOLD:
-				return "金币不足"
-			FatianRulesScript.ERR_OCCUPIED:
-				return "周围需 8 格空"
-			FatianRulesScript.ERR_CANNOT_ACT:
-				return "已行动"
-			FatianRulesScript.ERR_ALREADY_TRANSFORMED:
-				return "变身中"
-			FatianRulesScript.ERR_PENDING_MERGE, FatianRulesScript.ERR_PENDING_CHEST:
-				return "请先处理当前选择"
-			FatianRulesScript.ERR_NOT_YOUR_TURN, FatianRulesScript.ERR_PHASE:
-				return "非我方回合"
-			_:
-				return "不可用"
-	return "变回 0 金" if active else "释放 3 金"
+	return DETAIL_TEXT.fatian_detail(code, active)
 
 
 ## 形态期间技能行下方「3×3 法相 · ×5 面板 · N 格攻击」，非形态不显示。
@@ -545,37 +515,11 @@ func fatian_span_text(unit, _ability: Dictionary) -> String:
 
 
 func enhancement_detail(code: String) -> String:
-	match code:
-		StealthRulesScript.ERR_ALREADY_STEALTHED:
-			return "隐身中"
-		StealthRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金币不足"
-		StealthRulesScript.ERR_CANNOT_ACT:
-			return "已行动"
-		StealthRulesScript.ERR_NOT_YOUR_TURN, StealthRulesScript.ERR_PHASE:
-			return "非我方回合"
-		"":
-			return ""
-		_:
-			return "不可用"
+	return DETAIL_TEXT.enhancement_detail(code)
 
 
 func huoyan_detail(code: String) -> String:
-	match code:
-		HuoyanRulesScript.ERR_ALREADY_USED:
-			return "已用"
-		HuoyanRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金币不足"
-		HuoyanRulesScript.ERR_NO_TARGET:
-			return "无目标"
-		HuoyanRulesScript.ERR_PENDING_MERGE, HuoyanRulesScript.ERR_PENDING_CHEST:
-			return "请先处理当前选择"
-		HuoyanRulesScript.ERR_NOT_YOUR_TURN, HuoyanRulesScript.ERR_PHASE:
-			return "非我方回合"
-		"":
-			return ""
-		_:
-			return "不可用"
+	return DETAIL_TEXT.huoyan_detail(code)
 
 
 ## 技能栏第二行：当前标记对象与剩余回合；不在棋盘上显示。
@@ -598,17 +542,7 @@ func huoyan_mark_text(state, unit) -> String:
 
 
 func cloud_detail(code: String) -> String:
-	match code:
-		CloudRulesScript.ERR_ALREADY_USED:
-			return "已用"
-		CloudRulesScript.ERR_NOT_ACTIVATED:
-			return "未激活"
-		CloudRulesScript.ERR_SUMMONING_SICK:
-			return "失调"
-		"":
-			return ""
-		_:
-			return "不可用"
+	return DETAIL_TEXT.cloud_detail(code)
 
 
 func current_skill_entries() -> Array:

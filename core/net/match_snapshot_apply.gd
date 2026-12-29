@@ -5,6 +5,8 @@ extends RefCounted
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
+const XiaoxueApplyScript := preload("res://core/net/match_snapshot_apply_xiaoxue.gd")
+const WallApplyScript := preload("res://core/net/match_snapshot_apply_wall.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
@@ -184,14 +186,17 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	# 安检墙（format 31）：在单位/地面宝器重建之后恢复墙层（先清后建，缺省 [] 清残留），
 	# 再恢复公开墙事件（转回内部 Vector2i 形态）与 seq；旧 format 30 缺字段 → 无墙 / seq 0 /
 	# 空事件并清镜像残留。客机不生成墙、不本地判定、不预测、不回滚。
-	if not _apply_walls(state, snapshot.get("walls", [])):
+	if not WallApplyScript.apply_walls(state, snapshot.get("walls", [])):
 		return false
-	_apply_wall_events(
+	WallApplyScript.apply_wall_events(
 		state, snapshot.get("wall_events", []), int(snapshot.get("wall_seq", 0))
 	)
 	# 保护罩在单位重建之后再挂回（目标已存活、镜像单位 timed_effects 已清空）。
 	if not _apply_protection_shields(state, snapshot.get("protection_shields", [])):
 		return false
+	# 小雪（format 32）：三组公开事件镜像、players[].confusion_turns、units[].limited_used；
+	# 缺字段（旧 31）→ 0 / [] 清残留；客机只镜像、不本地掷骰 / 不预测 / 不回滚。
+	XiaoxueApplyScript.apply(state, snapshot)
 
 	for side in FORMAT.SIDES:
 		var hero = state.get_hero(side)
@@ -229,7 +234,8 @@ static func _apply_bench(player, bench: Variant) -> void:
 			str(entry.get("unit_id", "")),
 			maxi(0, int(entry.get("entry_seq", 0))),
 			entry.get("enhancement_origins", {}),
-			bool(entry.get("haomao_spent", false))
+			bool(entry.get("haomao_spent", false)),
+			XiaoxueApplyScript.limited_used_public(entry.get("limited_used", []))
 		)
 
 
@@ -472,97 +478,6 @@ static func _apply_protection_shields(state, values: Variant) -> bool:
 		if not ProtectionShieldRulesScript.restore_shield(state, restore):
 			return false
 	return true
-
-
-## 恢复公开墙状态（format 31）：cells {col,row} → Vector2i 后交给 board 墙层；
-## 任一墙恢复失败返回 false（board 已按自身规则清空墙层）。
-static func _apply_walls(state, values: Variant) -> bool:
-	if state == null or state.board == null:
-		return false
-	if typeof(values) != TYPE_ARRAY:
-		return false
-	var entries: Array = []
-	for raw in values:
-		if typeof(raw) != TYPE_DICTIONARY:
-			return false
-		var info: Dictionary = raw
-		var cells_raw = info.get("cells", [])
-		if typeof(cells_raw) != TYPE_ARRAY:
-			return false
-		var cells: Array = []
-		for item in cells_raw:
-			cells.append(_wall_cell_vec(item))
-		entries.append({
-			"wall_id": str(info.get("wall_id", "")),
-			"owner_id": str(info.get("owner_id", "")),
-			"owner_side": str(info.get("owner_side", "")),
-			"cells": cells,
-			"hp": int(info.get("hp", 0)),
-			"max_hp": int(info.get("max_hp", 0)),
-		})
-	if not state.board.set_walls_from_snapshot(entries):
-		return false
-	state.next_wall_serial = FORMAT.next_wall_serial(entries)
-	return true
-
-
-## 恢复公开墙事件（format 31）：cells / target_cell 公开 {col,row} → 内部 Vector2i，
-## 只做镜像回放（缺省 [] / seq 0 覆盖即清残留）；客机不本地执行规则 / 不预测 / 不回滚。
-static func _apply_wall_events(state, values: Variant, seq: int) -> void:
-	var out: Array = []
-	if typeof(values) == TYPE_ARRAY:
-		for raw in values:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			var info: Dictionary = raw
-			var event_type := str(info.get("type", ""))
-			if not FORMAT.WALL_EVENT_TYPES.has(event_type):
-				continue
-			var converted: Dictionary = {"type": event_type}
-			converted["wall_id"] = str(info.get("wall_id", ""))
-			converted["owner_id"] = str(info.get("owner_id", ""))
-			converted["owner_side"] = str(info.get("owner_side", ""))
-			if event_type == "damaged":
-				converted["attacker_id"] = str(info.get("attacker_id", ""))
-				converted["target_cell"] = _wall_cell_vec(info.get("target_cell", null))
-			converted["cells"] = _wall_cells_vec(info.get("cells", []))
-			if event_type == "spawn":
-				converted["hp"] = int(info.get("hp", 0))
-				converted["max_hp"] = int(info.get("max_hp", 0))
-			elif event_type == "damaged":
-				converted["damage"] = int(info.get("damage", 0))
-				converted["hp"] = int(info.get("hp", 0))
-				converted["max_hp"] = int(info.get("max_hp", 0))
-				converted["ranged"] = bool(info.get("ranged", false))
-			out.append(converted)
-	FORMAT.set_wall_events(state, maxi(0, seq), out)
-
-
-## 墙格公开 {col,row}（或 Vector2i）→ 内部 Vector2i；非法回落哨兵 (-1,-1)。
-static func _wall_cell_vec(value: Variant) -> Vector2i:
-	if typeof(value) == TYPE_VECTOR2I:
-		return value
-	if typeof(value) != TYPE_DICTIONARY:
-		return Vector2i(-1, -1)
-	var cell: Dictionary = value
-	var col = cell.get("col", null)
-	var row = cell.get("row", null)
-	if typeof(col) != TYPE_INT and typeof(col) != TYPE_FLOAT:
-		return Vector2i(-1, -1)
-	if typeof(row) != TYPE_INT and typeof(row) != TYPE_FLOAT:
-		return Vector2i(-1, -1)
-	return Vector2i(int(col), int(row))
-
-
-static func _wall_cells_vec(raw: Variant) -> Array:
-	var out: Array = []
-	if typeof(raw) != TYPE_ARRAY:
-		return out
-	for item in raw:
-		var cell := _wall_cell_vec(item)
-		if cell != Vector2i(-1, -1):
-			out.append(cell)
-	return out
 
 
 ## 按快照里的坐标重建占用表；死掉的英雄仍保留在棋盘上。

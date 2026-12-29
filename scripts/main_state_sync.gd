@@ -1,7 +1,6 @@
 extends RefCounted
 
-## 状态同步：把权威 MatchState 刷到金币、商店、备战席、棋盘、提示与各浮层。
-## 由 main.gd 持有；只读状态、写视图，不改规则。
+## 状态同步：把权威 MatchState 刷到金币、商店、备战席、棋盘、提示与各浮层（只读状态、写视图）。
 
 const ShopRulesScript := preload("res://core/rules/shop_rules.gd")
 const EconomyRulesScript := preload("res://core/rules/economy_rules.gd")
@@ -9,6 +8,7 @@ const StarRulesScript := preload("res://core/rules/star_rules.gd")
 const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const SHOP_VIEW := preload("res://scripts/match/state_sync_shop_view.gd")
 
 var _m = null
 
@@ -19,8 +19,7 @@ func setup(main) -> void:
 
 
 func sync_all() -> void:
-	# 左键按 footprint 命中（法天象地九宫任一格）：注入 cell -> 公开单位解析器。
-	# 安检墙格（无单位）：注入公开墙解析器驱动悬停介绍栏。
+	# 左键按 footprint 命中（法天象地九宫任一格）+ 安检墙格：注入公开解析器驱动悬停介绍栏。
 	if is_instance_valid(_m._board):
 		_m._board.set_unit_resolver(Callable(self, "unit_at_cell"))
 		# 墙解析器为新增可选注入；旧测试假棋盘未实现时安全跳过。
@@ -31,8 +30,7 @@ func sync_all() -> void:
 	# 救命毫毛：公开 haomao_events 到达即入队回放救回动画（本地/房主/客机同一路径）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_haomao(current_match_state())
-	# 卵神抛硬币：公开 coinflip_seq/events 到达即入队铜钱动画（本地/房主/客机同一路径）。
-	# 先于商店/HUD 同步，保证全锁立即生效；客机按新切片回放，不本地掷骰。
+	# 卵神抛硬币：公开 coinflip_seq/events 到达即入队铜钱动画并立即全锁（客机按切片回放，不本地掷骰）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_coinflip(current_match_state())
 	# 法天象地：公开 fatian_seq/events 与 units[].fatian 对账整块法相（本地/房主/客机同一路径）。
@@ -41,15 +39,15 @@ func sync_all() -> void:
 	# 身外化身：公开 shenwai_seq/events 与 units[].shenwai_caster_id 对账（seq 幂等）。
 	if _m._shenwai_visuals != null:
 		_m._shenwai_visuals.sync(current_match_state())
-	# 反击：公开 counterattack_seq/events 到达即入队普攻命中表现（本地/房主/客机同一路径）。
-	# 必须排在 sync_board_units 之前：先锁住被反击者 / 反击者视图，避免被击杀视图提前移除；
-	# 同时排在原攻击 / 分身攻击表现之后（先攻后反击）。
-	# G1 已知表现顺序限制：上方 check_coinflip 先调用，嵌套反击触发的卵神抛硬币动画排在
-	# 原攻击/反击之前（待确认机制 §24 待用户拍板；房主客机同序，无不同步）。
+	# 反击：公开 counterattack_seq/events 到达即入队普攻命中表现；必须排在 sync_board_units 之前
+	# 先锁住被反击者/反击者视图，并排在原攻击/分身攻击之后。G1：上方 check_coinflip 先调用，
+	# 嵌套反击触发的卵神抛硬币排在原攻击/反击之前（§24 已登记，房主客机同序）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_counterattack(current_match_state())
-	# 安检墙：公开 walls / wall_events 全量累积按已消费条数切片回放（本地/房主/客机同一路径；
-	# 生成/受击/摧毁与输入锁由 wall_presentation 统一管理；必须早于 sync_board_units）。
+	# 小雪：公开 confusion/misdirect/dodge 事件切片 + 迷途「迷」印状态（本地/房主/客机同一路径；早于棋盘同步）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_xiaoxue"):
+		_m._combat_visuals.check_xiaoxue(current_match_state())
+	# 安检墙：公开 walls / wall_events 切片回放（生成/受击/摧毁与输入锁由 wall_presentation 管理）。
 	var wall_presentation = _m.get("_wall_presentation")
 	if wall_presentation != null:
 		wall_presentation.sync(current_match_state())
@@ -168,42 +166,13 @@ func sync_shop_from_state() -> void:
 		_m._shop.set_interactive(can_act)
 
 
-## 把状态里的 5 格商店转成视图显示数据；视图不读 ConfigDB。
+## 把状态里的 5 格商店转成视图显示数据（条目组装在 state_sync_shop_view.gd；视图不读 ConfigDB）。
 func shop_slot_entries(player) -> Array:
-	var entries: Array = []
-	var config = _m.get_node_or_null("/root/ConfigDB")
-	for slot in player.shop_slots:
-		if typeof(slot) != TYPE_DICTIONARY or slot.is_empty():
-			entries.append({"empty": true})
-			continue
-		var piece_id := str(slot.get("piece_id", ""))
-		var piece: Dictionary = {}
-		if config != null:
-			piece = config.get_piece(piece_id)
-		var rarity := int(piece.get("rarity", 0))
-		var star := int(slot.get("star", 1))
-		var cost_value := int(piece.get("cost", 0))
-		entries.append({
-			"empty": false,
-			"piece_id": piece_id,
-			"piece": piece,
-			"color": faction_color(piece),
-			"name": _m._piece_display_name(piece, piece_id),
-			"subtitle": "稀有度 %s · %d 星" % [_m.ShopLayoutScript.level_char_for(rarity), star],
-			"cost": _m.ShopStyleScript.cost_text(cost_value),
-			"disc": _m.ShopLayoutScript.level_char_for(rarity),
-		})
-	return entries
+	return SHOP_VIEW.shop_slot_entries(_m, player)
 
 
 func faction_color(piece: Dictionary) -> Color:
-	var config = _m.get_node_or_null("/root/ConfigDB")
-	var faction_id := str(piece.get("faction", ""))
-	if config != null and config.factions.has(faction_id):
-		var color_text := str(config.factions[faction_id].get("color", ""))
-		if Color.html_is_valid(color_text):
-			return Color(color_text)
-	return Color("#3f493f")
+	return SHOP_VIEW.faction_color(_m, piece)
 
 
 ## 备战席：固定 8 格；空格也下发，方便视图保持位置。

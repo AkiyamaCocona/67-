@@ -14,7 +14,6 @@ extends RefCounted
 
 const MatchFlowScript := preload("res://core/rules/match_flow.gd")
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
-const DamagePipelineScript := preload("res://core/rules/damage_pipeline.gd")
 const UnitDamageScript := preload("res://core/rules/unit_damage.gd")
 const CloudRulesScript := preload("res://core/rules/cloud_rules.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
@@ -22,6 +21,11 @@ const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
+const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
+const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
+const AbilityDamageRulesScript := preload("res://core/rules/ability_damage_rules.gd")
+const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
+const TargetConfusionRulesDataScript := preload("res://core/rules/target_confusion_rules_data.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -140,14 +144,33 @@ static func apply_ability(
 	var caster = cast["caster"]
 	var target = cast["target"]
 	var player = cast["player"]
-	var damage := _effect_damage(caster, target, ability)
+	# 先按原目标算伤害：<=0 直接失败（不掷骰不产事件，零副作用）。
+	var damage := AbilityDamageRulesScript.effect_damage(caster, target, ability)
 	if damage <= 0:
 		return _fail(ERR_NO_EFFECT)
+	# 3★ 雪中迷途：技能目标重定向（_check_cast 通过之后、伤害结算前；绕过 can_target）。
+	# commit=false：先掷骰返回，确认新目标仍产生有效伤害后再把 redirect 事件入账，避免孤儿事件。
+	var redirect := TargetConfusionRulesScript.maybe_redirect(
+		state, caster, TargetConfusionRulesDataScript.ACTION_ABILITY,
+		str(ability.get("id", "")), target_id, Vector2i(target.pos), false
+	)
+	if bool(redirect.get("redirected", false)):
+		var actual = redirect.get("actual_target", null)
+		if actual == null or not actual.is_alive():
+			return _fail(ERR_INVALID_TARGET)
+		target = actual
+		target_id = str(target.battle_unit_id)
+		damage = AbilityDamageRulesScript.effect_damage(caster, target, ability)
+		if damage <= 0:
+			return _fail(ERR_NO_EFFECT)
+		var redirect_event = redirect.get("event", {})
+		if typeof(redirect_event) == TYPE_DICTIONARY and not (redirect_event as Dictionary).is_empty():
+			TargetConfusionRulesScript.record_events(state, [redirect_event])
 
 	var target_cell: Vector2i = target.pos
 	var hp_before: int = target.hp
-	# 圣盾同样挡技能伤害：全额挡下一次并破碎。
-	var hit: Dictionary = UnitDamageScript.apply(target, damage)
+	# 护罩 / 圣盾优先不掷闪避；否则掷闪避（source_kind=skill），成功则伤害实例完全无效。
+	var hit: Dictionary = _apply_skill_damage(state, target, caster, damage)
 	var blocked := bool(hit.get("blocked", false))
 	# 技能伤害同样吃目标「金刚不坏」减半：用 UnitDamage.apply 的结算值（旧数据回退 damage）。
 	var applied: int = 0 if blocked else int(hit.get("applied", damage))
@@ -163,7 +186,9 @@ static func apply_ability(
 	var bonus_before: int = caster.ability_bonus(ability_id)
 	var bonus_after: int = bonus_before
 	if honorable:
-		bonus_after = caster.add_ability_bonus(ability_id, _honorable_kill_bonus(ability))
+		bonus_after = caster.add_ability_bonus(
+			ability_id, AbilityDamageRulesScript.honorable_kill_bonus(ability)
+		)
 	var bonus_delta := bonus_after - bonus_before
 
 	var event := {
@@ -182,6 +207,19 @@ static func apply_ability(
 	state.ability_events = [event]
 	state.ability_seq = int(state.ability_seq) + 1
 	return _finish_event(state, event, abilities, treasures, rng, counterattack_events)
+
+
+## 技能伤害实例：护罩 / 圣盾优先（不掷骰，交给 UnitDamage 挡 / 破盾）；
+## 否则掷闪避（source_kind=skill）：成功 → 伤害 0、不破盾、不触发反击/金刚/毫毛。
+static func _apply_skill_damage(state, target, caster, damage: int) -> Dictionary:
+	if not ProtectionShieldRulesScript.blocks_damage(target) \
+		and not KeywordRulesScript.has_divine_shield(target) \
+		and DodgeRulesScript.roll(state, target, caster, DodgeRulesScript.SOURCE_SKILL):
+		return {
+			"blocked": false, "hp_lost": 0, "applied": 0, "dodged": true,
+			"immune": false, "shield_broken": false, "halved": false,
+		}
+	return UnitDamageScript.apply(target, damage)
 
 
 ## 技能掉血 > 0 → 受击者反击施法者（trigger=skill，无链）；嵌套荆棘写 state.thorns_events。
@@ -290,79 +328,14 @@ static func _in_range(caster, cell: Vector2i, ability: Dictionary) -> bool:
 	return maxi(absi(delta.x), absi(delta.y)) <= radius
 
 
-## 支持两类伤害效果：
-## - damage_max_hp_percent：按目标最大生命百分比（墨锋，直接扣 HP）。
-## - damage：flat + power × 施法者 ATK，走 DamagePipeline（玉鸣；可吃已有的
-##   damage_bonus / damage_reduction / 易伤），再加该技能的永久伤害加值。
-## 暴击需要随机源，当前不传 can_crit（加成效果尚未实现）。
-static func _effect_damage(caster, target, ability: Dictionary) -> int:
-	var effects = ability.get("effects", [])
-	if typeof(effects) != TYPE_ARRAY:
-		return 0
-	var ability_id := str(ability.get("id", ""))
-	var permanent: int = caster.ability_bonus(ability_id) if caster != null else 0
-	var total := 0
-	for effect in effects:
-		if typeof(effect) != TYPE_DICTIONARY:
-			continue
-		var effect_type := str(effect.get("type", ""))
-		if effect_type == "damage_max_hp_percent":
-			var percent := float(effect.get("percent", 0.0))
-			if percent <= 0.0:
-				continue
-			var raw := float(target.max_hp) * percent
-			var amount := ceili(raw) if str(effect.get("rounding", "ceil")) == "ceil" \
-				else int(floor(raw))
-			total += maxi(0, amount)
-		elif effect_type == "damage":
-			var flat: int = maxi(0, int(effect.get("flat", 0))) + permanent
-			total += DamagePipelineScript.compute_damage(
-				caster,
-				target,
-				float(effect.get("power", 0.0)),
-				flat,
-				str(effect.get("damage_type", "magic")),
-				false
-			)
-	return total
-
-
 ## 技能面板预览：flat 伤害 + 该技能的永久加值（不含目标相关修正）。
 static func flat_damage_preview(caster, ability: Dictionary) -> int:
-	var effects = ability.get("effects", [])
-	if typeof(effects) != TYPE_ARRAY:
-		return 0
-	var ability_id := str(ability.get("id", ""))
-	var permanent: int = caster.ability_bonus(ability_id) if caster != null else 0
-	var total := 0
-	for effect in effects:
-		if typeof(effect) != TYPE_DICTIONARY:
-			continue
-		if str(effect.get("type", "")) == "damage":
-			total += maxi(0, int(effect.get("flat", 0))) + permanent
-	return total
+	return AbilityDamageRulesScript.flat_damage_preview(caster, ability)
 
 
 ## 恰好击杀：伤害结算后 HP 正好为 0；过量伤害（HP < 0）不算。
 static func _is_honorable_kill(hp_before: int, hp_after: int) -> bool:
 	return hp_before > 0 and hp_after == 0
-
-
-## 技能数据里声明的「恰好击杀 → 永久伤害 +N」。
-static func _honorable_kill_bonus(ability: Dictionary) -> int:
-	var effects = ability.get("effects", [])
-	if typeof(effects) != TYPE_ARRAY:
-		return 0
-	var total := 0
-	for effect in effects:
-		if typeof(effect) != TYPE_DICTIONARY:
-			continue
-		if str(effect.get("type", "")) != "ability_damage_bonus":
-			continue
-		if str(effect.get("condition", "")) != "honorable_kill":
-			continue
-		total += maxi(0, int(effect.get("amount", 0)))
-	return total
 
 
 ## 免费技能（action_cost none）：召唤失调不拦，但仍要求自己的回合、存活、在棋盘。

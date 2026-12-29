@@ -24,7 +24,8 @@
   "ai_role": "frontline",
   "visual": {
     "motif": "guard",
-    "theme": "ink"
+    "theme": "ink",
+    "token_bg": "#f5f1e6"
   },
   "flags": {
     "unique": false,

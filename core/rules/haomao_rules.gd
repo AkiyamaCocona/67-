@@ -88,7 +88,8 @@ static func _rescue_to_bench(state, player, unit, bench_index: int) -> Dictionar
 		str(unit.battle_unit_id),
 		int(unit.entry_seq),
 		unit.enhancement_origins,
-		bool(unit.haomao_spent)
+		bool(unit.haomao_spent),
+		unit.limited_used
 	)
 	return {
 		"type": EVENT_RESCUE,

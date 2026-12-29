@@ -20,6 +20,8 @@ const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
+const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
+const DirectorCombatHelpersScript := preload("res://scripts/match/match_director_combat_helpers.gd")
 ## 身外化身规则由 coder-core 并行提供；用路径动态加载，缺失时静默跳过，避免影响其它强化分派。
 ## 约定接口（跨路共享契约，见 decisions/0042 §10.2）：
 ##   ShenwaiRules.is_shenwai_ability(ability) -> bool
@@ -115,7 +117,7 @@ func attack_unit(
 	result["attack_fx"] = attack_fx
 	# 表现层用：本次普攻中保护罩免疫了哪些伤害（如荆棘打到罩内攻击者）；
 	# 核心结果已带 events/blocked/immune，脚本层只做只读提取，不改规则结果。
-	_d.last_attack_immune_units = _shield_immune_units_from_attack_result(
+	_d.last_attack_immune_units = DirectorCombatHelpersScript.shield_immune_units_from_attack_result(
 		result, attacker_id, state
 	)
 
@@ -165,6 +167,8 @@ func use_ability(
 		return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_ABILITY)
 	if AnjianWallRulesScript.is_anjian_ability(piece_ability):
 		return AnjianWallRulesScript.apply(state, caster_id, piece_ability, target_cell)
+	if TargetConfusionRulesScript.is_target_confusion_ability(piece_ability):
+		return TargetConfusionRulesScript.apply(state, caster_id, piece_ability)
 	return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_EFFECT)
 
 
@@ -351,33 +355,6 @@ func use_enhancement(
 		return StealthRulesScript.apply(state, unit_id, ability)
 
 	return StealthRulesScript.fail(StealthRulesScript.ERR_NO_EFFECT)
-
-
-## 本次普攻被保护罩免疫伤害的单位（纯表现提取）：
-## - 荆棘事件 blocked 且受击攻击者此刻在护罩内 → 攻击者；
-## - 目标本身 immune（规则层通常已拒绝选中，兜底）→ 目标。
-static func _shield_immune_units_from_attack_result(
-	result: Dictionary, attacker_id: String, state
-) -> Array:
-	var out: Array = []
-	if bool(result.get("immune", false)):
-		var target_id := str(result.get("target_id", ""))
-		if target_id != "":
-			out.append(target_id)
-	var attacker = state.find_unit(attacker_id) if state != null else null
-	var attacker_shielded: bool = attacker != null and attacker.has_protection_shield()
-	for raw_event in result.get("events", []):
-		if typeof(raw_event) != TYPE_DICTIONARY:
-			continue
-		var event: Dictionary = raw_event
-		if str(event.get("type", "")) != "thorns_triggered":
-			continue
-		if not bool(event.get("blocked", false)) or not attacker_shielded:
-			continue
-		var victim_id := str(event.get("target_id", attacker_id))
-		if victim_id != "" and not out.has(victim_id):
-			out.append(victim_id)
-	return out
 
 
 ## 单位自带技能里第一个 cloud_move 技能；没有返回空字典。

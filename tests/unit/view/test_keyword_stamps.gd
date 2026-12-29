@@ -487,10 +487,11 @@ func test_stamp_slots_fill_left_then_right() -> void:
 
 func test_every_ordered_keyword_has_a_unique_glyph() -> void:
 	var expected := {
-		"divine_shield": "盾", "taunt": "嘲", "windfury": "风", "lifesteal": "吸",
-		"thorns": "棘", "damage_cut": "减", "counterattack": "反", "first_strike": "先",
+		"divine_shield": "盾", "taunt": "嘲", "dodge": "闪", "windfury": "风",
+		"lifesteal": "吸", "thorns": "棘", "damage_cut": "减",
+		"counterattack": "反", "first_strike": "先",
 	}
-	assert_eq(expected.size(), 8, "expected glyph table lists eight keywords")
+	assert_eq(expected.size(), 9, "expected glyph table lists nine keywords")
 	var seen: Dictionary = {}
 	for keyword_id in Stamps.ORDER:
 		assert_true(Stamps.GLYPHS.has(keyword_id), "%s has a glyph" % keyword_id)
@@ -499,7 +500,8 @@ func test_every_ordered_keyword_has_a_unique_glyph() -> void:
 		assert_false(seen.has(glyph), "%s glyph is unique" % keyword_id)
 		assert_eq(glyph, str(expected.get(keyword_id, "")), "%s glyph matches the mapping" % keyword_id)
 		seen[glyph] = keyword_id
-	assert_eq(seen.size(), 8, "all eight glyphs are distinct")
+	assert_eq(seen.size(), 9, "all nine glyphs are distinct")
+	assert_eq(str(Stamps.GLYPHS.get("dodge", "")), "闪", "dodge glyph is 闪")
 	assert_eq(str(Stamps.GLYPHS.get("counterattack", "")), "反", "counterattack glyph is 反")
 	assert_ne(
 		str(Stamps.GLYPHS.get("counterattack", "")),
@@ -637,14 +639,15 @@ func test_eight_keywords_keep_the_most_recent_four_and_overflow() -> void:
 	var keywords := {}
 	for keyword_id in Stamps.ORDER:
 		keywords[keyword_id] = 2 if keyword_id == "damage_cut" else 1
-	assert_eq(Stamps.ORDER.size(), 8, "order now lists eight keywords")
-	assert_true(Stamps.has_overflow(keywords), "eight keywords trigger the ellipsis")
+	assert_eq(Stamps.ORDER.size(), 9, "order now lists nine keywords (dodge added)")
+	assert_true(Stamps.has_overflow(keywords), "nine keywords trigger the ellipsis")
 	var shown := Stamps.visible_keywords(keywords)
 	assert_eq(shown.size(), Stamps.MAX_STAMPS - 1, "overflow keeps four stamps")
 	assert_false(shown.has("divine_shield"), "oldest dropped")
 	assert_false(shown.has("taunt"), "second oldest dropped")
-	assert_false(shown.has("windfury"), "third oldest dropped")
-	assert_false(shown.has("lifesteal"), "fourth oldest dropped")
+	assert_false(shown.has("dodge"), "third oldest dropped")
+	assert_false(shown.has("windfury"), "fourth oldest dropped")
+	assert_false(shown.has("lifesteal"), "fifth oldest dropped")
 	assert_true(shown.has("counterattack"), "counterattack stays among the recent keywords")
 	assert_eq(
 		shown,
@@ -686,7 +689,7 @@ func test_thorns_glyph_is_ji() -> void:
 		str(Stamps.GLYPHS.get("thorns", "")),
 		"counterattack 反 and thorns 棘 stay distinct"
 	)
-	assert_eq(Stamps.ORDER.find("thorns"), 4, "thorns stays fifth in the fixed ORDER")
+	assert_eq(Stamps.ORDER.find("thorns"), 5, "thorns sits sixth in the fixed ORDER (after dodge)")
 	assert_true(Stamps.VALUE_KEYWORDS.has("thorns"), "thorns keeps its numeric superscript")
 	assert_eq(
 		Stamps.visible_keywords({"thorns": 2, "counterattack": 1}),
@@ -700,8 +703,37 @@ func test_column_keyword_ids_lists_all_eight_in_order() -> void:
 	for keyword_id in Stamps.ORDER:
 		keywords[keyword_id] = 1
 	var ids := Stamps.column_keyword_ids(keywords)
-	assert_eq(ids.size(), 8, "fatian column lists all eight keywords")
+	assert_eq(ids.size(), 9, "fatian column lists all nine keywords")
 	assert_eq(ids, Stamps.ORDER, "column order follows the fixed ORDER")
 	var centers: Array = Stamps.column_centers(Vector2.ZERO, 100.0, ids.size())
-	assert_eq(centers.size(), 8, "eight centers stack in the column")
-	assert_lt((centers[7] as Vector2).y, 300.0, "eight stamps still fit the 3x3 box height")
+	assert_eq(centers.size(), 9, "nine centers stack in the column")
+	assert_lt((centers[8] as Vector2).y, 300.0, "nine stamps still fit the 3x3 box height")
+
+
+func test_dodge_glyph_shan_sits_after_taunt_without_value() -> void:
+	assert_eq(Stamps.ORDER.size(), 9, "ORDER lists nine keywords")
+	var taunt_at := Stamps.ORDER.find("taunt")
+	var dodge_at := Stamps.ORDER.find("dodge")
+	var wind_at := Stamps.ORDER.find("windfury")
+	assert_eq(taunt_at, 1, "taunt stays second")
+	assert_eq(dodge_at, taunt_at + 1, "dodge follows taunt")
+	assert_eq(wind_at, dodge_at + 1, "windfury follows dodge")
+	assert_eq(str(Stamps.GLYPHS.get("dodge", "")), "闪", "dodge seal glyph is 闪")
+	assert_false(Stamps.VALUE_KEYWORDS.has("dodge"), "dodge carries no numeric superscript")
+	assert_true(Stamps.VALUE_KEYWORDS.has("thorns"), "thorns keeps its value")
+	assert_true(Stamps.VALUE_KEYWORDS.has("damage_cut"), "damage_cut keeps its value")
+	assert_eq(Stamps.VALUE_KEYWORDS.size(), 2, "VALUE_KEYWORDS stays [thorns, damage_cut]")
+	assert_false(Stamps.shows_value("dodge", 30), "dodge 30 never draws a superscript")
+	assert_eq(
+		Stamps.visible_keywords({"dodge": 30, "taunt": 1}),
+		["taunt", "dodge"],
+		"dodge follows the fixed order after taunt"
+	)
+	assert_eq(
+		Stamps.column_keyword_ids({"dodge": 30, "divine_shield": 1}),
+		["divine_shield", "dodge"],
+		"fatian column lists dodge after divine_shield/taunt"
+	)
+	# 槽位上限 / 省略号逻辑不变。
+	assert_eq(Stamps.MAX_STAMPS, 5, "five stamps without hourglass")
+	assert_eq(Stamps.SICK_MAX_STAMPS, 4, "four stamps with hourglass")

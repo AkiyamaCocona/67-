@@ -103,3 +103,11 @@ wall.anjian.desc,只能被敌方普通攻击伤害；技能不能选墙，己方
 wall.anjian.prompt,请选择一个空格,Choose an empty cell
 ability.bao_an_anjian.desc_star3,消耗 1 金与本回合行动：以自身格为中心 4C（切比雪夫）内选择一个完全空格，从该格向左右连续延伸生成一面安检墙（最多 1×5，每侧遇占用或出界即停）：每格 60 点生命，整面墙共用一个血池。阻挡对手移动；己方棋子可以穿过但不能停留。只能被敌方普通攻击伤害（技能不能选墙，己方无法攻击）；自己的墙未被摧毁前不能再放。,Spend 1 gold and your action: choose an empty cell within 4C (Chebyshev) of this piece; raise a security wall extending continuously left and right from that cell (up to 1x5, stopping on the first occupied or out-of-bounds cell on each side): 60 HP per cell, one shared HP pool per wall. Blocks enemy movement; allies may pass through but cannot stop on it. Only enemy basic attacks can damage it (skills cannot target it and allies cannot attack it). Cannot cast again while your own wall stands.
 wall.anjian.per_cell,每格 %d 点生命,HP per cell: %d
+piece.xiaoxue.name,小雪,
+piece.xiaoxue.desc,动物园的小企鹅。2★ 解锁关键词「闪避」，3★ 解锁限定技「雪中迷途」。,A little penguin from the zoo. Unlocks Dodge at 2-star and the once-per-game skill Snowbound at 3-star.
+keyword.dodge.name,闪避,
+keyword.dodge.desc,受到敌人伤害时有 30% 概率完全闪避该伤害。,When taking damage from an enemy, has a 30% chance to completely dodge that damage.
+ability.xiaoxue_wudawuzhuang.name,误打误撞,
+ability.xiaoxue_wudawuzhuang.desc,普通攻击时有 50% 概率改为攻击除原目标外随机一名敌方棋子（含敌方英雄），无视距离、隐身、嘲讽与保护罩，并完成一次完整普攻。,When making a basic attack, has a 50% chance to attack a random other enemy piece (including the enemy hero) instead, ignoring range, stealth, taunt, and protection shields, resolving a full basic attack.
+ability.xiaoxue_xuezhongmitu.name,雪中迷途,
+ability.xiaoxue_xuezhongmitu.desc,4 金 + 本回合行动（限定技，整局一次）：敌方下一个完整回合内，每次指定棋子为目标时，有 50% 概率改为指定随机另一枚棋子（可为敌方自己的棋子；普攻可误指英雄，英雄技能与强化只误指非英雄棋子；AOE 不受影响）。,Spend 4 gold and your action, once per game: during the enemy's next full turn, each time they choose a piece as a target there is a 50% chance it is redirected to another random piece (may include their own side; basic attacks may hit heroes, hero skills and enhancements only redirect to non-hero pieces; area effects unaffected).

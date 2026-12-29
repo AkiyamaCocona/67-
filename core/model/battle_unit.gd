@@ -14,6 +14,8 @@ const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 ## 星级解锁技能解析（ability_unlocks；叶子模块，旧数据无字段行为不变）。
 const AbilityUnlockRulesScript := preload("res://core/rules/ability_unlock_rules.gd")
+## 七十二变形态快照（等价抽取：字段读写 / 印章合并 / limited_used 随形态保留）。
+const BattleUnitFormScript := preload("res://core/model/battle_unit_form.gd")
 
 var battle_unit_id := ""
 var def_id := ""
@@ -76,6 +78,8 @@ var treasure_id := ""
 var enhancement_origins: Dictionary = {}
 ## 救命毫毛是否已触发过（一次性、永久已失效）。
 var haomao_spent := false
+## 已用过的限定技 ability_id（整局一次；跨备战席 / 重新出场 / 三合 / 七十二变保留）。
+var limited_used: Array[String] = []
 ## 本批次致命伤害已被救命毫毛抹掉、等待 MatchFlow.resolve_deaths 前的救回处理。
 var haomao_rescue_pending := false
 var haomao_rescue_from_cell := Vector2i.ZERO
@@ -143,6 +147,7 @@ func setup_from_data(
 	treasure_id = ""
 	enhancement_origins = {}
 	haomao_spent = false
+	limited_used = []
 	haomao_rescue_pending = false
 	haomao_rescue_from_cell = Vector2i.ZERO
 	status_seal_order = {}
@@ -165,6 +170,11 @@ func setup_from_data(
 	atk = int(stats.get("atk", 0))
 	mov = maxi(0, int(stats.get("mov", 0)))
 	rng = maxi(1, int(stats.get("rng", 1)))
+	var star_stats: Dictionary = _stats_by_star_entry(data, star)
+	if star_stats.has("mov"):
+		mov = maxi(0, int(star_stats.get("mov", mov)))
+	if star_stats.has("rng"):
+		rng = maxi(1, int(star_stats.get("rng", rng)))
 
 	tags = _to_string_array(data.get("tags", []))
 	traits = _to_string_array(data.get("traits", []))
@@ -173,8 +183,12 @@ func setup_from_data(
 	move_then_attack = bool(data.get("move_then_attack", false))
 
 	keyword_stacks.clear()
-	# 固有词条数值：keyword_values 打底，keyword_values_by_star 按当前星级覆盖（如减伤 2/4/6）。
+	# 固有词条数值：keyword_values 打底，keyword_values_by_star 按当前星级覆盖（如减伤 2/4/6）；
+	# keyword_unlocks 解锁的关键词在当前星级补入 traits / keyword_stacks（2★ 闪避等）。
 	var resolved_keywords: Dictionary = KeywordRulesScript.innate_keywords(data, star)
+	for keyword_id in resolved_keywords:
+		if not traits.has(str(keyword_id)):
+			traits.append(str(keyword_id))
 	for trait_id in traits:
 		keyword_stacks[trait_id] = maxi(1, int(resolved_keywords.get(trait_id, 1)))
 
@@ -477,92 +491,14 @@ func has_mark() -> bool:
 # 七十二变形态覆盖（2026-12-15）
 # ---------------------------------------------------------------------------
 
-## 记录当前有效形态的完整快照（值拷贝）。
+## 记录当前有效形态的完整快照（值拷贝；实现见 BattleUnitForm）。
 func snapshot_form() -> Dictionary:
-	return {
-		"def_id": def_id,
-		"faction": faction,
-		"copyable": bool(copyable),
-		"hp": hp,
-		"max_hp": max_hp,
-		"atk": atk,
-		"mov": mov,
-		"rng": rng,
-		"rarity": rarity,
-		"star": star,
-		"bonuses": bonuses.duplicate(true),
-		"ability_bonuses": ability_bonuses.duplicate(true),
-		"attack_pattern": attack_pattern,
-		"move_pattern": move_pattern,
-		"damage_bonus": damage_bonus,
-		"damage_reduction": damage_reduction,
-		"damage_taken_multiplier": damage_taken_multiplier,
-		"crit_chance": crit_chance,
-		"crit_multiplier": crit_multiplier,
-		"tags": tags.duplicate(),
-		"traits": traits.duplicate(),
-		"keyword_stacks": keyword_stacks.duplicate(true),
-		"abilities": abilities.duplicate(),
-		"enhancements": enhancements.duplicate(),
-		"enhancement_origins": enhancement_origins.duplicate(true),
-		"haomao_spent": bool(haomao_spent),
-		"move_then_attack": move_then_attack,
-		"action_quotas": action_quotas.duplicate(true),
-		# 状态印章：复制到目标形态时，目标已登记的印章按进入形态时追加。
-		"status_seal_order": status_seal_order.duplicate(true),
-		# 分身绑定随形态复制 / 还原（分身本身不可作七十二变目标，普通猴哥为空串）。
-		"shenwai_caster_id": str(shenwai_caster_id),
-		"shenwai_born_turn": int(shenwai_born_turn),
-	}
+	return BattleUnitFormScript.snapshot_form(self)
 
 
 ## 把一份形态快照覆盖到当前单位上（不动身份、位置、入场序号和每回合行动标记）。
 func apply_form_snapshot(snap: Dictionary) -> void:
-	def_id = str(snap.get("def_id", def_id))
-	faction = str(snap.get("faction", faction))
-	copyable = bool(snap.get("copyable", copyable))
-	hp = int(snap.get("hp", hp))
-	max_hp = maxi(1, int(snap.get("max_hp", max_hp)))
-	atk = int(snap.get("atk", atk))
-	mov = maxi(0, int(snap.get("mov", mov)))
-	rng = maxi(1, int(snap.get("rng", rng)))
-	rarity = int(snap.get("rarity", rarity))
-	star = clampi(int(snap.get("star", star)), 1, 3)
-	var raw_bonuses = snap.get("bonuses", {})
-	bonuses = raw_bonuses.duplicate(true) if typeof(raw_bonuses) == TYPE_DICTIONARY else {}
-	var raw_ability_bonuses = snap.get("ability_bonuses", {})
-	ability_bonuses = raw_ability_bonuses.duplicate(true) \
-		if typeof(raw_ability_bonuses) == TYPE_DICTIONARY else {}
-	attack_pattern = str(snap.get("attack_pattern", attack_pattern))
-	move_pattern = str(snap.get("move_pattern", move_pattern))
-	damage_bonus = float(snap.get("damage_bonus", damage_bonus))
-	damage_reduction = float(snap.get("damage_reduction", damage_reduction))
-	damage_taken_multiplier = float(snap.get("damage_taken_multiplier", damage_taken_multiplier))
-	crit_chance = float(snap.get("crit_chance", crit_chance))
-	crit_multiplier = float(snap.get("crit_multiplier", crit_multiplier))
-	tags = _to_string_array(snap.get("tags", tags))
-	traits = _to_string_array(snap.get("traits", traits))
-	var raw_stacks = snap.get("keyword_stacks", {})
-	keyword_stacks = raw_stacks.duplicate(true) if typeof(raw_stacks) == TYPE_DICTIONARY else {}
-	abilities = _to_string_array(snap.get("abilities", abilities))
-	set_enhancements(snap.get("enhancements", enhancements))
-	var raw_origins = snap.get("enhancement_origins", enhancement_origins)
-	enhancement_origins = raw_origins.duplicate(true) \
-		if typeof(raw_origins) == TYPE_DICTIONARY else {}
-	haomao_spent = bool(snap.get("haomao_spent", haomao_spent))
-	move_then_attack = bool(snap.get("move_then_attack", move_then_attack))
-	var raw_quotas = snap.get("action_quotas", action_quotas)
-	action_quotas = raw_quotas.duplicate(true) \
-		if typeof(raw_quotas) == TYPE_DICTIONARY else {}
-	# 分身绑定跟形态快照走；分身不可作七十二变目标，普通单位为空串 / 0。
-	shenwai_caster_id = str(snap.get("shenwai_caster_id", shenwai_caster_id))
-	shenwai_born_turn = int(snap.get("shenwai_born_turn", shenwai_born_turn))
-	# 状态印章顺序表跟真实 unit_id：不因变身清空 / 重置；复制来的按序号追加，
-	# 变回时原身快照里已有的键幂等跳过，当前形态没有的状态仍保留序号。
-	var incoming_seals = snap.get("status_seal_order", {})
-	if typeof(incoming_seals) == TYPE_DICTIONARY:
-		for key in (incoming_seals as Dictionary):
-			StatusSealRulesScript.register(self, str(key))
+	BattleUnitFormScript.apply_form_snapshot(self, snap)
 
 
 ## 变身原身的完整形态快照（救命毫毛判定「原身自己的」强化/origin/spent 用）。
@@ -725,6 +661,21 @@ func add_ability_bonus(ability_id: String, amount: int) -> int:
 	var next := ability_bonus(ability_id) + amount
 	ability_bonuses[ability_id] = next
 	return next
+
+
+## 可选的 stats_by_star[star] 覆盖条目（键 "1"/"2"/"3"，兼容 int 键）；缺失返回空。
+func _stats_by_star_entry(data: Dictionary, p_star: int) -> Dictionary:
+	var raw_table = data.get("stats_by_star", {})
+	if typeof(raw_table) != TYPE_DICTIONARY:
+		return {}
+	var table: Dictionary = raw_table
+	for key in [p_star, str(p_star)]:
+		if not table.has(key):
+			continue
+		var entry = table[key]
+		if typeof(entry) == TYPE_DICTIONARY:
+			return entry
+	return {}
 
 
 func _to_string_array(values: Variant) -> Array[String]:

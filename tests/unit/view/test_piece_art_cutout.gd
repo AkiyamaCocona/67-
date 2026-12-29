@@ -2,7 +2,8 @@ extends TestCase
 
 ## 外部插画透明抠图守卫：
 ## 1) 透明图位（head / token / full）必须带真实透明区域，避免整张不透明/忘记导 alpha；
-## 2) 猴哥翎子与头冠围出的封闭白底（只从画布边缘泛洪会漏掉的白色口袋）必须保持透明。
+## 2) 猴哥翎子与头冠围出的封闭白底（只从画布边缘泛洪会漏掉的白色口袋）必须保持透明；
+## 3) 保安 bao_an 举棍/持盾/手臂贴身围出的封闭白底口袋（令牌为上半身特写，仅左臂与躯干口袋在画面内）必须保持透明。
 ## 只读本地图片资源，不涉及规则、网络或隐藏信息。
 
 const ART_ROOT := "res://assets/art/pieces"
@@ -13,6 +14,18 @@ const MONKEY_GAP_SEEDS := [
 	{"file": "head.png", "seed": Vector2i(130, 45)},
 	{"file": "token.png", "seed": Vector2i(240, 102)},
 	{"file": "full.png", "seed": Vector2i(485, 190)},
+]
+const BAO_AN_DIR := "res://assets/art/pieces/ink_court/bao_an/"
+## 保安封闭白底种子点（处理后成品像素坐标）：令牌=上半身特写里的左臂与躯干口袋（腿间 / 警棍头光晕
+## 随上半身取景裁出可见窗，不再保留对应种子）；立绘=左右臂与躯干口袋 / 双腿之间 / 枪套旁 / 右臂与胸侧。
+## head.png 无封闭口袋。
+const BAO_AN_GAP_SEEDS := [
+	{"file": "token.png", "seed": Vector2i(212, 300)},
+	{"file": "full.png", "seed": Vector2i(415, 400)},
+	{"file": "full.png", "seed": Vector2i(612, 409)},
+	{"file": "full.png", "seed": Vector2i(518, 640)},
+	{"file": "full.png", "seed": Vector2i(378, 600)},
+	{"file": "full.png", "seed": Vector2i(646, 250)},
 ]
 const GAP_RADIUS := 2
 const ALPHA_EPSILON := 0.02
@@ -25,6 +38,37 @@ func test_monkey_headdress_gap_is_transparent() -> void:
 		var file_name := str(entry["file"])
 		var seed: Vector2i = entry["seed"]
 		var image := _load_image(MONKEY_DIR + file_name)
+		assert_true(image != null, "%s loadable" % file_name)
+		if image == null:
+			continue
+		assert_true(
+			image.detect_alpha() != Image.ALPHA_NONE,
+			"%s uses real alpha transparency" % file_name
+		)
+		for dy in range(-GAP_RADIUS, GAP_RADIUS + 1):
+			for dx in range(-GAP_RADIUS, GAP_RADIUS + 1):
+				var point := seed + Vector2i(dx, dy)
+				if not Rect2i(Vector2i.ZERO, image.get_size()).has_point(point):
+					continue
+				var alpha := image.get_pixelv(point).a
+				assert_lt(
+					alpha,
+					ALPHA_EPSILON,
+					"%s gap pixel %s should be transparent (alpha=%.3f)" % [
+						file_name, str(point), alpha
+					]
+				)
+
+
+func test_bao_an_enclosed_paper_gaps_are_transparent() -> void:
+	_assert_gap_seeds(BAO_AN_DIR, BAO_AN_GAP_SEEDS)
+
+
+func _assert_gap_seeds(dir_path: String, seeds: Array) -> void:
+	for entry in seeds:
+		var file_name := str(entry["file"])
+		var seed: Vector2i = entry["seed"]
+		var image := _load_image(dir_path + file_name)
 		assert_true(image != null, "%s loadable" % file_name)
 		if image == null:
 			continue

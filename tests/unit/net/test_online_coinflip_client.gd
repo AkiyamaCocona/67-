@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 客机卵神抛硬币公开事件消费链路（coinflip 字段自 format 29 起；当前快照 format 31）：
+## 客机卵神抛硬币公开事件消费链路（coinflip 字段自 format 29 起；当前快照 format 32）：
 ## - 回放不经过 OnlineTurnFlow 信号，而是 main_state_sync.sync_all()
 ##   → main_combat_visuals.check_coinflip() → coin_flip_presentation.check(state)；
 ##   本文件验证 net 层 apply() 写入的公开 coinflip_seq/events 能驱动这条路径。
@@ -153,7 +153,7 @@ func test_apply_public_fields_drive_check_path_new_slice() -> void:
 	var host: FakeHost = parts[0]
 	var presentation = parts[1]
 
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 32 snapshot")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 1, "public seq mirrored")
 	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 1, "public events mirrored")
 	presentation.check(mirror)
@@ -193,9 +193,9 @@ func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 	presentation.check(mirror)
 	assert_eq(host.enqueued.size(), 2, "seeded events enqueued")
 
-	# 旧快照（format 30）无 coinflip 字段 → 回落 0 / 空事件、清残留、不回放。
+	# 旧快照（format 31）无 coinflip 字段 → 回落 0 / 空事件、清残留、不回放。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 30
+	legacy["format"] = 31
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")
@@ -203,7 +203,7 @@ func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
-	assert_true(SnapshotScript.apply(legacy, mirror), "format 30 snapshot applies")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 31 snapshot applies")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 0, "stale seq cleared")
 	assert_eq(FormatScript.coinflip_events_of(mirror).size(), 0, "stale events cleared")
 	presentation.check(mirror)

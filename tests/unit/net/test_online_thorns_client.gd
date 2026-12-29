@@ -1,6 +1,6 @@
 extends TestCase
 
-## 客机荆棘/金刚不坏公开事件消费链路（thorns 字段自 format 24 起；当前快照 format 31）：
+## 客机荆棘/金刚不坏公开事件消费链路（thorns 字段自 format 24 起；当前快照 format 32）：
 ## - 旧快照无 thorns_seq / thorns_events → 缺省为 0，不报错、不回放；
 ## - 每条公开事件逐条调用 coder-ui 的 on_client_thorns_visual（风怒两条不吞）；
 ## - 重赛进行中不回放；无表现入口时安全跳过；

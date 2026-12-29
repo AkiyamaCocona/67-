@@ -10,6 +10,9 @@ const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const COIN_FLIP_PRESENTATION := preload("res://scripts/match/coin_flip_presentation.gd")
 const COUNTERATTACK_PRESENTATION := preload("res://scripts/match/counterattack_presentation.gd")
+const XIAOXUE_VISUALS := preload("res://scripts/match/xiaoxue_visual_controller.gd")
+const COMBAT_HELPERS := preload("res://scripts/match/combat_visual_helpers.gd")
+const MERGE_BUILDER := preload("res://scripts/match/merge_animation_builder.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 
 ## 嘲讽拦截提示：文案、目标旁显示、3 秒冷却。
@@ -26,9 +29,7 @@ var _m = null
 var _last_taunt_hint_msec := -TAUNT_HINT_COOLDOWN_MS
 var _last_shield_hint_msec := -SHIELD_HINT_COOLDOWN_MS
 var _last_immobilize_hint_msec := -IMMOBILIZE_HINT_COOLDOWN_MS
-## 上一次已入队的 cast 事件签名。effect_id 是「每单位」自增序号、并非全局唯一，
-## 不能单独拿它去重（连续两回合定不同目标会撞同一个 effect_id，导致墨绳弧线丢失）。
-## 用 caster|target|cell|effect_id 复合键，只拦同一施放的重复投递。
+## 上次施放签名：effect_id 每单位自增不唯一，用 caster|target|cell|effect_id 复合键去重。
 var _last_immobilize_cast_key := ""
 var _last_immobilize_end_unit := ""
 var _last_immobilize_end_msec := -1000
@@ -41,8 +42,9 @@ var _queue = null
 var _coin_flip_presentation = null
 ## 反击（通用关键词 counterattack）：只读公开 counterattack_seq/events，复用普攻动画与队列/全锁。
 var _counterattack_presentation = null
-## 本地/房主刚提交的攻击指定格：unit_attacked 信号未带 target_cell 时兜底，
-## 保证命中特效落在玩家点击的 footprint 格；提交失败立即清掉，不污染下一次攻击。
+## 小雪总控：误打准星 / 闪避 / 迷途（公开事件切片回放，与攻击共用同一队列与全锁）。
+var _xiaoxue_visuals = null
+## 本地/房主刚提交的攻击指定格（信号未带 target_cell 时兜底；提交失败立即清掉）。
 var _pending_attack_cell := Vector2i(-1, -1)
 
 
@@ -56,6 +58,8 @@ func setup(main) -> void:
 	_coin_flip_presentation.setup(main, Callable(self, "_enqueue"))
 	_counterattack_presentation = COUNTERATTACK_PRESENTATION.new()
 	_counterattack_presentation.setup(main, Callable(self, "_enqueue"))
+	_xiaoxue_visuals = XIAOXUE_VISUALS.new()
+	_xiaoxue_visuals.setup(main, Callable(self, "_enqueue"))
 
 
 ## 是否有战斗表现还在播（后续输入门控会用它）。
@@ -94,6 +98,8 @@ func reset() -> void:
 		_coin_flip_presentation.reset()
 	if _counterattack_presentation != null:
 		_counterattack_presentation.reset()
+	if _xiaoxue_visuals != null:
+		_xiaoxue_visuals.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
 		_m._board.clear_haomao_suppressed()
 	if _queue != null:
@@ -153,95 +159,9 @@ func on_merge_events(events: Array) -> void:
 	call_deferred("flush_merge_animations")
 
 
-## 延迟到本帧末尾统一播放，一帧内多次三合只留最后一合。
+## 延迟到本帧末尾统一播放，一帧内多次三合只留最后一合（条目构建在 merge_animation_builder.gd）。
 func flush_merge_animations() -> void:
-	_m._merge_animation_scheduled = false
-	if _m._pending_merge_events.is_empty() or not is_instance_valid(_m._merge_animation):
-		_m._pending_merge_events.clear()
-		return
-	var events: Array = _m._pending_merge_events
-	_m._pending_merge_events = []
-	# 一次操作最多展示最后一合；3★ 的最终形态更重要。
-	var event = events.back()
-	if typeof(event) != TYPE_DICTIONARY:
-		return
-	var item := build_merge_animation_item(event)
-	if item.is_empty():
-		return
-	_m._merge_animation.play([item])
-
-
-func build_merge_animation_item(event: Dictionary) -> Dictionary:
-	var piece_id := str(event.get("piece_id", ""))
-	var config = _m.get_node_or_null("/root/ConfigDB")
-	var piece: Dictionary = config.get_piece(piece_id) if config != null else {}
-	if piece.is_empty():
-		return {}
-	var event_side := str(event.get("side", ""))
-	var bench_visible := merge_bench_visible(event_side)
-	var sources: Array = event.get("sources", [])
-	var source_positions: Array = []
-	var source_stars: Array = []
-	for source in sources:
-		if typeof(source) != TYPE_DICTIONARY:
-			continue
-		var kind := str(source.get("kind", ""))
-		if kind == "board" and is_instance_valid(_m._board):
-			var cell = source.get("cell", Vector2i(-1, -1))
-			if typeof(cell) == TYPE_VECTOR2I and cell != Vector2i(-1, -1):
-				source_positions.append(_m._board.cell_global_rect(cell).get_center())
-				source_stars.append(int(source.get("star", 1)))
-		elif kind == "bench" and bench_visible and is_instance_valid(_m._bench):
-			var index := int(source.get("index", -1))
-			if index >= 0:
-				source_positions.append(_m._bench.slot_global_center(index))
-				source_stars.append(int(source.get("star", 1)))
-
-	var kind := str(event.get("kind", ""))
-	var target := merge_animation_center(source_positions)
-	var target_view = null
-	if kind == "bench" and bench_visible and is_instance_valid(_m._bench):
-		var bench_index := int(event.get("index", -1))
-		target = _m._bench.slot_global_center(bench_index)
-		target_view = _m._bench.piece_view_at(bench_index)
-	elif kind == "board" and is_instance_valid(_m._board):
-		var cell = event.get("cell", Vector2i(-1, -1))
-		if typeof(cell) == TYPE_VECTOR2I:
-			target = _m._board.cell_global_rect(cell).get_center()
-			var state = _m._current_match_state()
-			if state != null and state.board != null:
-				target_view = _m._board.unit_view(state.board.unit_at(cell))
-
-	return {
-		"sources": source_positions,
-		"source_stars": source_stars,
-		"target": target,
-		"target_view": target_view,
-		"piece": piece,
-		"color": _m._faction_color(piece),
-		"token_size": _m._piece_token_size(),
-		"new_star": int(event.get("to_star", 2)),
-		"recycled": kind == "recycled",
-		"pending": kind == "pending",
-	}
-
-
-## 联机时只显示 local_side 的备战席；对手的备战席合成退化为棋盘中心动画。
-func merge_bench_visible(event_side: String) -> bool:
-	if not _m._online:
-		return true
-	return event_side == _m._display_side()
-
-
-func merge_animation_center(points: Array) -> Vector2:
-	if points.is_empty():
-		if is_instance_valid(_m._board):
-			return _m._board.get_global_rect().get_center()
-		return _m.size * 0.5
-	var total := Vector2.ZERO
-	for point in points:
-		total += point
-	return total / float(points.size())
+	MERGE_BUILDER.flush(_m)
 
 
 ## 本地/热座/房主：攻击表现入队；HP/死亡等目标数值等命中帧再更新。
@@ -263,6 +183,13 @@ func on_unit_attacked(
 	# 卵神被动：若本次攻击的公开抛币事件已在状态中，先入队铜钱再入队命中数字。
 	# 幂等（seq 去重）：sync_all 里的 check_coinflip 不会重复播放。
 	_check_coinflip_state()
+	# 小雪：先消费迷途/误打事件（入队准星），并把动画目标纠正为公开事件里的实际目标。
+	var redirected: Dictionary = _xiaoxue_consume_actions(attacker_id, ["attack"])
+	if not redirected.is_empty():
+		target_id = str(redirected.get("target_id", target_id))
+		var rcell = redirected.get("target_cell", Vector2i(-1, -1))
+		if typeof(rcell) == TYPE_VECTOR2I and rcell != Vector2i(-1, -1):
+			target_cell = rcell
 	var immune_units: Array = _current_immune_units()
 	var cell := _public_cell(target_cell)
 	if cell == Vector2i(-1, -1):
@@ -310,6 +237,8 @@ func on_client_attack_visual(
 	_m._cancel_result_wait()
 	# 客机快照确认后同样先播公开抛币事件，保证双方顺序一致。
 	_check_coinflip_state()
+	# 客机：迷途/误打事件已由 online_turn_snapshot 的 check_xiaoxue_before_events 预入队；幂等兜底。
+	_check_xiaoxue_state()
 	var target_hp := -1
 	if is_instance_valid(_m._board):
 		var target_view = _m._board.unit_view(target_id)
@@ -331,30 +260,9 @@ func on_client_attack_visual(
 	_m._sync_all()
 
 
-## 攻击者当前是否持有真伤标记（只决定伤害数字白色高亮，不改伤害数值）。
-func _attacker_has_true_damage(attacker_id: String) -> bool:
-	var state = _m._current_match_state()
-	if state == null:
-		return false
-	var attacker = state.find_unit(attacker_id)
-	if attacker == null:
-		return false
-	var config = _m.get_node_or_null("/root/ConfigDB")
-	var treasures: Dictionary = config.treasures if config != null else {}
-	return TreasureRulesScript.attack_has_true_damage(attacker, treasures)
-
-
 ## 攻击者当前生效宝器的普攻表现 id（无宝器 / 变身挂起返回空字符串）。
 func _attacker_attack_fx_id(attacker_id: String) -> String:
-	var state = _m._current_match_state()
-	if state == null:
-		return ""
-	var attacker = state.find_unit(attacker_id)
-	if attacker == null:
-		return ""
-	var config = _m.get_node_or_null("/root/ConfigDB")
-	var treasures: Dictionary = config.treasures if config != null else {}
-	return TreasureRulesScript.attack_fx_id(attacker, treasures)
+	return COMBAT_HELPERS.attack_fx_id(_m, attacker_id)
 
 
 ## 入队一次攻击表现；目标先上数值锁，命中帧由 unit_attack_fx 解锁。
@@ -455,6 +363,15 @@ func on_unit_skill_used(
 	damage_bonus_delta := 0
 ) -> void:
 	_m._cancel_result_wait()
+	# 小雪 3★ 迷途：先入队重定向小准星，并把技能表现指向公开事件里的实际目标。
+	var redirected: Dictionary = _xiaoxue_consume_actions(caster_id, ["ability"])
+	if not redirected.is_empty():
+		var rid := str(redirected.get("target_id", ""))
+		if rid != "":
+			target_id = rid
+		var rcell = redirected.get("target_cell", Vector2i(-1, -1))
+		if typeof(rcell) == TYPE_VECTOR2I and rcell != Vector2i(-1, -1):
+			target_cell = rcell
 	var visual_id := ability_visual_id(ability_id)
 	var hold: bool = target_hp >= 0 and is_instance_valid(_m._board)
 	if hold:
@@ -478,6 +395,11 @@ func on_huoyan_used(
 	caster_id: String, target_id: String, revealed: bool, _mark_turns: int
 ) -> void:
 	_m._cancel_result_wait()
+	var redirected: Dictionary = _xiaoxue_consume_actions(caster_id, ["enhancement"])
+	if not redirected.is_empty():
+		var rid := str(redirected.get("target_id", ""))
+		if rid != "":
+			target_id = rid
 	var play := func() -> float:
 		if not is_instance_valid(_m._board):
 			return 0.0
@@ -491,6 +413,7 @@ func on_transform_used(
 	_caster_id: String, _target_id: String, _target_def_id: String, _remaining_turns: int
 ) -> void:
 	_m._cancel_result_wait()
+	_check_xiaoxue_state()
 	_m._sync_all()
 
 
@@ -660,6 +583,7 @@ func on_immobilize_cast(event: Dictionary) -> void:
 		return
 	_last_immobilize_cast_key = cast_key
 	_m._cancel_result_wait()
+	_check_xiaoxue_state()
 	var play := func() -> float:
 		if not is_instance_valid(_m._board):
 			return 0.0
@@ -813,6 +737,29 @@ func on_client_skill_visual(events: Array) -> void:
 		)
 
 
+## 小雪：误打/迷途事件切片（先于动作表现入队；net 在 apply 后 emit 前调用；幂等）。
+func check_xiaoxue_events(state) -> void:
+	if _xiaoxue_visuals != null:
+		_xiaoxue_visuals.check_events(state)
+
+
+## 小雪：sync_all 兜底（事件切片 + dodge + 迷途「迷」印状态；房主/本地/客机同一路径）。
+func check_xiaoxue(state) -> void:
+	if _xiaoxue_visuals != null:
+		_xiaoxue_visuals.sync(state)
+
+
+func _check_xiaoxue_state() -> void:
+	if _xiaoxue_visuals != null:
+		_xiaoxue_visuals.check_current_events()
+
+
+func _xiaoxue_consume_actions(actor_id: String, actions: Array) -> Dictionary:
+	if _xiaoxue_visuals == null:
+		return {}
+	return _xiaoxue_visuals.consume_actions(actor_id, actions)
+
+
 ## 卵神抛硬币：公开 coinflip_seq/events 由状态同步驱动（本地/房主/客机同一路径）。
 ## 只读公开事件、不本地掷骰；与攻击共用队列，保证「先硬币后命中数字」的顺序。
 func check_coinflip(state) -> void:
@@ -962,22 +909,10 @@ func commit_unit_attack(
 	var result: Dictionary = _m._local_turn_flow.attack_unit(attacker_id, target_id, target_cell)
 	if not bool(result.get("ok", false)):
 		_pending_attack_cell = Vector2i(-1, -1)
-		_m._show_toast(attack_error_text(str(result.get("error_code", ""))))
+		_m._show_toast(COMBAT_HELPERS.attack_error_text(str(result.get("error_code", ""))))
 		_m._sync_all()
 		return false
 	return true
-
-
-func attack_error_text(code: String) -> String:
-	match code:
-		AttackRulesScript.ERR_OUT_OF_RANGE:
-			return "目 标 不 在 攻 击 范 围"
-		AttackRulesScript.ERR_NOT_YOUR_TURN, AttackRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		AttackRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		_:
-			return "无 法 攻 击"
 
 
 ## 攻击手势松手在合法敌方安检墙格：按本地 / 联机命令提交（不本地执行规则/不重复播表现）。

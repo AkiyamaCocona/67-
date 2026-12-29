@@ -111,6 +111,31 @@ func _run() -> void:
 		_fail("bench 3★ mu_nie should carry damage_cut 6: %s" % str(munie_three_view.keywords))
 		return
 
+	# 小雪 2★ 在备战席：keyword_unlocks 自动带「闪避」30 印章数据（1★ 无）。
+	player.set_bench_piece(1, "xiaoxue", 2)
+	main._sync_all()
+	await process_frame
+	var xue_two_view = main._bench.piece_view_at(1)
+	if not is_instance_valid(xue_two_view):
+		_fail("bench 2★ xiaoxue view missing")
+		return
+	if int(xue_two_view.keywords.get("dodge", 0)) != 30:
+		_fail("bench 2★ xiaoxue should carry dodge 30: %s" % str(xue_two_view.keywords))
+		return
+	player.set_bench_piece(1, "xiaoxue", 1)
+	main._sync_all()
+	await process_frame
+	var xue_one_view = main._bench.piece_view_at(1)
+	if not is_instance_valid(xue_one_view):
+		_fail("bench 1★ xiaoxue view missing")
+		return
+	if int(xue_one_view.keywords.get("dodge", 0)) != 0:
+		_fail("bench 1★ xiaoxue must not carry dodge: %s" % str(xue_one_view.keywords))
+		return
+	player.set_bench_piece(1, "xiaoxue", 2)
+	main._sync_all()
+	await process_frame
+
 	# 备战席拖拽影子：同样带 2★ 减伤 4。
 	main._drag_wiring.on_bench_drag_started(4, "mu_nie")
 	await process_frame
@@ -194,6 +219,23 @@ func _run() -> void:
 	})
 	if five_names != ["divine_shield", "taunt", "windfury", "lifesteal", "thorns"]:
 		_fail("five keyword full-column order changed: %s" % str(five_names))
+		return
+	# 2026-12-29：新关键词「闪避」dodge 插在嘲讽之后（第 3 项），单字「闪」、无数值上标。
+	if StampsScript.ORDER.size() != 9:
+		_fail("keyword ORDER should list nine keywords, got %d" % StampsScript.ORDER.size())
+		return
+	if StampsScript.ORDER.find("dodge") != StampsScript.ORDER.find("taunt") + 1:
+		_fail("dodge should sit right after taunt: %s" % str(StampsScript.ORDER))
+		return
+	if str(StampsScript.GLYPHS.get("dodge", "")) != "闪":
+		_fail("dodge glyph must be 闪, got '%s'" % str(StampsScript.GLYPHS.get("dodge", "")))
+		return
+	if StampsScript.VALUE_KEYWORDS.has("dodge") or StampsScript.shows_value("dodge", 30):
+		_fail("dodge must never draw a numeric superscript")
+		return
+	var dodge_names: Array = StampsScript.visible_keywords({"dodge": 30, "taunt": 1})
+	if dodge_names != ["taunt", "dodge"]:
+		_fail("dodge should follow taunt in the fixed order: %s" % str(dodge_names))
 		return
 	var side := StampsScript.STAMP_SIZE * token_size
 	if StampsScript.value_anchor(side).x <= 0.0 or StampsScript.value_anchor(side).y >= 0.0:

@@ -10,6 +10,7 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const ShenwaiRulesDataScript := preload("res://core/rules/shenwai_rules_data.gd")
 const CoinFlipRulesDataScript := preload("res://core/rules/coin_flip_rules_data.gd")
+const XiaoxueValidationScript := preload("res://core/validation/xiaoxue_validation.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -219,6 +220,8 @@ func _validate() -> void:
 		_validate_fatian_effects(abilities[id], "ability '%s'" % id)
 		_validate_shenwai_clone_effects(abilities[id], "ability '%s'" % id)
 		_validate_wall_placement_effects(abilities[id], "ability '%s'" % id)
+		_validate_attack_misdirect_effects(abilities[id], "ability '%s'" % id)
+		_validate_target_confusion_effects(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -256,6 +259,7 @@ func _validate_piece(id: String, data: Dictionary) -> void:
 		if not abilities.has(str(ability_id)):
 			_error("%s: unknown ability '%s'" % [label, str(ability_id)])
 	_validate_ability_unlocks(data, label)
+	_validate_keyword_unlocks(data, label)
 
 	# 词条（traits）是可复用的规则关键词；每个 id 必须在 data/keywords/ 有定义。
 	var trait_list = data.get("traits", [])
@@ -951,30 +955,25 @@ func _validate_stats(data: Dictionary, label: String) -> void:
 	_validate_stats_by_star(data, label)
 
 
-## 可选字段：按星级覆盖默认 hp/atk（键 "1"/"2"/"3"）。
+## 可选字段：按星级覆盖默认 hp/atk（缺省）与 mov/rng（可选）；实现见 XiaoxueValidation。
 func _validate_stats_by_star(data: Dictionary, label: String) -> void:
-	if not data.has("stats_by_star"):
-		return
-	var raw_table = data.get("stats_by_star")
-	if typeof(raw_table) != TYPE_DICTIONARY:
-		_error("%s: stats_by_star must be an object" % label)
-		return
-	var table: Dictionary = raw_table
-	for key in table:
-		var star_text := str(key)
-		if star_text != "1" and star_text != "2" and star_text != "3":
-			_error("%s: stats_by_star key '%s' must be 1/2/3" % [label, star_text])
-			continue
-		var entry = table[key]
-		if typeof(entry) != TYPE_DICTIONARY:
-			_error("%s: stats_by_star.%s must be an object" % [label, star_text])
-			continue
-		for stat_key in ["hp", "atk"]:
-			if not entry.has(stat_key):
-				_error(
-					"%s: missing stats_by_star.%s.%s"
-					% [label, star_text, stat_key]
-				)
+	for message in XiaoxueValidationScript.validate_stats_by_star(data, label):
+		_error(message)
+
+
+func _validate_keyword_unlocks(data: Dictionary, label: String) -> void:
+	for message in XiaoxueValidationScript.validate_keyword_unlocks(data, label, keywords):
+		_error(message)
+
+
+func _validate_attack_misdirect_effects(data: Dictionary, label: String) -> void:
+	for message in XiaoxueValidationScript.validate_attack_misdirect_effects(data, label):
+		_error(message)
+
+
+func _validate_target_confusion_effects(data: Dictionary, label: String) -> void:
+	for message in XiaoxueValidationScript.validate_target_confusion_effects(data, label):
+		_error(message)
 
 
 func _validate_shop_pool(id: String, data: Dictionary) -> void:

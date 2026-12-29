@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 客机「反击」（通用关键词 counterattack）公开事件消费链路（format 30 字段；当前快照 format 31）：
+## 客机「反击」（通用关键词 counterattack）公开事件消费链路（format 30 字段；当前快照 format 32）：
 ## - 回放不经过 OnlineTurnFlow 信号，而是 main_state_sync.sync_all()
 ##   → main_combat_visuals.check_counterattack() → counterattack_presentation.check(state)；
 ##   本文件验证 net 层 apply() 写入的公开 counterattack_seq/events 能驱动这条路径。
@@ -159,8 +159,8 @@ func test_missing_seq_defaults_to_zero() -> void:
 func test_snapshot_format_is_31() -> void:
 	var state = _state()
 	var snapshot := _seed_host(state, [_event()])
-	assert_eq(int(snapshot.get("format", 0)), 31, "format 31 snapshot")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 31 valid")
+	assert_eq(int(snapshot.get("format", 0)), 32, "format 32 snapshot")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 32 valid")
 	assert_eq(int(snapshot.get("counterattack_seq", 0)), 1, "capture seq == events size")
 
 
@@ -179,7 +179,7 @@ func test_roundtrip_keeps_twelve_public_fields() -> void:
 	for raw in snapshot.get("counterattack_events", []):
 		assert_eq((raw as Dictionary).size(), PUBLIC_FIELD_COUNT, "exactly 12 public fields")
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 32 snapshot")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 2, "seq mirrored")
 	var mirrored: Array = FormatScript.counterattack_events_of(mirror)
 	assert_eq(mirrored.size(), 2, "events mirrored")
@@ -212,7 +212,7 @@ func test_apply_public_fields_drive_check_path_new_slice() -> void:
 	var host: FakeHost = parts[0]
 	var presentation = parts[1]
 
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 31 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 32 snapshot")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 1, "public seq mirrored")
 	assert_eq(FormatScript.counterattack_events_of(mirror).size(), 1, "public events mirrored")
 	presentation.check(mirror)
@@ -254,15 +254,15 @@ func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 	presentation.check(mirror)
 	assert_eq(host.enqueued.size(), 2, "seeded events enqueued")
 
-	# 旧快照（format 30）无 counterattack 字段 → 回落 0 / 空事件、清残留、不回放。
+	# 旧快照（format 31）无 counterattack 字段 → 回落 0 / 空事件、清残留、不回放。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 30
+	legacy["format"] = 31
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
-	assert_true(SnapshotScript.apply(legacy, mirror), "format 30 snapshot applies")
+	assert_true(SnapshotScript.apply(legacy, mirror), "format 31 snapshot applies")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 0, "stale seq cleared")
 	assert_eq(FormatScript.counterattack_events_of(mirror).size(), 0, "stale events cleared")
 	presentation.check(mirror)

@@ -291,6 +291,64 @@ func _run() -> void:
 	main._bench._hits[5].mouse_exited.emit()
 	await create_timer(0.2).timeout
 
+	# --- 小雪：1★ 无闪避/只显示被动；2★ 闪避 30%；3★ 追加「雪中迷途」 ---
+	player.shop_slots = [{"piece_id": "xiaoxue", "star": 1}]
+	player.set_bench_piece(4, "xiaoxue", 2)
+	player.set_bench_piece(5, "xiaoxue", 3)
+	main._sync_all()
+	await process_frame
+	main._shop._slots[0]._hit.mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering shop xiaoxue should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	if str(info.get("name", "")) != "小雪":
+		_fail("xiaoxue name should be localized, got: " + str(info.get("name", "")))
+		return
+	if int(info.get("rarity", 0)) != 4:
+		_fail("xiaoxue rarity should be 4")
+		return
+	if not (info.get("trait_rows", []) as Array).is_empty():
+		_fail("shop 1★ xiaoxue should not show a dodge row")
+		return
+	if str(info.get("skill_title", "")) != "误打误撞":
+		_fail("1★ xiaoxue skill title should be 误打误撞, got: " + str(info.get("skill_title", "")))
+		return
+	if not str(info.get("skill_desc", "")).contains("50%") \
+		or str(info.get("skill_desc", "")).contains("雪中迷途"):
+		_fail("1★ xiaoxue skill desc should only show the passive")
+		return
+	main._shop._slots[0]._hit.mouse_exited.emit()
+
+	main._bench._hits[4].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering bench 2★ xiaoxue should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	_assert_trait_name(info, "闪避 30%", "bench 2★ xiaoxue")
+	if str(info.get("skill_title", "")) != "误打误撞" \
+		or not str(info.get("skill_desc", "")).contains("50%") \
+		or str(info.get("skill_desc", "")).contains("雪中迷途"):
+		_fail("2★ xiaoxue skill desc should stay passive-only")
+		return
+	main._bench._hits[4].mouse_exited.emit()
+
+	main._bench._hits[5].mouse_entered.emit()
+	await process_frame
+	if not main._piece_info.is_showing():
+		_fail("hovering bench 3★ xiaoxue should show the piece info")
+		return
+	info = main._piece_info.current_info()
+	_assert_trait_name(info, "闪避 30%", "bench 3★ xiaoxue")
+	if not str(info.get("skill_desc", "")).contains("雪中迷途") \
+		or not str(info.get("skill_desc", "")).contains("4 金"):
+		_fail("3★ xiaoxue skill desc should include 雪中迷途 4 金")
+		return
+	main._bench._hits[5].mouse_exited.emit()
+	await create_timer(0.2).timeout
+
 	print("main piece info check: OK")
 	quit(0)
 

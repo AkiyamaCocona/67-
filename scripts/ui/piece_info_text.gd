@@ -64,14 +64,18 @@ static func skill_summary(config, piece: Dictionary, star := 1) -> Dictionary:
 		if active_name == "":
 			active_name = display
 		if desc.strip_edges() != "":
-			active_descs.append(desc)
+			active_descs.append({"name": display, "desc": desc})
 
 	if active_name != "":
+		# 单个技能沿用原描述；多个技能（如小雪被动 + 3★ 主动）逐条「名称：描述」，
+		# 保证被动与 3★ 解锁技能同时可辨；1★/2★ 只含已解锁能力（AbilityUnlockRules）。
+		var multi := active_descs.size() > 1
 		var joined := ""
-		for desc in active_descs:
+		for item in active_descs:
 			if joined != "":
 				joined += "\n"
-			joined += str(desc)
+			var part := str(item["desc"])
+			joined += ("%s：%s" % [str(item["name"]), part]) if multi else part
 		return {
 			"title": active_name,
 			"desc": joined if joined != "" else "暂无",
@@ -129,6 +133,9 @@ static func trait_rows(config, piece: Dictionary, opts: Dictionary) -> Array:
 					if typeof(raw_values) == TYPE_DICTIONARY else 1
 		if id == KeywordRulesScript.THORNS or id == KeywordRulesScript.DAMAGE_CUT:
 			name = "%s %d" % [name, maxi(1, value)]
+		elif id == KeywordRulesScript.DODGE:
+			# 闪避 = 概率百分数（默认 30）：词条行显示「闪避 30%」。
+			name = "%s %d%%" % [name, clampi(value, 1, 100)]
 		rows.append({"name": name, "desc": desc})
 	return rows
 

@@ -23,6 +23,8 @@ const DurationRulesScript := preload("res://core/rules/duration_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
+const TargetConfusionRulesDataScript := preload("res://core/rules/target_confusion_rules_data.gd")
 
 const EFFECT_TRANSFORM := "transform"
 const DEFAULT_TURNS := 3
@@ -177,6 +179,16 @@ static func apply(
 	if code != "":
 		return fail(code)
 	var target = state.find_unit(target_id)
+	# 3★ 雪中迷途：目标重定向（check_target 通过之后；绕过原目标侧限制，仅要求存活 + 在棋盘）。
+	var redirect := TargetConfusionRulesScript.maybe_redirect(
+		state, caster, TargetConfusionRulesDataScript.ACTION_ENHANCEMENT,
+		str(ability.get("id", "")), target_id, Vector2i(target.pos)
+	)
+	if bool(redirect.get("redirected", false)):
+		target = redirect.get("actual_target", null)
+		if target == null or not target.is_alive():
+			return fail(ERR_INVALID_TARGET)
+		target_id = str(target.battle_unit_id)
 	var player = state.get_player(caster.side)
 	var gold_cost := maxi(0, int(ability.get("gold_cost", 0)))
 	var turns := turns_for(ability)

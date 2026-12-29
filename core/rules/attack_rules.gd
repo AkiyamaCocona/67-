@@ -23,6 +23,11 @@ const HuoyanRulesScript := preload("res://core/rules/huoyan_rules.gd")
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const AttackTargetingRulesScript := preload("res://core/rules/attack_targeting_rules.gd")
+const MisTargetRulesScript := preload("res://core/rules/mis_target_rules.gd")
+const MisTargetRulesDataScript := preload("res://core/rules/mis_target_rules_data.gd")
+const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
+const TargetConfusionRulesDataScript := preload("res://core/rules/target_confusion_rules_data.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -51,88 +56,25 @@ static func can_start_attack(state, unit_id: String) -> bool:
 	return _can_act_now(state, unit)
 
 
-## 当前可攻击目标：cell -> unit_id。
+## 当前可攻击目标：cell -> unit_id（实现见 AttackTargetingRules）。
 ## 英雄可打敌方英雄/普通棋子；普通棋子只能打敌方普通棋子。
 static func attack_targets(state, attacker, treasures := {}) -> Dictionary:
-	return _apply_taunt(
-		state, attacker, _legal_attack_targets(state, attacker, treasures), treasures
-	)
+	return AttackTargetingRulesScript.attack_targets(state, attacker, treasures)
 
 
 ## 攻击者射程覆盖的棋盘格（纯几何：不按目标、嘲讽、隐身过滤）。
-## 供瞄准时的范围底色显示；与合法目标校验共用 TargetingRules 的形状/射程。
 static func attack_range_cells(state, attacker, treasures := {}) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	if state == null or state.board == null or attacker == null:
-		return result
-	for cell in TargetingRulesScript.attack_cells(attacker, treasures):
-		if state.board.is_inside(cell):
-			result.append(cell)
-	return result
+	return AttackTargetingRulesScript.attack_range_cells(state, attacker, treasures)
 
 
-## 不考虑嘲讽时的合法攻击目标：cell -> unit_id。
-static func _legal_attack_targets(state, attacker, treasures := {}) -> Dictionary:
-	var result: Dictionary = {}
-	if state == null or state.board == null or attacker == null:
-		return result
-	if not _can_act_now(state, attacker):
-		return result
-
-	for cell in TargetingRulesScript.attack_cells(attacker, treasures):
-		if not state.board.is_inside(cell):
-			continue
-		var target_id: String = state.board.unit_at(cell)
-		if target_id == "":
-			continue
-		var target = state.find_unit(target_id)
-		if not _is_enemy_alive(attacker, target):
-			continue
-		# 画地为牢等保护罩：罩内单位不能被任何普攻/技能选中（真视/无视嘲讽不穿透）。
-		if ProtectionShieldRulesScript.blocks_targeting(target):
-			continue
-		# 隐身法：不能被敌方直接指向；火眼金睛 truesight 例外。
-		if StealthRulesScript.blocks_targeting(attacker.side, target, attacker):
-			continue
-		# 逐格判射程：多格法天象地目标的每个 footprint 格单独判定，1×1 单位 cell == target.pos。
-		if not TargetingRulesScript.can_attack_unit(attacker, target, treasures, cell):
-			continue
-		result[cell] = target_id
-	return result
-
-
-## 射程内生效中的嘲讽者：cell -> unit_id。
-## UI 在玩家试图绕过嘲讽时用它闪烁提示；taunt_immune 的攻击者不受限制。
+## 射程内生效中的嘲讽者：cell -> unit_id（不消耗行动，始终返回候选）。
 static func taunt_targets(state, attacker, treasures := {}) -> Dictionary:
-	if KeywordRulesScript.is_taunt_immune(attacker) \
-		or TreasureRulesScript.attack_ignores_taunt(attacker, treasures):
-		return {}
-	return _taunt_cells_of(state, _legal_attack_targets(state, attacker, treasures))
+	return AttackTargetingRulesScript.taunt_targets(state, attacker, treasures)
 
 
 ## 目标本来合法，只因射程内存在生效嘲讽而不可选（UI 提示用）。
 static func blocked_by_taunt(state, attacker, target, treasures := {}) -> bool:
-	if state == null or attacker == null or target == null:
-		return false
-	if KeywordRulesScript.is_taunt_immune(attacker) \
-		or TreasureRulesScript.attack_ignores_taunt(attacker, treasures):
-		return false
-	if KeywordRulesScript.taunt_active(target):
-		return false
-	var legal := _legal_attack_targets(state, attacker, treasures)
-	if not legal.values().has(str(target.battle_unit_id)):
-		return false
-	return not _taunt_cells_of(state, legal).is_empty()
-
-
-## 从合法目标里筛出生效中的嘲讽者。
-static func _taunt_cells_of(state, targets: Dictionary) -> Dictionary:
-	var taunt_cells: Dictionary = {}
-	for cell in targets:
-		var target = state.find_unit(str(targets[cell]))
-		if KeywordRulesScript.taunt_active(target):
-			taunt_cells[cell] = targets[cell]
-	return taunt_cells
+	return AttackTargetingRulesScript.blocked_by_taunt(state, attacker, target, treasures)
 
 
 ## 攻击是否合法。UI 的准星和房主的命令校验共用这一套。
@@ -141,28 +83,7 @@ static func _taunt_cells_of(state, targets: Dictionary) -> Dictionary:
 static func can_attack(
 	state, attacker, target, treasures := {}, target_cell := Vector2i(-1, -1)
 ) -> bool:
-	if target == null:
-		return false
-	var allowed := attack_targets(state, attacker, treasures)
-	if target_cell != Vector2i(-1, -1):
-		return str(allowed.get(target_cell, "")) == str(target.battle_unit_id)
-	return allowed.values().has(str(target.battle_unit_id))
-
-
-## 嘲讽：射程内存在可攻击的嘲讽者时，普攻只能选嘲讽者。
-## taunt_immune 或宝器 ignore_taunt 的攻击者不受限制；隐身中的嘲讽者不算生效。
-static func _apply_taunt(state, attacker, targets: Dictionary, treasures := {}) -> Dictionary:
-	if targets.is_empty() or KeywordRulesScript.is_taunt_immune(attacker) \
-		or TreasureRulesScript.attack_ignores_taunt(attacker, treasures):
-		return targets
-	var taunt_cells := _taunt_cells_of(state, targets)
-	if taunt_cells.is_empty():
-		return targets
-	var filtered: Dictionary = {}
-	for cell in targets:
-		if taunt_cells.has(cell):
-			filtered[cell] = targets[cell]
-	return filtered
+	return AttackTargetingRulesScript.can_attack(state, attacker, target, treasures, target_cell)
 
 
 ## 本次攻击造成的伤害（不含死亡结算）。
@@ -178,7 +99,9 @@ static func hero_damage_for(state, attacker) -> int:
 	return AttackDamageRulesScript.hero_damage_for(state, attacker)
 
 
-## 执行一次攻击。返回 ok / error_code / damage / target_hp / ranged / winner / events。
+## 执行一次攻击。返回 ok / error_code / damage / target_hp / ranged / winner / events，
+## 以及 misdirect 相关（misdirected / chosen_target_id / chosen_target_cell / misdirect_event）
+## 与 dodged。原目标校验通过后先 3★ 迷途重定向、再被动误打误撞；之后按实际目标走完整普攻管线。
 static func apply_attack(
 	state,
 	attacker_id: String,
@@ -231,13 +154,37 @@ static func apply_attack(
 	# 本次事件所记的格：指定格保真；未指定时取目标中心格（1×1 即自身所在格）。
 	var event_cell: Vector2i = target_cell if has_cell else Vector2i(target.pos)
 
+	# 3★ 雪中迷途：指定棋子目标重定向（正常校验通过之后、被动误打之前；绕过原目标限制）。
+	var redirect := TargetConfusionRulesScript.maybe_redirect(
+		state, attacker, TargetConfusionRulesDataScript.ACTION_ATTACK, "", target_id, event_cell
+	)
+	if bool(redirect.get("redirected", false)):
+		var redirected = redirect.get("actual_target", null)
+		if redirected == null or not redirected.is_alive():
+			return _fail(ERR_INVALID_TARGET)
+		target = redirected
+		target_id = str(target.battle_unit_id)
+		event_cell = Vector2i(target.pos)
+
+	# 被迷途/误打替换前的「当前选定目标」（misdirect 事件的 chosen_*）。
+	var chosen_target_id := target_id
+	var chosen_target_cell := event_cell
+	# 被动「误打误撞」：候选=除当前目标外全部敌方存活单位；空候选不掷骰不产事件。
+	var misdirected := false
+	var misdirect_found: Dictionary = MisTargetRulesScript.resolve(state, attacker, target, abilities)
+	if bool(misdirect_found.get("triggered", false)) and misdirect_found.get("target", null) != null:
+		misdirected = true
+		target = misdirect_found.get("target")
+		target_id = str(target.battle_unit_id)
+		event_cell = Vector2i(target.pos)
+
 	var profile: Dictionary = TreasureRulesScript.effective_attack(attacker, treasures)
 	# 真伤：持有定海神针的普通棋子普通攻击（七十二变挂起时为 false）；
 	# 只影响普通攻击数值管线与伤害数字高亮，不绕圣盾，打英雄仍按 rarity。
 	var true_damage: bool = str(profile.get("damage_type", "physical")) == "true"
 	var huoyan_bonus := HuoyanRulesScript.bonus_for(attacker, target)
 	var damage := damage_for(state, attacker, target, treasures)
-	# 战斗批次：伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 荆棘 → 吸血 → 受击者反击；
+	# 战斗批次：闪避（护罩/圣盾优先）→ 伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 荆棘 → 吸血 → 反击；
 	# 死亡检查在批次末尾统一做。
 	var resolution: Dictionary = CombatResolutionScript.resolve_basic_attack(
 		state, attacker, target, damage, true_damage, abilities, coin_flip_rng,
@@ -246,6 +193,7 @@ static func apply_attack(
 	var hp_lost := int(resolution.get("damage", 0))
 	var blocked := bool(resolution.get("blocked", false))
 	var immune := bool(resolution.get("immune", false))
+	var dodged := bool(resolution.get("dodged", false))
 	var reported := int(resolution.get("reported_damage", 0))
 	var damage_cut := int(resolution.get("damage_cut", 0))
 	var ranged: bool = int(profile.get("rng", attacker.rng)) > 1
@@ -258,6 +206,7 @@ static func apply_attack(
 		"hp_lost": hp_lost,
 		"blocked": blocked,
 		"immune": immune,
+		"dodged": dodged,
 		"damage_cut": damage_cut,
 		"reflected": int(resolution.get("reflected", 0)),
 		"healed": int(resolution.get("healed", 0)),
@@ -268,27 +217,35 @@ static func apply_attack(
 	}]
 	for effect_event in resolution.get("events", []):
 		events.append(effect_event)
+	# 误打误撞公开事件（15 字段）：在伤害结算后补全；全量累积到 state.misdirect_events。
+	var misdirect_event: Dictionary = {}
+	if misdirected:
+		misdirect_event = MisTargetRulesDataScript.build_event(
+			attacker_id, chosen_target_id, chosen_target_cell,
+			target_id, Vector2i(target.pos), reported, hp_lost,
+			maxi(0, int(target.hp)), ranged, true_damage, huoyan_bonus,
+			TreasureRulesScript.attack_fx_id(attacker, treasures), dodged, immune
+		)
+		MisTargetRulesScript.record_event(state, misdirect_event)
 	# 荆棘公开事件：房主唯一权威，每次攻击产出一个 thorns_batch，
 	# 以 state.thorns_events 覆盖 + thorns_seq 递增的方式供快照 / 表现层消费。
-	# 风怒两击是两次攻击命令 / 两次广播，客机按 seq 逐条到达各播一次，并非同批两条。
-	# 一批最多两条：外层荆棘 + 嵌套反击内荆棘，各自自带正确 cell（外层=荆棘承受者/攻击者，
-	# 嵌套=反击者格），缺省回落外层攻击者所在格；每条字段形状不变（8 字段）。
+	# 一批最多两条：外层荆棘 + 嵌套反击内荆棘，各自自带正确 cell，字段形状不变（8 字段）。
 	_record_thorns_batch(state, resolution, attacker)
 	var counterattack_events: Array = resolution.get("counterattack_events", [])
 	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})
 
-	# 火眼金睛：普攻命中标记目标后消耗标记（英雄目标也消耗，但不加伤害）。
+	# 火眼金睛：普攻命中实际目标后消耗标记（英雄目标也消耗，但不加伤害）。
 	HuoyanRulesScript.consume_mark(attacker, target)
-	# 隐身法：攻击后立即破隐（攻击本体照常结算）。
+	# 隐身法：攻击后立即破隐（攻击本体照常结算；被闪避也算攻击）。
 	attacker.break_stealth()
-	# 记录本次普攻；风怒的第二次攻击靠 attacks_made 判定。
+	# 记录本次普攻；风怒的第二次攻击靠 attacks_made 判定（被闪避也算一次攻击）。
 	attacker.mark_attack()
 
 	# 攻击公开事件（format 27）：房主唯一权威，每次攻击命令记一条（风怒两击 = 两次命令 / 两条事件），
 	# 沿用 thorns 的「覆盖 + seq 递增」纪律供快照 / 客机逐条回放。
-	# target_cell 全程保真：逻辑层 Vector2i → capture 时转公开 {col,row}，不抹中心、不吸附最近格。
+	# target_cell 全程保真（误打/迷途时写实际目标格）：逻辑层 Vector2i → capture 时转公开 {col,row}。
 	state.set_meta(ATTACK_EVENTS_META, [{
 		"attacker_id": attacker_id,
 		"target_id": target_id,
@@ -302,10 +259,15 @@ static func apply_attack(
 		"attacker_id": attacker_id,
 		"target_id": target_id,
 		"target_cell": Vector2i(event_cell),
+		"chosen_target_id": chosen_target_id,
+		"chosen_target_cell": Vector2i(chosen_target_cell),
+		"misdirected": misdirected,
+		"misdirect_event": misdirect_event,
 		"damage": reported,
 		"hp_lost": hp_lost,
 		"blocked": blocked,
 		"immune": immune,
+		"dodged": dodged,
 		"damage_cut": damage_cut,
 		"reflected": int(resolution.get("reflected", 0)),
 		"healed": int(resolution.get("healed", 0)),

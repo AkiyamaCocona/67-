@@ -456,6 +456,98 @@ func test_unit_piece_info_skill_follows_unit_star() -> void:
 	TranslationServer.set_locale(previous_locale)
 
 
+func test_xiaoxue_dodge_row_and_skills_follow_star() -> void:
+	# 小雪：1★ 无闪避/只显示被动「误打误撞」；2★ 解锁闪避 30%；3★ 追加「雪中迷途」。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for xiaoxue info")
+	var one: Dictionary = BUILDER.for_shop(config, "xiaoxue", 1, {})
+	assert_true((one.get("trait_rows", []) as Array).is_empty(), "1★ xiaoxue has no dodge row")
+	assert_false((one.get("keyword_stacks", {}) as Dictionary).has("dodge"),
+		"1★ xiaoxue has no dodge stamp data")
+	assert_eq(str(one.get("skill_title", "")), "误打误撞", "1★ skill title is the passive")
+	var one_desc := str(one.get("skill_desc", ""))
+	assert_true(one_desc.contains("50%"), "1★ skill desc carries the passive 50% text")
+	assert_false(one_desc.contains("雪中迷途"), "1★ must not show the 3★ skill")
+	assert_false(one_desc.contains("限定技"), "1★ must not mention the limited skill")
+	for star in [2, 3]:
+		var info: Dictionary = BUILDER.for_bench(config, "xiaoxue", star, {}, {})
+		var rows: Array = info.get("trait_rows", [])
+		assert_eq(rows.size(), 1, "%d★ xiaoxue has one keyword row" % star)
+		assert_eq(str(rows[0].get("name", "")), "闪避 30%", "%d★ dodge row shows 闪避 30%%" % star)
+		assert_true(str(rows[0].get("desc", "")).contains("30%"),
+			"%d★ dodge description comes from keyword data" % star)
+		assert_eq(int((info.get("keyword_stacks", {}) as Dictionary).get("dodge", 0)), 30,
+			"%d★ stamp data carries dodge 30" % star)
+		var desc := str(info.get("skill_desc", ""))
+		if star == 2:
+			assert_eq(str(info.get("skill_title", "")), "误打误撞", "2★ title stays passive")
+			assert_false(desc.contains("雪中迷途"), "2★ must not show the 3★ skill")
+			assert_false(desc.contains("限定技"), "2★ must not mention the limited skill")
+		else:
+			assert_true(desc.contains("误打误撞："), "3★ lists the passive with its name")
+			assert_true(desc.contains("雪中迷途："), "3★ lists the limited active with its name")
+			assert_true(desc.contains("4 金"), "3★ active desc carries 4 gold cost")
+	# 棋盘单位：2★ unit trait_rows / keyword_stacks 同步；1★ unit 无闪避。
+	var unit_script = load("res://core/model/battle_unit.gd")
+	var piece: Dictionary = config.get_piece("xiaoxue")
+	var u1 = unit_script.new()
+	u1.setup_from_data("u_x1", "xiaoxue", piece, "player", Vector2i(1, 5), 1)
+	var unit_one: Dictionary = BUILDER.for_unit(config, u1)
+	assert_true((unit_one.get("trait_rows", []) as Array).is_empty(), "1★ unit has no dodge row")
+	assert_false((unit_one.get("keyword_stacks", {}) as Dictionary).has("dodge"),
+		"1★ unit keyword stacks have no dodge")
+	var u2 = unit_script.new()
+	u2.setup_from_data("u_x2", "xiaoxue", piece, "player", Vector2i(1, 5), 2)
+	var unit_two: Dictionary = BUILDER.for_unit(config, u2)
+	var unit_rows: Array = unit_two.get("trait_rows", [])
+	assert_eq(unit_rows.size(), 1, "2★ unit shows the dodge row")
+	assert_eq(str(unit_rows[0].get("name", "")), "闪避 30%", "2★ unit row shows 闪避 30%")
+	assert_eq(int((unit_two.get("keyword_stacks", {}) as Dictionary).get("dodge", 0)), 30,
+		"2★ unit stacks carry dodge 30")
+	config.free()
+	TranslationServer.set_locale(previous_locale)
+
+
+func test_xiaoxue_bench_and_shop_mov_rng_follow_star() -> void:
+	# I3：备战席/多星商店的移动/射程按星级覆盖（stats_by_star 含 mov/rng）；旧棋子回落 stats 基值。
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for xiaoxue mov/rng")
+	var expected := {
+		1: {"hp": 16, "atk": 12, "mov": 2, "rng": 2},
+		2: {"hp": 32, "atk": 24, "mov": 3, "rng": 2},
+		3: {"hp": 64, "atk": 48, "mov": 3, "rng": 3},
+	}
+	for star in [1, 2, 3]:
+		var bench: Dictionary = BUILDER.for_bench(config, "xiaoxue", star, {}, {})
+		var rows: Array = bench.get("stat_rows", [])
+		assert_eq(str(rows[0]["value"]), str(int(expected[star]["hp"])),
+			"%d★ bench HP" % star)
+		assert_eq(str(rows[1]["value"]), str(int(expected[star]["atk"])),
+			"%d★ bench ATK" % star)
+		assert_eq(str(rows[2]["value"]), str(int(expected[star]["mov"])),
+			"%d★ bench mov follows stats_by_star" % star)
+		assert_eq(str(rows[3]["value"]), str(int(expected[star]["rng"])),
+			"%d★ bench rng follows stats_by_star" % star)
+		assert_eq(int(bench.get("mov", -1)), int(expected[star]["mov"]),
+			"%d★ bench info mov" % star)
+		assert_eq(int(bench.get("rng", -1)), int(expected[star]["rng"]),
+			"%d★ bench info rng" % star)
+		# for_shop 复用 for_bench 且带 star 参数：同样按星级覆盖 mov/rng。
+		var shop: Dictionary = BUILDER.for_shop(config, "xiaoxue", star, {})
+		assert_eq(str(shop["stat_rows"][2]["value"]), str(int(expected[star]["mov"])),
+			"%d★ shop mov follows stats_by_star" % star)
+		assert_eq(str(shop["stat_rows"][3]["value"]), str(int(expected[star]["rng"])),
+			"%d★ shop rng follows stats_by_star" % star)
+	# 旧棋子（mu_nie 的 stats_by_star 只有 hp/atk）mov/rng 仍回落 piece.stats 基值 3/1。
+	for star in [1, 2, 3]:
+		var mu_bench: Dictionary = BUILDER.for_bench(config, "mu_nie", star, {}, {})
+		assert_eq(str(mu_bench["stat_rows"][2]["value"]), "3", "mu_nie %d★ mov falls back to base" % star)
+		assert_eq(str(mu_bench["stat_rows"][3]["value"]), "1", "mu_nie %d★ rng falls back to base" % star)
+	config.free()
+
+
 func test_skill_unlock_is_data_driven_for_any_piece() -> void:
 	# 通用机制：任意棋子声明 ability_unlocks 即按星级显示；不需要硬编码棋子/技能 id。
 	var fake := FakeConfig.new()

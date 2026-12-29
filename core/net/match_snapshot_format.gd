@@ -3,14 +3,13 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 31
-## format 31 对 30 缺省兼容：旧快照（format 30）仍可通过校验并 apply。
-## 本版新增顶层公开 walls[] / wall_seq / wall_events[]（保安 2★/3★ 主动技能「安检」的
-## 安检墙状态与公开事件：walls 每条恰好 6 字段；wall_events 全量累积、seq=size、
-## spawn 7 字段 / damaged 11 字段 / destroyed 5 字段，客机按新切片回放），
-## 字段结构其余不变、无新隐藏信息 / 无随机；format 30 无这些字段时按 walls [] / seq 0 /
-## 空事件回落并清残留。
-const ACCEPTED_FORMATS := [30, 31]
+const FORMAT_VERSION := 32
+## format 32 对 31 缺省兼容：旧快照（format 31）仍可通过校验并 apply。
+## 本版新增顶层公开 misdirect_seq/misdirect_events、confusion_seq/confusion_events、
+## dodge_seq/dodge_events、players[].confusion_turns、units/bench/pending_merge 的 limited_used
+## （小雪：误打误撞 / 雪中迷途 / 闪避，全量累积、seq == events.size()，公开事件无隐藏信息）；
+## format 31 缺这些字段时按 0 / 空回落并清残留。
+const ACCEPTED_FORMATS := [31, 32]
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]
