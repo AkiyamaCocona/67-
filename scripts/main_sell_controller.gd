@@ -23,6 +23,7 @@ func on_drag_started() -> void:
 			_m._sell_shovel.cancel()
 		return
 	_m._hide_piece_info()
+	_m._hide_ground_treasure_info(true)
 	_m._cancel_attack_gesture()
 	_m._clear_board_selection()
 	if is_instance_valid(_m._sell_shovel):

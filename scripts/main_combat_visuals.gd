@@ -107,6 +107,8 @@ func reset() -> void:
 	if is_instance_valid(_m._board):
 		_m._board.clear_attack_fx()
 		_m._board.clear_unit_holds()
+	if _m.has_method("_hide_ground_treasure_info"):
+		_m._hide_ground_treasure_info(true)
 	_m._last_attack_duration = 0.0
 
 

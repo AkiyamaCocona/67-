@@ -9,6 +9,7 @@ extends SceneTree
 
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const MovementRulesScript = preload("res://core/rules/movement_rules.gd")
+const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 const TREASURE_ID := "dinghai_shenzhen"
 const KEPT_A := "monkey_enhance_yinshen"
 const KEPT_B := "monkey_enhance_huoyan"
@@ -51,6 +52,79 @@ func _run() -> void:
 	if board.ground_treasure_view(cell) == null:
 		_fail("ground treasure should have a board view")
 		return
+
+	# 1b) 地面宝器悬停介绍栏：悬停宝器格显示名称/类别/描述/保留强化/拾取说明，
+	#     纯被动层；180° 翻转按显示格位置贴合且不旋转；离开收起；reset 清场隐藏；
+	#     被拾取后随同步收起。
+	if not is_instance_valid(main._ground_treasure_info_tip):
+		_fail("main did not build ground treasure info tip")
+		return
+	var tip = main._ground_treasure_info_tip
+	var tile = board._tiles[cell.y * 8 + cell.x]
+	tile.mouse_entered.emit()
+	await process_frame
+	if not tip.is_showing():
+		_fail("hovering a ground treasure cell should show the info tip")
+		return
+	var tip_info: Dictionary = tip.current_info()
+	if str(tip_info.get("title", "")) != "定海神针":
+		_fail("ground treasure tip title should be 定海神针, got '%s'" % str(tip_info.get("title", "")))
+		return
+	if str(tip_info.get("kind", "")) != "中立地面宝器":
+		_fail("ground treasure tip kind should be 中立地面宝器, got '%s'" % str(tip_info.get("kind", "")))
+		return
+	if not str(tip_info.get("desc", "")).contains("攻击范围+1"):
+		_fail("ground treasure tip desc should carry treasure description")
+		return
+	var enh_text := str(tip_info.get("enhancements_text", ""))
+	if not enh_text.contains("隐身法") or not enh_text.contains("火眼金睛"):
+		_fail("ground treasure tip should list retained enhancements: '%s'" % enh_text)
+		return
+	if not str(tip_info.get("note", "")).contains("拾取"):
+		_fail("ground treasure tip should explain pickup")
+		return
+	if tip.z_index != UiLayers.HOVER_HINT or tip.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		_fail("ground treasure tip must be passive HOVER_HINT layer that never blocks input")
+		return
+	tile.mouse_exited.emit()
+	await create_timer(0.14).timeout
+	if tip.is_showing():
+		_fail("ground treasure tip should hide after leaving (~80ms delay)")
+		return
+	# 180° 视角翻转：按显示格矩形取锚点，文字不旋转。
+	board.set_board_flip(true)
+	await process_frame
+	tile.mouse_entered.emit()
+	await process_frame
+	if not tip.is_showing():
+		_fail("ground treasure tip should still show when board is flipped")
+		return
+	var flip_anchor: Rect2 = board.cell_global_rect(cell)
+	var flip_layout: Dictionary = tip.current_layout()
+	var flip_rect: Rect2 = flip_layout["rect"]
+	if flip_rect.intersects(flip_anchor) or flip_rect.position.x < 0.0 \
+		or flip_rect.position.y < 0.0 or flip_rect.end.x > main.size.x \
+		or flip_rect.end.y > main.size.y:
+		_fail("flipped ground treasure tip should sit beside the flipped cell inside screen: %s vs %s"
+			% [str(flip_rect), str(flip_anchor)])
+		return
+	if tip.rotation != 0.0 or tip.scale != Vector2.ONE:
+		_fail("ground treasure tip text must never rotate or flip")
+		return
+	# 重赛/返回/清场（combat_visuals.reset）立即收起。
+	main._combat_visuals.reset()
+	if tip.is_showing():
+		_fail("ground treasure tip should hide on combat reset")
+		return
+	board.set_board_flip(false)
+	tile.mouse_exited.emit()
+	await process_frame
+	# 悬停中宝器被拾取：同步时条目消失 → 自动收起。
+	tile.mouse_entered.emit()
+	await process_frame
+	if not tip.is_showing():
+		_fail("ground treasure tip should re-show before pickup")
+		return
 	var cloud_result: Dictionary = flow.use_cloud(monkey.battle_unit_id, cell)
 	if not bool(cloud_result.get("ok", false)):
 		_fail("cloud onto ground treasure failed: %s" % str(cloud_result.get("error_code", "")))
@@ -72,6 +146,11 @@ func _run() -> void:
 	if board.ground_treasure_view(cell) != null:
 		_fail("ground treasure view should disappear after cloud pickup")
 		return
+	if tip.is_showing():
+		_fail("ground treasure tip should hide once the treasure is picked up")
+		return
+	tile.mouse_exited.emit()
+	await process_frame
 
 	# 2) 持有者阵亡：在阵亡格留下地面宝器 + 最多 3 个保留强化 + 高耸立绘。
 	monkey.add_enhancement("monkey_enhance_qishier")
@@ -158,6 +237,36 @@ func _run() -> void:
 	await create_timer(0.9).timeout
 	if board.ground_treasure_view(cell) == null:
 		_fail("ground treasure view should persist after attack visual")
+		return
+	# 死亡表现结束后再次悬停：保留强化与本局实际保留列表一致（3 个）。
+	var wait_frames := 0
+	while board.is_locked() and wait_frames < 180:
+		await process_frame
+		wait_frames += 1
+	tile.mouse_entered.emit()
+	await process_frame
+	if not tip.is_showing():
+		_fail("ground treasure tip should show after deathrattle drop")
+		return
+	var dead_info: Dictionary = tip.current_info()
+	var dead_names: Array = dead_info.get("enhancements", [])
+	if dead_names.size() != 3:
+		_fail("dropped treasure tip should list 3 retained enhancements, got %d" % dead_names.size())
+		return
+	var dead_text := str(dead_info.get("enhancements_text", ""))
+	for value in kept:
+		var config_ability: Dictionary = config.get_ability(str(value))
+		var expected_name: String = str(config_ability.get("name_key", ""))
+		var localized_name := str(TranslationServer.translate(expected_name)) \
+			if expected_name != "" else str(value)
+		if not dead_text.contains(localized_name):
+			_fail("dropped treasure tip missing retained '%s' in '%s'"
+				% [localized_name, dead_text])
+			return
+	tile.mouse_exited.emit()
+	await create_timer(0.14).timeout
+	if tip.is_showing():
+		_fail("dropped treasure tip should hide after leaving")
 		return
 
 	# 3) 非猴哥不能进入宝器格。

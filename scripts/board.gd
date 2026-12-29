@@ -21,6 +21,9 @@ signal fatian_press_blocked(unit_id: String)
 ## 悬停棋盘安检墙格（墙格无单位）：只驱动墙介绍栏等被动提示层，不拦点击。
 signal wall_hovered(wall_id: String, cell: Vector2i)
 signal wall_hover_ended(wall_id: String, cell: Vector2i)
+## 悬停棋盘地面宝器格（非单位）：只驱动地面宝器介绍栏等被动提示层，不拦点击。
+signal ground_treasure_hovered(cell: Vector2i)
+signal ground_treasure_hover_ended(cell: Vector2i)
 
 const BoardStyle := preload("res://scripts/board/board_style.gd")
 const BoardCoordinates := preload("res://scripts/board/board_coordinates.gd")
@@ -153,6 +156,8 @@ var _board_layout = null
 var _interaction = null
 ## 地面宝器视图同步/布局。
 var _ground_treasures = null
+## 地面宝器格查询：由 main 注入 state.board.ground_treasure_at（公开状态）；未注入按立绘视图回退。
+var _ground_treasure_resolver: Callable = Callable()
 ## 阵亡动画期间保留视图：unit_id -> true，动画结束后才真正移除。
 var _dying_units: Dictionary = {}
 ## 七十二变到期动画期间保留变身视图：unit_id -> transform_ended 事件；
@@ -861,6 +866,25 @@ func ground_treasure_view(cell: Vector2i):
 	if _ground_treasures == null:
 		return null
 	return _ground_treasures.view_at(cell)
+
+
+## 地面宝器格查询：注入 state.board.ground_treasure_at（公开状态）；未注入时按已有立绘视图回退。
+func set_ground_treasure_resolver(resolver: Callable) -> void:
+	_ground_treasure_resolver = resolver
+
+
+func ground_treasure_at(cell: Vector2i) -> Dictionary:
+	if _ground_treasure_resolver.is_valid():
+		var raw = _ground_treasure_resolver.call(cell)
+		return raw if typeof(raw) == TYPE_DICTIONARY else {}
+	if _ground_treasures != null:
+		var view = _ground_treasures.view_at(cell)
+		if is_instance_valid(view) and str(view.treasure_id) != "":
+			return {
+				"treasure_id": str(view.treasure_id),
+				"enhancements": view.enhancements.duplicate(),
+			}
+	return {}
 
 
 # ---------------------------------------------------------------------------

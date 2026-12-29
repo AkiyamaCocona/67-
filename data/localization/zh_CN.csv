@@ -103,6 +103,10 @@ wall.anjian.desc,只能被敌方普通攻击伤害；技能不能选墙，己方
 wall.anjian.prompt,请选择一个空格,Choose an empty cell
 ability.bao_an_anjian.desc_star3,消耗 1 金与本回合行动：以自身格为中心 4C（切比雪夫）内选择一个完全空格，从该格向左右连续延伸生成一面安检墙（最多 1×5，每侧遇占用或出界即停）：每格 60 点生命，整面墙共用一个血池。阻挡对手移动；己方棋子可以穿过但不能停留。只能被敌方普通攻击伤害（技能不能选墙，己方无法攻击）；自己的墙未被摧毁前不能再放。,Spend 1 gold and your action: choose an empty cell within 4C (Chebyshev) of this piece; raise a security wall extending continuously left and right from that cell (up to 1x5, stopping on the first occupied or out-of-bounds cell on each side): 60 HP per cell, one shared HP pool per wall. Blocks enemy movement; allies may pass through but cannot stop on it. Only enemy basic attacks can damage it (skills cannot target it and allies cannot attack it). Cannot cast again while your own wall stands.
 wall.anjian.per_cell,每格 %d 点生命,HP per cell: %d
+ground_treasure.kind,中立地面宝器,Neutral Ground Treasure
+ground_treasure.enhancements_label,保留强化：%s,Retained enhancements: %s
+ground_treasure.enhancements_empty,无,None
+ground_treasure.note,猴哥走到该格即可拾取，并继承保留的强化。,Monkey King can pick it up by stepping onto this cell and inherits the retained enhancements.
 piece.xiaoxue.name,小雪,
 piece.xiaoxue.desc,动物园的小企鹅。2★ 解锁关键词「闪避」，3★ 解锁限定技「雪中迷途」。,A little penguin from the zoo. Unlocks Dodge at 2-star and the once-per-game skill Snowbound at 3-star.
 keyword.dodge.name,闪避,

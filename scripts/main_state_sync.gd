@@ -25,6 +25,9 @@ func sync_all() -> void:
 		# 墙解析器为新增可选注入；旧测试假棋盘未实现时安全跳过。
 		if _m._board.has_method("set_wall_resolver"):
 			_m._board.set_wall_resolver(Callable(self, "wall_at_cell"))
+		# 地面宝器解析器（公开状态，供棋盘悬停识别）；旧测试假棋盘安全跳过。
+		if _m._board.has_method("set_ground_treasure_resolver"):
+			_m._board.set_ground_treasure_resolver(Callable(self, "ground_treasure_at_cell"))
 	if is_instance_valid(_m._warehouse):
 		_m._warehouse.set_interactive(_m._can_place_now())
 	# 救命毫毛：公开 haomao_events 到达即入队回放救回动画（本地/房主/客机同一路径）。
@@ -68,6 +71,8 @@ func sync_all() -> void:
 	_m._refresh_piece_info()
 	if _m.has_method("_refresh_wall_info"):
 		_m._refresh_wall_info()
+	if _m.has_method("_refresh_ground_treasure_info"):
+		_m._refresh_ground_treasure_info()
 	if is_instance_valid(_m._local_turn_flow):
 		_m._local_turn_flow.refresh_action_state()
 	elif is_instance_valid(_m._online_turn_flow):
@@ -93,6 +98,14 @@ func wall_at_cell(cell: Vector2i) -> String:
 	if state == null or state.board == null:
 		return ""
 	return str(state.board.wall_at(cell))
+
+
+## 逻辑格上的公开地面宝器条目（供棋盘宝器格悬停识别；无宝器返回空字典；只读公开状态）。
+func ground_treasure_at_cell(cell: Vector2i) -> Dictionary:
+	var state = current_match_state()
+	if state == null or state.board == null:
+		return {}
+	return state.board.ground_treasure_at(cell)
 
 
 ## 单机/热座看当前行动方；联机始终看 local_side。

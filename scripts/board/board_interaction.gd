@@ -189,7 +189,8 @@ func on_unit_view_pressed(unit_id: String) -> void:
 
 
 ## 指针停在有棋子的格子上（棋子本体不接收事件时由瓷砖转发）；
-## 无单位的墙格转为墙悬停事件（驱动墙介绍栏；纯被动，不拦点击）。
+## 无单位的墙格转为墙悬停事件、无墙时地面宝器格转为宝器悬停事件
+## （驱动墙/地面宝器介绍栏；纯被动，不拦点击）。
 func on_tile_hovered(cell: Vector2i) -> void:
 	var unit_id := unit_id_at_cell(cell)
 	if unit_id != "":
@@ -198,6 +199,9 @@ func on_tile_hovered(cell: Vector2i) -> void:
 	var wall_id: String = _b.wall_id_for_cell(cell)
 	if wall_id != "":
 		_b.wall_hovered.emit(wall_id, cell)
+		return
+	if not _b.ground_treasure_at(cell).is_empty():
+		_b.ground_treasure_hovered.emit(cell)
 
 
 func on_tile_unhovered(cell: Vector2i) -> void:
@@ -208,6 +212,10 @@ func on_tile_unhovered(cell: Vector2i) -> void:
 	var wall_id: String = _b.wall_id_for_cell(cell)
 	if wall_id != "":
 		_b.wall_hover_ended.emit(wall_id, cell)
+		return
+	# 宝器可能已在悬停期间被拾取（条目已消失），仍转发结束事件；
+	# 接线按来源格校验，未悬停过该格时安全忽略。
+	_b.ground_treasure_hover_ended.emit(cell)
 
 
 ## 该格单位 id：优先 state.board.unit_at（footprint，0040），回退视图单格表。

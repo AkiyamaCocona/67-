@@ -50,6 +50,7 @@ func begin(caster_id: String, ability_id: String) -> bool:
 	_m._cancel_attack_gesture()
 	_m._hide_piece_info()
 	_m._hide_wall_info(true)
+	_m._hide_ground_treasure_info(true)
 	if is_instance_valid(_m._drag_layer) and _m._drag_layer.dragging:
 		_m._drag_layer.cancel()
 	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():

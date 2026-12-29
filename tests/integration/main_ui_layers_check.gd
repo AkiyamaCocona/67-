@@ -42,6 +42,7 @@ func _run() -> void:
 		["match result", main._result_view, UiLayers.MATCH_RESULT],
 		["sell shovel", main._sell_shovel, UiLayers.SELL_SHOVEL],
 		["hover hint", main._piece_info, UiLayers.HOVER_HINT],
+		["ground treasure info", main._ground_treasure_info_tip, UiLayers.HOVER_HINT],
 		["skill menu", main._skill_menu, UiLayers.SKILL_MENU],
 		["treasure menu", main._treasure_menu, UiLayers.SKILL_MENU],
 		["chest animation", main._chest_animation, UiLayers.CHEST_ANIMATION],

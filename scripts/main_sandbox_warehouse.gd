@@ -120,6 +120,7 @@ func on_drag_requested(piece_id: String, star: int) -> void:
 	if piece.is_empty():
 		return
 	_m._hide_piece_info()
+	_m._hide_ground_treasure_info(true)
 	_m._cancel_attack_gesture()
 	_m._clear_board_selection()
 	var stats := StarRulesScript.stats_for(piece, star, state.star_scaling)

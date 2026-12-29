@@ -155,6 +155,8 @@ func layout() -> void:
 		_m._piece_info_wiring.refresh()
 	if _m._wall_info_wiring != null:
 		_m._wall_info_wiring.refresh()
+	if _m._ground_treasure_info_wiring != null:
+		_m._ground_treasure_info_wiring.refresh()
 
 	_m._settings.layout_for(_m.size)
 

@@ -22,6 +22,7 @@ func open() -> void:
 	if _m._settings.is_open():
 		return
 	_m._hide_piece_info()
+	_m._hide_ground_treasure_info(true)
 	_m._cancel_skill_targeting()
 	_m._cancel_attack_gesture()
 	_m._close_skill_menu(false)

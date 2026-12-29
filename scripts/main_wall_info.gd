@@ -24,6 +24,8 @@ func on_wall_hovered(wall_id: String, cell: Vector2i) -> void:
 	var piece_info = _m.get("_piece_info_wiring")
 	if piece_info != null and piece_info.has_method("hide_info"):
 		piece_info.hide_info()
+	if _m.has_method("_hide_ground_treasure_info"):
+		_m._hide_ground_treasure_info(true)
 	_wall_id = wall_id
 	_cell = cell
 	if not allowed():

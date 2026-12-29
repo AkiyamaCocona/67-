@@ -87,6 +87,22 @@ func build_wall_info() -> void:
 		_m._board.wall_hover_ended.connect(_m._wall_info_wiring.on_wall_hover_ended)
 
 
+## 地面宝器悬停介绍栏：悬停棋盘地面宝器格时显示的被动提示层（不拦点击）。
+## 只读公开状态与本地化文本；联机不需要新命令或快照字段。
+func build_ground_treasure_info() -> void:
+	_m._ground_treasure_info_tip = _m.GROUND_TREASURE_INFO_TIP_SCRIPT.new()
+	_m._ground_treasure_info_tip.name = "GroundTreasureInfo"
+	_m.add_child(_m._ground_treasure_info_tip)
+	_m._ground_treasure_info_tip.setup(_m._kai_font)
+	if is_instance_valid(_m._board):
+		_m._board.ground_treasure_hovered.connect(
+			_m._ground_treasure_info_wiring.on_treasure_hovered
+		)
+		_m._board.ground_treasure_hover_ended.connect(
+			_m._ground_treasure_info_wiring.on_treasure_hover_ended
+		)
+
+
 ## 金币牌：商店右下 / 备战席右上，显示本地玩家的当前金币与本回合上限。
 func build_gold_purse() -> void:
 	_m._gold_purse = _m.GOLD_PURSE_SCRIPT.new()

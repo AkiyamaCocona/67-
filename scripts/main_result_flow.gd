@@ -74,6 +74,8 @@ func show_result_now(token: int) -> void:
 		return
 	if _m._result_view.is_showing():
 		return
+	if _m.has_method("_hide_ground_treasure_info"):
+		_m._hide_ground_treasure_info(true)
 	_m._result_view.show_result(result_data(state))
 
 

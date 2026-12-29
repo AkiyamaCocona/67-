@@ -54,6 +54,9 @@ const WALL_PRESENTATION_SCRIPT := preload("res://scripts/match/wall_presentation
 ## 安检墙悬停介绍栏（节点 + 悬停接线）。
 const WALL_INFO_TIP_SCRIPT := preload("res://scripts/ui/wall_info_tip.gd")
 const WALL_INFO_WIRING_SCRIPT := preload("res://scripts/main_wall_info.gd")
+## 地面宝器（定海神针亡语掉落）悬停介绍栏（节点 + 悬停接线）。
+const GROUND_TREASURE_INFO_TIP_SCRIPT := preload("res://scripts/ui/ground_treasure_info_tip.gd")
+const GROUND_TREASURE_INFO_WIRING_SCRIPT := preload("res://scripts/main_ground_treasure_info.gd")
 const STATE_SYNC_SCRIPT := preload("res://scripts/main_state_sync.gd")
 const GUARDS_SCRIPT := preload("res://scripts/main_guards.gd")
 const INPUT_ROUTER_SCRIPT := preload("res://scripts/main_input_router.gd")
@@ -180,6 +183,9 @@ var _wall_presentation = null
 ## 安检墙悬停介绍栏节点与悬停接线。
 var _wall_info_tip: Control
 var _wall_info_wiring = null
+## 地面宝器悬停介绍栏节点与悬停接线。
+var _ground_treasure_info_tip: Control
+var _ground_treasure_info_wiring = null
 ## 状态同步。
 var _state_sync = null
 ## 操作守卫与界面杂项。
@@ -461,6 +467,17 @@ func _hide_wall_info(immediate := false) -> void:
 func _refresh_wall_info() -> void:
 	if _wall_info_wiring != null:
 		_wall_info_wiring.refresh()
+
+
+## 地面宝器悬停介绍栏：收起（immediate=true 立即）/ 状态变化后刷新。
+func _hide_ground_treasure_info(immediate := false) -> void:
+	if _ground_treasure_info_wiring != null:
+		_ground_treasure_info_wiring.hide_info(immediate)
+
+
+func _refresh_ground_treasure_info() -> void:
+	if _ground_treasure_info_wiring != null:
+		_ground_treasure_info_wiring.refresh()
 
 
 func _sync_hero_stars() -> void:

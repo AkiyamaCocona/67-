@@ -19,6 +19,7 @@ func on_shop_drag_started(index: int) -> void:
 	if not _m._can_place_now():
 		return
 	_m._hide_piece_info()
+	_m._hide_ground_treasure_info(true)
 	_m._cancel_attack_gesture()
 	var state = _m._current_match_state()
 	var player = state.get_player(_m._display_side())
@@ -101,6 +102,7 @@ func on_bench_drag_started(index: int, piece_id: String) -> void:
 	if not _m._can_place_now():
 		return
 	_m._hide_piece_info()
+	_m._hide_ground_treasure_info(true)
 	_m._cancel_attack_gesture()
 	var state = _m._current_match_state()
 	var player = state.get_player(_m._display_side())
@@ -133,6 +135,7 @@ func on_bench_chest_drag_started(index: int) -> void:
 	if not _m._can_place_now():
 		return
 	_m._hide_piece_info()
+	_m._hide_ground_treasure_info(true)
 	_m._cancel_attack_gesture()
 	var state = _m._current_match_state()
 	var player = state.get_player(_m._display_side())
