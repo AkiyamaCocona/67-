@@ -1,11 +1,11 @@
 extends TestCase
 
-## 目涅（mu_nie）与保安（bao_an）、小雪（xiaoxue）的矢量徽记：数据用专属 motif
-## （`ink_eye` / `guard` / `penguin`），不与其他棋子撞图案。目涅仍无外部 PNG、全部回退矢量；
-## 保安与小雪 4 张外部插画已入库（head/token/full/shop_bg），矢量徽记保留作缺图回退
-## （缺 slot 时按 motif 回退绘制）。纯表现层检查。
-## guard / penguin 的真实画布绘制验证在 tests/integration/main_counterattack_check.gd /
-## main_xiaoxue_check.gd（真实 Control._draw 内直接调用 Emblems.draw）。
+## 目涅（mu_nie）、保安（bao_an）、小雪（xiaoxue）、肾王（shen_wang）的矢量徽记：数据用专属 motif
+## （`ink_eye` / `guard` / `penguin` / `kidney`），不与其他棋子撞图案。目涅仍无外部 PNG、全部回退矢量；
+## 保安与小雪 4 张外部插画已入库（head/token/full/shop_bg），矢量徽记保留作缺图回退；
+## 肾王无外部 4 图、走 kidney 矢量徽记（缺图回退路径照旧）。纯表现层检查。
+## guard / penguin / kidney 的真实画布绘制验证在 tests/integration/main_counterattack_check.gd /
+## main_xiaoxue_check.gd / main_shen_wang_check.gd（真实 Control._draw 内直接调用 Emblems.draw）。
 
 const Emblems := preload("res://scripts/art/piece_emblems.gd")
 const PieceArtAssets := preload("res://scripts/art/piece_art_assets.gd")
@@ -31,6 +31,10 @@ func _bao_an() -> Dictionary:
 
 func _xiaoxue() -> Dictionary:
 	return _piece_json("res://data/pieces/zoo/xiaoxue.json")
+
+
+func _shen_wang() -> Dictionary:
+	return _piece_json("res://data/pieces/juan_wang/shen_wang.json")
 
 
 func test_mu_nie_uses_its_own_ink_eye_motif() -> void:
@@ -140,3 +144,36 @@ func test_xiaoxue_uses_penguin_motif_and_keeps_vector_fallback() -> void:
 	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector penguin emblem")
 	assert_eq(PieceArtAssets.shop_head_texture(synthetic), null, "shop head falls back to vector penguin emblem")
 	assert_eq(Emblems.motif_for(synthetic), "penguin", "fallback still dispatches to penguin motif")
+
+
+## 肾王（shen_wang）：专属 motif `kidney`（豆形肾 + 金色方孔钱）；无外部 4 图、全部回退矢量徽记。
+func test_shen_wang_uses_kidney_motif_and_keeps_vector_fallback() -> void:
+	var piece := _shen_wang()
+	assert_false(piece.is_empty(), "shen_wang data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "kidney", "shen_wang motif is the dedicated kidney")
+	assert_false(EXISTING_MOTIFS.has(motif), "kidney does not reuse an existing emblem")
+	assert_eq(Emblems.motif_for(piece), "kidney", "dispatcher resolves the kidney motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "earth", "earth theme kept")
+	var kidney_script = load("res://scripts/art/piece_emblem_kidney.gd")
+	assert_true(kidney_script != null, "kidney emblem draw module loads")
+	assert_true((kidney_script as Script).can_instantiate(), "kidney emblem draw module instantiates")
+	var has_draw := false
+	for method in (kidney_script as Script).get_script_method_list():
+		if str(method.get("name", "")) == "draw":
+			has_draw = true
+	assert_true(has_draw, "kidney emblem exposes draw(canvas, center, r, pal)")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"no external PNG yet: every slot falls back to vector"
+	)
+	assert_eq(PieceArtAssets.token_texture(piece), null, "token falls back to vector kidney emblem")
+	assert_eq(PieceArtAssets.shop_head_texture(piece), null, "shop head falls back to vector kidney emblem")
+	assert_eq(PieceArtAssets.full_texture(piece), null, "full falls back to vector token")
+	assert_eq(
+		PieceArtAssets.missing_report({"shen_wang": piece})[0].get("id", ""),
+		"shen_wang",
+		"shen_wang is listed in the missing-art report"
+	)

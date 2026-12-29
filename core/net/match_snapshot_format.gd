@@ -3,13 +3,16 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 32
-## format 32 对 31 缺省兼容：旧快照（format 31）仍可通过校验并 apply。
-## 本版新增顶层公开 misdirect_seq/misdirect_events、confusion_seq/confusion_events、
+const FORMAT_VERSION := 33
+## format 33 对 32 缺省兼容：旧快照（format 32）仍可通过校验并 apply。
+## 本版新增 players[].gold_cap_bonus（0..GOLD_CAP_BONUS_MAX，公开信息；肾王被动永久金币上限加成，
+## 无新命令 / 无新 signal / 无新事件数组 / 无隐藏信息）；format 32 缺该字段时按 0 回落并清残留。
+## format 32（旧）：顶层公开 misdirect_seq/misdirect_events、confusion_seq/confusion_events、
 ## dodge_seq/dodge_events、players[].confusion_turns、units/bench/pending_merge 的 limited_used
-## （小雪：误打误撞 / 雪中迷途 / 闪避，全量累积、seq == events.size()，公开事件无隐藏信息）；
-## format 31 缺这些字段时按 0 / 空回落并清残留。
-const ACCEPTED_FORMATS := [31, 32]
+## （小雪：误打误撞 / 雪中迷途 / 闪避，全量累积、seq == events.size()，公开事件无隐藏信息）。
+const ACCEPTED_FORMATS := [32, 33]
+## players[].gold_cap_bonus 上限（防御性校验 / clamp；正常对局远低于此）。
+const GOLD_CAP_BONUS_MAX := 999
 const SIDES := ["player", "enemy"]
 const PHASES := ["TURN_START", "TURN_ACTIONS", "TURN_END", "ROUND_END", "MATCH_END"]
 const WINNERS := ["", "player", "enemy", "draw"]

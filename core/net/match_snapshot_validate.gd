@@ -58,6 +58,13 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			var unlocked = player_info.get("bench_unlocked")
 			if not _is_number(unlocked) or int(unlocked) < 0 or int(unlocked) > 8:
 				return false
+		# 金币上限被动加成（format 33）：可选、整数 0..999；旧 format 32 缺失通过。
+		if player_info.has("gold_cap_bonus"):
+			var cap_bonus = player_info.get("gold_cap_bonus")
+			if not _is_number(cap_bonus) \
+				or float(cap_bonus) != floor(float(cap_bonus)) \
+				or int(cap_bonus) < 0 or int(cap_bonus) > FORMAT.GOLD_CAP_BONUS_MAX:
+				return false
 		if player_info.has("shop_locked") and typeof(player_info.get("shop_locked")) != TYPE_BOOL:
 			return false
 		if player_info.has("shop_slots") and not _is_valid_shop_slots(player_info.get("shop_slots")):

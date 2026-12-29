@@ -1,6 +1,6 @@
 extends Node
 
-## 局域网小雪（format 32：误打误撞 / 闪避 / 雪中迷途）双进程协议验收（真实命令链路）：
+## 局域网小雪（format 32 引入，当前快照 format 33：误打误撞 / 闪避 / 雪中迷途）双进程协议验收（真实命令链路）：
 ##   godot --headless --path . res://tests/net/lan_xiaoxue_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_xiaoxue_pair.tscn -- --role=client --delay=0.8
 ## 期望（spec §5 / decisions/0047，无新命令 / 无新 signal / 无隐藏信息）：
@@ -100,7 +100,7 @@ var _host_finish_wait := 0.0
 
 # 客机阶段
 var _client_snapshot_count := 0
-var _client_saw_format32 := false
+var _client_saw_format33 := false
 var _client_saw_misdirect := false
 var _client_sent_dodge_attack := false
 var _client_saw_dodge := false
@@ -523,20 +523,20 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 	if problem != "":
 		_fail(problem)
 		return
-	_client_saw_format32 = true
+	_client_saw_format33 = true
 
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format != 32:
-		return "client expected format 32, got %d" % format
+	if format != 33:
+		return "client expected format 33, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	for prefix in ["misdirect", "confusion", "dodge"]:
 		var seq_key: String = str(prefix) + "_seq"
 		var events_key: String = str(prefix) + "_events"
 		if not snapshot.has(seq_key) or typeof(snapshot.get(events_key)) != TYPE_ARRAY:
-			return "format 32 snapshot missing %s / %s" % [seq_key, events_key]
+			return "format 33 snapshot missing %s / %s" % [seq_key, events_key]
 		var seq := int(snapshot.get(seq_key, -1))
 		var events: Array = snapshot.get(events_key, [])
 		if seq < 0 or seq != events.size():
@@ -607,7 +607,7 @@ func _validate_snapshot(snapshot: Dictionary) -> String:
 		if typeof(p_info) != TYPE_DICTIONARY:
 			return "snapshot missing players.%s" % side
 		if not (p_info as Dictionary).has("confusion_turns"):
-			return "format 32 snapshot missing players.%s.confusion_turns" % side
+			return "format 33 snapshot missing players.%s.confusion_turns" % side
 		var turns = (p_info as Dictionary).get("confusion_turns")
 		if typeof(turns) != TYPE_INT and typeof(turns) != TYPE_FLOAT:
 			return "players.%s.confusion_turns not number: %s" % [side, str(turns)]
@@ -649,7 +649,7 @@ func _validate_snapshot(snapshot: Dictionary) -> String:
 
 
 func _client_tick(state, delta: float) -> void:
-	if not _client_saw_format32:
+	if not _client_saw_format33:
 		return
 	if not _client_saw_misdirect and XFORMAT.misdirect_seq_of(state) >= 1:
 		if not _check_client_misdirect(state):

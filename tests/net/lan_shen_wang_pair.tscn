@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/net/lan_shen_wang_pair.gd" id="1_shen_wang"]
+
+[node name="LanShenWangPair" type="Node"]
+script = ExtResource("1_shen_wang")

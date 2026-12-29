@@ -226,15 +226,24 @@ func _run() -> void:
 		_fail("reopened choices should hide the blocker")
 		return
 
-	# 选 1 张 → 宝箱格变成 1★ 玉灵，状态解除。
-	# 稀有度 2 现有玉灵、目涅与保安三枚，候选应包含且仅包含这三枚（最多 3 张）。
+	# 选 1 张 → 宝箱格变成所选 1★ 奖励，状态解除。
+	# 稀有度 2 现有玉灵、目涅、保安与肾王四枚，候选为其中 3 枚不重复（最多 3 张，按份数加权随机）。
+	var rarity_two := ["jade_spirit", "mu_nie", "bao_an", "shen_wang"]
 	var choices: Array = player.bench_chest_choices(0)
-	if choices.size() != 3 or not choices.has("jade_spirit") or not choices.has("mu_nie") \
-			or not choices.has("bao_an"):
-		_fail("expected jade_spirit, mu_nie and bao_an candidates, got %s" % str(choices))
+	var distinct: Array = []
+	for raw_choice in choices:
+		var choice_id := str(raw_choice)
+		if not rarity_two.has(choice_id):
+			_fail("unexpected rarity-2 chest candidate: %s (all=%s)" % [choice_id, str(choices)])
+			return
+		if not distinct.has(choice_id):
+			distinct.append(choice_id)
+	if choices.size() != 3 or distinct.size() != 3:
+		_fail("expected three distinct rarity-2 candidates, got %s" % str(choices))
 		return
-	var jade_choice := choices.find("jade_spirit")
-	main._chest_wiring.on_choice_pressed(jade_choice)
+	var chosen_id := str(choices[0])
+	var chosen_index := choices.find(chosen_id)
+	main._chest_wiring.on_choice_pressed(chosen_index)
 	await process_frame
 	if state.is_pending_chest():
 		_fail("choosing should clear pending_chest")
@@ -242,11 +251,11 @@ func _run() -> void:
 	if player.bench_is_chest(0):
 		_fail("chest should be replaced by the reward")
 		return
-	if player.bench_piece(0) != "jade_spirit" or player.bench_star(0) != 1:
-		_fail("reward should be a 1-star jade_spirit")
+	if player.bench_piece(0) != chosen_id or player.bench_star(0) != 1:
+		_fail("reward should be a 1-star %s, got %s" % [chosen_id, player.bench_piece(0)])
 		return
-	if player.shop_owned.get("jade_spirit", 0) != 1:
-		_fail("chosen reward should count as owned")
+	if player.shop_owned.get(chosen_id, 0) != 1:
+		_fail("chosen reward %s should count as owned" % chosen_id)
 		return
 	if main._chest_reward.visible:
 		_fail("overlay should hide after choosing")
@@ -265,8 +274,8 @@ func _run() -> void:
 	if main._bench.bench_is_chest(0):
 		_fail("bench view should replace the chest after the flight")
 		return
-	if main._bench.bench_piece(0) != "jade_spirit":
-		_fail("bench view should show the reward after the flight")
+	if main._bench.bench_piece(0) != chosen_id:
+		_fail("bench view should show the reward %s after the flight" % chosen_id)
 		return
 	if not main._sell_shovel.visible:
 		_fail("sell shovel should return after the flight")

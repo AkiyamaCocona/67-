@@ -134,7 +134,8 @@ func sync_gold() -> void:
 	if player == null:
 		return
 
-	var cap = EconomyRulesScript.grant_for_turn(_m._economy, player.own_turn_index)
+	# 金币上限 = 基础上限 + 玩家永久上限加成（肾王被动 gold_cap_bonus；公开状态）。
+	var cap = EconomyRulesScript.gold_cap_for_player(_m._economy, player)
 	_m._gold_purse.set_gold(int(player.gold), cap)
 
 

@@ -45,6 +45,10 @@ static func capture(state, viewer_side := "") -> Dictionary:
 			"shop_upgrade_discount": player.shop_upgrade_discount,
 			# 备战席解锁进度与棋盘普通棋子上限是公开信息。
 			"bench_unlocked": player.bench_unlocked_count,
+			# 肾王被动永久金币上限加成（format 33）：公开数值，无隐藏信息。
+			"gold_cap_bonus": clampi(
+				int(player.gold_cap_bonus), 0, FORMAT.GOLD_CAP_BONUS_MAX
+			),
 			# 保护罩（画地为牢）本回合已施放次数：公开规则状态，便于客机校验/显示。
 			"protection_shield_casts_this_turn": int(player.protection_shield_casts_this_turn),
 			# 定身术连续限制记录：施法方上一己方回合定身的目标与回合序号（公开）。

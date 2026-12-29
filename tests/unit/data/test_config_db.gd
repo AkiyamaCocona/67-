@@ -233,7 +233,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 11, "eleven shop pieces after xiaoxue")
+	assert_eq(ids.size(), 12, "twelve shop pieces after shen_wang")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
@@ -762,6 +762,81 @@ func test_xiaoxue_data_and_validation() -> void:
 		bad4._validate_stats_by_star(case, "bad")
 		assert_gt(float(bad4.errors.size()), 0.0, "invalid stats_by_star rejected: %s" % str(case))
 		bad4.free()
+	db.free()
+
+
+func test_shen_wang_gold_cap_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads shen_wang data")
+	assert_true(db.pieces.has("shen_wang"), "shen_wang piece exists")
+	assert_true(db.abilities.has("shen_wang_gold_cap"), "shen_wang_gold_cap ability exists")
+	var ability: Dictionary = db.get_ability("shen_wang_gold_cap")
+	assert_eq(str(ability.get("type", "")), "passive", "gold_cap ability is passive")
+	assert_eq(str(ability.get("trigger", "")), "on_turn_end", "gold_cap trigger on_turn_end")
+	var effect: Dictionary = (ability.get("effects", []) as Array)[0]
+	assert_eq(str(effect.get("type", "")), "gold_cap_bonus", "gold_cap_bonus effect")
+	var min_atk_table: Dictionary = effect.get("min_atk_by_star", {})
+	var bonus_table: Dictionary = effect.get("bonus_by_star", {})
+	for star in [1, 2, 3]:
+		assert_eq(int(min_atk_table.get(str(star), 0)), 6 * star, "min_atk_by_star %d" % star)
+		assert_eq(int(bonus_table.get(str(star), 0)), star, "bonus_by_star %d" % star)
+	assert_true(_pool_has(db.shop_pools.get("standard_pool", {}), "shen_wang"), "in standard_pool")
+	assert_eq(db.errors.size(), 0, "no config errors")
+
+	# 合法数据（含 int 键）通过校验。
+	var good = _new_db()
+	good._validate_gold_cap_bonus_effects(ability, "good")
+	assert_eq(good.errors.size(), 0, "valid gold_cap_bonus passes")
+	good.free()
+	var int_keys = _new_db()
+	int_keys._validate_gold_cap_bonus_effects({
+		"type": "passive", "trigger": "on_turn_end",
+		"effects": [{
+			"type": "gold_cap_bonus",
+			"min_atk_by_star": {1: 6, 2: 12, 3: 18},
+			"bonus_by_star": {1: 1, 2: 2, 3: 3},
+		}],
+	}, "good_int_keys")
+	assert_eq(int_keys.errors.size(), 0, "int keys accepted")
+	int_keys.free()
+
+	# 只有含 gold_cap_bonus 效果的能力才触发本校验（其它 passive 不受影响）。
+	var unrelated = _new_db()
+	unrelated._validate_gold_cap_bonus_effects({
+		"type": "active", "effects": [{"type": "damage", "flat": 3}],
+	}, "unrelated")
+	assert_eq(unrelated.errors.size(), 0, "unrelated ability not checked")
+	unrelated.free()
+
+	# 负例：缺键 / 非对象 / 非法键 / 非整数 / 越界 / ability 非 passive / trigger 非法。
+	for case in [
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": "bad", "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12}, "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18}, "bonus_by_star": {"1": 0, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 0, "2": 12, "3": 18}, "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18}, "bonus_by_star": {"1": 1, "2": 100, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18.5}, "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18}, "bonus_by_star": {"1": 1, "2": 2, "4": 3}}]},
+		{"type": "active", "trigger": "on_turn_end",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18}, "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_basic_attack",
+			"effects": [{"type": "gold_cap_bonus", "min_atk_by_star": {"1": 6, "2": 12, "3": 18}, "bonus_by_star": {"1": 1, "2": 2, "3": 3}}]},
+	]:
+		var bad = _new_db()
+		bad._validate_gold_cap_bonus_effects(case, "bad_ability")
+		assert_gt(float(bad.errors.size()), 0.0, "invalid gold_cap_bonus rejected: %s" % str(case))
+		bad.free()
 	db.free()
 
 

@@ -1,0 +1,38 @@
+{
+  "id": "shen_wang",
+  "schema_version": 3,
+  "name_key": "piece.shen_wang.name",
+  "description_key": "piece.shen_wang.desc",
+  "faction": "juan_wang",
+  "class": "all-around",
+  "rarity": 2,
+  "cost": 3,
+  "stats": {
+    "hp": 6,
+    "atk": 1,
+    "mov": 3,
+    "rng": 2
+  },
+  "stats_by_star": {
+    "1": { "hp": 6, "atk": 1, "mov": 3, "rng": 2 },
+    "2": { "hp": 12, "atk": 2, "mov": 3, "rng": 2 },
+    "3": { "hp": 24, "atk": 4, "mov": 3, "rng": 2 }
+  },
+  "tags": ["melee", "kidney"],
+  "traits": [],
+  "abilities": ["basic_attack", "shen_wang_gold_cap"],
+  "attack_pattern": "any",
+  "move_pattern": "orthogonal",
+  "ai_role": "backline",
+  "visual": {
+    "motif": "kidney",
+    "theme": "earth"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": true,
+    "shop_eligible": true,
+    "sellable": true,
+    "benchable": true
+  }
+}

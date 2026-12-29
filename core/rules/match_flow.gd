@@ -26,6 +26,7 @@ const CombatResolutionScript := preload("res://core/rules/combat_resolution.gd")
 const MisTargetRulesScript := preload("res://core/rules/mis_target_rules.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
 const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
+const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -75,6 +76,7 @@ static func start_match(
 		var player = state.get_player(side)
 		if player != null:
 			player.own_turn_index = 0
+			player.gold_cap_bonus = 0
 			player.protection_shield_casts_this_turn = 0
 			player.last_immobilized_unit_id = ""
 			player.last_immobilized_turn_index = 0
@@ -144,6 +146,11 @@ static func end_turn(
 	var passive_events: Array = PassiveRulesScript.resolve_turn_end(
 		state, side, abilities, rng
 	)
+	# 肾王被动「补肾」：回合结束被动之后、身外化身与持续效果倒计之前，
+	# 对棋盘存活己方单位按当前星级判定并永久累加所属方金币上限（无随机）。
+	var gold_cap_events: Array = GoldCapBonusRulesScript.resolve_turn_end(
+		state, side, abilities
+	)
 	# 身外化身：回合结束被动之后、持续效果倒计之前，分身按 entry_seq 升序自动攻击。
 	# 房主 effect_rng 掷目标；不写 attack_events[]，只写顶层 shenwai_events[]。
 	ShenwaiRulesScript.record_events(
@@ -160,6 +167,8 @@ static func end_turn(
 	state.phase = PHASE_TURN_END
 	var events: Array[Dictionary] = [{"type": "turn_end", "side": side, "round": state.round}]
 	for event in passive_events:
+		events.append(event)
+	for event in gold_cap_events:
 		events.append(event)
 	for event in duration_events:
 		events.append(event)

@@ -774,7 +774,7 @@ func test_santou_suspended_and_restored_without_rollback_of_used_categories() ->
 
 
 # ---------------------------------------------------------------------------
-# 快照 format（当前 32；本组用例名保留历史 format26 命名）
+# 快照 format（当前 33，ACCEPTED [32,33]；本组用例名保留历史 format26 命名）
 # ---------------------------------------------------------------------------
 
 func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
@@ -782,7 +782,7 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	var monkey = _monkey(state, Vector2i(3, 4))
 	_cast(state, monkey)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 32, "format 32")
+	assert_eq(int(snap.get("format", 0)), 33, "format 33")
 	assert_true(SnapshotScript.is_valid(snap), "snapshot valid")
 	var fatian_info: Dictionary = {}
 	# units 顺序按 players 字典：英雄先，monkey 在后；用 id 精确查。
@@ -795,16 +795,16 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	assert_eq(int(snap.get("fatian_seq", 0)), 1, "cast event seq")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snap, mirror), "apply format 32")
+	assert_true(SnapshotScript.apply(snap, mirror), "apply format 33")
 	var copied = mirror.find_unit(monkey.battle_unit_id)
 	assert_true(copied.fatian_active, "mirror fatian active")
 	assert_eq(copied.atk, 60, "mirror amplified panel")
 	assert_eq(mirror.board.unit_at(Vector2i(3, 4)), monkey.battle_unit_id, "mirror center")
 	assert_eq(mirror.board.unit_at(Vector2i(2, 4)), monkey.battle_unit_id, "mirror ring")
 
-	# format 31→32 缺省兼容：旧快照缺新字段仍可通过校验并 apply（30 已被 [31,32] 拒收）。
+	# format 32→33 缺省兼容：旧快照缺新字段仍可通过校验并 apply（31 已被 [32,33] 拒收）。
 	var old := snap.duplicate(true)
-	old["format"] = 31
+	old["format"] = 32
 	old.erase("attack_seq")
 	old.erase("attack_events")
 	old.erase("counterattack_seq")
@@ -818,8 +818,8 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	old.erase("confusion_events")
 	old.erase("dodge_seq")
 	old.erase("dodge_events")
-	assert_true(SnapshotScript.is_valid(old), "format 31 snapshot still valid")
-	assert_true(SnapshotScript.apply(old, mirror), "format 31 snapshot still applies")
+	assert_true(SnapshotScript.is_valid(old), "format 32 snapshot still valid")
+	assert_true(SnapshotScript.apply(old, mirror), "format 32 snapshot still applies")
 
 
 func test_snapshot_format26_carries_effective_attack_radius_without_double_count() -> void:
@@ -829,17 +829,17 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 	monkey.equip_treasure("dinghai_shenzhen")
 	_cast(state, monkey, treasures)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 32, "format 32")
+	assert_eq(int(snap.get("format", 0)), 33, "format 33")
 	var info: Dictionary = {}
 	for entry in snap.get("units", []):
 		if str(entry.get("id", "")) == monkey.battle_unit_id:
 			info = entry.get("fatian", {})
 	assert_eq(int(info.get("attack_radius", 0)), 4, "snapshot carries effective radius 4")
 	assert_false(info.has("base_attack_radius"), "base radius not public")
-	assert_true(SnapshotScript.is_valid(snap), "format 32 snapshot valid")
+	assert_true(SnapshotScript.is_valid(snap), "format 33 snapshot valid")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snap, mirror), "apply format 32")
+	assert_true(SnapshotScript.apply(snap, mirror), "apply format 33")
 	var copied = mirror.find_unit(monkey.battle_unit_id)
 	assert_eq(int((copied.fatian_form as Dictionary).get("attack_radius", 0)), 4, "mirror effective radius")
 	# 客机 form 无 base_attack_radius，按快照有效值算高亮/命中，不重复叠加宝器加成。
@@ -849,9 +849,9 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 		"client range check uses effective value"
 	)
 
-	# 31→32 缺省兼容：format 31（无 misdirect / confusion / dodge 字段）快照照常通过。
+	# 32→33 缺省兼容：format 32（缺新事件字段）快照照常通过。
 	var old := snap.duplicate(true)
-	old["format"] = 31
+	old["format"] = 32
 	old.erase("attack_seq")
 	old.erase("attack_events")
 	old.erase("counterattack_seq")
@@ -865,8 +865,8 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 	old.erase("confusion_events")
 	old.erase("dodge_seq")
 	old.erase("dodge_events")
-	assert_true(SnapshotScript.is_valid(old), "format 31 snapshot still valid")
-	assert_true(SnapshotScript.apply(old, mirror), "format 31 snapshot still applies")
+	assert_true(SnapshotScript.is_valid(old), "format 32 snapshot still valid")
+	assert_true(SnapshotScript.apply(old, mirror), "format 32 snapshot still applies")
 
 
 func test_snapshot_rejects_invalid_fatian_state_and_board_cells() -> void:

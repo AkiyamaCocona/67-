@@ -10,6 +10,7 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const ShenwaiRulesDataScript := preload("res://core/rules/shenwai_rules_data.gd")
 const CoinFlipRulesDataScript := preload("res://core/rules/coin_flip_rules_data.gd")
+const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
 const XiaoxueValidationScript := preload("res://core/validation/xiaoxue_validation.gd")
 
 var manifest: Dictionary = {}
@@ -217,6 +218,7 @@ func _validate() -> void:
 		_validate_immobilize_effects(abilities[id], "ability '%s'" % id)
 		_validate_incoming_damage_halve_effects(abilities[id], "ability '%s'" % id)
 		_validate_coin_flip_effects(abilities[id], "ability '%s'" % id)
+		_validate_gold_cap_bonus_effects(abilities[id], "ability '%s'" % id)
 		_validate_fatian_effects(abilities[id], "ability '%s'" % id)
 		_validate_shenwai_clone_effects(abilities[id], "ability '%s'" % id)
 		_validate_wall_placement_effects(abilities[id], "ability '%s'" % id)
@@ -730,6 +732,63 @@ func _validate_coin_flip_effects(data: Dictionary, label: String) -> void:
 	if condition != CoinFlipRulesDataScript.CONDITION_TARGET_GTE \
 		and condition != CoinFlipRulesDataScript.CONDITION_SOURCE_LTE:
 		_error("%s: unknown coin_flip condition '%s'" % [label, condition])
+
+
+## 肾王被动「补肾」（2026-12-29 下单 / 2026-12-30 改名）：effects 中 type=gold_cap_bonus 时校验。
+## 仅该效果触发：ability 必须 passive、trigger 缺省或 on_turn_end；
+## min_atk_by_star / bonus_by_star 必须为对象、键恰为 1/2/3，值为整数
+## （min_atk >= 1、bonus 1..99）。
+func _validate_gold_cap_bonus_effects(data: Dictionary, label: String) -> void:
+	var raw = data.get("effects", [])
+	if typeof(raw) != TYPE_ARRAY:
+		return
+	var has_bonus := false
+	for item in raw:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var effect: Dictionary = item
+		if str(effect.get("type", "")) != GoldCapBonusRulesScript.EFFECT_GOLD_CAP_BONUS:
+			continue
+		has_bonus = true
+		_validate_gold_cap_star_map(effect, "min_atk_by_star", 1, 999, label)
+		_validate_gold_cap_star_map(effect, "bonus_by_star", 1, 99, label)
+	if not has_bonus:
+		return
+	if str(data.get("type", "")) != "passive":
+		_error("%s: gold_cap_bonus ability must be passive" % label)
+	var trigger := str(data.get("trigger", GoldCapBonusRulesScript.TRIGGER_TURN_END))
+	if trigger != GoldCapBonusRulesScript.TRIGGER_TURN_END:
+		_error("%s: gold_cap_bonus ability trigger must be on_turn_end" % label)
+
+
+func _validate_gold_cap_star_map(
+	effect: Dictionary, field: String, min_value: int, max_value: int, label: String
+) -> void:
+	if not effect.has(field):
+		_error("%s: gold_cap_bonus.%s missing" % [label, field])
+		return
+	var raw = effect.get(field)
+	if typeof(raw) != TYPE_DICTIONARY:
+		_error("%s: gold_cap_bonus.%s must be an object" % [label, field])
+		return
+	var table: Dictionary = raw
+	for star_key in ["1", "2", "3"]:
+		if not table.has(star_key) and not table.has(int(star_key)):
+			_error("%s: gold_cap_bonus.%s missing star %s" % [label, field, star_key])
+	for key in table:
+		var star_text := str(key)
+		if star_text != "1" and star_text != "2" and star_text != "3":
+			_error("%s: gold_cap_bonus.%s key '%s' must be 1/2/3" % [label, field, star_text])
+			continue
+		var value = table[key]
+		if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+			_error("%s: gold_cap_bonus.%s.%s must be an integer" % [label, field, star_text])
+		elif float(value) != floor(float(value)) \
+			or int(value) < min_value or int(value) > max_value:
+			_error(
+				"%s: gold_cap_bonus.%s.%s must be an integer %d..%d"
+				% [label, field, star_text, min_value, max_value]
+			)
 
 
 ## 法天象地形态效果（猴哥 3★）：effects 中 type=fatian_form 时字段校验。

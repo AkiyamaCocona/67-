@@ -22,6 +22,7 @@ const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 const COIN_FLIP_HELPER := preload("res://scripts/ui/coin_flip_skill_helper.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
+const GOLD_CAP_HELPER := preload("res://scripts/ui/gold_cap_skill_helper.gd")
 const DETAIL_TEXT := preload("res://scripts/ui/piece_skill_detail_text.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
@@ -142,6 +143,10 @@ func piece_skill_entries(unit) -> Array:
 		# 卵神两被动（以石击卵？/ 以卵击石？）：不可点击的被动行，不因召唤失调/冻结消失。
 		if COIN_FLIP_HELPER.is_coin_flip_passive(ability):
 			entries.append(coin_flip_passive_entry(ability, str(ability_id)))
+			continue
+		# 肾王被动「补肾」（数据驱动：effects 含 gold_cap_bonus）：不可点击的被动行。
+		if GOLD_CAP_HELPER.is_gold_cap_passive(ability):
+			entries.append(gold_cap_passive_entry(ability, str(ability_id)))
 			continue
 		# 安检（保安 2★/3★ 主动技能；数据驱动：含 wall_placement 效果；1★ 技能列表没有此能力）。
 		# 绝不显示「未接入」；可用性由核心 can_cast_any 权威校验（含墙未毁/无空位/金币/行动）。
@@ -343,6 +348,21 @@ func xiaoxue_passive_entry(ability: Dictionary, ability_id: String) -> Dictionar
 		"detail": XIAOXUE_HELPER.passive_detail(),
 		"subtext": "",
 		"kind": XIAOXUE_HELPER.KIND_PASSIVE,
+		"passive": true,
+		"available": false,
+	}
+
+
+## 肾王被动「补肾」行：不可点击、无价签、悬停可看描述、绝不显示「未接入」。
+func gold_cap_passive_entry(ability: Dictionary, ability_id: String) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": GOLD_CAP_HELPER.description(ability),
+		"detail": GOLD_CAP_HELPER.detail_for(ability),
+		"subtext": "",
+		"kind": "passive",
 		"passive": true,
 		"available": false,
 	}

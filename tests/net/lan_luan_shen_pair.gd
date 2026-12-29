@@ -1,13 +1,13 @@
 extends Node
 
-## 局域网卵神抛硬币（format 29 字段；当前快照 format 32）双进程协议验收（真实命令链路）：
+## 局域网卵神抛硬币（format 29 字段；当前快照 format 33）双进程协议验收（真实命令链路）：
 ##   godot --headless --path . res://tests/net/lan_luan_shen_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_luan_shen_pair.tscn -- --role=client --delay=0.8
-## 期望（decisions/0044 §8 / coinflip 字段 format 29 契约；当前快照 format 32）：
+## 期望（decisions/0044 §8 / coinflip 字段 format 29 契约；当前快照 format 33）：
 ##   1) 真实 command 链路：房主本地 request_attack_unit 让卵神 p_luan 普攻敌方卵神 e_luan
 ##      （镜像双被动：被动1 out + 被动2 in 同批各掷一次）→ 房主核心真实产出 2 条公开事件
 ##      （coin_flip_out → coin_flip_in），无手工注入 / 无新命令；
-##      顶层 coinflip_seq == coinflip_events.size()，快照 format 32、每条事件仅 10 个公开字段；
+##      顶层 coinflip_seq == coinflip_events.size()，快照 format 33、每条事件仅 10 个公开字段；
 ##   2) 客机是行动方时再发真实 attack_unit 命令：e_luan_atk 普攻 p_target 触发被动1 → 房主核心
 ##      真实产出第 3 条 coin_flip_out；全量累积 seq=3，客机新切片回放不重播（历史前两条不变），
 ##      双方公开事件/字段/倍率/前后伤害/公开 cell{col,row} 逐字段一致，无新隐藏信息（池余量私有）；
@@ -58,7 +58,7 @@ var _host_finish_wait := 0.0
 
 # 客机阶段
 var _client_snapshot_count := 0
-var _client_saw_format32 := false
+var _client_saw_format33 := false
 var _client_saw_setup := false
 var _client_saw_host_attack := false
 var _client_first_batch: Array = []
@@ -276,12 +276,12 @@ func _broadcast() -> void:
 func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_client_snapshot_count += 1
 	var format := int(snapshot.get("format", 0))
-	if format != 32:
-		_fail("client expected format 32, got %d" % format)
+	if format != 33:
+		_fail("client expected format 33, got %d" % format)
 		return
-	_client_saw_format32 = true
+	_client_saw_format33 = true
 	if not snapshot.has("coinflip_seq") or typeof(snapshot.get("coinflip_events")) != TYPE_ARRAY:
-		_fail("format 32 snapshot missing coinflip_seq / coinflip_events")
+		_fail("format 33 snapshot missing coinflip_seq / coinflip_events")
 		return
 	var events: Array = snapshot.get("coinflip_events", [])
 	if int(snapshot.get("coinflip_seq", 0)) != events.size():
@@ -307,8 +307,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup and state.find_unit(P_LUAN_ID) != null:
 		_client_saw_setup = true
-		if not _client_saw_format32:
-			_fail("client never saw format 32 snapshot")
+		if not _client_saw_format33:
+			_fail("client never saw format 33 snapshot")
 			return
 		if SnapshotFormatScript.coinflip_seq_of(state) != 0:
 			_fail("setup snapshot should have seq=0, got %d" % SnapshotFormatScript.coinflip_seq_of(state))

@@ -234,7 +234,7 @@ func test_xiaoxue_art_set_is_complete() -> void:
 	)
 
 
-func test_missing_report_lists_only_the_remaining_seven_pieces() -> void:
+func test_missing_report_lists_only_the_remaining_eight_pieces() -> void:
 	var pieces := {}
 	_collect_piece_data("res://data/pieces", pieces)
 	var report := PieceArtAssets.missing_report(pieces)
@@ -243,8 +243,8 @@ func test_missing_report_lists_only_the_remaining_seven_pieces() -> void:
 		ids.append(str(row["id"]))
 	assert_eq(
 		ids,
-		["huge_root", "ink_blade", "ink_dragon", "ink_scribe", "jade_spirit", "jade_warden", "mu_nie"],
-		"only the seven pieces without external art remain in the missing report"
+		["huge_root", "ink_blade", "ink_dragon", "ink_scribe", "jade_spirit", "jade_warden", "mu_nie", "shen_wang"],
+		"only the eight pieces without external art remain in the missing report"
 	)
 
 

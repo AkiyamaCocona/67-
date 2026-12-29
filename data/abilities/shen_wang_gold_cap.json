@@ -1,0 +1,16 @@
+{
+  "id": "shen_wang_gold_cap",
+  "schema_version": 3,
+  "name_key": "ability.shen_wang_gold_cap.name",
+  "description_key": "ability.shen_wang_gold_cap.desc",
+  "type": "passive",
+  "trigger": "on_turn_end",
+  "effects": [
+    {
+      "type": "gold_cap_bonus",
+      "min_atk_by_star": { "1": 6, "2": 12, "3": 18 },
+      "bonus_by_star": { "1": 1, "2": 2, "3": 3 }
+    }
+  ],
+  "visual": { "skill": "gold_cap" }
+}

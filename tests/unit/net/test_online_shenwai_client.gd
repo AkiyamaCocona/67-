@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 客机身外化身公开事件消费链路（shenwai 字段自 format 28 起；当前快照 format 32 仍兼容）：
+## 客机身外化身公开事件消费链路（shenwai 字段自 format 28 起；当前快照 format 33 仍兼容）：
 ## - 旧快照（format 29）无 shenwai_seq / shenwai_events → 缺省 0，不报错、不回放；
 ## - 只在 shenwai_seq 增长时按公开事件逐条分发一次（一次批量召唤 4 分身 → 一条 summon 事件，
 ##   同批多条 move/attack 不吞）；
@@ -319,7 +319,7 @@ func test_legacy_format27_snapshot_defaults_and_clears_stale() -> void:
 
 	# 旧快照（format 31）无 shenwai 字段 → 回落 0 / 空事件，不回放、清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 31
+	legacy["format"] = 32
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
 	legacy.erase("counterattack_seq")

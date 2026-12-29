@@ -199,3 +199,76 @@ func test_start_match_clears_xiaoxue_events_and_rng() -> void:
 	assert_eq(state.get_meta(ConfData.EVENTS_META, ["x"]), [], "confusion meta cleared")
 	assert_false(state.has_meta(DodgeRules.RNG_META), "dodge rng reset")
 	assert_false(state.has_meta(MisData.RNG_META), "misdirect rng reset")
+
+
+func test_shen_wang_gold_cap_turn_end_order_next_grant_and_rematch_reset() -> void:
+	var state = _state()
+	# 肾王（1★ atk 6 达标）与一只带内卷被动的棋子（产生 passive_triggered 事件）。
+	var kidney = BattleUnitScript.new()
+	kidney.setup_from_data("p_kidney", "shen_wang", {
+		"rarity": 2, "attack_pattern": "any", "move_pattern": "orthogonal",
+		"abilities": ["basic_attack", "shen_wang_gold_cap"],
+		"stats": {"hp": 6, "atk": 1, "mov": 3, "rng": 2},
+	}, "player", Vector2i(2, 6), 1)
+	kidney.atk = 6
+	kidney.entry_seq = state.next_entry_seq()
+	state.get_player("player").add_unit(kidney)
+	assert_true(state.board.place("p_kidney", Vector2i(2, 6)), "place kidney")
+	var passive_unit = state.find_unit("p_unit")
+	var passive_abilities: Array[String] = ["basic_attack", "involution"]
+	passive_unit.abilities = passive_abilities
+	# 给玩家单位挂一条敌方拥有的持续效果，使本回合结束产生 duration 事件。
+	passive_unit.add_timed_effect("stealth", "enemy", 1)
+	var abilities := {
+		"basic_attack": {"id": "basic_attack", "type": "basic"},
+		"shen_wang_gold_cap": {
+			"id": "shen_wang_gold_cap", "type": "passive", "trigger": "on_turn_end",
+			"effects": [{
+				"type": "gold_cap_bonus",
+				"min_atk_by_star": {"1": 6, "2": 12, "3": 18},
+				"bonus_by_star": {"1": 1, "2": 2, "3": 3},
+			}],
+		},
+		"involution": {
+			"id": "involution", "type": "passive", "trigger": "on_turn_end",
+			"condition": "did_not_act_this_turn",
+			"star_effects": {"1": [{"weight": 100, "hp": 1, "atk": 1}]},
+		},
+	}
+	var economy := {
+		"mode": "fixed_reset", "grant_per_turn": 100, "reset_on_turn_start": true,
+	}
+	MatchFlowScript.start_match(state, economy, abilities)
+	var player = state.get_player("player")
+	assert_eq(player.gold, 100, "turn start grant 100")
+	assert_eq(player.gold_cap_bonus, 0, "bonus starts 0")
+	var result: Dictionary = MatchFlowScript.end_turn(
+		state, "player", economy, {}, abilities
+	)
+	assert_true(bool(result.get("ok", false)), "end_turn ok")
+	assert_eq(player.gold_cap_bonus, 1, "kidney triggers +1 at player turn end")
+	var types: Array = []
+	for event in result.events:
+		types.append(str((event as Dictionary).get("type", "")))
+	var turn_end_index := types.find("turn_end")
+	var passive_index := types.find("passive_triggered")
+	var gold_cap_index := types.find("gold_cap_bonus")
+	var duration_index := types.find("stealth_expired")
+	assert_true(passive_index > turn_end_index, "passive event after turn_end")
+	assert_true(gold_cap_index > passive_index, "gold_cap event after passive events")
+	assert_true(duration_index > gold_cap_index, "duration events after gold_cap event")
+	var gold_event: Dictionary = result.events[gold_cap_index]
+	assert_eq(str(gold_event.get("side", "")), "player", "gold_cap event side")
+	assert_eq(int(gold_event.get("bonus", 0)), 1, "gold_cap event bonus 1")
+	assert_eq(int(gold_event.get("gold_cap_bonus", 0)), 1, "gold_cap cumulative 1")
+	# 敌方结束回合 → 玩家新回合开始：发放 = 基础 100 + bonus 1。
+	var enemy_result: Dictionary = MatchFlowScript.end_turn(
+		state, "enemy", economy, {}, abilities
+	)
+	assert_true(bool(enemy_result.get("ok", false)), "enemy end_turn ok")
+	assert_eq(state.active_side, "player", "back to player")
+	assert_eq(player.gold, 101, "next turn grant = 100 + 1 bonus")
+	# 重赛 start_match 清零。
+	MatchFlowScript.start_match(state, economy, abilities)
+	assert_eq(player.gold_cap_bonus, 0, "start_match resets gold_cap_bonus")
+	assert_eq(player.gold, 100, "rematch gold back to base 100")

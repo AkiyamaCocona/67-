@@ -55,6 +55,10 @@ static func apply(snapshot: Dictionary, state) -> bool:
 			0,
 			player.bench_unlock_order.size()
 		)
+		# 金币上限被动加成（format 33）：缺省 0（旧 32 兼容并清残留）。
+		player.gold_cap_bonus = clampi(
+			int(player_info.get("gold_cap_bonus", 0)), 0, FORMAT.GOLD_CAP_BONUS_MAX
+		)
 		player.protection_shield_casts_this_turn = clampi(
 			int(player_info.get("protection_shield_casts_this_turn", 0)), 0, 99
 		)

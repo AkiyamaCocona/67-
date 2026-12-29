@@ -4,11 +4,15 @@ extends RefCounted
 ## 一方的运行时状态：英雄、场上单位、备战席、金币、商店星级。
 ## 购买/部署由 DeploymentRules 维护；星级由 ShopRules 维护。
 
+const LimitedSkillRulesScript := preload("res://core/rules/limited_skill_rules.gd")
+
 const BENCH_SIZE := 8
 
 var side := ""
 var gold := 0
 var own_turn_index := 0  # 该方自己的第几个回合，从 1 开始；用于经济曲线
+## 永久金币上限加成累计（肾王被动）；由 GoldCapBonusRules 写入；公开信息。
+var gold_cap_bonus := 0
 ## 本回合该方已施放「画地为牢」类护罩的次数（按阵营计；己方回合开始重置）。
 ## 由 ProtectionShieldRules 读写；联机快照可公开/恢复。
 var protection_shield_casts_this_turn := 0
@@ -45,6 +49,7 @@ func setup(p_side: String, p_hero_id: String, p_hero_unit_id: String) -> void:
 	hero_id = p_hero_id
 	hero_unit_id = p_hero_unit_id
 	own_turn_index = 0
+	gold_cap_bonus = 0
 	protection_shield_casts_this_turn = 0
 	last_immobilized_unit_id = ""
 	last_immobilized_turn_index = 0
@@ -307,7 +312,7 @@ func set_bench_piece(
 	if bool(haomao_spent):
 		entry["haomao_spent"] = true
 	# 限定技已用列表（整局一次）；空时不写入，保持旧条目形状。
-	var stored_limited := _normalize_limited_used(limited_used)
+	var stored_limited := LimitedSkillRulesScript.normalize(limited_used)
 	if not stored_limited.is_empty():
 		entry["limited_used"] = stored_limited
 	bench[index] = entry
@@ -316,17 +321,7 @@ func set_bench_piece(
 
 ## 备战席棋子的限定技已用列表；非棋子/无记录返回空。
 func bench_limited_used(index: int) -> Array[String]:
-	return _normalize_limited_used(bench_entry(index).get("limited_used", []))
-
-
-static func _normalize_limited_used(values) -> Array[String]:
-	var result: Array[String] = []
-	if values is Array:
-		for value in values:
-			var ability_id := str(value)
-			if ability_id != "" and not result.has(ability_id):
-				result.append(ability_id)
-	return result
+	return LimitedSkillRulesScript.normalize(bench_entry(index).get("limited_used", []))
 
 
 ## 备战席棋子的宝器 id；非棋子/未装备返回空。

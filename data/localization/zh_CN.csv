@@ -115,3 +115,7 @@ ability.xiaoxue_wudawuzhuang.name,误打误撞,
 ability.xiaoxue_wudawuzhuang.desc,普通攻击时有 50% 概率改为攻击除原目标外随机一名敌方棋子（含敌方英雄），无视距离、隐身、嘲讽与保护罩，并完成一次完整普攻。,When making a basic attack, has a 50% chance to attack a random other enemy piece (including the enemy hero) instead, ignoring range, stealth, taunt, and protection shields, resolving a full basic attack.
 ability.xiaoxue_xuezhongmitu.name,雪中迷途,
 ability.xiaoxue_xuezhongmitu.desc,4 金 + 本回合行动（限定技，整局一次）：敌方下一个完整回合内，每次指定棋子为目标时，有 50% 概率改为指定随机另一枚棋子（可为敌方自己的棋子；普攻可误指英雄，英雄技能与强化只误指非英雄棋子；AOE 不受影响）。,Spend 4 gold and your action, once per game: during the enemy's next full turn, each time they choose a piece as a target there is a 50% chance it is redirected to another random piece (may include their own side; basic attacks may hit heroes, hero skills and enhancements only redirect to non-hero pieces; area effects unaffected).
+piece.shen_wang.name,肾王,
+piece.shen_wang.desc,卷王阵营。回合结束时若攻击力达标，你的每回合金币上限永久提升。,
+ability.shen_wang_gold_cap.name,补肾,
+ability.shen_wang_gold_cap.desc,回合结束时，若攻击力 ≥ 6（1★）/ 12（2★）/ 18（3★），你的每回合金币上限永久 +1 / +2 / +3。,At turn end, if Attack is at least 6 (1-star) / 12 (2-star) / 18 (3-star), your per-turn gold cap permanently increases by 1 / 2 / 3.
