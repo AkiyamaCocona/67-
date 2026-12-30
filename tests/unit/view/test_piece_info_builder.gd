@@ -582,3 +582,80 @@ func test_skill_unlock_is_data_driven_for_any_piece() -> void:
 		{"star": 3, "rarity": 2})
 	assert_eq(str(desc_star3.get("skill_desc", "")), "mock.desc.star3",
 		"star 3 uses description_key_by_star entry")
+
+
+## 胖子（pang_zi）：有效移动按当前 hp/max_hp 动态（≤50% → 3，否则 1；base unit.mov 不变），
+## 嘲讽词条行本地化，介绍框技能按星级显示「减肥」；备战席 / 商店按基值 1。
+func test_pang_zi_effective_mov_trait_and_skill_rows() -> void:
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for pang_zi info")
+	var unit_script = load("res://core/model/battle_unit.gd")
+	var piece: Dictionary = config.get_piece("pang_zi")
+	var unit = unit_script.new()
+	unit.setup_from_data("u_pz", "pang_zi", piece, "player", Vector2i(1, 5), 1)
+	assert_eq(int(unit.hp), 6, "pang_zi starts at 6 HP")
+	var full_info: Dictionary = BUILDER.for_unit(config, unit)
+	assert_eq(int(full_info.get("mov", -1)), 1, "full HP pang_zi keeps base move 1")
+	assert_eq(str(full_info["stat_rows"][2]["value"]), "1", "full HP stat row shows 1")
+	assert_eq(str(full_info.get("skill_title", "")), "减肥", "pang_zi skill title is 减肥")
+	var desc1 := str(full_info.get("skill_desc", ""))
+	assert_true(desc1.contains("3 点") and desc1.contains("1 枚"), "1★ desc carries HP cost / gold")
+	assert_true(desc1.contains("移动变为 3"), "1★ desc mentions the movement override")
+	assert_false(desc1.contains("未接入"), "desc never shows 未接入")
+	var rows: Array = full_info.get("trait_rows", [])
+	assert_eq(rows.size(), 1, "pang_zi shows one trait row")
+	assert_eq(str(rows[0].get("name", "")), "嘲讽", "taunt row is localized")
+	assert_true(str(rows[0].get("desc", "")).length() > 0, "taunt row carries keyword desc")
+	# hp <= 50%：1★ hp 3 / max 6 → 有效移动 3（自动按当前 hp 生效；不改 unit.mov）。
+	unit.hp = 3
+	var low_info: Dictionary = BUILDER.for_unit(config, unit)
+	assert_eq(int(low_info.get("mov", -1)), 3, "hp <= 50% shows effective move 3")
+	assert_eq(str(low_info["stat_rows"][2]["value"]), "3", "low HP stat row shows 3")
+	assert_eq(int(unit.mov), 1, "base unit.mov is unchanged")
+	unit.hp = 4
+	var above_info: Dictionary = BUILDER.for_unit(config, unit)
+	assert_eq(int(above_info.get("mov", -1)), 1, "hp 4 / 6 is above half -> move 1")
+	# 2★ / 3★ 按星描述 + 血量翻倍后阈值按当前 max_hp 判定。
+	var two = unit_script.new()
+	two.setup_from_data("u_pz2", "pang_zi", piece, "player", Vector2i(1, 5), 2)
+	var star_rules = load("res://core/rules/star_rules.gd")
+	star_rules.apply_to_unit(two, piece)
+	two.hp = 6
+	var two_info: Dictionary = BUILDER.for_unit(config, two)
+	assert_eq(int(two_info.get("mov", -1)), 3, "2★ at half HP has effective move 3")
+	assert_true(str(two_info.get("skill_desc", "")).contains("4 点"), "2★ desc carries 4 HP cost")
+	assert_true(str(two_info.get("skill_desc", "")).contains("2 枚"), "2★ desc carries 2 gold")
+	var three: Dictionary = BUILDER.for_shop(config, "pang_zi", 3, {})
+	assert_true(str(three.get("skill_desc", "")).contains("5 点"), "3★ desc carries 5 HP cost")
+	# 备战席 / 商店按基值显示移动 1（未上场不涉及阈值）。
+	var bench: Dictionary = BUILDER.for_bench(config, "pang_zi", 1, {}, {})
+	assert_eq(int(bench.get("mov", -1)), 1, "bench card keeps base move")
+	assert_eq(str(bench["stat_rows"][2]["value"]), "1", "bench card stat row keeps 1")
+	config.free()
+	TranslationServer.set_locale(previous_locale)
+
+
+## 奶茶妹（nai_cha_mei）：介绍框技能按星级显示「续杯」（1★ 5 / 2★ 12+英雄 2 / 3★ 回满+英雄 5）。
+func test_nai_cha_mei_skill_desc_follows_star() -> void:
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	var config = load("res://autoload/config_db.gd").new()
+	assert_true(config.load_all(), "ConfigDB loads for nai_cha_mei info")
+	var one: Dictionary = BUILDER.for_shop(config, "nai_cha_mei", 1, {})
+	assert_eq(str(one.get("skill_title", "")), "续杯", "1★ skill title is 续杯")
+	var d1 := str(one.get("skill_desc", ""))
+	assert_true(d1.contains("5 点") and d1.contains("0 金"), "1★ 续杯 desc carries cost / heal")
+	assert_false(d1.contains("英雄恢复"), "1★ desc does not mention hero healing")
+	var two: Dictionary = BUILDER.for_shop(config, "nai_cha_mei", 2, {})
+	var d2 := str(two.get("skill_desc", ""))
+	assert_true(d2.contains("12 点") and d2.contains("英雄恢复 2 点"), "2★ 续杯 desc")
+	var three: Dictionary = BUILDER.for_shop(config, "nai_cha_mei", 3, {})
+	var d3 := str(three.get("skill_desc", ""))
+	assert_true(d3.contains("回满") and d3.contains("英雄恢复 5 点"), "3★ 续杯 desc")
+	assert_eq(str(one["stat_rows"][2]["value"]), "1", "nai_cha_mei base move 1")
+	assert_eq(str(one["stat_rows"][3]["value"]), "2", "nai_cha_mei base range 2")
+	assert_true((one.get("trait_rows", []) as Array).is_empty(), "nai_cha_mei has no trait rows")
+	config.free()
+	TranslationServer.set_locale(previous_locale)

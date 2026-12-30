@@ -50,6 +50,10 @@ func sync(entries: Dictionary) -> void:
 		if is_instance_valid(stale):
 			stale.queue_free()
 		_views.erase(cell)
+		# 条目消失（例如被猴哥拾取）：该格悬停介绍栏应按悬停结束收起，
+		# 避免捡起后格子被单位占据导致 mouse_exited 不再转发宝器结束事件而滞留。
+		if _b.has_signal("ground_treasure_hover_ended"):
+			_b.ground_treasure_hover_ended.emit(cell)
 
 
 ## 盘面尺寸/样式变化时重新摆放；始终居中且不超出一格。

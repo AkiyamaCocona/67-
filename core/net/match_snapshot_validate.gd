@@ -7,6 +7,7 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const EventsValidateScript := preload("res://core/net/match_snapshot_validate_events.gd")
 const XiaoxueValidateScript := preload("res://core/net/match_snapshot_validate_xiaoxue.gd")
 const XiyuValidateScript := preload("res://core/net/match_snapshot_validate_xiyu.gd")
+const DanchaValidateScript := preload("res://core/net/match_snapshot_validate_dancha.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
@@ -87,6 +88,9 @@ static func is_valid(snapshot: Dictionary) -> bool:
 				return false
 		# 雪中迷途（format 32）：该方英雄剩余回合数（可选 int 0..12）。
 		if not XiaoxueValidateScript.is_valid_player_info(player_info):
+			return false
+		# 本回合临时金币（format 35，胖子「减肥」）：可选严格 int 0..999。
+		if not DanchaValidateScript.is_valid_player_info(player_info):
 			return false
 
 	# pending_merge 与 pending_merge_queue（format 34）共用同一套条目形状校验（叶子模块）。
@@ -218,6 +222,9 @@ static func is_valid(snapshot: Dictionary) -> bool:
 	# 贝宁 / 犀玉（format 34）：召唤公开事件（成对 + seq == size + 8 字段）与三合排队
 	# pending_merge_queue（缺失 = 旧 33 兼容；存在须为 Array <= 32 项有效 pending_merge）。
 	if not XiyuValidateScript.is_valid(snapshot):
+		return false
+	# 胖子 / 奶茶妹（format 35）：回合开始被动 / 主动治疗公开事件（成对 + seq == size + 字段校验）。
+	if not DanchaValidateScript.is_valid(snapshot):
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -605,6 +612,9 @@ static func _is_valid_unit(entry: Variant) -> bool:
 				return false
 	# 限定技已用列表（format 32）：可选字符串数组（≤16 项、每项非空 ≤64）。
 	if not XiaoxueValidateScript.is_valid_optional_limited_used(entry):
+		return false
+	# 免费技能本回合已用记录（format 35）：可选 ability_id -> true 字典（≤16 项）。
+	if not DanchaValidateScript.is_valid_free_ability_used(entry):
 		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:

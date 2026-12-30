@@ -5,6 +5,7 @@ extends Control
 ## 只做视图：main 从对局状态读出 gold 与 EconomyRules 的当回合上限后调用
 ## set_gold()。美术与商店面板一致：米白宣纸底 + 金色内框 + 朱印「金」，
 ## 右侧用方孔钱币记数；上限超过 12（测试模式 100 金）时改用一条金色进度线。
+## 临时金币（胖子「减肥」temp_turn_gold）不在牌面写出，temp>0 与 temp==0 呈现一致。
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const ShopStyle := preload("res://scripts/shop/shop_style.gd")
@@ -219,19 +220,12 @@ func _layout_labels() -> void:
 	var cap_size := maxi(8, int(round(13.0 * _ui)))
 	_value.add_theme_font_size_override("font_size", value_size)
 	_cap_label.add_theme_font_size_override("font_size", cap_size)
-
 	# 测量与标签绘制用同一加粗 FontVariation，避免加宽后文字与位置错位。
-	var value_w := _bold_font.get_string_size(
-		_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, value_size
-	).x
-	var cap_w := _bold_font.get_string_size(
-		_cap_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_size
-	).x
+	var value_w := _bold_font.get_string_size(_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, value_size).x
+	var cap_w := _bold_font.get_string_size(_cap_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_size).x
 	var gap := 3.0 * _ui
 	var group_w := value_w + gap + cap_w
-	var group_x := _text_area.position.x \
-		+ maxf(0.0, (_text_area.size.x - group_w) * 0.5)
-
+	var group_x := _text_area.position.x + maxf(0.0, (_text_area.size.x - group_w) * 0.5)
 	_value.position = Vector2(group_x, 0.0)
 	_value.size = Vector2(value_w, size.y)
 	_cap_label.position = Vector2(group_x + value_w + gap, 0.0)

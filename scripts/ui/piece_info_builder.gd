@@ -253,7 +253,7 @@ static func for_unit(config, unit, state = null) -> Dictionary:
 		"hp": int(unit.hp),
 		"max_hp": int(unit.max_hp),
 		"atk": int(unit.atk),
-		"mov": int(unit.mov),
+		"mov": TEXT.effective_mov(config, unit),
 		"rng": int(unit.rng),
 		"bonuses": unit.bonuses,
 		"ability_bonuses": unit.ability_bonuses,

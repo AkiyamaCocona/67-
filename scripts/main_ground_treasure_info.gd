@@ -34,8 +34,18 @@ func on_treasure_hover_ended(cell: Vector2i) -> void:
 	if cell != _cell:
 		return
 	_cell = Vector2i(-1, -1)
-	if is_instance_valid(_m._ground_treasure_info_tip):
-		_m._ground_treasure_info_tip.hide_info()
+	if not is_instance_valid(_m._ground_treasure_info_tip):
+		return
+	# 条目已消失（被拾取 / 同步移除）→ 立即收起；仍在原地（鼠标离开）→ 保留约 80ms 缓冲。
+	_m._ground_treasure_info_tip.hide_info(TIP.HIDE_DELAY if _entry_present(cell) else 0.0)
+
+
+## 该格是否仍有地面宝器条目（只读公开状态；缺状态按不存在处理）。
+func _entry_present(cell: Vector2i) -> bool:
+	var state = _m._current_match_state()
+	if state == null or state.board == null:
+		return false
+	return not state.board.ground_treasure_at(cell).is_empty()
 
 
 ## 强制隐藏（进入技能栏/选点聚焦/拖拽/设置/结算等）；immediate=true 立即收起。

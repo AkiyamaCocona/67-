@@ -5,6 +5,7 @@ extends RefCounted
 
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const AbilityUnlockRulesScript := preload("res://core/rules/ability_unlock_rules.gd")
+const MoveThresholdRulesScript := preload("res://core/rules/move_threshold_rules.gd")
 
 const STAT_LABELS := {
 	"hp": "生命",
@@ -21,6 +22,17 @@ static func localized_name(entry: Dictionary, fallback_id: String) -> String:
 		if translated != "" and translated != key:
 			return translated
 	return fallback_id
+
+
+## 有效移动（介绍框棋盘单位）：低血阈值（胖子「减肥」hp_threshold_move）按当前 hp/max_hp
+## 动态计算；无 abilities / 不满足 / 其余棋子保持 base mov（core MoveThresholdRules 权威）。
+static func effective_mov(config, unit) -> int:
+	var abilities: Dictionary = {}
+	if config != null and typeof(config) == TYPE_OBJECT and config.has_method("get"):
+		var raw: Variant = config.get("abilities")
+		if typeof(raw) == TYPE_DICTIONARY:
+			abilities = raw
+	return MoveThresholdRulesScript.effective_mov(unit, abilities)
 
 
 static func hp_text(hp: int, max_hp: int) -> String:

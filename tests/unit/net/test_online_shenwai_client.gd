@@ -319,7 +319,7 @@ func test_legacy_format27_snapshot_defaults_and_clears_stale() -> void:
 
 	# 旧快照（format 31）无 shenwai 字段 → 回落 0 / 空事件，不回放、清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
 	legacy.erase("counterattack_seq")

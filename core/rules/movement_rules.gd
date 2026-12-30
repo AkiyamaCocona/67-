@@ -18,6 +18,7 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const FatianRulesScript := preload("res://core/rules/fatian_rules.gd")
+const MoveThresholdRulesScript := preload("res://core/rules/move_threshold_rules.gd")
 const AIRWALK := "airwalk"
 const AIRWALK_LINE_MAX_BY_STAR := [2, 3, 3]
 const AIRWALK_BOX_STAR := 3
@@ -60,7 +61,7 @@ static func directions_for(unit) -> Array:
 			return ORTHOGONAL
 
 
-static func reachable_cells(board, unit) -> Dictionary:
+static func reachable_cells(board, unit, abilities: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}
 	if board == null or unit == null or not unit.is_alive():
 		return result
@@ -85,11 +86,12 @@ static func reachable_cells(board, unit) -> Dictionary:
 	var frontier: Array[Vector2i] = [start]
 	var distance: Dictionary = {start: 0}
 	var directions: Array = directions_for(unit)
+	var max_steps: int = MoveThresholdRulesScript.effective_mov(unit, abilities)
 
 	while not frontier.is_empty():
 		var current: Vector2i = frontier.pop_front()
 		var current_distance := int(distance[current])
-		if current_distance >= unit.mov:
+		if current_distance >= max_steps:
 			continue
 
 		for direction in directions:
@@ -119,7 +121,9 @@ static func reachable_cells(board, unit) -> Dictionary:
 	return result
 
 
-static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
+static func find_path(
+	board, unit, target: Vector2i, abilities: Dictionary = {}
+) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if board == null or unit == null or not unit.is_alive():
 		return path
@@ -135,7 +139,7 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 
 	if str(unit.move_pattern) == AIRWALK:
 		# 凌空是直接跳向落点，没有逐格路径；动画按 from → to 处理。
-		if can_move_to(board, unit, target):
+		if can_move_to(board, unit, target, abilities):
 			path.append(target)
 		return path
 
@@ -143,11 +147,12 @@ static func find_path(board, unit, target: Vector2i) -> Array[Vector2i]:
 	var distance: Dictionary = {start: 0}
 	var came_from: Dictionary = {start: start}
 	var directions: Array = directions_for(unit)
+	var max_steps: int = MoveThresholdRulesScript.effective_mov(unit, abilities)
 
 	while not frontier.is_empty():
 		var current: Vector2i = frontier.pop_front()
 		var current_distance := int(distance[current])
-		if current_distance >= unit.mov:
+		if current_distance >= max_steps:
 			continue
 
 		for direction in directions:
@@ -241,8 +246,10 @@ static func _wall_transit_allowed(board, unit, cell: Vector2i) -> bool:
 	return not bool(flags.get("blocks_enemy_movement", true))
 
 
-static func can_move_to(board, unit, target: Vector2i) -> bool:
-	return reachable_cells(board, unit).has(target)
+static func can_move_to(
+	board, unit, target: Vector2i, abilities: Dictionary = {}
+) -> bool:
+	return reachable_cells(board, unit, abilities).has(target)
 
 
 ## 成功移动后（普通移动 / 凌空）若单位在护罩内则提前结束护罩（移动完成后整座消失）。
@@ -261,7 +268,7 @@ static func move_unit(
 		return bool(result.get("ok", false))
 	if not ActionRulesScript.can_move(unit):
 		return false
-	if not can_move_to(board, unit, target):
+	if not can_move_to(board, unit, target, abilities):
 		return false
 	var from_cell: Vector2i = unit.pos
 	if board.has_ground_treasure(target):

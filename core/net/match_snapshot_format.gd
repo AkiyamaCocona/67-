@@ -3,18 +3,23 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 34
-## format 34 对 33 缺省兼容：旧快照（format 33）仍可通过校验并 apply。
-## 本版新增顶层公开 summon_seq/summon_events（召唤公开事件，恰好 8 字段，全量累积、
+const FORMAT_VERSION := 35
+## format 35 对 34 缺省兼容：旧快照（format 34）仍可通过校验并 apply。
+## 本版新增顶层公开全量累积 turn_start_seq/turn_start_events（回合开始被动 self_damage_gold，
+## 恰好 13 字段）与 heal_seq/heal_events（主动治疗 heal_unit，恰好 11 字段）、
+## players[].temp_turn_gold（本回合临时金币，可选 int 0..999）、
+## units[].free_ability_used（免费技能本回合已用记录，可选 ability_id -> true）；
+## 公开信息、无新命令 / 无新 signal / 无新隐藏信息；旧 34 缺这些字段按 0 / [] 回落并清残留
+## （叶子常量与读写见 match_snapshot_format_dancha.gd；校验 / 捕获 / 应用见
+## match_snapshot_*_dancha.gd）。旧 33 及更早被拒。
+## format 34（旧）：summon_seq/summon_events（贝宁「唤犀」召唤事件，8 字段，全量累积、
 ## seq == events.size()、上限 4096）与 pending_merge_queue（三合排队，形状同 pending_merge、
-## 上限 32）；公开信息、无新命令 / 无新 signal / 无新隐藏信息；旧 33 缺这些字段按
-## [] / 0 / [] 回落并清残留（叶子常量与读写见 match_snapshot_format_xiyu.gd；
-## 校验 / 捕获 / 应用见 match_snapshot_*_xiyu.gd）。旧 32 及更早被拒。
-## format 33（旧）：players[].gold_cap_bonus（肾王被动永久金币上限加成）。
+## 上限 32，叶子 match_snapshot_*_xiyu.gd）。
+## format 33（更早）：players[].gold_cap_bonus（肾王被动永久金币上限加成）。
 ## format 32（更早）：misdirect_seq/misdirect_events、confusion_seq/confusion_events、
 ## dodge_seq/dodge_events、players[].confusion_turns、units/bench/pending_merge 的 limited_used
 ## （小雪：误打误撞 / 雪中迷途 / 闪避，全量累积、seq == events.size()，公开事件无隐藏信息）。
-const ACCEPTED_FORMATS := [33, 34]
+const ACCEPTED_FORMATS := [34, 35]
 ## players[].gold_cap_bonus 上限（防御性校验 / clamp；正常对局远低于此）。
 const GOLD_CAP_BONUS_MAX := 999
 const SIDES := ["player", "enemy"]

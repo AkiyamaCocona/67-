@@ -190,6 +190,84 @@ func test_shen_wang_uses_kidney_motif_and_keeps_vector_fallback() -> void:
 	assert_eq(Emblems.motif_for(synthetic), "kidney", "fallback still dispatches to kidney motif")
 
 
+func _pang_zi() -> Dictionary:
+	return _piece_json("res://data/pieces/juan_wang/pang_zi.json")
+
+
+func _nai_cha_mei() -> Dictionary:
+	return _piece_json("res://data/pieces/juan_wang/nai_cha_mei.json")
+
+
+## 胖子（pang_zi）：专属 motif `chubby`（圆胖身躯 + 软尺 + 方孔钱）；无外部 4 图，
+## 全部走缺图回退矢量；模块暴露 draw(canvas, center, r, pal)。
+func test_pang_zi_uses_own_chubby_motif_and_falls_back_to_vector() -> void:
+	var piece := _pang_zi()
+	assert_false(piece.is_empty(), "pang_zi data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "chubby", "pang_zi motif is the dedicated chubby")
+	assert_false(EXISTING_MOTIFS.has(motif), "chubby does not reuse an existing emblem")
+	assert_false(["guard", "penguin", "kidney", "ink_eye", "egg_stone", "shell", "rhino_jade", "milk_tea"].has(motif),
+		"chubby is distinct from other dedicated motifs")
+	assert_eq(Emblems.motif_for(piece), "chubby", "dispatcher resolves the chubby motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "earth", "earth theme kept")
+	var chubby_script = load("res://scripts/art/piece_emblem_chubby.gd")
+	assert_true(chubby_script != null, "chubby emblem draw module loads")
+	assert_true((chubby_script as Script).can_instantiate(), "chubby emblem draw module instantiates")
+	var has_draw := false
+	for method in (chubby_script as Script).get_script_method_list():
+		if str(method.get("name", "")) == "draw":
+			has_draw = true
+	assert_true(has_draw, "chubby emblem exposes draw(canvas, center, r, pal)")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"pang_zi has no external PNG: all four slots fall back"
+	)
+	var synthetic := {
+		"id": "synthetic_chubby_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "chubby", "theme": "earth"},
+	}
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector chubby emblem")
+	assert_eq(Emblems.motif_for(synthetic), "chubby", "fallback still dispatches to chubby motif")
+
+
+## 奶茶妹（nai_cha_mei）：专属 motif `milk_tea`（奶茶杯 + 吸管 + 珍珠 + 奶盖/杯套）；无外部 4 图，
+## 全部走缺图回退矢量；模块暴露 draw(canvas, center, r, pal)。
+func test_nai_cha_mei_uses_own_milk_tea_motif_and_falls_back_to_vector() -> void:
+	var piece := _nai_cha_mei()
+	assert_false(piece.is_empty(), "nai_cha_mei data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "milk_tea", "nai_cha_mei motif is the dedicated milk_tea")
+	assert_false(EXISTING_MOTIFS.has(motif), "milk_tea does not reuse an existing emblem")
+	assert_false(["guard", "penguin", "kidney", "ink_eye", "egg_stone", "shell", "rhino_jade", "chubby"].has(motif),
+		"milk_tea is distinct from other dedicated motifs")
+	assert_eq(Emblems.motif_for(piece), "milk_tea", "dispatcher resolves the milk_tea motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "earth", "earth theme kept")
+	var milk_tea_script = load("res://scripts/art/piece_emblem_milk_tea.gd")
+	assert_true(milk_tea_script != null, "milk_tea emblem draw module loads")
+	assert_true((milk_tea_script as Script).can_instantiate(), "milk_tea emblem draw module instantiates")
+	var has_draw := false
+	for method in (milk_tea_script as Script).get_script_method_list():
+		if str(method.get("name", "")) == "draw":
+			has_draw = true
+	assert_true(has_draw, "milk_tea emblem exposes draw(canvas, center, r, pal)")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"nai_cha_mei has no external PNG: all four slots fall back"
+	)
+	var synthetic := {
+		"id": "synthetic_milk_tea_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "milk_tea", "theme": "earth"},
+	}
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector milk_tea emblem")
+	assert_eq(Emblems.motif_for(synthetic), "milk_tea", "fallback still dispatches to milk_tea motif")
+
+
 func _beining() -> Dictionary:
 	return _piece_json("res://data/pieces/juan_wang/beining.json")
 

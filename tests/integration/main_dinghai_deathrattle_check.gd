@@ -276,17 +276,28 @@ func _run() -> void:
 		return
 
 	# 4) 下一个猴哥走上该格：拾取并装备、继承保留强化、地面宝器消失。
+	#    走真实左键移动路径（board.unit_pressed → board.move_target_pressed → local_move_wiring），
+	#    不额外调 main._sync_all()；悬停介绍栏在拾取后应自动收起（回归：曾永久停留）。
 	var picker = _add_monkey(state, config, "player_picker", Vector2i(5, 7), "player")
 	picker.add_enhancement(str(kept[0]))
 	var before_count: int = picker.enhancements.size()
 	state.active_side = "player"
 	main._sync_all()
-	var move: Dictionary = flow.director.move_unit(picker.battle_unit_id, cell)
-	if not bool(move.get("ok", false)):
-		_fail("monkey move onto ground treasure failed: %s" % str(move.get("error_code", "")))
+	board.unit_pressed.emit(picker.battle_unit_id)
+	tile.mouse_entered.emit()
+	await process_frame
+	if not tip.is_showing():
+		_fail("hovering ground treasure during move selection should show the info tip")
 		return
+	board.move_target_pressed.emit(cell)
 	if picker.pos != cell or picker.treasure_id != TREASURE_ID:
 		_fail("picker should equip dinghai")
+		return
+	if board.ground_treasure_view(cell) != null:
+		_fail("ground treasure view should disappear after move pickup (no extra sync)")
+		return
+	if tip.is_showing():
+		_fail("ground treasure tip should hide once picked up during hover (local move)")
 		return
 	if picker.enhancements.size() != before_count + 2:
 		_fail("picker should gain 2 missing retained skills (duplicate skipped), got %d"

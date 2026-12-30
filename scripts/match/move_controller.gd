@@ -12,13 +12,19 @@ var _board = null
 var _state = null
 var _can_interact: Callable
 var _commit_move: Callable
+## 全部能力表（供 core MoveThresholdRules 计算有效移动：胖子「减肥」hp ≤ 50% 移动 +2）。
+var _abilities: Dictionary = {}
 
 
-func setup(board, state, can_interact: Callable, commit_move: Callable) -> void:
+func setup(
+	board, state, can_interact: Callable, commit_move: Callable,
+	abilities: Dictionary = {}
+) -> void:
 	_board = board
 	_state = state
 	_can_interact = can_interact
 	_commit_move = commit_move
+	_abilities = abilities if typeof(abilities) == TYPE_DICTIONARY else {}
 
 
 ## 重赛会替换 MatchState；清掉旧选中并绑定新状态。
@@ -39,7 +45,9 @@ func select(unit_id: String) -> bool:
 		clear()
 		return false
 
-	var cells: Dictionary = MovementRulesScript.reachable_cells(_state.board, unit)
+	var cells: Dictionary = MovementRulesScript.reachable_cells(
+		_state.board, unit, _abilities
+	)
 	if cells.is_empty():
 		clear()
 		return false

@@ -7,6 +7,7 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const EventsScript := preload("res://core/net/match_snapshot_capture_events.gd")
 const XiaoxueScript := preload("res://core/net/match_snapshot_capture_xiaoxue.gd")
 const XiyuScript := preload("res://core/net/match_snapshot_capture_xiyu.gd")
+const DanchaScript := preload("res://core/net/match_snapshot_capture_dancha.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
@@ -67,6 +68,8 @@ static func capture(state, viewer_side := "") -> Dictionary:
 			info["shop_locked"] = bool(player.shop_locked)
 			info["shop_slots"] = _capture_shop_slots(player.shop_slots)
 		players[side] = info
+	# 胖子 / 奶茶妹（format 35）：players[].temp_turn_gold（本回合临时金币，公开可选字段）。
+	DanchaScript.add_temp_turn_gold(players, state)
 
 	var sold_out: Dictionary = {}
 	if state.shop_pool != null:
@@ -153,6 +156,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	# 贝宁 / 犀玉（format 34）：召唤公开事件（恰好 8 字段，seq == size）与三合排队
 	# pending_merge_queue（形状同 pending_merge）；公开信息、无随机、无隐藏信息。
 	snapshot.merge(XiyuScript.capture_event_block(state))
+	# 胖子 / 奶茶妹（format 35）：回合开始被动 / 主动治疗公开事件（13 / 11 字段，seq == size）；
+	# 公开信息、无随机、无隐藏信息。
+	snapshot.merge(DanchaScript.capture_event_block(state))
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
 		snapshot["shop_pool_remaining"] = state.shop_pool.duplicate_remaining()
@@ -387,6 +393,8 @@ static func _capture_unit(unit) -> Dictionary:
 		info[field] = _shenwai_number_field(unit, field)
 	# 限定技已用列表（format 32）：非空才带（旧 31 缺省为空）。
 	XiaoxueScript.add_unit_limited_used(info, unit)
+	# 免费技能本回合已用记录（format 35）：只带 true 键、为空时不带（旧 34 缺省为空）。
+	DanchaScript.add_unit_free_ability_used(info, unit)
 	return info
 
 

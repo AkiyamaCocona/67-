@@ -296,7 +296,7 @@ func test_star3_wall_five_cells_capture_apply_and_slice_replay() -> void:
 	for cell in STAR3_WALL_CELLS:
 		expected_public.append({"col": cell.x, "row": cell.y})
 
-	assert_eq(int(snapshot1.get("format", 0)), 34, "3★ snapshot format stays 33")
+	assert_eq(int(snapshot1.get("format", 0)), 35, "3★ snapshot format stays 33")
 	assert_eq(int(snapshot1.get("wall_seq", 0)), 1, "3★ cast wall_seq 1")
 	var walls: Array = snapshot1.get("walls", [])
 	assert_eq(walls.size(), 1, "one 3★ public wall")
@@ -375,7 +375,7 @@ func test_apply_wall_state_events_and_slice_replay() -> void:
 	var mirror = _state()
 
 	# 1) 施放后：walls[] 1 面 1×3 墙、wall_seq=1、spawn 事件；apply 后镜像墙体/事件/seq 正确。
-	assert_eq(int(snapshot1.get("format", 0)), 34, "snapshot format 33")
+	assert_eq(int(snapshot1.get("format", 0)), 35, "snapshot format 33")
 	assert_eq(int(snapshot1.get("wall_seq", 0)), 1, "cast snapshot wall_seq=1")
 	assert_true(SnapshotScript.apply(snapshot1, mirror), "apply cast snapshot")
 	assert_eq(mirror.wall_seq, 1, "mirror wall_seq 1")
@@ -450,7 +450,7 @@ func test_legacy_format30_and_rematch_clear_wall_residue() -> void:
 
 	# 旧 format 31 快照（无 format 32 新事件字段）→ 清残留、无新事件。
 	var legacy := snapshot1.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
@@ -551,9 +551,13 @@ func test_parse_ability_with_and_without_target_cell() -> void:
 	assert_true(ParsersScript.parse_ability({
 		"caster": CASTER_ID, "ability": "", "target": "",
 	}).is_empty(), "empty ability rejected")
-	assert_true(ParsersScript.parse_ability({
+	# format 35 起解析层允许 target == caster（奶茶妹「续杯」可治疗自己）；非法技能目标由
+	# 房主核心权威拒绝并 resync，解析层只保留 caster / ability 非空与 target_cell 形状校验。
+	var self_target: Dictionary = ParsersScript.parse_ability({
 		"caster": CASTER_ID, "ability": ABILITY_ID, "target": CASTER_ID,
-	}).is_empty(), "self target rejected")
+	})
+	assert_false(self_target.is_empty(), "self target allowed (host core validates)")
+	assert_eq(str(self_target.get("target", "")), CASTER_ID, "self target kept verbatim")
 
 
 func test_parse_attack_wall_shape_and_fallback() -> void:

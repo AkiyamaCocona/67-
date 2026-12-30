@@ -7,6 +7,7 @@ extends TestCase
 ## - 显示/离开 80ms 收起；纯被动层（MOUSE_FILTER_IGNORE / HOVER_HINT 层级）。
 
 const Tip := preload("res://scripts/ui/ground_treasure_info_tip.gd")
+const Wiring := preload("res://scripts/main_ground_treasure_info.gd")
 const UiLayers := preload("res://scripts/ui/ui_layers.gd")
 
 const TREASURE := {
@@ -119,6 +120,38 @@ func test_layout_places_panel_toward_screen_center() -> void:
 	TranslationServer.set_locale(previous)
 
 
+## 回归（2026-12-30）：悬停中地面宝器被拾取（格子转而被单位占据、条目消失）时，
+## 悬停结束必须立即收起介绍栏，不能因 80ms 延迟/漏发结束事件永久停留。
+func test_hover_end_hides_immediately_when_treasure_is_gone() -> void:
+	var tip := FakeTip.new()
+	var board := FakeGroundBoard.new()
+	var state := FakeState.new()
+	state.board = board
+	var main := FakeMain.new()
+	main._ground_treasure_info_tip = tip
+	main.state = state
+	var wiring = Wiring.new()
+	wiring.setup(main)
+	wiring._cell = Vector2i(5, 6)
+	# 鼠标离开、宝器仍在原地：保留 ~80ms 收起缓冲。
+	board.entries = {Vector2i(5, 6): {"treasure_id": "dinghai_shenzhen", "enhancements": []}}
+	wiring.on_treasure_hover_ended(Vector2i(5, 6))
+	assert_eq(tip.last_delay, Tip.HIDE_DELAY, "leaving a still-present treasure keeps the 80ms hide delay")
+	assert_eq(wiring._cell, Vector2i(-1, -1), "hovered cell is cleared on hover end")
+	# 拾取后同步移除（条目为空）：立即收起，不留残影。
+	tip.last_delay = -1.0
+	wiring._cell = Vector2i(5, 6)
+	board.entries = {}
+	wiring.on_treasure_hover_ended(Vector2i(5, 6))
+	assert_eq(tip.last_delay, 0.0, "pickup removal hides the tip immediately")
+	# 非来源格的结束事件不打断当前悬停。
+	tip.last_delay = -1.0
+	wiring._cell = Vector2i(5, 6)
+	wiring.on_treasure_hover_ended(Vector2i(1, 1))
+	assert_eq(tip.last_delay, -1.0, "unrelated hover-end cell is ignored")
+	assert_eq(wiring._cell, Vector2i(5, 6), "unrelated hover-end keeps current cell")
+
+
 func test_show_and_hide_with_delay_and_layers() -> void:
 	var previous := str(TranslationServer.get_locale())
 	TranslationServer.set_locale("zh_CN")
@@ -151,3 +184,29 @@ func test_show_and_hide_with_delay_and_layers() -> void:
 	assert_false(tip.is_showing(), "immediate hide works")
 	tip.free()
 	TranslationServer.set_locale(previous)
+
+
+class FakeTip extends RefCounted:
+	var last_delay := -1.0
+
+	func hide_info(delay := 0.08) -> void:
+		last_delay = delay
+
+
+class FakeGroundBoard extends RefCounted:
+	var entries: Dictionary = {}
+
+	func ground_treasure_at(cell: Vector2i) -> Dictionary:
+		return entries.get(cell, {})
+
+
+class FakeState extends RefCounted:
+	var board = FakeGroundBoard.new()
+
+
+class FakeMain extends RefCounted:
+	var _ground_treasure_info_tip = null
+	var state = null
+
+	func _current_match_state():
+		return state

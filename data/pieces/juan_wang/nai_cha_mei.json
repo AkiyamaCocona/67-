@@ -1,0 +1,38 @@
+{
+  "id": "nai_cha_mei",
+  "schema_version": 3,
+  "name_key": "piece.nai_cha_mei.name",
+  "description_key": "piece.nai_cha_mei.desc",
+  "faction": "juan_wang",
+  "class": "all-around",
+  "rarity": 1,
+  "cost": 3,
+  "stats": {
+    "hp": 5,
+    "atk": 2,
+    "mov": 1,
+    "rng": 2
+  },
+  "stats_by_star": {
+    "1": { "hp": 5, "atk": 2, "mov": 1, "rng": 2 },
+    "2": { "hp": 10, "atk": 4, "mov": 1, "rng": 2 },
+    "3": { "hp": 20, "atk": 8, "mov": 1, "rng": 2 }
+  },
+  "tags": ["ranged", "human", "milktea"],
+  "traits": [],
+  "abilities": ["basic_attack", "nai_cha_mei_xubei"],
+  "attack_pattern": "any",
+  "move_pattern": "any",
+  "ai_role": "backline",
+  "visual": {
+    "motif": "milk_tea",
+    "theme": "earth"
+  },
+  "flags": {
+    "unique": false,
+    "copyable": true,
+    "shop_eligible": true,
+    "sellable": true,
+    "benchable": true
+  }
+}

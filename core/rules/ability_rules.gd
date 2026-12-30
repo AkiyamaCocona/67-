@@ -26,6 +26,7 @@ const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
 const AbilityDamageRulesScript := preload("res://core/rules/ability_damage_rules.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
 const TargetConfusionRulesDataScript := preload("res://core/rules/target_confusion_rules_data.gd")
+const HealUnitRulesScript := preload("res://core/rules/heal_unit_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -64,6 +65,8 @@ static func can_use_free(state, caster, ability: Dictionary) -> bool:
 				return CloudRulesScript.check(state, caster, ability) == ""
 			"mark":
 				return HuoyanRulesScript.can_use(state, caster, ability)
+			"heal_unit":
+				return HealUnitRulesScript.can_use(state, caster, ability)
 	return false
 
 

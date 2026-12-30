@@ -774,7 +774,7 @@ func test_santou_suspended_and_restored_without_rollback_of_used_categories() ->
 
 
 # ---------------------------------------------------------------------------
-# 快照 format（当前 34，ACCEPTED [33,34]；本组用例名保留历史 format26 命名）
+# 快照 format（当前 35，ACCEPTED [34,35]；本组用例名保留历史 format26 命名）
 # ---------------------------------------------------------------------------
 
 func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
@@ -782,7 +782,7 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 	var monkey = _monkey(state, Vector2i(3, 4))
 	_cast(state, monkey)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 34, "format 34")
+	assert_eq(int(snap.get("format", 0)), 35, "format 34")
 	assert_true(SnapshotScript.is_valid(snap), "snapshot valid")
 	var fatian_info: Dictionary = {}
 	# units 顺序按 players 字典：英雄先，monkey 在后；用 id 精确查。
@@ -804,7 +804,7 @@ func test_snapshot_format26_fatian_roundtrip_and_backward_compat() -> void:
 
 	# format 33 旧快照缺新字段仍可通过校验并 apply（32 及更早被 [33,34] 拒收）。
 	var old := snap.duplicate(true)
-	old["format"] = 33
+	old["format"] = 34
 	old.erase("attack_seq")
 	old.erase("attack_events")
 	old.erase("counterattack_seq")
@@ -829,7 +829,7 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 	monkey.equip_treasure("dinghai_shenzhen")
 	_cast(state, monkey, treasures)
 	var snap: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snap.get("format", 0)), 34, "format 34")
+	assert_eq(int(snap.get("format", 0)), 35, "format 34")
 	var info: Dictionary = {}
 	for entry in snap.get("units", []):
 		if str(entry.get("id", "")) == monkey.battle_unit_id:
@@ -851,7 +851,7 @@ func test_snapshot_format26_carries_effective_attack_radius_without_double_count
 
 	# format 33 旧快照缺新事件字段照常通过（32 及更早被 [33,34] 拒收）。
 	var old := snap.duplicate(true)
-	old["format"] = 33
+	old["format"] = 34
 	old.erase("attack_seq")
 	old.erase("attack_events")
 	old.erase("counterattack_seq")

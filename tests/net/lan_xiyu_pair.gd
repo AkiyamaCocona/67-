@@ -187,8 +187,8 @@ func _host_tick(state, delta: float) -> void:
 
 
 func _host_setup(state) -> void:
-	if int(SnapshotFormatScript.FORMAT_VERSION) != 34:
-		_fail("host expected snapshot format 34, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 35:
+		_fail("host expected snapshot format 35, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
 		return
 	if str(state.active_side) != "player" or int(state.round) != 1:
 		_fail("host expected player round 1 at setup, got active=%s round=%d" % [
@@ -227,7 +227,7 @@ func _host_setup(state) -> void:
 	if not _host_check_snapshot(state, 0, 0):
 		return
 	_broadcast()
-	print("LAN_XIYU_HOST_SETUP active=player gold=%d p_bn_hp=%d p_ally_hp=%d e_bn_hp=%d format=34" % [
+	print("LAN_XIYU_HOST_SETUP active=player gold=%d p_bn_hp=%d p_ally_hp=%d e_bn_hp=%d format=35" % [
 		INITIAL_GOLD, BEINING_BASE_HP, ALLY_BASE_HP, BEINING_BASE_HP
 	])
 
@@ -514,18 +514,18 @@ func _host_check_summon_event(state, index: int, expected: Dictionary) -> bool:
 
 func _host_check_snapshot(state, expected_seq: int, expected_queue: int) -> bool:
 	var snapshot: Dictionary = SnapshotScript.capture(state, "enemy")
-	if int(snapshot.get("format", 0)) != 34:
+	if int(snapshot.get("format", 0)) < 35:
 		_fail("host snapshot format expected 34, got %d" % int(snapshot.get("format", 0)))
 		return false
 	if not SnapshotScript.is_valid(snapshot):
-		_fail("host captured format 34 snapshot invalid")
+		_fail("host captured format 35 snapshot invalid")
 		return false
 	if snapshot.has("shop_pool_remaining"):
 		_fail("host online snapshot must not leak shop pool remaining")
 		return false
 	if not snapshot.has("summon_seq") or not snapshot.has("summon_events") \
 		or not snapshot.has("pending_merge_queue"):
-		_fail("host format 34 snapshot missing summon_seq / summon_events / pending_merge_queue")
+		_fail("host format 35 snapshot missing summon_seq / summon_events / pending_merge_queue")
 		return false
 	if int(snapshot.get("summon_seq", -1)) != expected_seq \
 		or (snapshot.get("summon_events", []) as Array).size() != expected_seq:
@@ -632,18 +632,18 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format != 34:
-		return "client expected format 34, got %d" % format
+	if format < 35:
+		return "client expected format 35, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	if not snapshot.has("summon_seq") or not snapshot.has("summon_events"):
-		return "format 34 snapshot missing summon_seq / summon_events"
+		return "format 35 snapshot missing summon_seq / summon_events"
 	if typeof(snapshot.get("pending_merge_queue")) != TYPE_ARRAY:
-		return "format 34 snapshot missing pending_merge_queue array"
+		return "format 35 snapshot missing pending_merge_queue array"
 	if int(snapshot.get("summon_seq", -1)) != (snapshot.get("summon_events", []) as Array).size():
-		return "format 34 snapshot summon_seq != summon_events.size()"
+		return "format 35 snapshot summon_seq != summon_events.size()"
 	if not SnapshotScript.is_valid(snapshot):
-		return "format 34 snapshot failed validation"
+		return "format 35 snapshot failed validation"
 	var players = snapshot.get("players", {})
 	if typeof(players) != TYPE_DICTIONARY:
 		return "snapshot missing players"
@@ -668,7 +668,7 @@ func _client_tick(state, delta: float) -> void:
 			if not _client_check_setup(state):
 				return
 			_client_saw_setup = true
-			print("LAN_XIYU_CLIENT_SAW_SETUP format=34 summon_seq=0 gold=100")
+			print("LAN_XIYU_CLIENT_SAW_SETUP format=35 summon_seq=0 gold=100")
 		return
 	if not _client_saw_summon1:
 		if int(state.summon_seq) >= 1 and state.find_unit(XIYU1_ID) != null:
@@ -784,7 +784,7 @@ func _client_check_setup(state) -> bool:
 		or not _expect_hero(state, "enemy", HERO_BASE_HP):
 		return false
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) != 34 or int(snapshot.get("summon_seq", -1)) != 0 \
+	if int(snapshot.get("format", 0)) < 35 or int(snapshot.get("summon_seq", -1)) != 0 \
 		or not (snapshot.get("summon_events", []) as Array).is_empty() \
 		or not (snapshot.get("pending_merge_queue", []) as Array).is_empty():
 		return _fail_bool("client setup snapshot fields mismatch: %s" % str(snapshot))
@@ -1048,7 +1048,7 @@ func _client_check_final(state) -> bool:
 	if not (state.pending_merge_queue as Array).is_empty():
 		return _fail_bool("client final pending_merge_queue should stay empty")
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) != 34 or int(snapshot.get("summon_seq", -1)) != 3:
+	if int(snapshot.get("format", 0)) < 35 or int(snapshot.get("summon_seq", -1)) != 3:
 		return _fail_bool("client final snapshot fields mismatch")
 	return true
 

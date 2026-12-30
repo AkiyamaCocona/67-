@@ -11,6 +11,8 @@ const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const COIN_FLIP_PRESENTATION := preload("res://scripts/match/coin_flip_presentation.gd")
 const COUNTERATTACK_PRESENTATION := preload("res://scripts/match/counterattack_presentation.gd")
 const SUMMON_PRESENTATION := preload("res://scripts/match/summon_presentation.gd")
+const TURN_START_PRESENTATION := preload("res://scripts/match/turn_start_presentation.gd")
+const HEAL_PRESENTATION := preload("res://scripts/match/heal_presentation.gd")
 const XIAOXUE_VISUALS := preload("res://scripts/match/xiaoxue_visual_controller.gd")
 const COMBAT_HELPERS := preload("res://scripts/match/combat_visual_helpers.gd")
 const MERGE_BUILDER := preload("res://scripts/match/merge_animation_builder.gd")
@@ -45,6 +47,10 @@ var _coin_flip_presentation = null
 var _counterattack_presentation = null
 ## 贝宁「唤犀」召唤：只读公开 summon_seq/events，目标格小型召唤表现与队列/全锁。
 var _summon_presentation = null
+## 胖子「减肥」回合开始：只读公开 turn_start_seq/events，扣血 + 临时金币飘字入队（须早于 sync_gold）。
+var _turn_start_presentation = null
+## 奶茶妹「续杯」治疗：只读公开 heal_seq/events，绿色 +N 飘字 / 回血光环入队。
+var _heal_presentation = null
 ## 小雪总控：误打准星 / 闪避 / 迷途（公开事件切片回放，与攻击共用同一队列与全锁）。
 var _xiaoxue_visuals = null
 ## 本地/房主刚提交的攻击指定格（信号未带 target_cell 时兜底；提交失败立即清掉）。
@@ -63,6 +69,10 @@ func setup(main) -> void:
 	_counterattack_presentation.setup(main, Callable(self, "_enqueue"))
 	_summon_presentation = SUMMON_PRESENTATION.new()
 	_summon_presentation.setup(main, Callable(self, "_enqueue"))
+	_turn_start_presentation = TURN_START_PRESENTATION.new()
+	_turn_start_presentation.setup(main, Callable(self, "_enqueue"))
+	_heal_presentation = HEAL_PRESENTATION.new()
+	_heal_presentation.setup(main, Callable(self, "_enqueue"))
 	_xiaoxue_visuals = XIAOXUE_VISUALS.new()
 	_xiaoxue_visuals.setup(main, Callable(self, "_enqueue"))
 
@@ -105,6 +115,10 @@ func reset() -> void:
 		_counterattack_presentation.reset()
 	if _summon_presentation != null:
 		_summon_presentation.reset()
+	if _turn_start_presentation != null:
+		_turn_start_presentation.reset()
+	if _heal_presentation != null:
+		_heal_presentation.reset()
 	if _xiaoxue_visuals != null:
 		_xiaoxue_visuals.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
@@ -797,6 +811,20 @@ func check_counterattack(state) -> void:
 func check_summon(state) -> void:
 	if _summon_presentation != null:
 		_summon_presentation.check(state)
+
+
+## 胖子「减肥」：公开 turn_start_seq/events 由状态同步驱动（sync_all 在 sync_gold 之前调用）。
+## 只读公开事件；扣血飘字 + 临时金币飘字入队（died 仍播金币），无新命令 / signal / 隐藏信息。
+func check_turn_start(state) -> void:
+	if _turn_start_presentation != null:
+		_turn_start_presentation.check(state)
+
+
+## 奶茶妹「续杯」：公开 heal_seq/events 由状态同步驱动（sync_all 在 sync_board_units 之前调用）。
+## 只读公开事件；healed>0 播淡绿光环 + 绿色 +N，满血仅短促轻光环；无新命令 / signal / 隐藏信息。
+func check_heal(state) -> void:
+	if _heal_presentation != null:
+		_heal_presentation.check(state)
 
 
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。

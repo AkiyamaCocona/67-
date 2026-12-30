@@ -17,6 +17,7 @@ const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
 const SUMMON_HELPER := preload("res://scripts/ui/summon_unit_skill_helper.gd")
+const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
 const MENU_TEXT := preload("res://scripts/ui/skill_menu_error_text.gd")
 
 var _m = null
@@ -578,6 +579,23 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 					_m._show_toast("本 回 合 已 用 过 主 动 技 能")
 				else:
 					_m._show_toast(WALL_HELPER.error_text(wall_code))
+				return
+			_m._begin_skill_targeting(
+				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press
+			)
+		HEAL_HELPER.KIND_HEAL:
+			# 奶茶妹「续杯」：0 金免费主动、不占行动；先按 core HealUnitRules 同口径预检，
+			# 通过后进入友方目标瞄准（聚焦暖金框），失败只弹 toast 零副作用。
+			var config = _m.get_node_or_null("/root/ConfigDB")
+			var ability: Dictionary = (config.get_ability(str(entry.get("id", ""))) \
+				if config != null else {}).duplicate()
+			if str(ability.get("id", "")) == "":
+				ability["id"] = str(entry.get("id", ""))
+			var state = _m._current_match_state()
+			var heal_code: String = HEAL_HELPER.check(state, unit, ability)
+			if heal_code != "":
+				_m._show_toast(HEAL_HELPER.error_text(heal_code, unit))
+				_m._sync_all()
 				return
 			_m._begin_skill_targeting(
 				str(unit.battle_unit_id), str(entry.get("id", "")), carry_press

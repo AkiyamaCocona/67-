@@ -13,6 +13,7 @@ const CoinFlipRulesDataScript := preload("res://core/rules/coin_flip_rules_data.
 const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
 const XiaoxueValidationScript := preload("res://core/validation/xiaoxue_validation.gd")
 const SummonHpAuraValidationScript := preload("res://core/validation/summon_hp_aura_validation.gd")
+const TurnStartHealValidationScript := preload("res://core/validation/turn_start_heal_validation.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -227,6 +228,10 @@ func _validate() -> void:
 		_validate_target_confusion_effects(abilities[id], "ability '%s'" % id)
 		_validate_summon_unit_effects(abilities[id], "ability '%s'" % id)
 		_validate_friendly_stat_buff_effects(abilities[id], "ability '%s'" % id)
+		_validate_self_damage_temp_gold_effects(abilities[id], "ability '%s'" % id)
+		_validate_hp_threshold_move_effects(abilities[id], "ability '%s'" % id)
+		_validate_heal_unit_effects(abilities[id], "ability '%s'" % id)
+		_validate_description_key_by_star(abilities[id], "ability '%s'" % id)
 		_validate_gold_cost_by_star(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
@@ -1051,6 +1056,21 @@ func _validate_friendly_stat_buff_effects(data: Dictionary, label: String) -> vo
 
 func _validate_gold_cost_by_star(data: Dictionary, label: String) -> void:
 	for message in SummonHpAuraValidationScript.validate_gold_cost_by_star(data, label):
+		_error(message)
+
+
+func _validate_self_damage_temp_gold_effects(data: Dictionary, label: String) -> void:
+	for message in TurnStartHealValidationScript.validate_self_damage_temp_gold_effects(data, label):
+		_error(message)
+
+
+func _validate_hp_threshold_move_effects(data: Dictionary, label: String) -> void:
+	for message in TurnStartHealValidationScript.validate_hp_threshold_move_effects(data, label):
+		_error(message)
+
+
+func _validate_heal_unit_effects(data: Dictionary, label: String) -> void:
+	for message in TurnStartHealValidationScript.validate_heal_unit_effects(data, label):
 		_error(message)
 
 

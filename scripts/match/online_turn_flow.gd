@@ -150,7 +150,8 @@ func setup(board: Control) -> bool:
 		_board,
 		director.state,
 		Callable(_move_wiring, "can_move"),
-		Callable(_move_wiring, "commit_move")
+		Callable(_move_wiring, "commit_move"),
+		director.abilities
 	)
 
 	hud = HUD_SCRIPT.new()

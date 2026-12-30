@@ -102,6 +102,14 @@ var dodge_seq := 0
 ## summon_seq == summon_events.size()；setup / start_match 清空；format 34 快照公开。
 var summon_events: Array = []
 var summon_seq := 0
+## 本局全量回合开始被动公开事件（self_damage_gold，恰好 13 字段；由 TurnStartRules 写入）。
+## turn_start_seq == turn_start_events.size()；setup / start_match 清空；公开无隐藏信息。
+var turn_start_events: Array = []
+var turn_start_seq := 0
+## 本局全量治疗公开事件（heal_unit，恰好 11 字段；由 HealUnitRules 写入）。
+## heal_seq == heal_events.size()；setup / start_match 清空；公开无隐藏信息。
+var heal_events: Array = []
+var heal_seq := 0
 ## 安检墙 wall_id 递增序号（确定性生成，创建顺序一致）。
 var next_wall_serial := 1
 ## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
@@ -174,6 +182,10 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	dodge_seq = 0
 	summon_events = []
 	summon_seq = 0
+	turn_start_events = []
+	turn_start_seq = 0
+	heal_events = []
+	heal_seq = 0
 	next_wall_serial = 1
 	shenwai_clone_seq = 0
 	shenwai_cast_turn = {}

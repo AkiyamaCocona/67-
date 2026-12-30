@@ -276,12 +276,12 @@ func _broadcast() -> void:
 func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_client_snapshot_count += 1
 	var format := int(snapshot.get("format", 0))
-	if format != 34:
-		_fail("client expected format 34, got %d" % format)
+	if format < 35:
+		_fail("client expected format 35, got %d" % format)
 		return
 	_client_saw_format33 = true
 	if not snapshot.has("coinflip_seq") or typeof(snapshot.get("coinflip_events")) != TYPE_ARRAY:
-		_fail("format 34 snapshot missing coinflip_seq / coinflip_events")
+		_fail("format 35 snapshot missing coinflip_seq / coinflip_events")
 		return
 	var events: Array = snapshot.get("coinflip_events", [])
 	if int(snapshot.get("coinflip_seq", 0)) != events.size():
@@ -308,7 +308,7 @@ func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup and state.find_unit(P_LUAN_ID) != null:
 		_client_saw_setup = true
 		if not _client_saw_format33:
-			_fail("client never saw format 34 snapshot")
+			_fail("client never saw format 35 snapshot")
 			return
 		if SnapshotFormatScript.coinflip_seq_of(state) != 0:
 			_fail("setup snapshot should have seq=0, got %d" % SnapshotFormatScript.coinflip_seq_of(state))

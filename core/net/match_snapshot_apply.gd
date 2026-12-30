@@ -7,6 +7,7 @@ const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const XiaoxueApplyScript := preload("res://core/net/match_snapshot_apply_xiaoxue.gd")
 const XiyuApplyScript := preload("res://core/net/match_snapshot_apply_xiyu.gd")
+const DanchaApplyScript := preload("res://core/net/match_snapshot_apply_dancha.gd")
 const WallApplyScript := preload("res://core/net/match_snapshot_apply_wall.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
@@ -79,6 +80,8 @@ static func apply(snapshot: Dictionary, state) -> bool:
 			player.shop_slots.clear()
 		player.shop_locked = bool(player_info.get("shop_locked", false))
 
+	# 胖子 / 奶茶妹（format 35）：players[].temp_turn_gold 恢复（缺失 old 34 → 0 清残留）。
+	DanchaApplyScript.apply_players(state, snapshot)
 	state.shop_pool_public_sold_out = snapshot.get("shop_sold_out", {}).duplicate(true)
 	if snapshot.has("shop_pool_remaining") and state.shop_pool != null:
 		state.shop_pool.remaining = snapshot.get("shop_pool_remaining").duplicate(true)
@@ -206,6 +209,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	# summon 公开事件 cell 保持 {col,row} 公开字典直传（与房主核心同形）。
 	# 缺字段（旧 33）→ seq 0 / [] / [] 清残留；客机只镜像、不本地执行规则 / 不预测 / 不回滚。
 	XiyuApplyScript.apply(state, snapshot)
+	# 胖子 / 奶茶妹（format 35）：回合开始被动 / 主动治疗公开事件镜像（seq == size）；
+	# 缺字段（旧 34）→ 0 / [] 清残留；客机只镜像、不本地执行规则 / 不预测 / 不回滚。
+	DanchaApplyScript.apply(state, snapshot)
 
 	for side in FORMAT.SIDES:
 		var hero = state.get_hero(side)
@@ -398,6 +404,8 @@ static func _apply_unit(info: Dictionary, unit, state) -> void:
 			"immobilize", owner_side, immobilized_turns,
 			_immobilize_payload(unit.battle_unit_id, state)
 		)
+	# 免费技能本回合已用记录（format 35）：先清后按公开字典恢复（缺失 = 清空）。
+	DanchaApplyScript.apply_unit_free_ability_used(unit, info)
 
 
 ## 定身术恢复 payload：只从公开施放事件取真实 effect_id / enhancement_id。

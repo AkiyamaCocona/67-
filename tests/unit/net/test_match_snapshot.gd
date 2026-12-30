@@ -772,7 +772,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -854,7 +854,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "shield snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "shield snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1161,7 +1161,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 34, "santou snapshot format 34")
+	assert_eq(int(mid.get("format", 0)), 35, "santou snapshot format 34")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1479,7 +1479,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "immobilize snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "immobilize snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1651,7 +1651,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 34, "haomao snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "haomao snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1795,7 +1795,7 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
@@ -1862,7 +1862,7 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 		"target_cell": Vector2i(3, 1),
 	}])
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("attack_seq", 0)), 3, "attack seq captured")
 	var events: Array = snapshot.get("attack_events", [])
@@ -1915,7 +1915,7 @@ func test_format28_missing_fields_default_and_compatible_with_30() -> void:
 		if typeof(entry) == TYPE_DICTIONARY:
 			(entry as Dictionary).erase("shenwai_caster_id")
 			(entry as Dictionary).erase("shenwai_born_turn")
-	stripped["format"] = 33
+	stripped["format"] = 34
 	assert_true(SnapshotScript.is_valid(stripped), "legacy format 32 (no shenwai/wall fields) valid")
 	assert_true(SnapshotScript.apply(stripped, mirror), "apply legacy format 32 snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
@@ -1924,7 +1924,7 @@ func test_format28_missing_fields_default_and_compatible_with_30() -> void:
 	# format 30 已被 [33,34] 拒收。
 	var too_old := stripped.duplicate(true)
 	too_old["format"] = 32
-	assert_false(SnapshotScript.is_valid(too_old), "format 30 rejected by ACCEPTED [33,34]")
+	assert_false(SnapshotScript.is_valid(too_old), "format 32 rejected by ACCEPTED [34,35]")
 
 
 func test_format27_default_no_events_and_invalid_fields_rejected() -> void:
@@ -2025,7 +2025,7 @@ func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	var snapshot := _shenwai_snapshot(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("shenwai_seq", 0)), 4, "shenwai seq captured")
 	var events: Array = snapshot.get("shenwai_events", [])
@@ -2077,7 +2077,7 @@ func test_format28_missing_fields_default_and_clear_stale() -> void:
 
 	# 旧快照（format 32）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
 	legacy.erase("counterattack_seq")
@@ -2200,7 +2200,7 @@ func test_format29_coinflip_events_roundtrip_and_public_fields() -> void:
 		_coinflip_event("coin_flip_in", "tails", "e_blade", "e_blade", "p_luan", 3, 1, 12, 4, {"col": 3, "row": 2}),
 		_coinflip_event("coin_flip_out", "tails", "p_luan", "p_luan", "e_blade", 1, 3, 9, 3, Vector2i(4, 5)),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("coinflip_seq", 0)), 3, "coinflip seq = cumulative event count")
 	var events: Array = snapshot.get("coinflip_events", [])
@@ -2251,7 +2251,7 @@ func test_format29_coinflip_missing_fields_default_and_clear_stale() -> void:
 
 	# format 32 旧快照无 coinflip 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")
@@ -2499,7 +2499,7 @@ func test_format30_counterattack_events_roundtrip_and_public_fields() -> void:
 			0, 0, true, 10, 1, false
 		),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	# 共享常量字段表必须与实际公开的 12 个字段一致（capture/validate 同源，无未用常量）。
 	assert_eq(FormatScript.COUNTERATTACK_EVENT_FIELDS.size(), 12, "EVENT_FIELDS lists 12 fields")
@@ -2571,7 +2571,7 @@ func test_format30_counterattack_missing_fields_default_and_clear_stale() -> voi
 
 	# format 32 旧快照无 counterattack 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
 	legacy.erase("walls")
@@ -2818,7 +2818,7 @@ func test_format31_walls_and_events_roundtrip_and_public_fields() -> void:
 		_wall_spawn_event(),
 		_wall_damaged_event(Vector2i(3, 5), 50, 40, 90, false),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("wall_seq", 0)), 2, "wall_seq == wall_events.size()")
 	var walls: Array = snapshot.get("walls", [])
@@ -2933,7 +2933,7 @@ func test_format31_legacy_format30_clears_wall_state() -> void:
 
 	# 旧快照（format 32）无 walls / wall_seq / wall_events → 合法、无墙 / seq 0 / 空事件、清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
@@ -3257,7 +3257,7 @@ func test_format31_walls_overlap_rejected_and_legal_non_overlap_ok() -> void:
 
 	# 旧 format 33（缺省可选字段）仍合法。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
@@ -3321,7 +3321,7 @@ const STAR3_WALL_CELLS := [
 
 func test_format31_star3_wall_five_cells_roundtrip_and_bounds() -> void:
 	assert_eq(FormatScript.WALL_CELLS_MAX, 5, "WALL_CELLS_MAX is 5")
-	assert_eq(FormatScript.FORMAT_VERSION, 34, "format version is 34")
+	assert_eq(FormatScript.FORMAT_VERSION, 35, "format version is 34")
 	var expected_cells_public: Array = []
 	for cell in STAR3_WALL_CELLS:
 		expected_cells_public.append({"col": cell.x, "row": cell.y})
@@ -3332,7 +3332,7 @@ func test_format31_star3_wall_five_cells_roundtrip_and_bounds() -> void:
 		_wall_spawn_event(STAR3_WALL_CELLS, 300, 300),
 		_wall_damaged_event(Vector2i(4, 5), 100, 200, 300, true, STAR3_WALL_CELLS),
 	], true, 200, 300, -1, STAR3_WALL_CELLS)
-	assert_eq(int(snapshot5.get("format", 0)), 34, "3★ wall snapshot format 34")
+	assert_eq(int(snapshot5.get("format", 0)), 35, "3★ wall snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot5), "5-cell 300hp wall snapshot valid")
 	assert_eq(int(snapshot5.get("wall_seq", 0)), 2, "3★ wall seq 2")
 	var walls5: Array = snapshot5.get("walls", [])
@@ -3509,7 +3509,7 @@ func test_format32_misdirect_events_roundtrip_and_public_fields() -> void:
 	core_event["extra_secret"] = "drop"  # 核心额外字段不进公开快照（白名单捕获）
 	MisTargetRulesScript.record_events(state, [core_event])
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "format 34")
 	assert_eq(int(snapshot.get("misdirect_seq", -1)), 1, "capture seq == events size")
 	assert_eq(snapshot.get("misdirect_seq"), (snapshot.get("misdirect_events") as Array).size(),
 		"seq == events.size()")
@@ -3677,7 +3677,7 @@ func test_format32_limited_used_units_bench_pending_roundtrip_and_clearing() -> 
 			(raw as Dictionary).erase("limited_used")
 	((((stripped["players"] as Dictionary)["player"] as Dictionary)["bench"] as Array)[0] as Dictionary) 		.erase("limited_used")
 	(stripped["pending_merge"] as Dictionary).erase("limited_used")
-	stripped["format"] = 33
+	stripped["format"] = 34
 	assert_true(SnapshotScript.is_valid(stripped), "stripped legacy 31 valid without limited_used")
 	assert_true(SnapshotScript.apply(stripped, mirror), "apply stripped legacy snapshot")
 	assert_false(LimitedSkillRulesScript.is_used(mirror.find_unit("p_xue"), "xiaoxue_xuezhongmitu"),
@@ -3736,7 +3736,7 @@ func test_format32_legacy_format31_defaults_and_clears_new_residue() -> void:
 
 	# 旧 format 32（已接受旧格式）缺小雪字段 → 合法 + 清残留（0 / [] / 无效果）。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	for key in ["misdirect_seq", "misdirect_events", "confusion_seq", "confusion_events",
 		"dodge_seq", "dodge_events"]:
 		legacy.erase(key)
@@ -3761,13 +3761,13 @@ func test_format32_legacy_format31_defaults_and_clears_new_residue() -> void:
 	# 拒收格式：30 / 31（过旧）与 34（未来）都拒绝。
 	var old := snapshot.duplicate(true)
 	old["format"] = 32
-	assert_false(SnapshotScript.is_valid(old), "format 30 rejected by ACCEPTED [33,34]")
+	assert_false(SnapshotScript.is_valid(old), "format 32 rejected by ACCEPTED [34,35]")
 	var future := snapshot.duplicate(true)
-	future["format"] = 35
-	assert_false(SnapshotScript.is_valid(future), "format 35 rejected by ACCEPTED [33,34]")
+	future["format"] = 36
+	assert_false(SnapshotScript.is_valid(future), "format 36 rejected by ACCEPTED [34,35]")
 	var too_old_31 := snapshot.duplicate(true)
 	too_old_31["format"] = 32
-	assert_false(SnapshotScript.is_valid(too_old_31), "format 31 rejected by ACCEPTED [33,34]")
+	assert_false(SnapshotScript.is_valid(too_old_31), "format 32 rejected by ACCEPTED [34,35]")
 
 
 func test_format32_events_and_player_turns_negative_validation() -> void:
@@ -3901,7 +3901,7 @@ func test_format33_gold_cap_bonus_roundtrip_public_field_and_clamp() -> void:
 	state.get_player("player").gold_cap_bonus = 3
 	state.get_player("enemy").gold_cap_bonus = 0
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	var players: Dictionary = snapshot.get("players", {})
 	assert_eq(
@@ -3944,7 +3944,7 @@ func test_format33_legacy_format32_defaults_and_clears_gold_cap_bonus_residue() 
 	assert_eq(mirror.get_player("player").gold_cap_bonus, 5, "seeded bonus")
 	# 旧 format 32 缺字段 → 合法 + 按 0 回落并清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	for side in ["player", "enemy"]:
 		((legacy["players"] as Dictionary)[side] as Dictionary).erase("gold_cap_bonus")
 	assert_true(SnapshotScript.is_valid(legacy), "legacy format 32 valid")
@@ -3953,10 +3953,10 @@ func test_format33_legacy_format32_defaults_and_clears_gold_cap_bonus_residue() 
 	# 拒收：31（过旧）与 34（未来）。
 	var old := snapshot.duplicate(true)
 	old["format"] = 32
-	assert_false(SnapshotScript.is_valid(old), "format 31 rejected by ACCEPTED [33,34]")
+	assert_false(SnapshotScript.is_valid(old), "format 32 rejected by ACCEPTED [34,35]")
 	var future := snapshot.duplicate(true)
-	future["format"] = 35
-	assert_false(SnapshotScript.is_valid(future), "format 35 rejected by ACCEPTED [33,34]")
+	future["format"] = 36
+	assert_false(SnapshotScript.is_valid(future), "format 36 rejected by ACCEPTED [34,35]")
 
 
 func test_format33_gold_cap_bonus_negative_validation() -> void:
@@ -4033,7 +4033,7 @@ func _seed_xiyu_snapshot(state) -> Dictionary:
 func test_format34_summon_events_and_queue_roundtrip_and_public_fields() -> void:
 	var state = _state()
 	var snapshot := _seed_xiyu_snapshot(state)
-	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_eq(int(snapshot.get("format", 0)), 35, "format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("summon_seq", -1)), 2, "summon_seq == events size")
 	assert_eq(snapshot.get("summon_seq"), (snapshot.get("summon_events", []) as Array).size(),
@@ -4111,7 +4111,7 @@ func test_format34_legacy_format33_defaults_and_clears_residue() -> void:
 	assert_eq((mirror.pending_merge_queue as Array).size(), 2, "seeded merge queue")
 	# 旧 format 33（缺三字段）→ 合法 + 清残留（seq 0 / [] / []）。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	for key in ["summon_seq", "summon_events", "pending_merge_queue"]:
 		legacy.erase(key)
 	assert_true(SnapshotScript.is_valid(legacy), "legacy format 33 (missing new fields) valid")
@@ -4124,12 +4124,12 @@ func test_format34_legacy_format33_defaults_and_clears_residue() -> void:
 	assert_eq(XiyuFormatScript.summon_seq_of(mirror), 0, "legacy clears meta seq")
 	assert_eq(int(mirror.get_meta("summon_seq", -1)), 0, "legacy clears meta seq value")
 	assert_eq(XiyuFormatScript.pending_merge_queue_of(mirror).size(), 0, "legacy clears meta queue")
-	# 拒收格式：32 / 31（过旧）与 35（未来）。
-	for bad_format in [32, 31, 35]:
+	# 拒收格式：33 / 32 / 31（过旧）与 36（未来）；35 为当前、34 为兼容上一版。
+	for bad_format in [33, 32, 31, 36]:
 		var old := snapshot.duplicate(true)
 		old["format"] = bad_format
 		assert_false(SnapshotScript.is_valid(old),
-			"format %d rejected by ACCEPTED [33,34]" % bad_format)
+			"format %d rejected by ACCEPTED [34,35]" % bad_format)
 
 
 func test_format34_summon_events_negative_validation() -> void:

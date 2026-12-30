@@ -217,7 +217,7 @@ func _cleanup(main: Node) -> void:
 func test_apply_mirrors_xiaoxue_state_and_clears_legacy_residue() -> void:
 	var host = _seed_full_host_state()
 	var snapshot := SnapshotScript.capture(host, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 34, "format 34 snapshot")
+	assert_eq(int(snapshot.get("format", 0)), 35, "format 34 snapshot")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("misdirect_seq", 0)), 1, "capture misdirect seq")
 	assert_eq(int(snapshot.get("confusion_seq", 0)), 3, "capture confusion seq")
@@ -259,7 +259,7 @@ func test_apply_mirrors_xiaoxue_state_and_clears_legacy_residue() -> void:
 
 	# 旧 format 31 缺新字段 → 合法、清残留（0 / [] / 两英雄无效果 / limited 清除）。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	for key in ["misdirect_seq", "misdirect_events", "confusion_seq", "confusion_events",
 		"dodge_seq", "dodge_events"]:
 		legacy.erase(key)

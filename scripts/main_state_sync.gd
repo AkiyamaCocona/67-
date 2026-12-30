@@ -30,6 +30,9 @@ func sync_all() -> void:
 			_m._board.set_ground_treasure_resolver(Callable(self, "ground_treasure_at_cell"))
 	if is_instance_valid(_m._warehouse):
 		_m._warehouse.set_interactive(_m._can_place_now())
+	# 胖子「减肥」：公开 turn_start_seq/events 到达即入队扣血 + 临时金币飘字（须早于 sync_gold）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_turn_start"):
+		_m._combat_visuals.check_turn_start(current_match_state())
 	# 救命毫毛：公开 haomao_events 到达即入队回放救回动画（本地/房主/客机同一路径）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_haomao(current_match_state())
@@ -53,6 +56,9 @@ func sync_all() -> void:
 	# 小雪：公开 confusion/misdirect/dodge 事件切片 + 迷途「迷」印状态（本地/房主/客机同一路径；早于棋盘同步）。
 	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_xiaoxue"):
 		_m._combat_visuals.check_xiaoxue(current_match_state())
+	# 奶茶妹「续杯」：公开 heal_seq/events 到达即入队治疗光环 / 绿色 +N（早于棋盘同步）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_heal"):
+		_m._combat_visuals.check_heal(current_match_state())
 	# 安检墙：公开 walls / wall_events 切片回放（生成/受击/摧毁与输入锁由 wall_presentation 管理）。
 	var wall_presentation = _m.get("_wall_presentation")
 	if wall_presentation != null:

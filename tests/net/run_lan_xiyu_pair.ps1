@@ -41,8 +41,8 @@ if ($hostCode -ne 0 -or $clientCode -ne 0) {
 
 # 客机输出检查：真实链路各阶段 + 正常收尾。
 $clientText = ($clientOutput | Out-String)
-if ($clientText -notmatch "LAN_XIYU_CLIENT_SAW_SETUP format=34 summon_seq=0 gold=100") {
-    throw "LAN xiyu client did not observe format 34 setup snapshot"
+if ($clientText -notmatch "LAN_XIYU_CLIENT_SAW_SETUP format=35 summon_seq=0 gold=100") {
+    throw "LAN xiyu client did not observe format 35 setup snapshot"
 }
 if ($clientText -notmatch "LAN_XIYU_CLIENT_SAW_SUMMON seq=1 unit=player_xiyu_1 cell=4,6") {
     throw "LAN xiyu client did not observe first summon (seq=1)"

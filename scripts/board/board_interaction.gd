@@ -205,16 +205,15 @@ func on_tile_hovered(cell: Vector2i) -> void:
 
 
 func on_tile_unhovered(cell: Vector2i) -> void:
+	# 单位/墙优先；宝器可能已在悬停期间被拾取（条目已消失、格子转而被单位或墙占据），
+	# 仍无条件转发结束事件（接线按来源格校验，未悬停过该格时安全忽略）。
 	var unit_id := unit_id_at_cell(cell)
 	if unit_id != "":
 		_b.unit_hover_ended.emit(unit_id)
-		return
-	var wall_id: String = _b.wall_id_for_cell(cell)
-	if wall_id != "":
-		_b.wall_hover_ended.emit(wall_id, cell)
-		return
-	# 宝器可能已在悬停期间被拾取（条目已消失），仍转发结束事件；
-	# 接线按来源格校验，未悬停过该格时安全忽略。
+	else:
+		var wall_id: String = _b.wall_id_for_cell(cell)
+		if wall_id != "":
+			_b.wall_hover_ended.emit(wall_id, cell)
 	_b.ground_treasure_hover_ended.emit(cell)
 
 

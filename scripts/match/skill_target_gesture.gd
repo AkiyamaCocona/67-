@@ -12,9 +12,12 @@ signal ability_cancelled
 signal target_blocked_by_shield(unit_id: String)
 ## 画地为牢等需要友方目标的技能点到自己：不提交，可选轻提示。
 signal self_target_attempted(caster_id: String)
+## 「续杯」1★ 英雄不是合法目标：松手/点击落到英雄上给出明确轻提示（不提交）。
+signal heal_hero_not_allowed(caster_id: String)
 
 const AbilityRulesScript := preload("res://core/rules/ability_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const HealUnitRulesScript := preload("res://core/rules/heal_unit_rules.gd")
 
 var _board = null
 var _arrow = null
@@ -140,6 +143,13 @@ func _report_blocked_attempt(cell: Vector2i) -> void:
 	if ProtectionShieldRulesScript.is_shield_ability(_ability):
 		if _board.unit_cell(_caster_id) == cell:
 			self_target_attempted.emit(_caster_id)
+		return
+	if HealUnitRulesScript.is_heal_ability(_ability) and unit_id != "":
+		var caster = state.find_unit(_caster_id)
+		var target = state.find_unit(unit_id)
+		if caster != null and target != null and bool(target.is_hero) \
+			and target.is_alive() and str(target.side) == str(caster.side):
+			heal_hero_not_allowed.emit(_caster_id)
 
 
 func _notification(what: int) -> void:

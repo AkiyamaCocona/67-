@@ -10,6 +10,8 @@ const BENCH_SIZE := 8
 
 var side := ""
 var gold := 0
+## 本回合临时金币（胖子「减肥」；仅本回合可用、不参与金币上限，回合结束清零）。
+var temp_turn_gold := 0
 var own_turn_index := 0  # 该方自己的第几个回合，从 1 开始；用于经济曲线
 ## 永久金币上限加成累计（肾王被动）；由 GoldCapBonusRules 写入；公开信息。
 var gold_cap_bonus := 0
@@ -48,6 +50,7 @@ func setup(p_side: String, p_hero_id: String, p_hero_unit_id: String) -> void:
 	side = p_side
 	hero_id = p_hero_id
 	hero_unit_id = p_hero_unit_id
+	temp_turn_gold = 0
 	own_turn_index = 0
 	gold_cap_bonus = 0
 	protection_shield_casts_this_turn = 0

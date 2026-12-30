@@ -136,16 +136,16 @@ static func parse_attack(payload: Dictionary) -> Dictionary:
 	}
 
 
-## 主动技能（英雄技能 / 普通棋子主动技能如「安检」）：
-## target 允许缺省 / 空串（安检等选格技能传 ""）；target_cell 可选（缺省哨兵
+## 主动技能（英雄技能 / 普通棋子主动技能如「安检」/「续杯」）：
+## target 允许缺省 / 空串（安检等选格技能传 ""），也允许 target == caster（奶茶妹
+## 「续杯」可治疗自己）；规则合法性（目标阵营 / 英雄 / 已用 / 半径等）由房主核心权威校验，
+## 非法会被核心拒绝并 resync，解析层只做形状收窄；target_cell 可选（缺省哨兵
 ## Vector2i(-1,-1)），出现时必须是 {col:int,row:int}，否则丢弃整条命令（房主 resync）。
 static func parse_ability(payload: Dictionary) -> Dictionary:
 	var caster_id := str(payload.get("caster", ""))
 	var ability_id := str(payload.get("ability", ""))
 	var target_id := str(payload.get("target", ""))
 	if caster_id == "" or ability_id == "":
-		return {}
-	if target_id != "" and target_id == caster_id:
 		return {}
 	var target_cell := Vector2i(-1, -1)
 	if payload.has("target_cell"):

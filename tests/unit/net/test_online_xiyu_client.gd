@@ -159,7 +159,7 @@ func test_apply_mirrors_xiyu_state_and_clears_legacy_residue() -> void:
 	]
 	var host = _seed_host_state(events, queue)
 	var snapshot := SnapshotScript.capture(host, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 34, "format 34 snapshot")
+	assert_eq(int(snapshot.get("format", 0)), 35, "format 34 snapshot")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("summon_seq", -1)), 2, "capture summon seq")
 	assert_eq((snapshot.get("summon_events", []) as Array).size(), 2, "capture summon events")
@@ -191,7 +191,7 @@ func test_apply_mirrors_xiyu_state_and_clears_legacy_residue() -> void:
 
 	# 旧 format 33 缺三字段 → 合法、清残留（0 / [] / []）。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 33
+	legacy["format"] = 34
 	for key in ["summon_seq", "summon_events", "pending_merge_queue"]:
 		legacy.erase(key)
 	assert_true(SnapshotScript.is_valid(legacy), "legacy format 33 valid")
@@ -277,6 +277,10 @@ func test_parse_ability_allows_empty_target_for_beining_self_cast() -> void:
 		"missing caster rejected")
 	assert_true(ParsersScript.parse_ability({"caster": "p_bn", "ability": ""}).is_empty(),
 		"missing ability rejected")
-	assert_true(ParsersScript.parse_ability({
+	# format 35 起解析层允许 target == caster（奶茶妹「续杯」可治疗自己）：规则合法性由房主
+	# 核心 HealUnitRules 权威校验；原「自指目标拒绝」改为放行并保留原值。
+	var self_target: Dictionary = ParsersScript.parse_ability({
 		"caster": "p_bn", "ability": "beining_huanxi", "target": "p_bn",
-	}).is_empty(), "target == caster rejected")
+	})
+	assert_false(self_target.is_empty(), "target == caster allowed (self-heal)")
+	assert_eq(str(self_target.get("target", "")), "p_bn", "self target kept verbatim")

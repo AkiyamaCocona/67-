@@ -3,7 +3,8 @@ extends RefCounted
 ## 棋子徽记矢量（基础组）：blade / orb / brush。
 ## ink_eye（目涅）在 piece_emblem_ink_eye.gd；guard（保安：墨盾 + 短棍）在 piece_emblem_guard.gd；
 ## penguin（小雪）在 piece_emblem_penguin.gd；kidney（肾王：豆形肾 + 方孔钱）在 piece_emblem_kidney.gd；
-## shell（贝宁：海贝 + 珍珠）在 piece_emblem_shell.gd；rhino_jade（犀玉：玉璧 + 犀角）在 piece_emblem_rhino_jade.gd。
+## shell（贝宁：海贝 + 珍珠）在 piece_emblem_shell.gd；rhino_jade（犀玉：玉璧 + 犀角）在 piece_emblem_rhino_jade.gd；
+## chubby（胖子：圆胖身躯 + 软尺 + 方孔钱）在 piece_emblem_chubby.gd；milk_tea（奶茶妹：奶茶杯 + 吸管 + 珍珠）在 piece_emblem_milk_tea.gd。
 ## jade_sword / dragon / monkey / root 在 piece_emblems_exotic.gd。
 ## 只被 piece_art.gd 调用来画中央图案；颜色由 piece_art 的 palette 提供。
 
@@ -16,6 +17,8 @@ const KIDNEY := preload("res://scripts/art/piece_emblem_kidney.gd")
 const INK_EYE := preload("res://scripts/art/piece_emblem_ink_eye.gd")
 const SHELL := preload("res://scripts/art/piece_emblem_shell.gd")
 const RHINO_JADE := preload("res://scripts/art/piece_emblem_rhino_jade.gd")
+const CHUBBY := preload("res://scripts/art/piece_emblem_chubby.gd")
+const MILK_TEA := preload("res://scripts/art/piece_emblem_milk_tea.gd")
 ## 支持抛硬币形变的 motif（按 motif 分发，不按棋子 id 硬编码；七十二变复制体同样适用）。
 const COIN_FLIP_MORPH_MOTIFS := ["egg_stone"]
 
@@ -67,6 +70,10 @@ static func draw(
 			SHELL.draw(canvas, center, r, pal)
 		"rhino_jade":
 			RHINO_JADE.draw(canvas, center, r, pal)
+		"chubby":
+			CHUBBY.draw(canvas, center, r, pal)
+		"milk_tea":
+			MILK_TEA.draw(canvas, center, r, pal)
 		_:
 			_draw_blade(canvas, center, r, pal)
 

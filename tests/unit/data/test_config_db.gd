@@ -233,7 +233,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 13, "thirteen shop pieces after beining")
+	assert_eq(ids.size(), 15, "fifteen shop pieces after pang_zi and nai_cha_mei")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
@@ -1042,6 +1042,244 @@ func test_gold_cost_by_star_validation() -> void:
 		assert_gt(float(bad.errors.size()), 0.0,
 			"invalid gold_cost_by_star rejected: %s" % str(case))
 		bad.free()
+	db.free()
+
+
+func test_pang_zi_nai_cha_mei_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads pang_zi / nai_cha_mei data")
+	assert_eq(db.errors.size(), 0, "no config errors")
+	assert_true(db.pieces.has("pang_zi"), "pang_zi exists")
+	assert_true(db.pieces.has("nai_cha_mei"), "nai_cha_mei exists")
+	assert_true(db.abilities.has("pang_zi_jianfei"), "pang_zi_jianfei exists")
+	assert_true(db.abilities.has("nai_cha_mei_xubei"), "nai_cha_mei_xubei exists")
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	assert_true(_pool_has(pool, "pang_zi"), "pang_zi in standard_pool")
+	assert_true(_pool_has(pool, "nai_cha_mei"), "nai_cha_mei in standard_pool")
+	var pangzi: Dictionary = db.get_piece("pang_zi")
+	assert_eq(int(pangzi.get("rarity", 0)), 1, "pang_zi rarity 1")
+	assert_eq(int(pangzi.get("cost", 0)), 3, "pang_zi cost 3")
+	assert_eq(str(pangzi.get("faction", "")), "juan_wang", "pang_zi faction")
+	assert_true((pangzi.get("traits", []) as Array).has("taunt"), "pang_zi taunt")
+	var ncm: Dictionary = db.get_piece("nai_cha_mei")
+	assert_eq(int(ncm.get("rarity", 0)), 1, "nai_cha_mei rarity 1")
+	assert_eq(int(ncm.get("cost", 0)), 3, "nai_cha_mei cost 3")
+	assert_eq(str(ncm.get("faction", "")), "juan_wang", "nai_cha_mei faction")
+	assert_eq((ncm.get("traits", []) as Array).size(), 0, "nai_cha_mei no traits")
+	# description_key_by_star 键 2/3 子集通过校验（全局调用）。
+	var desc_db = _new_db()
+	desc_db._validate_description_key_by_star(
+		{"description_key_by_star": {"2": "k2", "3": "k3"}}, "good_star_keys"
+	)
+	assert_eq(desc_db.errors.size(), 0, "subset keys 2/3 accepted")
+	desc_db._validate_description_key_by_star(
+		{"description_key_by_star": {"4": "k4"}}, "bad_star_keys"
+	)
+	assert_gt(float(desc_db.errors.size()), 0.0, "invalid star key 4 rejected")
+	desc_db.free()
+	# self_damage_temp_gold 正例与负例。
+	var jianfei: Dictionary = db.get_ability("pang_zi_jianfei")
+	var good = _new_db()
+	good._validate_self_damage_temp_gold_effects(jianfei, "good_real")
+	assert_eq(good.errors.size(), 0, "real self_damage_temp_gold passes")
+	good._validate_self_damage_temp_gold_effects({
+		"type": "passive", "trigger": "on_turn_start",
+		"effects": [{
+			"type": "self_damage_temp_gold",
+			"hp_cost_by_star": {1: 3, 2: 4, 3: 5},
+			"gold_by_star": {1: 1, 2: 2, 3: 3},
+		}],
+	}, "int_keys")
+	assert_eq(good.errors.size(), 0, "int keys accepted")
+	good.free()
+	var temp_effect: Dictionary = (jianfei.get("effects", []) as Array)[0]
+	for case in [
+		{"type": "active", "trigger": "on_turn_start", "effects": [temp_effect]},
+		{"type": "passive", "trigger": "on_turn_end", "effects": [temp_effect]},
+		{"type": "passive", "effects": [temp_effect]},
+		{"type": "passive", "trigger": "on_turn_start", "effects": [temp_effect, temp_effect]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 3, "2": 4}, "gold_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 3, "2": 4, "3": 5, "4": 6},
+				"gold_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 0, "2": 4, "3": 5},
+				"gold_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 3, "2": 4, "3": 5},
+				"gold_by_star": {"1": 1, "2": 2, "3": 100}}]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 3, "2": 4, "3": 5},
+				"gold_by_star": {"1": 1, "2": 2, "3": 1.5}}]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 3, "2": 4, "3": "5"},
+				"gold_by_star": {"1": 1, "2": 2, "3": 3}}]},
+		{"type": "passive", "trigger": "on_turn_start",
+			"effects": [{"type": "self_damage_temp_gold",
+				"hp_cost_by_star": {"1": 3, "2": 4, "3": 5},
+				"gold_by_star": {"1": 1, "2": 2, "3": 3, 3: 3}}]},
+	]:
+		var bad = _new_db()
+		bad._validate_self_damage_temp_gold_effects(case, "bad")
+		assert_gt(float(bad.errors.size()), 0.0,
+			"invalid self_damage_temp_gold rejected: %s" % str(case))
+		bad.free()
+	# hp_threshold_move 正例与负例。
+	good = _new_db()
+	good._validate_hp_threshold_move_effects(jianfei, "good_real")
+	good._validate_hp_threshold_move_effects({
+		"type": "passive",
+		"effects": [{"type": "hp_threshold_move", "hp_percent": 100, "mov": 9}],
+	}, "bounds")
+	assert_eq(good.errors.size(), 0, "hp_threshold_move bounds accepted")
+	good.free()
+	for case in [
+		{"type": "active", "effects": [{"type": "hp_threshold_move", "hp_percent": 50, "mov": 3}]},
+		{"type": "passive", "effects": [
+			{"type": "hp_threshold_move", "hp_percent": 50, "mov": 3},
+			{"type": "hp_threshold_move", "hp_percent": 50, "mov": 3},
+		]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 0, "mov": 3}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 101, "mov": 3}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 50.5, "mov": 3}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 50, "mov": 0}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 50, "mov": 10}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 50, "mov": 3.5}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "hp_percent": 50}]},
+		{"type": "passive", "effects": [{"type": "hp_threshold_move", "mov": 3}]},
+	]:
+		var bad = _new_db()
+		bad._validate_hp_threshold_move_effects(case, "bad")
+		assert_gt(float(bad.errors.size()), 0.0,
+			"invalid hp_threshold_move rejected: %s" % str(case))
+		bad.free()
+	# heal_unit 正例与负例。
+	var xubei: Dictionary = db.get_ability("nai_cha_mei_xubei")
+	good = _new_db()
+	good._validate_heal_unit_effects(xubei, "good_real")
+	assert_eq(good.errors.size(), 0, "real heal_unit passes")
+	var heal_effect: Dictionary = (xubei.get("effects", []) as Array)[0]
+	var int_key_effect: Dictionary = heal_effect.duplicate(true)
+	int_key_effect["heal_by_star"] = {1: 5, 2: 12, 3: 0}
+	int_key_effect["hero_heal_by_star"] = {1: 0, 2: 2, 3: 5}
+	int_key_effect["full_heal_by_star"] = {1: false, 2: false, 3: true}
+	int_key_effect["allow_hero_by_star"] = {1: false, 2: true, 3: true}
+	good._validate_heal_unit_effects({
+		"type": "active", "gold_cost": 0, "action_cost": "none",
+		"target": {"selector": "ally_board_any"},
+		"effects": [int_key_effect],
+	}, "int_keys_minimal_target")
+	assert_eq(good.errors.size(), 0, "int keys / minimal target accepted")
+	good.free()
+	var bad_heal_cases: Array = [
+		{"type": "passive"},
+		{"action_cost": "action"},
+		{"action_cost": "none", "gold_cost": 1},
+		{"action_cost": "none", "gold_cost": 0.5},
+		{"action_cost": "none", "gold_cost": 0, "target": {}},
+		{"action_cost": "none", "gold_cost": 0, "target": "bad"},
+		{"action_cost": "none", "gold_cost": 0, "target": {"selector": "enemy_non_hero"}},
+		{"effects": [
+			{"type": "heal_unit",
+				"heal_by_star": {"1": 5, "2": 12, "3": 0},
+				"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+				"full_heal_by_star": {"1": false, "2": false, "3": true},
+				"allow_hero_by_star": {"1": false, "2": true, "3": true}},
+		]},
+		{"effects": [heal_effect, heal_effect]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": false,
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": "yes",
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12, "3": 1000},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": -1},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": "yes", "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": 1, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true}}]},
+		{"effects": [{"type": "heal_unit", "once_per_turn": true,
+			"heal_by_star": {"1": 5, "2": 12, "3": 0},
+			"hero_heal_by_star": {"1": 0, "2": 2, "3": 5},
+			"full_heal_by_star": {"1": false, "2": false, "3": true},
+			"allow_hero_by_star": {"1": false, "2": true, "3": true, "4": true}}]},
+	]
+	for patch in bad_heal_cases:
+		var candidate: Dictionary = {
+			"type": "active", "gold_cost": 0, "action_cost": "none",
+			"target": {"selector": "ally_board_any"},
+			"effects": [heal_effect],
+		}
+		candidate.merge(patch, true)
+		var bad = _new_db()
+		bad._validate_heal_unit_effects(candidate, "bad")
+		assert_gt(float(bad.errors.size()), 0.0,
+			"invalid heal_unit rejected: %s" % str(patch))
+		bad.free()
+	var missing_gold_candidate := {
+		"type": "active", "action_cost": "none",
+		"target": {"selector": "ally_board_any"}, "effects": [heal_effect],
+	}
+	var bad_missing_gold = _new_db()
+	bad_missing_gold._validate_heal_unit_effects(missing_gold_candidate, "bad")
+	assert_gt(float(bad_missing_gold.errors.size()), 0.0, "missing gold_cost rejected")
+	bad_missing_gold.free()
+	var missing_target_candidate := {
+		"type": "active", "gold_cost": 0, "action_cost": "none",
+		"effects": [heal_effect],
+	}
+	var bad_missing_target = _new_db()
+	bad_missing_target._validate_heal_unit_effects(missing_target_candidate, "bad")
+	assert_gt(float(bad_missing_target.errors.size()), 0.0, "missing target rejected")
+	bad_missing_target.free()
+	# 本地化键与描述可翻译。
+	var previous_locale := str(TranslationServer.get_locale())
+	TranslationServer.set_locale("zh_CN")
+	assert_eq(str(TranslationServer.translate("piece.pang_zi.name")), "胖子", "pang_zi name")
+	assert_eq(
+		str(TranslationServer.translate("piece.nai_cha_mei.name")), "奶茶妹", "nai_cha_mei name"
+	)
+	assert_true(
+		str(TranslationServer.translate("ability.nai_cha_mei_xubei.desc")).contains("5 点生命"),
+		"xubei desc translates"
+	)
+	TranslationServer.set_locale(previous_locale)
 	db.free()
 
 

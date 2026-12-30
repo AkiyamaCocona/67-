@@ -22,6 +22,7 @@ const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
 const SummonUnitRulesScript := preload("res://core/rules/summon_unit_rules.gd")
+const HealUnitRulesScript := preload("res://core/rules/heal_unit_rules.gd")
 const DirectorCombatHelpersScript := preload("res://scripts/match/match_director_combat_helpers.gd")
 ## 身外化身规则由 coder-core 并行提供；用路径动态加载，缺失时静默跳过，避免影响其它强化分派。
 ## 约定接口（跨路共享契约，见 decisions/0042 §10.2）：
@@ -178,6 +179,8 @@ func use_ability(
 		if bool(summon_result.get("ok", false)):
 			_d.emit_merge_if_any()
 		return summon_result
+	if HealUnitRulesScript.is_heal_ability(piece_ability):
+		return HealUnitRulesScript.apply(state, caster_id, target_id, piece_ability)
 	return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_EFFECT)
 
 

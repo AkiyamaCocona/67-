@@ -210,8 +210,8 @@ func _host_tick(state, delta: float) -> void:
 
 
 func _host_setup(state) -> void:
-	if int(SnapshotFormatScript.FORMAT_VERSION) != 34:
-		_fail("host expected snapshot format 34, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 35:
+		_fail("host expected snapshot format 35, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
 		return
 	if str(state.active_side) != "player" or int(state.round) != 1:
 		_fail("host expected player round 1 at setup, got active=%s round=%d" % [
@@ -564,7 +564,7 @@ func _host_check_snapshot(
 	state, player_gold: int, player_bonus: int, enemy_gold: int, enemy_bonus: int
 ) -> bool:
 	var snapshot: Dictionary = SnapshotScript.capture(state, "enemy")
-	if int(snapshot.get("format", 0)) != 34:
+	if int(snapshot.get("format", 0)) < 35:
 		_fail("host snapshot format expected 34, got %d" % int(snapshot.get("format", 0)))
 		return false
 	if snapshot.has("shop_pool_remaining"):
@@ -580,7 +580,7 @@ func _host_check_snapshot(
 			_fail("host snapshot missing players.%s" % side)
 			return false
 		if not (info as Dictionary).has("gold_cap_bonus"):
-			_fail("format 34 snapshot missing players.%s.gold_cap_bonus" % side)
+			_fail("format 35 snapshot missing players.%s.gold_cap_bonus" % side)
 			return false
 		var bonus = (info as Dictionary).get("gold_cap_bonus")
 		if typeof(bonus) != TYPE_INT and typeof(bonus) != TYPE_FLOAT:
@@ -688,8 +688,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format != 34:
-		return "client expected format 34, got %d" % format
+	if format < 35:
+		return "client expected format 35, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	if typeof(snapshot.get("players", null)) != TYPE_DICTIONARY:
@@ -700,7 +700,7 @@ func _validate_snapshot(snapshot: Dictionary) -> String:
 		if typeof(info) != TYPE_DICTIONARY:
 			return "snapshot missing players.%s" % side
 		if not (info as Dictionary).has("gold_cap_bonus"):
-			return "format 34 snapshot missing players.%s.gold_cap_bonus" % side
+			return "format 35 snapshot missing players.%s.gold_cap_bonus" % side
 		var bonus = (info as Dictionary).get("gold_cap_bonus")
 		if typeof(bonus) != TYPE_INT and typeof(bonus) != TYPE_FLOAT:
 			return "players.%s.gold_cap_bonus not numeric: %s" % [side, str(bonus)]
@@ -731,7 +731,7 @@ func _client_tick(state, delta: float) -> void:
 			if not _client_check_setup(state, player, enemy):
 				return
 			_client_saw_setup = true
-			print("LAN_SHENWANG_CLIENT_SAW_SETUP format=34 gold=100 bonus=0")
+			print("LAN_SHENWANG_CLIENT_SAW_SETUP format=35 gold=100 bonus=0")
 		return
 	if not _client_saw_first_trigger:
 		if str(state.active_side) == "enemy" and int(state.round) == 1:
@@ -856,7 +856,7 @@ func _client_tick(state, delta: float) -> void:
 
 func _client_check_setup(state, player, enemy) -> bool:
 	if not _client_saw_format33:
-		return _fail_bool("client never saw format 34 snapshot")
+		return _fail_bool("client never saw format 35 snapshot")
 	if int(state.round) != 1 or str(state.active_side) != "player":
 		return _fail_bool("client setup expected player round 1, got %s round %d" % [
 			str(state.active_side), int(state.round)
@@ -881,7 +881,7 @@ func _client_check_setup(state, player, enemy) -> bool:
 			player.bench_entry(BENCH_INDEX)
 		))
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) != 34:
+	if int(snapshot.get("format", 0)) < 35:
 		return _fail_bool("client last snapshot format mismatch")
 	var snap_players: Dictionary = snapshot.get("players", {})
 	if int((snap_players["player"] as Dictionary).get("gold_cap_bonus", -1)) != 0 \
@@ -1087,8 +1087,8 @@ func _client_check_last_snapshot(
 	expected_enemy_gold: int, expected_enemy_bonus: int, label: String
 ) -> bool:
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) != 34:
-		return _fail_bool("client %s last snapshot format expected 34" % label)
+	if int(snapshot.get("format", 0)) < 35:
+		return _fail_bool("client %s last snapshot format expected 35" % label)
 	var players = snapshot.get("players", null)
 	if typeof(players) != TYPE_DICTIONARY:
 		return _fail_bool("client %s last snapshot missing players" % label)

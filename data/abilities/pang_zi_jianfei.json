@@ -1,0 +1,25 @@
+{
+  "id": "pang_zi_jianfei",
+  "schema_version": 3,
+  "name_key": "ability.pang_zi_jianfei.name",
+  "description_key": "ability.pang_zi_jianfei.desc",
+  "description_key_by_star": {
+    "2": "ability.pang_zi_jianfei.desc_star2",
+    "3": "ability.pang_zi_jianfei.desc_star3"
+  },
+  "type": "passive",
+  "trigger": "on_turn_start",
+  "effects": [
+    {
+      "type": "self_damage_temp_gold",
+      "hp_cost_by_star": { "1": 3, "2": 4, "3": 5 },
+      "gold_by_star": { "1": 1, "2": 2, "3": 3 }
+    },
+    {
+      "type": "hp_threshold_move",
+      "hp_percent": 50,
+      "mov": 3
+    }
+  ],
+  "visual": { "skill": "jianfei" }
+}

@@ -270,6 +270,14 @@ func on_command_received(side: String, command: String, payload: Dictionary) -> 
 		_f._clear_selection()
 		_f._broadcast_snapshot()
 		_f._refresh()
+		# 房主本地主场景状态驱动表现（含治疗光环 / 绿字 / HP 视图）：_refresh() 只同步 HUD /
+		# 棋盘格 / 护罩，不跑 _sync_all()；这里补一次 owner 的 _sync_all()，避免房主端表现
+		# 延迟到下一次 _sync_all（可能串到下一回合同批）。presenter 按 seq / 索引幂等去重，
+		# 不会重播；LAN headless / 单测替身无 owner 或 owner 无 _sync_all（非 Node）时安全跳过。
+		if _f is Node:
+			var owner_node = _f.get_parent()
+			if owner_node != null and owner_node.has_method("_sync_all"):
+				owner_node._sync_all()
 		return
 
 	if command == _f.COMMAND_USE_CLOUD:

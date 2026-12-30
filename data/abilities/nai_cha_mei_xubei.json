@@ -1,0 +1,25 @@
+{
+  "id": "nai_cha_mei_xubei",
+  "schema_version": 3,
+  "name_key": "ability.nai_cha_mei_xubei.name",
+  "description_key": "ability.nai_cha_mei_xubei.desc",
+  "description_key_by_star": {
+    "2": "ability.nai_cha_mei_xubei.desc_star2",
+    "3": "ability.nai_cha_mei_xubei.desc_star3"
+  },
+  "type": "active",
+  "gold_cost": 0,
+  "action_cost": "none",
+  "target": { "selector": "ally_board_any", "pattern": "any", "range": 0, "global": true },
+  "effects": [
+    {
+      "type": "heal_unit",
+      "once_per_turn": true,
+      "heal_by_star": { "1": 5, "2": 12, "3": 0 },
+      "full_heal_by_star": { "1": false, "2": false, "3": true },
+      "hero_heal_by_star": { "1": 0, "2": 2, "3": 5 },
+      "allow_hero_by_star": { "1": false, "2": true, "3": true }
+    }
+  ],
+  "visual": { "skill": "xubei" }
+}

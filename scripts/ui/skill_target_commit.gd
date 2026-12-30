@@ -9,6 +9,7 @@ const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
+const HealUnitRulesScript := preload("res://core/rules/heal_unit_rules.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 
 var _m = null
@@ -30,10 +31,13 @@ func commit(caster_id: String, ability_id: String, target_id: String) -> void:
 	var is_qishier := QishierRulesScript.is_transform_ability(ability)
 	var is_shield := ProtectionShieldRulesScript.is_shield_ability(ability)
 	var is_immobilize := ImmobilizeRulesScript.is_immobilize_ability(ability)
+	# 续杯（heal_unit）：普通棋子主动技能，走 use_ability(caster, ability, target) 命令。
+	var is_heal := HealUnitRulesScript.is_heal_ability(ability)
 	var flags := {
 		"enhancement": is_mark or is_qishier or is_shield or is_immobilize,
 		"mark": is_mark, "qishier": is_qishier,
 		"shield": is_shield, "immobilize": is_immobilize,
+		"heal": is_heal,
 	}
 	if _m._online:
 		_commit_online(caster_id, ability_id, target_id, flags)
@@ -57,7 +61,8 @@ func _commit_online(
 	)
 	if not ok:
 		_m._show_toast("无 法 释 放 技 能")
-	elif bool(flags.get("shield", false)) or bool(flags.get("immobilize", false)):
+	elif bool(flags.get("shield", false)) or bool(flags.get("immobilize", false)) \
+			or bool(flags.get("heal", false)):
 		_m._sync_all()
 		# 房主本地执行会递增公开 seq；客机等快照/公开事件，不能重播上次事件。
 		var state_after = _m._current_match_state()
@@ -78,7 +83,8 @@ func _commit_local(
 	if not bool(result.get("ok", false)):
 		_show_cast_error(result, target_id, flags)
 		_m._sync_all()
-	elif bool(flags.get("shield", false)) or bool(flags.get("immobilize", false)):
+	elif bool(flags.get("shield", false)) or bool(flags.get("immobilize", false)) \
+			or bool(flags.get("heal", false)):
 		_m._sync_all()
 		if bool(flags.get("immobilize", false)):
 			var raw = result.get("events", [])
@@ -88,6 +94,9 @@ func _commit_local(
 
 func _show_cast_error(result: Dictionary, target_id: String, flags: Dictionary) -> void:
 	var code := str(result.get("error_code", ""))
+	if bool(flags.get("heal", false)):
+		_m._show_toast(_targeting.heal_error_text(code))
+		return
 	if bool(flags.get("immobilize", false)) \
 		and code == ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
 		_m._combat_visuals.on_immobilize_blocked(target_id)

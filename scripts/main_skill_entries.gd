@@ -25,6 +25,8 @@ const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
 const GOLD_CAP_HELPER := preload("res://scripts/ui/gold_cap_skill_helper.gd")
 const SUMMON_HELPER := preload("res://scripts/ui/summon_unit_skill_helper.gd")
 const HP_AURA_HELPER := preload("res://scripts/ui/hp_aura_skill_helper.gd")
+const PANG_ZI_HELPER := preload("res://scripts/ui/pang_zi_skill_helper.gd")
+const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
 const DETAIL_TEXT := preload("res://scripts/ui/piece_skill_detail_text.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
@@ -135,6 +137,14 @@ func piece_skill_entries(unit) -> Array:
 	var entries: Array = []
 	for ability_id in unit.abilities:
 		var ability: Dictionary = config.get_ability(str(ability_id))
+		# 胖子「减肥」（数据驱动：passive + on_turn_start + self_damage_temp_gold）：不可点击被动行。
+		if PANG_ZI_HELPER.is_pang_zi_passive(ability):
+			entries.append(pang_zi_passive_entry(ability, str(ability_id), int(unit.star)))
+			continue
+		# 奶茶妹「续杯」（数据驱动：HealUnitRules.is_heal_ability）：0 金免费主动，每回合 1 次。
+		if HEAL_HELPER.is_heal_ability(ability):
+			entries.append(heal_entry(state, unit, ability, str(ability_id)))
+			continue
 		# 小雪：被动「误打误撞」常驻行（1★ 起）+ 3★ 限定主动「雪中迷途」（ability_unlocks 已进 abilities）。
 		if XIAOXUE_HELPER.is_misdirect_passive(ability):
 			entries.append(xiaoxue_passive_entry(ability, str(ability_id)))
@@ -428,6 +438,44 @@ func hp_aura_passive_entry(ability: Dictionary, ability_id: String) -> Dictionar
 		"kind": "passive",
 		"passive": true,
 		"available": false,
+	}
+
+
+## 胖子被动「减肥」行：不可点击、无价签、按星级描述、绝不显示「未接入」。
+func pang_zi_passive_entry(ability: Dictionary, ability_id: String, star: int) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": PANG_ZI_HELPER.description(ability, star),
+		"detail": PANG_ZI_HELPER.detail_for(ability),
+		"subtext": "",
+		"kind": "passive",
+		"passive": true,
+		"available": false,
+	}
+
+
+## 奶茶妹「续杯」主动行：0 金价签（不占行动）、每回合 1 次；可用性由 core HealUnitRules 权威校验；
+## 已用置灰（dimmed）并显示「本回合已用」；绝不显示「未接入」。
+func heal_entry(state, unit, ability: Dictionary, ability_id: String) -> Dictionary:
+	var check_ability: Dictionary = ability.duplicate()
+	if str(check_ability.get("id", "")) == "":
+		check_ability["id"] = ability_id
+	var code: String = HEAL_HELPER.check(state, unit, check_ability)
+	if code == "" and not HEAL_HELPER.has_targets(state, unit, check_ability):
+		code = HEAL_HELPER.ERR_NO_TARGET
+	var star := int(unit.star) if unit != null else 1
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": HEAL_HELPER.description(ability, star),
+		"detail": HEAL_HELPER.detail(code, unit),
+		"subtext": "",
+		"kind": HEAL_HELPER.KIND_HEAL,
+		"available": code == "",
+		"dimmed": code == HEAL_HELPER.ERR_USED_THIS_TURN,
 	}
 
 

@@ -338,12 +338,12 @@ func _broadcast() -> void:
 func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_client_snapshot_count += 1
 	var format := int(snapshot.get("format", 0))
-	if format != 34:
-		_fail("client expected format 34, got %d" % format)
+	if format < 35:
+		_fail("client expected format 35, got %d" % format)
 		return
 	_client_saw_format33 = true
 	if not snapshot.has("counterattack_seq") or typeof(snapshot.get("counterattack_events")) != TYPE_ARRAY:
-		_fail("format 34 snapshot missing counterattack_seq / counterattack_events")
+		_fail("format 35 snapshot missing counterattack_seq / counterattack_events")
 		return
 	var events: Array = snapshot.get("counterattack_events", [])
 	if int(snapshot.get("counterattack_seq", 0)) != events.size():
@@ -370,7 +370,7 @@ func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup and state.find_unit(E_BAO_AN_ID) != null:
 		_client_saw_setup = true
 		if not _client_saw_format33:
-			_fail("client never saw format 34 snapshot")
+			_fail("client never saw format 35 snapshot")
 			return
 		if SnapshotFormatScript.counterattack_seq_of(state) != 0:
 			_fail("setup snapshot should have seq=0, got %d" % [

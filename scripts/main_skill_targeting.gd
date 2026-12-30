@@ -9,7 +9,9 @@ const QishierRulesScript := preload("res://core/rules/qishier_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
+const HealUnitRulesScript := preload("res://core/rules/heal_unit_rules.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
+const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
 const TargetingFocusOverlay := preload("res://scripts/ui/targeting_focus_overlay.gd")
 const SkillTargetCommit := preload("res://scripts/ui/skill_target_commit.gd")
 
@@ -45,12 +47,18 @@ func setup_skill_target_gesture() -> void:
 		_m._combat_visuals.on_target_blocked_by_shield
 	)
 	_m._skill_target_gesture.self_target_attempted.connect(on_self_target_attempted)
+	_m._skill_target_gesture.heal_hero_not_allowed.connect(on_heal_hero_not_allowed)
 	setup_cloud_target_gesture()
 	setup_wall_target_gesture()
 
 
 func on_self_target_attempted(_caster_id: String) -> void:
 	_m._show_toast("不 能 选 择 自 己")
+
+
+## 「续杯」1★ 英雄不是合法目标：点/拖到英雄上给出明确拒绝提示（不提交、零副作用）。
+func on_heal_hero_not_allowed(_caster_id: String) -> void:
+	_m._show_toast(HEAL_HELPER.error_text(HealUnitRulesScript.ERR_HERO_NOT_ALLOWED))
 
 
 func setup_cloud_target_gesture() -> void:
@@ -133,6 +141,13 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 		validator = func(target) -> bool:
 			return ProtectionShieldRulesScript.can_target(state, caster, target, ability)
 		prompt_text = "请选择一个友方目标"
+		focus_kind = "ally"
+	elif HealUnitRulesScript.is_heal_ability(ability):
+		# 续杯：棋盘存活友方单位（含自己；1★ 英雄由核心目标表排除；护罩内排除），聚焦暖金框。
+		targets = HealUnitRulesScript.targets(state, caster, ability)
+		validator = func(target) -> bool:
+			return HealUnitRulesScript.can_target(state, caster, target, ability)
+		prompt_text = TargetingFocusOverlay.PROMPT_ALLY_TEXT
 		focus_kind = "ally"
 	elif ImmobilizeRulesScript.is_immobilize_ability(ability):
 		# 定身术：全图敌方目标（含英雄）；护罩内/未真视隐身由核心目标表排除，不亮框。
@@ -291,6 +306,10 @@ func qishier_error_text(code: String) -> String:
 			return "现 在 不 是 你 的 回 合"
 		_:
 			return "无 法 使 用 七 十 二 变"
+
+
+func heal_error_text(code: String, unit = null) -> String:
+	return HEAL_HELPER.error_text(code, unit)
 
 
 func error_text(code: String) -> String:

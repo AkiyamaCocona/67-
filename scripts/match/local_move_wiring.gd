@@ -22,7 +22,8 @@ func setup(board: Control, director, gate: Callable) -> void:
 		_board,
 		director.state,
 		Callable(self, "_can_move"),
-		Callable(self, "_commit_move")
+		Callable(self, "_commit_move"),
+		director.abilities
 	)
 	if is_instance_valid(_board):
 		_board.unit_pressed.connect(select)

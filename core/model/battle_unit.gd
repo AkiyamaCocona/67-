@@ -63,6 +63,9 @@ var moved_this_turn := false
 var action_quotas: Dictionary = {}
 ## 本回合是否已使用过「消耗行动的主动技能」（每回合开始重置）。
 var action_skill_used_this_turn := false
+## 免费技能（如奶茶妹「续杯」）本回合已使用记录：ability_id -> true（每己方回合开始重置；
+## 不进七十二变形态快照，变身/变回不重置）。
+var free_ability_used_this_turn: Dictionary = {}
 ## 该棋子是否允许「移动后仍可普攻」（数据开关，默认关闭）。
 var move_then_attack := false
 ## HP 已降到 0 以下、但本批次尚未统一死亡检查；吸血可以把它救回来。
@@ -198,6 +201,7 @@ func setup_from_data(
 	summoned_this_turn = false
 	cloud_used_this_turn = false
 	huoyan_used_this_turn = false
+	free_ability_used_this_turn.clear()
 	attacks_made_this_turn = 0
 	moved_this_turn = false
 	action_quotas.clear()
@@ -289,6 +293,7 @@ func begin_turn() -> void:
 	summoned_this_turn = false
 	cloud_used_this_turn = false
 	huoyan_used_this_turn = false
+	free_ability_used_this_turn.clear()
 	attacks_made_this_turn = 0
 	moved_this_turn = false
 	action_skill_used_this_turn = false
@@ -303,6 +308,17 @@ func mark_acted() -> void:
 func mark_action_skill_used() -> void:
 	action_skill_used_this_turn = true
 	mark_acted()
+
+
+## 免费技能（action_cost none）本回合已使用：不置 has_acted_this_turn / moved。
+func mark_free_ability_used(ability_id: String) -> void:
+	if ability_id == "":
+		return
+	free_ability_used_this_turn[ability_id] = true
+
+
+func has_free_ability_used(ability_id: String) -> bool:
+	return ability_id != "" and bool(free_ability_used_this_turn.get(ability_id, false))
 
 
 ## 启用独立行动额度类别（如 ["move", "attack", "action_skill"]）；幂等。

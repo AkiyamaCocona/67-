@@ -28,6 +28,7 @@ const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_r
 const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
 const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
 const HpAuraRulesScript := preload("res://core/rules/hp_aura_rules.gd")
+const TurnStartRulesScript := preload("res://core/rules/turn_start_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -78,21 +79,30 @@ static func start_match(
 	state.next_wall_serial = 1
 	state.shenwai_clone_seq = 0
 	state.shenwai_cast_turn = {}
+	# 回合开始被动 / 主动治疗公开事件累积：开局 / 重赛清空。
+	state.turn_start_events = []
+	state.turn_start_seq = 0
+	state.heal_events = []
+	state.heal_seq = 0
 
 	for side in SIDES:
 		var player = state.get_player(side)
 		if player != null:
+			player.temp_turn_gold = 0
 			player.own_turn_index = 0
 			player.gold_cap_bonus = 0
 			player.protection_shield_casts_this_turn = 0
 			player.last_immobilized_unit_id = ""
 			player.last_immobilized_turn_index = 0
 
+	# 开局 / 重赛首回合：start_match 未传 treasures（标准开局无预置普通棋子）；
+	# 若预置低血胖子在本回合开始自伤致死，不会触发宝器亡语掉落（已知边界，不在此补）。
 	begin_turn(state, economy, abilities, rng)
 
 
 static func begin_turn(
-	state, economy: Dictionary = {}, abilities: Dictionary = {}, rng = null
+	state, economy: Dictionary = {}, abilities: Dictionary = {}, rng = null,
+	treasures: Dictionary = {}
 ) -> void:
 	state.phase = PHASE_TURN_ACTIONS
 	# 持续效果（隐身 / 标记 / 七十二变）不再在 begin_turn 倒计；
@@ -115,6 +125,24 @@ static func begin_turn(
 	if not economy.is_empty():
 		player.own_turn_index += 1
 		EconomyRules.apply_turn_start(player, economy, player.own_turn_index)
+
+	# 己方回合开始被动（胖子「减肥」等）：金币重置之后结算；即使 economy 为空也照常执行。
+	# 自伤致死单位在本步后走死亡检查（普通棋子永久移除）；不在此处调 check_match_end。
+	var turn_start_events: Array = TurnStartRulesScript.resolve_turn_start(
+		state, str(state.active_side), abilities
+	)
+	if not turn_start_events.is_empty():
+		TurnStartRulesScript.record_events(state, turn_start_events)
+		var any_died := false
+		for event in turn_start_events:
+			if typeof(event) == TYPE_DICTIONARY and bool(event.get("died", false)):
+				any_died = true
+				break
+		if any_died:
+			# 当前仅普通棋子（胖子）可持有回合开始自伤被动，故只走 resolve_deaths，
+			# 不调 check_match_end / check_hero_winner；若未来允许英雄类回合开始自伤被动，
+			# 需在此补英雄胜负检查。
+			resolve_deaths(state, abilities, treasures, rng)
 
 
 static func can_end_turn(state, side: String) -> bool:
@@ -145,6 +173,9 @@ static func end_turn(
 		return _fail("ERR_NOT_YOUR_TURN")
 	if state.is_pending_chest():
 		return _fail("ERR_PENDING_CHEST")
+
+	# 回合结束先清掉结束方本回合临时金币（胖子「减肥」；不参与上限 / 不结转）。
+	TurnStartRulesScript.clear_temp_gold(state.get_player(side))
 
 	# 回合结束：该方当前商店星级的升级价 -1（最低 0），升星后重新按原价。
 	ShopRulesScript.apply_turn_end(state.get_player(side), shop_pool)
@@ -233,7 +264,7 @@ static func end_turn(
 		state.active_side = other_side(state.active_side)
 
 	# rng 由房主入口（MatchDirector.end_turn 传 effect_rng）透传，保证自动移动随机在实机生效。
-	begin_turn(state, economy, abilities, rng)
+	begin_turn(state, economy, abilities, rng, treasures)
 	events.append({"type": "turn_start", "side": state.active_side, "round": state.round})
 	return _ok(state, events)
 
