@@ -1,7 +1,7 @@
 extends TestCase
 
 ## 肾王（shen_wang）表现层单测（不加载主场景）：
-## - kidney 徽记：数据 motif / 模块加载 / 豆形轮廓几何（右侧肾门凹陷、不出令牌）/ 无外部 4 图回退矢量；
+## - kidney 徽记：数据 motif / 模块加载 / 豆形轮廓几何（右侧肾门凹陷、不出令牌）/ 外部 4 图已入库（token_bg #f5f1e6、矢量回退保留）；
 ## - 技能栏被动行「补肾」（不可点 / 无价签 / 无「未接入」/ 短标「被动 · 回合结束」/ 名称与描述本地化）；
 ## - 介绍框 skill_title=「补肾」+ 描述非空（不重复写 passive_line）；
 ## - 七十二变复制体形态（猴哥变身成肾王）：技能栏仍显示「补肾」被动行、不出现「未接入」；
@@ -183,7 +183,7 @@ func _find_entry(entries: Array, entry_id: String) -> Dictionary:
 
 # --- kidney emblem ----------------------------------------------------------
 
-func test_shen_wang_data_uses_kidney_motif_with_vector_fallback() -> void:
+func test_shen_wang_data_uses_kidney_motif_with_external_art() -> void:
 	var piece := _json("res://data/pieces/juan_wang/shen_wang.json")
 	assert_false(piece.is_empty(), "shen_wang data readable")
 	assert_eq(str(piece.get("visual", {}).get("motif", "")), "kidney", "motif is kidney")
@@ -199,17 +199,26 @@ func test_shen_wang_data_uses_kidney_motif_with_vector_fallback() -> void:
 	assert_true(has_draw, "kidney emblem exposes draw(canvas, center, r, pal)")
 	PieceArtAssets.clear_cache()
 	assert_eq(
-		PieceArtAssets.missing_slots(piece),
-		["head", "shop_bg", "token", "full"],
-		"shen_wang has no external 4-slot art yet (vector fallback)"
+		PieceArtAssets.missing_slots(piece), [],
+		"shen_wang external 4-slot art is installed"
 	)
-	assert_eq(PieceArtAssets.token_texture(piece), null, "token falls back to vector kidney")
-	assert_eq(PieceArtAssets.shop_head_texture(piece), null, "head falls back to vector kidney")
-	assert_eq(PieceArtAssets.full_texture(piece), null, "full falls back to vector token")
 	assert_eq(
-		PieceArtAssets.missing_report({"shen_wang": piece})[0].get("id", ""),
-		"shen_wang",
-		"shen_wang listed in missing-art report"
+		PieceArtAssets.missing_report({"shen_wang": piece}), [],
+		"shen_wang is omitted from the missing-art report"
+	)
+	assert_true(PieceArtAssets.token_texture(piece) != null, "token.png loads")
+	assert_true(PieceArtAssets.shop_head_texture(piece) != null, "head.png loads")
+	assert_true(PieceArtAssets.shop_bg_texture(piece) != null, "shop_bg.png loads")
+	var full := PieceArtAssets.full_texture(piece)
+	assert_true(full != null, "full.png loads")
+	assert_true(
+		PieceArtAssets.showcase_texture(piece) == full,
+		"intro box prefers dedicated full.png"
+	)
+	assert_eq(
+		PieceArtAssets.token_bg_color(piece, Color("#3f493f")),
+		Color("#f5f1e6"),
+		"shen_wang uses warm paper token background"
 	)
 
 

@@ -2,8 +2,8 @@ extends TestCase
 
 ## 目涅（mu_nie）、保安（bao_an）、小雪（xiaoxue）、肾王（shen_wang）的矢量徽记：数据用专属 motif
 ## （`ink_eye` / `guard` / `penguin` / `kidney`），不与其他棋子撞图案。目涅仍无外部 PNG、全部回退矢量；
-## 保安与小雪 4 张外部插画已入库（head/token/full/shop_bg），矢量徽记保留作缺图回退；
-## 肾王无外部 4 图、走 kidney 矢量徽记（缺图回退路径照旧）。纯表现层检查。
+## 保安 / 小雪 / 肾王 4 张外部插画已入库（head/token/full/shop_bg），矢量徽记保留作缺图回退；
+## 无外部图的合成 kidney 棋子仍走 kidney 矢量徽记（缺图回退路径照旧）。纯表现层检查。
 ## guard / penguin / kidney 的真实画布绘制验证在 tests/integration/main_counterattack_check.gd /
 ## main_xiaoxue_check.gd / main_shen_wang_check.gd（真实 Control._draw 内直接调用 Emblems.draw）。
 
@@ -146,7 +146,8 @@ func test_xiaoxue_uses_penguin_motif_and_keeps_vector_fallback() -> void:
 	assert_eq(Emblems.motif_for(synthetic), "penguin", "fallback still dispatches to penguin motif")
 
 
-## 肾王（shen_wang）：专属 motif `kidney`（豆形肾 + 金色方孔钱）；无外部 4 图、全部回退矢量徽记。
+## 肾王（shen_wang）：专属 motif `kidney`（豆形肾 + 金色方孔钱）；外部 4 图已入库，
+## 无外部图的合成 kidney 棋子仍按 motif 回退矢量徽记（缺图兜底路径保留）。
 func test_shen_wang_uses_kidney_motif_and_keeps_vector_fallback() -> void:
 	var piece := _shen_wang()
 	assert_false(piece.is_empty(), "shen_wang data is readable")
@@ -165,15 +166,25 @@ func test_shen_wang_uses_kidney_motif_and_keeps_vector_fallback() -> void:
 	assert_true(has_draw, "kidney emblem exposes draw(canvas, center, r, pal)")
 	PieceArtAssets.clear_cache()
 	assert_eq(
-		PieceArtAssets.missing_slots(piece),
-		["head", "shop_bg", "token", "full"],
-		"no external PNG yet: every slot falls back to vector"
+		PieceArtAssets.missing_slots(piece), [],
+		"shen_wang external 4-slot art is installed"
 	)
-	assert_eq(PieceArtAssets.token_texture(piece), null, "token falls back to vector kidney emblem")
-	assert_eq(PieceArtAssets.shop_head_texture(piece), null, "shop head falls back to vector kidney emblem")
-	assert_eq(PieceArtAssets.full_texture(piece), null, "full falls back to vector token")
 	assert_eq(
-		PieceArtAssets.missing_report({"shen_wang": piece})[0].get("id", ""),
-		"shen_wang",
-		"shen_wang is listed in the missing-art report"
+		PieceArtAssets.missing_report({"shen_wang": piece}), [],
+		"shen_wang is omitted from the missing-art report"
 	)
+	assert_true(PieceArtAssets.token_texture(piece) != null, "shen_wang token.png loads")
+	assert_true(PieceArtAssets.full_texture(piece) != null, "shen_wang full.png loads")
+	var synthetic := {
+		"id": "synthetic_kidney_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "kidney", "theme": "earth"},
+	}
+	assert_eq(
+		PieceArtAssets.missing_slots(synthetic),
+		["head", "shop_bg", "token", "full"],
+		"no PNG -> every slot falls back"
+	)
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector kidney emblem")
+	assert_eq(PieceArtAssets.shop_head_texture(synthetic), null, "shop head falls back to vector kidney emblem")
+	assert_eq(Emblems.motif_for(synthetic), "kidney", "fallback still dispatches to kidney motif")

@@ -26,7 +26,8 @@
   "ai_role": "backline",
   "visual": {
     "motif": "kidney",
-    "theme": "earth"
+    "theme": "earth",
+    "token_bg": "#f5f1e6"
   },
   "flags": {
     "unique": false,

@@ -7,6 +7,9 @@ extends TestCase
 ## 4) 小雪 xiaoxue：head 原图为白底圆形（圆内不透明白底泛洪 + white-to-alpha，雪点保留）；
 ##    token / full 上游已带透明通道、仅做 white-to-alpha；抬鳍雪花/雪雾与脚边积雪的透明缺口必须保持透明；
 ##    白肚 / 白脸必须保留不透明（白肚红线由 `XIAOXUE_BELLY_SAMPLES` 采样点守卫，透明占比范围只做辅助）。
+## 5) 肾王 shen_wang：上游三张透明图已带干净 alpha（仅 head 1024→512 重排 / token 缩放取景到可见窗），
+##    未做白底泛洪；手臂/水瓶、双腿之间的封闭透明缺口必须保持透明（`SHEN_WANG_GAP_SEEDS`）；
+##    眼白 / 牙齿 / 水瓶高光 / 排球白块 / 球鞋白边 / 水花白必须保留不透明（`SHEN_WANG_WHITE_SAMPLES`）。
 ## 只读本地图片资源，不涉及规则、网络或隐藏信息。
 
 const ART_ROOT := "res://assets/art/pieces"
@@ -84,6 +87,56 @@ const XIAOXUE_TRANSPARENT_RANGES := {
 	"full.png": Vector2(0.66, 0.78),
 }
 
+## 肾王 shen_wang：上游 3 张透明图已带干净 alpha（无白底泛洪 / 无 white-to-alpha）；head 1024→512 等比缩
+## （内容水平居中、源图底边对齐画布底边，圆形圆牌裁切肩部外缘），token 按 TOKEN_ART_RATIO=1.70 可见窗
+## 重排（bbox 行 170..388、水平居中 x=256），full 保留原 1024×1024。封闭透明缺口（5×5 邻域 α<0.02）：
+## - head (390,281) = 水瓶提手环内洞（水雾卷曲小洞 bbox 15×9 过窄容不下 5×5，不登记种子）；
+## - token (278,203) = 举瓶手臂与头/瓶之间洞、token (251,349) = 双腿之间洞（抱球臂与躯干小洞 63px 容不下 5×5）；
+## - full (430,212) = 举瓶臂与头之间洞、(647,387) = 右臂与躯干之间洞、(527,795) = 双腿之间洞。
+const SHEN_WANG_DIR := "res://assets/art/pieces/juan_wang/shen_wang/"
+const SHEN_WANG_GAP_SEEDS := [
+	{"file": "head.png", "seed": Vector2i(390, 281)},
+	{"file": "token.png", "seed": Vector2i(278, 203)},
+	{"file": "token.png", "seed": Vector2i(251, 349)},
+	{"file": "full.png", "seed": Vector2i(430, 212)},
+	{"file": "full.png", "seed": Vector2i(647, 387)},
+	{"file": "full.png", "seed": Vector2i(527, 795)},
+]
+## 白色主体/高光守卫（3×3 邻域 α≥0.98，成品像素坐标）：
+## head：牙齿 / 左右眼白 / 水瓶高光 ×2 / 胸前水滴高光 / 球衣亮斑；token：排球白块 ×2 / 水瓶高光 /
+## 球鞋白边 ×3 / 鞋带亮边；full：水瓶高光 ×2 / 排球白块 / 左侧水花 / 底部水花 ×2。
+const SHEN_WANG_WHITE_SAMPLES := [
+	{"file": "head.png", "point": Vector2i(227, 228), "label": "teeth"},
+	{"file": "head.png", "point": Vector2i(204, 168), "label": "left eye sclera"},
+	{"file": "head.png", "point": Vector2i(246, 165), "label": "right eye sclera"},
+	{"file": "head.png", "point": Vector2i(352, 288), "label": "bottle highlight"},
+	{"file": "head.png", "point": Vector2i(344, 297), "label": "bottle highlight"},
+	{"file": "head.png", "point": Vector2i(207, 368), "label": "chest droplet highlight"},
+	{"file": "head.png", "point": Vector2i(211, 453), "label": "jersey highlight"},
+	{"file": "token.png", "point": Vector2i(237, 260), "label": "volleyball white panel"},
+	{"file": "token.png", "point": Vector2i(228, 263), "label": "volleyball white panel"},
+	{"file": "token.png", "point": Vector2i(290, 182), "label": "water bottle highlight"},
+	{"file": "token.png", "point": Vector2i(290, 378), "label": "right shoe sole"},
+	{"file": "token.png", "point": Vector2i(281, 380), "label": "right shoe sole"},
+	{"file": "token.png", "point": Vector2i(232, 385), "label": "left shoe sole"},
+	{"file": "token.png", "point": Vector2i(273, 369), "label": "shoelace highlight"},
+	{"file": "full.png", "point": Vector2i(381, 122), "label": "bottle highlight"},
+	{"file": "full.png", "point": Vector2i(462, 143), "label": "bottle highlight"},
+	{"file": "full.png", "point": Vector2i(640, 434), "label": "volleyball white panel"},
+	{"file": "full.png", "point": Vector2i(327, 225), "label": "left splash"},
+	{"file": "full.png", "point": Vector2i(378, 952), "label": "bottom splash"},
+	{"file": "full.png", "point": Vector2i(630, 974), "label": "bottom splash"},
+]
+## 透明占比范围（SAMPLE_STEP=13、a/255<0.02 同口径，实测见注释）：
+## - head 实测 0.5744（1024→512 圆形裁掉肩部外缘，落在 [0.50, 0.65]）；
+## - token 实测 0.9569（全身立姿缩到可见窗 106×219，主体仅占小窗；落在 [0.90, 0.975]）；
+## - full 实测 0.7619（保留原 1024×1024 透明，落在 [0.70, 0.82]）。
+const SHEN_WANG_TRANSPARENT_RANGES := {
+	"head.png": Vector2(0.50, 0.65),
+	"token.png": Vector2(0.90, 0.975),
+	"full.png": Vector2(0.70, 0.82),
+}
+
 
 func test_monkey_headdress_gap_is_transparent() -> void:
 	for entry in MONKEY_GAP_SEEDS:
@@ -158,6 +211,51 @@ func test_xiaoxue_transparent_coverage_stays_in_range() -> void:
 		assert_le(
 			ratio, bounds.y,
 			"%s transparent coverage too high (mass over-erasure? belly/face red line is guarded by XIAOXUE_BELLY_SAMPLES)" % str(file_name)
+		)
+
+
+func test_shen_wang_enclosed_gaps_stay_transparent() -> void:
+	_assert_gap_seeds(SHEN_WANG_DIR, SHEN_WANG_GAP_SEEDS)
+
+
+func test_shen_wang_white_highlights_stay_opaque() -> void:
+	for entry in SHEN_WANG_WHITE_SAMPLES:
+		var file_name := str(entry["file"])
+		var point: Vector2i = entry["point"]
+		var label := str(entry["label"])
+		var image := _load_image(SHEN_WANG_DIR + file_name)
+		assert_true(image != null, "%s loadable" % file_name)
+		if image == null:
+			continue
+		var min_alpha := 1.0
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				min_alpha = minf(min_alpha, image.get_pixelv(point + Vector2i(dx, dy)).a)
+		assert_ge(
+			min_alpha, 0.98,
+			"%s %s at %s must stay opaque (min alpha=%.3f)" % [file_name, label, str(point), min_alpha]
+		)
+
+
+func test_shen_wang_transparent_coverage_stays_in_range() -> void:
+	for file_name in SHEN_WANG_TRANSPARENT_RANGES:
+		var bounds: Vector2 = SHEN_WANG_TRANSPARENT_RANGES[file_name]
+		var image := _load_image(SHEN_WANG_DIR + str(file_name))
+		assert_true(image != null, "%s loadable" % str(file_name))
+		if image == null:
+			continue
+		assert_true(
+			image.detect_alpha() != Image.ALPHA_NONE,
+			"%s uses real alpha transparency" % str(file_name)
+		)
+		var ratio := _transparent_ratio(image)
+		assert_ge(
+			ratio, bounds.x,
+			"%s transparent coverage too low (leftover white background?)" % str(file_name)
+		)
+		assert_le(
+			ratio, bounds.y,
+			"%s transparent coverage too high (mass over-erasure? white highlights are guarded by SHEN_WANG_WHITE_SAMPLES)" % str(file_name)
 		)
 
 

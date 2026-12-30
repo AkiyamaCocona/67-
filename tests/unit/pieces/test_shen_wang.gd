@@ -1,7 +1,7 @@
 extends "res://tests/test_case.gd"
 
 ## 肾王（`shen_wang`，2026-12-29 用户下单）数据 / 星级属性 / 技能 / 池 / 本地化：
-## - rarity 2 / cost 3 / faction juan_wang / class all-around / motif kidney / theme earth；
+## - rarity 2 / cost 3 / faction juan_wang / class all-around / motif kidney / theme earth / token_bg #f5f1e6；
 ## - stats_by_star：1★ 6/1/3/2、2★ 12/2/3/2、3★ 24/4/3/2（mov 3 / rng 2 三档不变）；
 ## - 1★ 起拥有被动 shen_wang_gold_cap（无 ability_unlocks）；
 ## - standard_pool 含 shen_wang（rarity 2 => 18 份）；普通棋子→英雄伤害 = rarity 2；
@@ -92,7 +92,7 @@ func test_shen_wang_data_matches_spec() -> void:
 	var visual: Dictionary = piece.get("visual", {})
 	assert_eq(str(visual.get("motif", "")), "kidney", "motif kidney")
 	assert_eq(str(visual.get("theme", "")), "earth", "theme earth")
-	assert_false(visual.has("token_bg"), "no token_bg configured")
+	assert_eq(str(visual.get("token_bg", "")), "#f5f1e6", "token_bg warm paper")
 	var flags: Dictionary = piece.get("flags", {})
 	assert_false(bool(flags.get("unique", true)), "not unique")
 	assert_true(bool(flags.get("copyable", false)), "copyable")

@@ -3,8 +3,9 @@ extends SceneTree
 ## Headless check: 肾王（shen_wang）主场景接线（2026-12-29；纯表现层 + 既有 end_turn 流程，
 ## 无新命令 / 快照字段 / signal / 隐藏信息）。
 ## 覆盖：
-## - motif `kidney` 矢量徽记：无外部 4 图 → `missing_slots` 全缺、`token_texture` 为 null，
-##   真实 Control._draw 探针内直接 `Emblems.draw("kidney")` + `PieceArt.draw_board_token`；
+## - 外部 4 图已入库（2026-12-30）：`missing_slots` 空、head/shop_bg/token/full 纹理非 null、
+##   `showcase_texture` 优先 full.png；真实棋盘令牌走图片令牌分支，`kidney` 矢量徽记由探针内
+##   直接 `Emblems.draw("kidney")` 覆盖（缺图回退保留）；
 ## - 1★ 达标肾王（攻 6）+ 1★ 不达标肾王（攻 1）并排上盘；
 ## - 介绍框 skill_title=「补肾」+ 描述（6/18）非空、无重复 passive_line；
 ## - 技能栏被动行「补肾」：不可点击、无价签、短标「被动 · 回合结束」、无「未接入」；
@@ -165,14 +166,20 @@ func _check_kidney_emblem_real_draw(host) -> bool:
 		return false
 	PieceArtAssets.clear_cache()
 	var missing: Array = PieceArtAssets.missing_slots(piece)
-	if missing != ["head", "shop_bg", "token", "full"]:
-		_fail("shen_wang has no external art yet (vector fallback expected), got missing=%s" % str(missing))
+	if missing != []:
+		_fail("shen_wang external 4-slot art should be installed, got missing=%s" % str(missing))
 		return false
-	if PieceArtAssets.token_texture(piece) != null \
-			or PieceArtAssets.shop_head_texture(piece) != null \
-			or PieceArtAssets.full_texture(piece) != null:
-		_fail("shen_wang textures must be null (vector fallback)")
+	var full_tex = PieceArtAssets.full_texture(piece)
+	if PieceArtAssets.token_texture(piece) == null \
+			or PieceArtAssets.shop_head_texture(piece) == null \
+			or PieceArtAssets.shop_bg_texture(piece) == null \
+			or full_tex == null:
+		_fail("shen_wang external 4 textures must load (head/shop_bg/token/full)")
 		return false
+	if PieceArtAssets.showcase_texture(piece) != full_tex:
+		_fail("shen_wang showcase texture should prefer dedicated full.png")
+		return false
+	# 真肾王令牌现走图片令牌分支；kidney 矢量徽记仍由下方探针内直接 Emblems.draw(..., "kidney", ...) 覆盖。
 	var probe := KidneyDrawProbe.new()
 	probe.piece = piece
 	probe.position = Vector2(8, 8)
@@ -210,8 +217,8 @@ func _check_units_and_ui() -> bool:
 	if str(view.piece.get("visual", {}).get("motif", "")) != "kidney":
 		_fail("board shen_wang view should carry the kidney motif")
 		return false
-	if PieceArtAssets.token_texture(view.piece) != null:
-		_fail("board shen_wang view should use vector kidney fallback (no token.png)")
+	if PieceArtAssets.token_texture(view.piece) == null:
+		_fail("board shen_wang view should use image token branch (token.png present)")
 		return false
 	# 技能栏被动行（整条链：核心识别 → 条目 → 菜单行）。
 	var entries: Array = _main._skill_entries.piece_skill_entries(ok_unit)
