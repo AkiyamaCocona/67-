@@ -3,6 +3,8 @@ extends RefCounted
 ## 设置浮层开关与离开对局：ESC 开关、打开前收掉其它操作层、退出与返回大厅。
 ## 由 main.gd 持有；借用它的浮层、回合流程与棋盘。
 
+const LOADING_OVERLAY_SCRIPT := preload("res://scripts/ui/match_loading_overlay.gd")
+
 var _m = null
 
 
@@ -48,4 +50,9 @@ func return_to_lobby() -> void:
 	if _m._online:
 		_m._online_session.leave_to_lobby()
 		return
-	_m.get_tree().change_scene_to_file(_m.LOBBY_SCENE)
+	var tree = _m.get_tree()
+	if tree == null:
+		return
+	# 先取消任何加载中的加载层，避免切换大厅时与新场景竞争 current_scene。
+	LOADING_OVERLAY_SCRIPT.cancel_active(tree, "return_to_lobby")
+	tree.change_scene_to_file(_m.LOBBY_SCENE)

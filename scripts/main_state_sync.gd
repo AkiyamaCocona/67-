@@ -47,6 +47,9 @@ func sync_all() -> void:
 	# 嵌套反击触发的卵神抛硬币排在原攻击/反击之前（§24 已登记，房主客机同序）。
 	if _m._combat_visuals != null:
 		_m._combat_visuals.check_counterattack(current_match_state())
+	# 贝宁「唤犀」：公开 summon_seq/events 到达即入队目标格召唤表现（本地/房主/客机同一路径；早于棋盘同步）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_summon"):
+		_m._combat_visuals.check_summon(current_match_state())
 	# 小雪：公开 confusion/misdirect/dodge 事件切片 + 迷途「迷」印状态（本地/房主/客机同一路径；早于棋盘同步）。
 	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_xiaoxue"):
 		_m._combat_visuals.check_xiaoxue(current_match_state())

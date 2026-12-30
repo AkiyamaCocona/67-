@@ -1,6 +1,6 @@
 extends "res://tests/test_case.gd"
 
-## 客机卵神抛硬币公开事件消费链路（coinflip 字段自 format 29 起；当前快照 format 33）：
+## 客机卵神抛硬币公开事件消费链路（coinflip 字段自 format 29 起；当前快照 format 34）：
 ## - 回放不经过 OnlineTurnFlow 信号，而是 main_state_sync.sync_all()
 ##   → main_combat_visuals.check_coinflip() → coin_flip_presentation.check(state)；
 ##   本文件验证 net 层 apply() 写入的公开 coinflip_seq/events 能驱动这条路径。
@@ -195,7 +195,7 @@ func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 
 	# 旧快照（format 31）无 coinflip 字段 → 回落 0 / 空事件、清残留、不回放。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")

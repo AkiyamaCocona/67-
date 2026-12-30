@@ -10,6 +10,7 @@ const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const COIN_FLIP_PRESENTATION := preload("res://scripts/match/coin_flip_presentation.gd")
 const COUNTERATTACK_PRESENTATION := preload("res://scripts/match/counterattack_presentation.gd")
+const SUMMON_PRESENTATION := preload("res://scripts/match/summon_presentation.gd")
 const XIAOXUE_VISUALS := preload("res://scripts/match/xiaoxue_visual_controller.gd")
 const COMBAT_HELPERS := preload("res://scripts/match/combat_visual_helpers.gd")
 const MERGE_BUILDER := preload("res://scripts/match/merge_animation_builder.gd")
@@ -42,6 +43,8 @@ var _queue = null
 var _coin_flip_presentation = null
 ## 反击（通用关键词 counterattack）：只读公开 counterattack_seq/events，复用普攻动画与队列/全锁。
 var _counterattack_presentation = null
+## 贝宁「唤犀」召唤：只读公开 summon_seq/events，目标格小型召唤表现与队列/全锁。
+var _summon_presentation = null
 ## 小雪总控：误打准星 / 闪避 / 迷途（公开事件切片回放，与攻击共用同一队列与全锁）。
 var _xiaoxue_visuals = null
 ## 本地/房主刚提交的攻击指定格（信号未带 target_cell 时兜底；提交失败立即清掉）。
@@ -58,6 +61,8 @@ func setup(main) -> void:
 	_coin_flip_presentation.setup(main, Callable(self, "_enqueue"))
 	_counterattack_presentation = COUNTERATTACK_PRESENTATION.new()
 	_counterattack_presentation.setup(main, Callable(self, "_enqueue"))
+	_summon_presentation = SUMMON_PRESENTATION.new()
+	_summon_presentation.setup(main, Callable(self, "_enqueue"))
 	_xiaoxue_visuals = XIAOXUE_VISUALS.new()
 	_xiaoxue_visuals.setup(main, Callable(self, "_enqueue"))
 
@@ -98,6 +103,8 @@ func reset() -> void:
 		_coin_flip_presentation.reset()
 	if _counterattack_presentation != null:
 		_counterattack_presentation.reset()
+	if _summon_presentation != null:
+		_summon_presentation.reset()
 	if _xiaoxue_visuals != null:
 		_xiaoxue_visuals.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
@@ -783,6 +790,13 @@ func _check_coinflip_state() -> void:
 func check_counterattack(state) -> void:
 	if _counterattack_presentation != null:
 		_counterattack_presentation.check(state)
+
+
+## 贝宁「唤犀」：公开 summon_seq/events 由状态同步驱动（本地/房主/客机同一路径，无新 signal）。
+## 只读公开事件、不本地执行规则；与攻击/技能共用队列，排在反击之后、小雪之前入队。
+func check_summon(state) -> void:
+	if _summon_presentation != null:
+		_summon_presentation.check(state)
 
 
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。

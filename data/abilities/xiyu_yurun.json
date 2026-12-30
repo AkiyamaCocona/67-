@@ -1,0 +1,20 @@
+{
+  "id": "xiyu_yurun",
+  "schema_version": 3,
+  "name_key": "ability.xiyu_yurun.name",
+  "description_key": "ability.xiyu_yurun.desc",
+  "type": "passive",
+  "trigger": "on_turn_end",
+  "effects": [
+    {
+      "type": "friendly_stat_buff",
+      "stat": "max_hp",
+      "amount_by_star": { "1": 1, "2": 2, "3": 3 },
+      "pattern": "chebyshev",
+      "radius_by_star": { "1": 1, "2": 1, "3": 2 },
+      "exclude_self": true,
+      "target": "friendly_normal"
+    }
+  ],
+  "visual": { "skill": "yurun" }
+}

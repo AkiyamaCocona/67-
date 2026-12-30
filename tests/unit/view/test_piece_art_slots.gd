@@ -292,7 +292,7 @@ func test_shen_wang_art_set_is_complete() -> void:
 	)
 
 
-func test_missing_report_lists_only_the_remaining_seven_pieces() -> void:
+func test_missing_report_lists_only_the_remaining_nine_pieces() -> void:
 	var pieces := {}
 	_collect_piece_data("res://data/pieces", pieces)
 	var report := PieceArtAssets.missing_report(pieces)
@@ -301,9 +301,51 @@ func test_missing_report_lists_only_the_remaining_seven_pieces() -> void:
 		ids.append(str(row["id"]))
 	assert_eq(
 		ids,
-		["huge_root", "ink_blade", "ink_dragon", "ink_scribe", "jade_spirit", "jade_warden", "mu_nie"],
-		"only the seven pieces without external art remain in the missing report"
+		[
+			"beining", "huge_root", "ink_blade", "ink_dragon", "ink_scribe",
+			"jade_spirit", "jade_warden", "mu_nie", "xiyu",
+		],
+		"only the nine pieces without external art remain in the missing report"
 	)
+
+
+## 新普通棋子贝宁（beining）/ 犀玉（xiyu）：无外部 4 图，4 个位置全部回退矢量（缺图提醒 7 → 9 枚）。
+func test_beining_xiyu_art_falls_back_to_vector() -> void:
+	for spec in [
+		["res://data/pieces/juan_wang/beining.json", "beining", "shell"],
+		["res://data/pieces/juan_wang/xiyu.json", "xiyu", "rhino_jade"],
+	]:
+		var file := FileAccess.open(str(spec[0]), FileAccess.READ)
+		assert_true(file != null, "%s data readable" % str(spec[1]))
+		if file == null:
+			continue
+		var parsed: Variant = JSON.parse_string(file.get_as_text())
+		assert_true(typeof(parsed) == TYPE_DICTIONARY, "%s parses" % str(spec[1]))
+		if typeof(parsed) != TYPE_DICTIONARY:
+			continue
+		var piece: Dictionary = parsed
+		PieceArtAssets.clear_cache()
+		assert_eq(
+			PieceArtAssets.missing_slots(piece),
+			["head", "shop_bg", "token", "full"],
+			"%s has no external PNG: all four slots fall back to vector" % str(spec[1])
+		)
+		assert_eq(PieceArtAssets.token_texture(piece), null, "%s token falls back" % str(spec[1]))
+		assert_eq(PieceArtAssets.shop_head_texture(piece), null, "%s head falls back" % str(spec[1]))
+		assert_eq(PieceArtAssets.full_texture(piece), null, "%s full falls back" % str(spec[1]))
+		assert_eq(
+			PieceArtAssets.showcase_texture(piece), null,
+			"%s showcase falls back to vector token" % str(spec[1])
+		)
+		var report := PieceArtAssets.missing_report({str(spec[1]): piece})
+		assert_eq(report.size(), 1, "%s appears in the missing-art report" % str(spec[1]))
+		if report.size() == 1:
+			assert_eq(report[0]["slots"].size(), 4, "%s reports all four missing slots" % str(spec[1]))
+			assert_eq(report[0]["labels"].size(), 4, "%s labels all four missing slots" % str(spec[1]))
+		assert_eq(
+			str(piece.get("visual", {}).get("motif", "")), str(spec[2]),
+			"%s keeps its dedicated motif" % str(spec[1])
+		)
 
 
 func _collect_piece_data(dir_path: String, out: Dictionary) -> void:

@@ -233,7 +233,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 12, "twelve shop pieces after shen_wang")
+	assert_eq(ids.size(), 13, "thirteen shop pieces after beining")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
@@ -836,6 +836,211 @@ func test_shen_wang_gold_cap_data_and_validation() -> void:
 		var bad = _new_db()
 		bad._validate_gold_cap_bonus_effects(case, "bad_ability")
 		assert_gt(float(bad.errors.size()), 0.0, "invalid gold_cap_bonus rejected: %s" % str(case))
+		bad.free()
+	db.free()
+
+
+func test_beining_xiyu_data_and_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads beining/xiyu data")
+	assert_true(db.pieces.has("beining"), "beining piece exists")
+	assert_true(db.pieces.has("xiyu"), "xiyu piece exists")
+	assert_true(db.abilities.has("beining_huanxi"), "beining_huanxi exists")
+	assert_true(db.abilities.has("xiyu_yurun"), "xiyu_yurun exists")
+	var pool: Dictionary = db.shop_pools.get("standard_pool", {})
+	assert_true(_pool_has(pool, "beining"), "beining in standard_pool")
+	assert_false(_pool_has(pool, "xiyu"), "xiyu NOT in standard_pool")
+	assert_eq(db.errors.size(), 0, "no config errors")
+	# summon_unit 正例（含 int 键无关字段）与负例。
+	var summon_good: Dictionary = db.get_ability("beining_huanxi")
+	var good = _new_db()
+	good._validate_summon_unit_effects(summon_good, "good")
+	assert_eq(good.errors.size(), 0, "valid summon_unit passes")
+	good._validate_summon_unit_effects({
+		"type": "active", "gold_cost": 0, "action_cost": "action",
+		"effects": [{
+			"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+			"placement": "adjacent_right", "require_friendly_zone": false,
+		}],
+	}, "gold_zero")
+	assert_eq(good.errors.size(), 0, "gold_cost 0 / flag false accepted")
+	good.free()
+	for case in [
+		{"type": "passive", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "none",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action", "target": {},
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 100, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3.5, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": 7, "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 0, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 4, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 2,
+				"placement": "adjacent_right", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "nearest", "require_friendly_zone": true}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right", "require_friendly_zone": "yes"}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+				"placement": "adjacent_right"}]},
+		{"type": "active", "gold_cost": 3, "action_cost": "action",
+			"effects": [
+				{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+					"placement": "adjacent_right", "require_friendly_zone": true},
+				{"type": "summon_unit", "piece_id": "xiyu", "star": 1, "count": 1,
+					"placement": "adjacent_right", "require_friendly_zone": true},
+			]},
+	]:
+		var bad = _new_db()
+		bad._validate_summon_unit_effects(case, "bad")
+		assert_gt(float(bad.errors.size()), 0.0, "invalid summon_unit rejected: %s" % str(case))
+		bad.free()
+	# friendly_stat_buff 正例与负例。
+	var aura_good: Dictionary = db.get_ability("xiyu_yurun")
+	var good2 = _new_db()
+	good2._validate_friendly_stat_buff_effects(aura_good, "good")
+	assert_eq(good2.errors.size(), 0, "valid friendly_stat_buff passes")
+	good2._validate_friendly_stat_buff_effects({
+		"type": "passive",
+		"effects": [{
+			"type": "friendly_stat_buff", "stat": "max_hp",
+			"amount_by_star": {1: 1, 2: 2, 3: 3}, "pattern": "chebyshev",
+			"radius_by_star": {1: 1, 2: 1, 3: 2}, "exclude_self": false,
+			"target": "friendly_normal",
+		}],
+	}, "int_keys_and_no_trigger")
+	assert_eq(good2.errors.size(), 0, "int keys / default trigger accepted")
+	good2.free()
+	for case in [
+		{"type": "active", "trigger": "on_turn_end",
+			"effects": [aura_good["effects"][0]]},
+		{"type": "passive", "trigger": "on_basic_attack",
+			"effects": [aura_good["effects"][0]]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "atk",
+				"amount_by_star": {"1": 1, "2": 2, "3": 3}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2, "3": 100}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2, "3": 0}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2, "3": 3}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 8}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2, "3": 3}, "pattern": "manhattan",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2, "3": 3}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": "yes",
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"1": 1, "2": 2, "3": 3}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_all"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [{"type": "friendly_stat_buff", "stat": "max_hp",
+				"amount_by_star": {"0": 1, "1": 1, "2": 2}, "pattern": "chebyshev",
+				"radius_by_star": {"1": 1, "2": 1, "3": 2}, "exclude_self": true,
+				"target": "friendly_normal"}]},
+		{"type": "passive", "trigger": "on_turn_end",
+			"effects": [
+				aura_good["effects"][0], aura_good["effects"][0],
+			]},
+	]:
+		var bad2 = _new_db()
+		bad2._validate_friendly_stat_buff_effects(case, "bad")
+		assert_gt(float(bad2.errors.size()), 0.0,
+			"invalid friendly_stat_buff rejected: %s" % str(case))
+		bad2.free()
+	db.free()
+
+
+func test_gold_cost_by_star_validation() -> void:
+	var db = _new_db()
+	assert_true(db.load_all(), "ConfigDB loads beining_huanxi gold_cost_by_star")
+	var ability: Dictionary = db.get_ability("beining_huanxi")
+	var table: Dictionary = ability.get("gold_cost_by_star", {})
+	for star in [1, 2, 3]:
+		assert_eq(int(table.get(str(star), -1)), 4 - star, "%d★ gold_cost_by_star" % star)
+	assert_eq(int(ability.get("gold_cost", -1)), 3, "base gold_cost kept as fallback")
+	assert_eq(db.errors.size(), 0, "no config errors")
+	# 正例：真数据 / 子集 / int 键 / 空表 / 无字段能力。
+	var good = _new_db()
+	good._validate_gold_cost_by_star(ability, "good_real")
+	assert_eq(good.errors.size(), 0, "valid real gold_cost_by_star passes")
+	for case in [
+		{"gold_cost": 3, "gold_cost_by_star": {"2": 2}},
+		{"gold_cost": 3, "gold_cost_by_star": {1: 3, 2: 2, 3: 1}},
+		{"gold_cost": 3, "gold_cost_by_star": {}},
+		{"gold_cost": 3},
+		{"gold_cost": 0, "gold_cost_by_star": {"1": 0, "2": 99}},
+	]:
+		good._validate_gold_cost_by_star(case, "good")
+	assert_eq(good.errors.size(), 0, "subset / int keys / empty / absent accepted")
+	good.free()
+	# 负例：非对象 / 非法键 / 非整数 float / string / bool / null / 负 / 超界 / 重复键。
+	for case in [
+		{"gold_cost_by_star": "bad"},
+		{"gold_cost_by_star": ["1", "2", "3"]},
+		{"gold_cost_by_star": {"0": 1}},
+		{"gold_cost_by_star": {"4": 1}},
+		{"gold_cost_by_star": {"a": 1}},
+		{"gold_cost_by_star": {"1": 2.5}},
+		{"gold_cost_by_star": {"1": "2"}},
+		{"gold_cost_by_star": {"1": true}},
+		{"gold_cost_by_star": {"1": null}},
+		{"gold_cost_by_star": {"1": -1}},
+		{"gold_cost_by_star": {"1": 100}},
+		{"gold_cost_by_star": {"1": 1, 1: 2}},
+	]:
+		var bad = _new_db()
+		bad._validate_gold_cost_by_star(case, "bad")
+		assert_gt(float(bad.errors.size()), 0.0,
+			"invalid gold_cost_by_star rejected: %s" % str(case))
 		bad.free()
 	db.free()
 

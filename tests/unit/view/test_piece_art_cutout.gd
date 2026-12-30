@@ -7,9 +7,9 @@ extends TestCase
 ## 4) 小雪 xiaoxue：head 原图为白底圆形（圆内不透明白底泛洪 + white-to-alpha，雪点保留）；
 ##    token / full 上游已带透明通道、仅做 white-to-alpha；抬鳍雪花/雪雾与脚边积雪的透明缺口必须保持透明；
 ##    白肚 / 白脸必须保留不透明（白肚红线由 `XIAOXUE_BELLY_SAMPLES` 采样点守卫，透明占比范围只做辅助）。
-## 5) 肾王 shen_wang：上游三张透明图已带干净 alpha（仅 head 1024→512 重排 / token 缩放取景到可见窗），
-##    未做白底泛洪；手臂/水瓶、双腿之间的封闭透明缺口必须保持透明（`SHEN_WANG_GAP_SEEDS`）；
-##    眼白 / 牙齿 / 水瓶高光 / 排球白块 / 球鞋白边 / 水花白必须保留不透明（`SHEN_WANG_WHITE_SAMPLES`）。
+## 5) 肾王 shen_wang：上游三张透明图已带干净 alpha（仅 head 1024→512 重排 / token 上半身放大取景到可见窗），
+##    未做白底泛洪；举瓶臂与头/瓶之间、抱球臂与躯干之间的封闭透明缺口必须保持透明（`SHEN_WANG_GAP_SEEDS`）；
+##    水瓶高光 / 牙齿 / 排球白块 / 胸口亮斑必须保留不透明（`SHEN_WANG_WHITE_SAMPLES`）。
 ## 只读本地图片资源，不涉及规则、网络或隐藏信息。
 
 const ART_ROOT := "res://assets/art/pieces"
@@ -88,23 +88,29 @@ const XIAOXUE_TRANSPARENT_RANGES := {
 }
 
 ## 肾王 shen_wang：上游 3 张透明图已带干净 alpha（无白底泛洪 / 无 white-to-alpha）；head 1024→512 等比缩
-## （内容水平居中、源图底边对齐画布底边，圆形圆牌裁切肩部外缘），token 按 TOKEN_ART_RATIO=1.70 可见窗
-## 重排（bbox 行 170..388、水平居中 x=256），full 保留原 1024×1024。封闭透明缺口（5×5 邻域 α<0.02）：
+## （内容水平居中、源图底边对齐画布底边，圆形圆牌裁切肩部外缘），token 上半身放大取景到可见窗
+## （scale 0.5548、源锚点 (516.5, 289.218) → 目标 (256, 256)：源头顶 y=85 → 令牌 y≈142.7（alpha>8 首行 y=143，
+## 窗上缘净空 13.49px，让 2★/3★ 星级牌底 y=165.56 只压头顶/额头上沿、眉顶落其下 2.66px）；可见窗底 y=391.53
+## 对应源 y≈533.5（球衣下摆/髋上沿、持球手底被下内框自然裁切），排球底最后不透明行 y=388（蓝/黄最底 y=387），
+## 距窗底 391.53 ≈3.5px（球完整在窗内）；alpha>8 全图 bbox (137,143)-(375,391)、可见窗内 239×249（宽占窗 91.2%，垂直贴窗底裁切），
+## 左右边距约 12/11px，四角圆角裁切 0 像素），full 保留原 1024×1024。封闭透明缺口（5×5 邻域 α<0.02）：
 ## - head (390,281) = 水瓶提手环内洞（水雾卷曲小洞 bbox 15×9 过窄容不下 5×5，不登记种子）；
-## - token (278,203) = 举瓶手臂与头/瓶之间洞、token (251,349) = 双腿之间洞（抱球臂与躯干小洞 63px 容不下 5×5）；
+## - token (307,222) = 举瓶臂与头/瓶/肩之间洞（bbox (268,200)-(337,244)）、token (184,321) = 抱球臂与躯干/
+##   排球之间洞（bbox (170,304)-(200,337)）；旧全身取景的腿间洞与旧上轮取景种子随变换重定位；
 ## - full (430,212) = 举瓶臂与头之间洞、(647,387) = 右臂与躯干之间洞、(527,795) = 双腿之间洞。
 const SHEN_WANG_DIR := "res://assets/art/pieces/juan_wang/shen_wang/"
 const SHEN_WANG_GAP_SEEDS := [
 	{"file": "head.png", "seed": Vector2i(390, 281)},
-	{"file": "token.png", "seed": Vector2i(278, 203)},
-	{"file": "token.png", "seed": Vector2i(251, 349)},
+	{"file": "token.png", "seed": Vector2i(307, 222)},
+	{"file": "token.png", "seed": Vector2i(184, 321)},
 	{"file": "full.png", "seed": Vector2i(430, 212)},
 	{"file": "full.png", "seed": Vector2i(647, 387)},
 	{"file": "full.png", "seed": Vector2i(527, 795)},
 ]
 ## 白色主体/高光守卫（3×3 邻域 α≥0.98，成品像素坐标）：
-## head：牙齿 / 左右眼白 / 水瓶高光 ×2 / 胸前水滴高光 / 球衣亮斑；token：排球白块 ×2 / 水瓶高光 /
-## 球鞋白边 ×3 / 鞋带亮边；full：水瓶高光 ×2 / 排球白块 / 左侧水花 / 底部水花 ×2。
+## head：牙齿 / 左右眼白 / 水瓶高光 ×2 / 胸前水滴高光 / 球衣亮斑；token：水瓶高光 ×2 / 牙齿 /
+## 排球白块 ×3 / 胸口亮斑（旧全身取景的球鞋白边 ×3 / 鞋带已随腰以下裁出窗）；
+## full：水瓶高光 ×2 / 排球白块 / 左侧水花 / 底部水花 ×2。
 const SHEN_WANG_WHITE_SAMPLES := [
 	{"file": "head.png", "point": Vector2i(227, 228), "label": "teeth"},
 	{"file": "head.png", "point": Vector2i(204, 168), "label": "left eye sclera"},
@@ -113,13 +119,13 @@ const SHEN_WANG_WHITE_SAMPLES := [
 	{"file": "head.png", "point": Vector2i(344, 297), "label": "bottle highlight"},
 	{"file": "head.png", "point": Vector2i(207, 368), "label": "chest droplet highlight"},
 	{"file": "head.png", "point": Vector2i(211, 453), "label": "jersey highlight"},
-	{"file": "token.png", "point": Vector2i(237, 260), "label": "volleyball white panel"},
-	{"file": "token.png", "point": Vector2i(228, 263), "label": "volleyball white panel"},
-	{"file": "token.png", "point": Vector2i(290, 182), "label": "water bottle highlight"},
-	{"file": "token.png", "point": Vector2i(290, 378), "label": "right shoe sole"},
-	{"file": "token.png", "point": Vector2i(281, 380), "label": "right shoe sole"},
-	{"file": "token.png", "point": Vector2i(232, 385), "label": "left shoe sole"},
-	{"file": "token.png", "point": Vector2i(273, 369), "label": "shoelace highlight"},
+	{"file": "token.png", "point": Vector2i(326, 175), "label": "bottle highlight"},
+	{"file": "token.png", "point": Vector2i(298, 182), "label": "bottle neck highlight"},
+	{"file": "token.png", "point": Vector2i(273, 201), "label": "teeth"},
+	{"file": "token.png", "point": Vector2i(212, 350), "label": "volleyball white panel"},
+	{"file": "token.png", "point": Vector2i(190, 358), "label": "volleyball white panel"},
+	{"file": "token.png", "point": Vector2i(216, 372), "label": "volleyball white panel"},
+	{"file": "token.png", "point": Vector2i(277, 284), "label": "chest highlight"},
 	{"file": "full.png", "point": Vector2i(381, 122), "label": "bottle highlight"},
 	{"file": "full.png", "point": Vector2i(462, 143), "label": "bottle highlight"},
 	{"file": "full.png", "point": Vector2i(640, 434), "label": "volleyball white panel"},
@@ -129,11 +135,12 @@ const SHEN_WANG_WHITE_SAMPLES := [
 ]
 ## 透明占比范围（SAMPLE_STEP=13、a/255<0.02 同口径，实测见注释）：
 ## - head 实测 0.5744（1024→512 圆形裁掉肩部外缘，落在 [0.50, 0.65]）；
-## - token 实测 0.9569（全身立姿缩到可见窗 106×219，主体仅占小窗；落在 [0.90, 0.975]）；
+## - token 实测 0.8669（上半身放大取景：可见窗内 239×249 主体约占画布 13.5%，窗外汇清空；落在 [0.83, 0.90]；
+##   旧全身取景实测 0.9569 已作废）；
 ## - full 实测 0.7619（保留原 1024×1024 透明，落在 [0.70, 0.82]）。
 const SHEN_WANG_TRANSPARENT_RANGES := {
 	"head.png": Vector2(0.50, 0.65),
-	"token.png": Vector2(0.90, 0.975),
+	"token.png": Vector2(0.83, 0.90),
 	"full.png": Vector2(0.70, 0.82),
 }
 

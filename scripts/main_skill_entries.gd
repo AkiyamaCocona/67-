@@ -23,6 +23,8 @@ const COIN_FLIP_HELPER := preload("res://scripts/ui/coin_flip_skill_helper.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
 const GOLD_CAP_HELPER := preload("res://scripts/ui/gold_cap_skill_helper.gd")
+const SUMMON_HELPER := preload("res://scripts/ui/summon_unit_skill_helper.gd")
+const HP_AURA_HELPER := preload("res://scripts/ui/hp_aura_skill_helper.gd")
 const DETAIL_TEXT := preload("res://scripts/ui/piece_skill_detail_text.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
@@ -147,6 +149,15 @@ func piece_skill_entries(unit) -> Array:
 		# 肾王被动「补肾」（数据驱动：effects 含 gold_cap_bonus）：不可点击的被动行。
 		if GOLD_CAP_HELPER.is_gold_cap_passive(ability):
 			entries.append(gold_cap_passive_entry(ability, str(ability_id)))
+			continue
+		# 贝宁主动「唤犀」（数据驱动：SummonUnitRules.is_summon_ability）：按当前星级价签
+		# （费用按星级 1★ 3 / 2★ 2 / 3★ 1 金）+ 行动自施放召唤。
+		if SUMMON_HELPER.is_summon_ability(ability):
+			entries.append(summon_entry(state, unit, ability, str(ability_id)))
+			continue
+		# 犀玉被动「玉润」（数据驱动：HpAuraRules.is_hp_aura_passive）：不可点击的被动行。
+		if HP_AURA_HELPER.is_hp_aura_passive(ability):
+			entries.append(hp_aura_passive_entry(ability, str(ability_id)))
 			continue
 		# 安检（保安 2★/3★ 主动技能；数据驱动：含 wall_placement 效果；1★ 技能列表没有此能力）。
 		# 绝不显示「未接入」；可用性由核心 can_cast_any 权威校验（含墙未毁/无空位/金币/行动）。
@@ -381,6 +392,42 @@ func xiaoxue_confusion_entry(state, unit, ability: Dictionary, ability_id: Strin
 		"subtext": "",
 		"kind": XIAOXUE_HELPER.KIND_CONFUSION,
 		"available": code == "",
+	}
+
+
+## 贝宁「唤犀」主动行：按当前星级价签（费用按星级 1★ 3 / 2★ 2 / 3★ 1 金，数据驱动）；
+## 可用性由 core SummonUnitRules 权威校验；
+## 失败显示对应短标（需在己方最下两行 / 右侧格不可用 / 棋盘上限已满 / 金币不足 …），绝不显示「未接入」。
+func summon_entry(state, unit, ability: Dictionary, ability_id: String) -> Dictionary:
+	var check_ability: Dictionary = ability.duplicate()
+	if str(check_ability.get("id", "")) == "":
+		check_ability["id"] = ability_id
+	var code: String = SUMMON_HELPER.check(state, unit, check_ability)
+	var star := int(unit.star) if unit != null else 1
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": SUMMON_HELPER.gold_cost_for(ability, star),
+		"desc": SUMMON_HELPER.description(ability),
+		"detail": SUMMON_HELPER.detail(code, unit),
+		"subtext": "",
+		"kind": SUMMON_HELPER.KIND_SUMMON,
+		"available": code == "",
+	}
+
+
+## 犀玉被动「玉润」行：不可点击、无价签、悬停可看描述、绝不显示「未接入」。
+func hp_aura_passive_entry(ability: Dictionary, ability_id: String) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": HP_AURA_HELPER.description(ability),
+		"detail": HP_AURA_HELPER.detail_for(ability),
+		"subtext": "",
+		"kind": "passive",
+		"passive": true,
+		"available": false,
 	}
 
 

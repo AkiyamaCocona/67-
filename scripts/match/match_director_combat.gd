@@ -21,6 +21,7 @@ const ChestRulesScript := preload("res://core/rules/chest_rules.gd")
 const TreasureRulesScript := preload("res://core/rules/treasure_rules.gd")
 const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
+const SummonUnitRulesScript := preload("res://core/rules/summon_unit_rules.gd")
 const DirectorCombatHelpersScript := preload("res://scripts/match/match_director_combat_helpers.gd")
 ## 身外化身规则由 coder-core 并行提供；用路径动态加载，缺失时静默跳过，避免影响其它强化分派。
 ## 约定接口（跨路共享契约，见 decisions/0042 §10.2）：
@@ -169,6 +170,14 @@ func use_ability(
 		return AnjianWallRulesScript.apply(state, caster_id, piece_ability, target_cell)
 	if TargetConfusionRulesScript.is_target_confusion_ability(piece_ability):
 		return TargetConfusionRulesScript.apply(state, caster_id, piece_ability)
+	if SummonUnitRulesScript.is_summon_ability(piece_ability):
+		var summon_result: Dictionary = SummonUnitRulesScript.apply(
+			state, caster_id, piece_ability, _d.pieces, _d.abilities
+		)
+		# 召唤触发三合时与 merge_seq 对齐：成功即补发 units_merged（本地/房主表现）。
+		if bool(summon_result.get("ok", false)):
+			_d.emit_merge_if_any()
+		return summon_result
 	return AnjianWallRulesScript.fail(AnjianWallRulesScript.ERR_NO_EFFECT)
 
 

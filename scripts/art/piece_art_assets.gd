@@ -157,6 +157,25 @@ static func warn_missing_pieces(pieces: Dictionary) -> void:
 	push_warning("[PieceArt] 外部图片缺省（对应位置已回退现状）：\n" + "\n".join(lines))
 
 
+## 加载页遮罩下预热：把全部普通棋子的 4 个用图位置 + 法天象地大图碰一遍缓存。
+## 纯资源缓存预热，不改规则 / 状态；缺图同样缓存为 null（与首次绘制回退一致）。
+static func prewarm(pieces: Dictionary) -> void:
+	var ids: Array = pieces.keys()
+	ids.sort()
+	for id in ids:
+		var raw: Variant = pieces[id]
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var piece: Dictionary = raw
+		if bool(piece.get("is_hero", false)):
+			continue
+		texture_for_path(shop_head_path(piece))
+		texture_for_path(shop_bg_path(piece))
+		texture_for_path(token_path(piece))
+		texture_for_path(full_path(piece))
+		texture_for_path(fatian_path(piece))
+
+
 ## 路径 → 纹理；空路径、文件不存在、非纹理资源均返回 null。
 static func texture_for_path(path: String) -> Texture2D:
 	if path == "":

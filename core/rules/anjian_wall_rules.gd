@@ -314,8 +314,8 @@ static func reserve_merge_unit_id(state, player, old_ids: Array, piece_id: Strin
 			break
 	if not has_wall:
 		return ""
-	player.unit_serial = int(player.unit_serial) + 1
-	var unit_id := "%s_%s_%d" % [str(player.side), piece_id, int(player.unit_serial)]
+	# 避让待放置（head + 队列）已预留的 unit_id，防重号。
+	var unit_id := Data.reserve_unique_unit_id(player, piece_id, Data.pending_reserved_ids(state))
 	rebind_owner(state, old_ids, unit_id)
 	return unit_id
 

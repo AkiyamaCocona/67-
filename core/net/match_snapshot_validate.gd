@@ -6,6 +6,7 @@ extends RefCounted
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const EventsValidateScript := preload("res://core/net/match_snapshot_validate_events.gd")
 const XiaoxueValidateScript := preload("res://core/net/match_snapshot_validate_xiaoxue.gd")
+const XiyuValidateScript := preload("res://core/net/match_snapshot_validate_xiyu.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
@@ -58,7 +59,7 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			var unlocked = player_info.get("bench_unlocked")
 			if not _is_number(unlocked) or int(unlocked) < 0 or int(unlocked) > 8:
 				return false
-		# 金币上限被动加成（format 33）：可选、整数 0..999；旧 format 32 缺失通过。
+		# 金币上限被动加成（format 33）：可选、整数 0..999；旧 format 33 缺失通过。
 		if player_info.has("gold_cap_bonus"):
 			var cap_bonus = player_info.get("gold_cap_bonus")
 			if not _is_number(cap_bonus) \
@@ -88,43 +89,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		if not XiaoxueValidateScript.is_valid_player_info(player_info):
 			return false
 
+	# pending_merge 与 pending_merge_queue（format 34）共用同一套条目形状校验（叶子模块）。
 	var pending_merge = snapshot.get("pending_merge", {})
-	if typeof(pending_merge) != TYPE_DICTIONARY:
+	if not XiyuValidateScript.is_valid_pending_merge(pending_merge):
 		return false
-	if not pending_merge.is_empty():
-		if not FORMAT.SIDES.has(str(pending_merge.get("side", ""))):
-			return false
-		if str(pending_merge.get("piece_id", "")) == "":
-			return false
-		if not _is_number(pending_merge.get("star", null)):
-			return false
-		if not _is_bonuses(pending_merge.get("bonuses", {})):
-			return false
-		if pending_merge.has("enhancements") \
-			and not _is_enhancements(pending_merge.get("enhancements")):
-			return false
-		if pending_merge.has("stealth") and not _is_stealth(pending_merge.get("stealth")):
-			return false
-		if pending_merge.has("keywords") and not _is_keyword_stacks(pending_merge.get("keywords")):
-			return false
-		if pending_merge.has("treasure_id") and not _is_treasure_id(pending_merge.get("treasure_id")):
-			return false
-		if pending_merge.has("enhancement_origins") \
-			and not _is_enhancement_origins(pending_merge.get("enhancement_origins")):
-			return false
-		if pending_merge.has("haomao_spent") \
-			and typeof(pending_merge.get("haomao_spent")) != TYPE_BOOL:
-			return false
-		# 三合结果预留的新 unit_id（安检墙转绑 / 毫毛救回保留原 id 时由核心写入，可选）：
-		# 缺省容忍（旧快照 / 普通三合无该字段）；存在时必须为非空 String 且长度 <= 64。
-		if pending_merge.has("unit_id"):
-			var pending_unit_id = pending_merge.get("unit_id")
-			if typeof(pending_unit_id) != TYPE_STRING or str(pending_unit_id) == "" \
-				or str(pending_unit_id).length() > 64:
-				return false
-		# 限定技已用列表（format 32）：可选字符串数组（≤16 项、每项非空 ≤64）。
-		if not XiaoxueValidateScript.is_valid_optional_limited_used(pending_merge):
-			return false
 	var pending_chest = snapshot.get("pending_chest", {})
 	if typeof(pending_chest) != TYPE_DICTIONARY:
 		return false
@@ -246,6 +214,10 @@ static func is_valid(snapshot: Dictionary) -> bool:
 			return false
 	# 小雪（format 32）：三组公开事件可选（旧 31 缺省整段跳过）；成对 + seq == size + 字段校验。
 	if not XiaoxueValidateScript.is_valid_events(snapshot):
+		return false
+	# 贝宁 / 犀玉（format 34）：召唤公开事件（成对 + seq == size + 8 字段）与三合排队
+	# pending_merge_queue（缺失 = 旧 33 兼容；存在须为 Array <= 32 项有效 pending_merge）。
+	if not XiyuValidateScript.is_valid(snapshot):
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})

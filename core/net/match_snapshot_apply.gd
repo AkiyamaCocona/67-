@@ -6,6 +6,7 @@ extends RefCounted
 const BattleUnitScript = preload("res://core/model/battle_unit.gd")
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const XiaoxueApplyScript := preload("res://core/net/match_snapshot_apply_xiaoxue.gd")
+const XiyuApplyScript := preload("res://core/net/match_snapshot_apply_xiyu.gd")
 const WallApplyScript := preload("res://core/net/match_snapshot_apply_wall.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
@@ -201,6 +202,10 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	# 小雪（format 32）：三组公开事件镜像、players[].confusion_turns、units[].limited_used；
 	# 缺字段（旧 31）→ 0 / [] 清残留；客机只镜像、不本地掷骰 / 不预测 / 不回滚。
 	XiaoxueApplyScript.apply(state, snapshot)
+	# 贝宁 / 犀玉（format 34）：召唤公开事件镜像与 pending_merge_queue；
+	# summon 公开事件 cell 保持 {col,row} 公开字典直传（与房主核心同形）。
+	# 缺字段（旧 33）→ seq 0 / [] / [] 清残留；客机只镜像、不本地执行规则 / 不预测 / 不回滚。
+	XiyuApplyScript.apply(state, snapshot)
 
 	for side in FORMAT.SIDES:
 		var hero = state.get_hero(side)

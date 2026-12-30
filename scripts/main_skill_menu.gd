@@ -16,6 +16,7 @@ const SHENWAI_HELPER := preload("res://scripts/ui/shenwai_skill_helper.gd")
 const SHENWAI_ART := preload("res://scripts/art/shenwai_art.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
+const SUMMON_HELPER := preload("res://scripts/ui/summon_unit_skill_helper.gd")
 const MENU_TEXT := preload("res://scripts/ui/skill_menu_error_text.gd")
 
 var _m = null
@@ -585,6 +586,8 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			_m._show_toast("变 身 中 · 剩 %d 回 合" % int(unit.transform_remaining_turns()))
 		XIAOXUE_HELPER.KIND_CONFUSION:
 			_cast_confusion(unit, entry)
+		SUMMON_HELPER.KIND_SUMMON:
+			_cast_summon(unit, entry)
 		"fatian":
 			_cast_fatian(unit, entry)
 		"shenwai":
@@ -623,6 +626,37 @@ func _cast_confusion(unit, entry: Dictionary) -> void:
 		var result: Dictionary = _m._local_turn_flow.use_ability(unit_id, ability_id, "")
 		if not bool(result.get("ok", false)):
 			_m._show_toast(XIAOXUE_HELPER.error_text(str(result.get("error_code", "")), unit))
+		_m._sync_all()
+
+
+## 贝宁主动「唤犀」：无目标自施放（不进入选目标手势）。
+## 核心 SummonUnitRules 权威校验/扣金/耗行动/召唤犀玉；失败零副作用只弹 toast。
+## 本地/房主经 use_ability("", 哨兵)；联机客机只发命令，不本地扣金。
+func _cast_summon(unit, entry: Dictionary) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var ability_id := str(entry.get("id", ""))
+	var ability: Dictionary = (config.get_ability(ability_id) if config != null else {}).duplicate()
+	if str(ability.get("id", "")) == "":
+		ability["id"] = ability_id
+	var code: String = SUMMON_HELPER.check(state, unit, ability)
+	if code != "":
+		_m._show_toast(SUMMON_HELPER.error_text(code, unit))
+		return
+	var unit_id := str(unit.battle_unit_id)
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) \
+			and not _m._online_turn_flow.request_use_ability(
+				unit_id, ability_id, "", Vector2i(-1, -1)
+			):
+			_m._show_toast(SUMMON_HELPER.TOAST_FALLBACK)
+		else:
+			_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_ability(unit_id, ability_id, "")
+		if not bool(result.get("ok", false)):
+			_m._show_toast(SUMMON_HELPER.error_text(str(result.get("error_code", "")), unit))
 		_m._sync_all()
 
 

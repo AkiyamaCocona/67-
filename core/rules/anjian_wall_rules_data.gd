@@ -310,3 +310,30 @@ static func make_destroyed_event(
 		"owner_side": owner_side,
 		"cells": cells.duplicate(true),
 	}
+
+
+## 三合待放置（head + 队列）已预留的 unit_id；reserve_merge_unit_id 避让防重号。
+static func pending_reserved_ids(state) -> Dictionary:
+	var ids: Dictionary = {}
+	if state == null:
+		return ids
+	var queue: Array = state.pending_merge_queue if "pending_merge_queue" in state else []
+	var head = state.pending_merge if "pending_merge" in state else {}
+	for pending in ([head] + queue):
+		if typeof(pending) == TYPE_DICTIONARY:
+			var uid := str((pending as Dictionary).get("unit_id", ""))
+			if uid != "":
+				ids[uid] = true
+	return ids
+
+
+## 生成避让 reserved / 已存在单位的新 unit_id（自增 player.unit_serial）。
+static func reserve_unique_unit_id(player, piece_id: String, reserved: Dictionary) -> String:
+	if player == null:
+		return ""
+	player.unit_serial = int(player.unit_serial) + 1
+	var unit_id := "%s_%s_%d" % [str(player.side), piece_id, int(player.unit_serial)]
+	while reserved.has(unit_id) or player.get_unit(unit_id) != null:
+		player.unit_serial = int(player.unit_serial) + 1
+		unit_id = "%s_%s_%d" % [str(player.side), piece_id, int(player.unit_serial)]
+	return unit_id

@@ -1981,3 +1981,95 @@ func test_real_config_star3_mapping_and_description_keys() -> void:
 	assert_eq(res.get("cells", []).size(), 5, "real 3★ 5 cells")
 	assert_eq(int(res.get("max_hp", 0)), 300, "real 3★ 300 hp")
 	db.free()
+
+
+## 三合待放置预留 id：pending_reserved_ids（head + 队列）/ reserve_unique_unit_id
+## 避让既有单位与待放置预留 id；无墙 / 空 old_ids 旧路径不占 serial。
+func test_pending_reserved_ids_and_reserve_unique_unit_id_avoid_conflicts() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	player.unit_serial = 5
+	state.pending_merge = {
+		"side": "player", "piece_id": "x", "star": 2, "unit_id": "player_bao_an_6",
+	}
+	state.pending_merge_queue = [
+		{"side": "player", "piece_id": "x", "star": 2, "unit_id": "player_bao_an_7"},
+		{"side": "player", "piece_id": "x", "star": 2, "unit_id": "player_bao_an_8"},
+		{"side": "player", "piece_id": "x", "star": 2},
+	]
+	var reserved: Dictionary = AnjianWallRulesDataScript.pending_reserved_ids(state)
+	assert_eq(reserved.size(), 3, "head + two queued ids reserved")
+	assert_true(reserved.has("player_bao_an_6"), "head unit_id reserved")
+	assert_true(reserved.has("player_bao_an_7"), "queue[0] unit_id reserved")
+	assert_true(reserved.has("player_bao_an_8"), "queue[1] unit_id reserved")
+	assert_false(reserved.has("player_bao_an_5"), "unrelated id not reserved")
+	# ① / ② 队列多项全部避让：serial 5->6/7/8 均被预留 -> 9。
+	var new_id: String = AnjianWallRulesDataScript.reserve_unique_unit_id(
+		player, "bao_an", reserved
+	)
+	assert_eq(new_id, "player_bao_an_9", "skips reserved head + queue ids")
+	assert_eq(int(player.unit_serial), 9, "serial advanced past reserved ids")
+	# 既有单位 id 也避让（serial 9->10 已被棋盘单位占用 -> 11）。
+	_add_bao(state, "player_bao_an_10", Vector2i(4, 5), "player", 1)
+	var next_id: String = AnjianWallRulesDataScript.reserve_unique_unit_id(
+		player, "bao_an", reserved
+	)
+	assert_eq(next_id, "player_bao_an_11", "skips existing unit id")
+	assert_eq(int(player.unit_serial), 11, "serial advanced past existing unit")
+	# 空 pending / 无 unit_id 条目被忽略。
+	state.pending_merge = {}
+	state.pending_merge_queue = []
+	assert_true(
+		AnjianWallRulesDataScript.pending_reserved_ids(state).is_empty(),
+		"empty pending -> no reserved ids"
+	)
+	state.pending_merge = {"side": "player", "piece_id": "x", "star": 2}
+	assert_true(
+		AnjianWallRulesDataScript.pending_reserved_ids(state).is_empty(),
+		"pending without unit_id ignored"
+	)
+	# 真实三合预留：有墙才生成新 id，且避让 head + 队列预留 id。
+	var state2 = _state()
+	var player2 = state2.get_player("player")
+	_add_bao(state2, "p_bao_a", Vector2i(1, 6), "player", 2)
+	_add_bao(state2, "p_bao_b", Vector2i(2, 6), "player", 2)
+	_add_bao(state2, "p_bao_c", Vector2i(3, 6), "player", 2)
+	assert_true(bool(_cast(state2, "p_bao_a", Vector2i(1, 4)).get("ok", false)), "a wall")
+	assert_true(bool(_cast(state2, "p_bao_b", Vector2i(2, 2)).get("ok", false)), "b wall")
+	assert_true(bool(_cast(state2, "p_bao_c", Vector2i(4, 4)).get("ok", false)), "c wall")
+	player2.unit_serial = 10
+	state2.pending_merge = {
+		"side": "player", "piece_id": "x", "star": 2, "unit_id": "player_bao_an_11",
+	}
+	state2.pending_merge_queue = [
+		{"side": "player", "piece_id": "x", "star": 2, "unit_id": "player_bao_an_12"},
+		{"side": "player", "piece_id": "x", "star": 2, "unit_id": "player_bao_an_13"},
+	]
+	var merged_id: String = AnjianWallRulesScript.reserve_merge_unit_id(
+		state2, player2, ["p_bao_a", "p_bao_b", "p_bao_c"], "bao_an"
+	)
+	assert_eq(merged_id, "player_bao_an_14", "merge reserved id skips head + queue ids")
+	assert_true(merged_id != "player_bao_an_11" and merged_id != "player_bao_an_12" \
+		and merged_id != "player_bao_an_13", "no clash with pending reserved ids")
+	for wall_id in state2.board.wall_ids():
+		assert_eq(
+			str(state2.board.wall_info(wall_id).get("owner_id", "")), merged_id,
+			"wall rebound to non-clashing id"
+		)
+	# ③ 无墙 / 空 old_ids：返回 ""、不消耗 serial（旧路径行为不变）。
+	var state3 = _state()
+	var player3 = state3.get_player("player")
+	var serial_before := int(player3.unit_serial)
+	assert_eq(
+		AnjianWallRulesScript.reserve_merge_unit_id(state3, player3, [], "bao_an"),
+		"", "empty old_ids -> no reserved id"
+	)
+	assert_eq(int(player3.unit_serial), serial_before, "empty old_ids does not consume serial")
+	assert_eq(
+		AnjianWallRulesScript.reserve_merge_unit_id(state3, player3, ["ghost"], "bao_an"),
+		"", "no wall -> no reserved id"
+	)
+	assert_eq(int(player3.unit_serial), serial_before, "no wall does not consume serial")
+	var plain_id: String = AnjianWallRulesDataScript.reserve_unique_unit_id(player3, "bao_an", {})
+	assert_eq(plain_id, "player_bao_an_1", "no conflict uses next serial id")
+	assert_eq(int(player3.unit_serial), 1, "serial consumed once")

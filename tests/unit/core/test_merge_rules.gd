@@ -429,3 +429,170 @@ func test_heroes_and_shop_slots_do_not_count() -> void:
 	var result := MergeRulesScript.try_merge(state, "player", "ink_blade", 1, _pieces())
 	assert_eq((result.get("merges", []) as Array).size(), 0, "shop slot is not owned")
 	assert_eq(state.get_player("player").bench_count(), 0, "no merge from shop slot")
+
+
+func _full_bench_with_filler(state) -> void:
+	var player = state.get_player("player")
+	player.ensure_bench()
+	for i in player.bench.size():
+		player.set_bench_piece(i, "filler", 1)
+
+
+func test_pending_merge_queue_head_then_queue() -> void:
+	var state = _state()
+	var player = state.get_player("player")
+	_full_bench_with_filler(state)
+	for cell in [Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)]:
+		_make_unit(state, "ink_blade", 1, cell)
+	for cell in [Vector2i(0, 4), Vector2i(1, 4), Vector2i(2, 4)]:
+		_make_unit(state, "jade_spirit", 1, cell)
+	assert_eq(state.pending_merge_count(), 0, "starts with no pending")
+	var first := MergeRulesScript.try_merge(state, "player", "ink_blade", 1, _pieces())
+	assert_true(bool(first.ok), "first merge ok")
+	assert_true(bool(first.get("pending", false)), "first pending")
+	assert_eq(state.pending_merge_count(), 1, "head only after first")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "ink_blade", "head ink_blade")
+	assert_eq(int(state.pending_merge.get("star", 0)), 2, "head star 2")
+	assert_true(state.pending_merge_queue.is_empty(), "queue empty")
+	var second := MergeRulesScript.try_merge(state, "player", "jade_spirit", 1, _pieces())
+	assert_true(bool(second.ok), "second merge ok")
+	assert_true(bool(second.get("pending", false)), "second pending")
+	# 不再覆写 head：第二项进队列尾部。
+	assert_eq(state.pending_merge_count(), 2, "pending count 2")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "ink_blade", "head not overwritten")
+	assert_eq(state.pending_merge_queue.size(), 1, "queue has one entry")
+	assert_eq(
+		str((state.pending_merge_queue[0] as Dictionary).get("piece_id", "")),
+		"jade_spirit", "queue entry jade_spirit"
+	)
+	assert_eq(
+		int((state.pending_merge_queue[0] as Dictionary).get("star", 0)),
+		2, "queue entry star 2"
+	)
+	assert_true(state.is_pending_merge(), "is_pending_merge true")
+	# 放置 head：队列头晋升为新 head。
+	var place1 := MergeRulesScript.place_pending(
+		state, "player", Vector2i(0, 7), _pieces()
+	)
+	assert_true(bool(place1.get("ok", false)), "place head ok")
+	assert_eq(str(place1.get("piece_id", "")), "ink_blade", "placed ink_blade")
+	assert_eq(state.pending_merge_count(), 1, "queue head promoted -> count 1")
+	assert_true(state.is_pending_merge(), "still pending")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "jade_spirit", "new head jade_spirit")
+	assert_eq(int(state.pending_merge.get("star", 0)), 2, "new head star 2")
+	assert_true(state.pending_merge_queue.is_empty(), "queue cleared after promotion")
+	# 放置第二项：全部清空。
+	var place2 := MergeRulesScript.place_pending(
+		state, "player", Vector2i(1, 7), _pieces()
+	)
+	assert_true(bool(place2.get("ok", false)), "place second ok")
+	assert_false(state.is_pending_merge(), "no pending after second placement")
+	assert_eq(state.pending_merge_count(), 0, "count 0")
+	assert_true(state.pending_merge_queue.is_empty(), "queue empty")
+	assert_eq(state.pending_merge, {}, "head cleared")
+	assert_eq(player.bench_piece(4), "filler", "bench still full of filler")
+
+
+func test_pending_merge_queue_follow_appended_after_existing_queue() -> void:
+	var state = _state()
+	_full_bench_with_filler(state)
+	# 三组 1★ 各 3 枚产生三连 pending；另有两枚 2★ 墨刀客，让放置 2★ 后立刻升 3★。
+	for cell in [Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)]:
+		_make_unit(state, "ink_blade", 1, cell)
+	for cell in [Vector2i(0, 4), Vector2i(1, 4), Vector2i(2, 4)]:
+		_make_unit(state, "jade_spirit", 1, cell)
+	for cell in [Vector2i(0, 5), Vector2i(1, 5), Vector2i(2, 5)]:
+		_make_unit(state, "monkey_king", 1, cell)
+	for cell in [Vector2i(4, 3), Vector2i(5, 3)]:
+		_make_unit(state, "ink_blade", 2, cell)
+	var r1 := MergeRulesScript.try_merge(state, "player", "ink_blade", 1, _pieces())
+	var r2 := MergeRulesScript.try_merge(state, "player", "jade_spirit", 1, _pieces())
+	var r3 := MergeRulesScript.try_merge(state, "player", "monkey_king", 1, _pieces())
+	assert_true(bool(r1.get("pending", false)) \
+		and bool(r2.get("pending", false)) and bool(r3.get("pending", false)),
+		"all three merges pending")
+	assert_eq(state.pending_merge_count(), 3, "head + 2 queued")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "ink_blade", "head ink_blade 2★")
+	# 放置 head（墨刀客 2★）→ 3★ 三合 follow 进队尾（排在 jade_spirit / monkey_king 之后）。
+	var placed := MergeRulesScript.place_pending(
+		state, "player", Vector2i(0, 7), _pieces()
+	)
+	assert_true(bool(placed.get("ok", false)), "place head ok")
+	var follow: Dictionary = placed.get("merge", {})
+	assert_true(bool(follow.get("ok", false)), "follow merge ok")
+	assert_eq((follow.get("merges", []) as Array).size(), 1, "follow merged 2★ x3 -> 3★")
+	assert_eq(state.pending_merge_count(), 3, "head promoted + follow appended = 3")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "jade_spirit",
+		"old queue head jade_spirit promoted")
+	assert_eq(state.pending_merge_queue.size(), 2, "two queued entries")
+	assert_eq(
+		str((state.pending_merge_queue[0] as Dictionary).get("piece_id", "")),
+		"monkey_king", "existing queue order preserved (monkey_king first)"
+	)
+	assert_eq(
+		str((state.pending_merge_queue[1] as Dictionary).get("piece_id", "")),
+		"ink_blade", "follow pending appended at queue tail"
+	)
+	assert_eq(
+		int((state.pending_merge_queue[1] as Dictionary).get("star", 0)),
+		3, "follow pending is 3★ ink_blade"
+	)
+	# 依次放置剩下三个。
+	var p2 := MergeRulesScript.place_pending(state, "player", Vector2i(1, 7), _pieces())
+	assert_true(bool(p2.get("ok", false)), "place jade_spirit ok")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "monkey_king", "head monkey_king")
+	var p3 := MergeRulesScript.place_pending(state, "player", Vector2i(2, 7), _pieces())
+	assert_true(bool(p3.get("ok", false)), "place monkey_king ok")
+	assert_eq(str(state.pending_merge.get("piece_id", "")), "ink_blade", "head ink_blade 3★")
+	assert_eq(int(state.pending_merge.get("star", 0)), 3, "head star 3")
+	assert_eq(state.pending_merge_queue.size(), 0, "queue empty")
+	var p4 := MergeRulesScript.place_pending(state, "player", Vector2i(4, 7), _pieces())
+	assert_true(bool(p4.get("ok", false)), "place 3★ ok")
+	assert_false(state.is_pending_merge(), "all pending resolved")
+	assert_eq(state.pending_merge_count(), 0, "count 0")
+	var placed_unit = state.find_unit(str(p4.get("unit_id", "")))
+	assert_true(placed_unit != null and int(placed_unit.star) == 3, "3★ placed on board")
+
+
+func test_pending_merge_queue_cleared_by_setup() -> void:
+	var state = _state()
+	state.pending_merge = {"side": "player", "piece_id": "ink_blade", "star": 2}
+	state.pending_merge_queue = [{"side": "player", "piece_id": "jade_spirit", "star": 2}]
+	assert_true(state.is_pending_merge(), "pending before setup")
+	assert_eq(state.pending_merge_count(), 2, "count 2 before setup")
+	var ok: bool = state.setup(
+		{
+			"first_side": "player",
+			"max_rounds": 30,
+			"heroes": {"player": "h_p", "enemy": "h_e"},
+			"star_scaling": {"hp": [1.0, 2.0, 4.0], "atk": [1.0, 2.0, 4.0]},
+		},
+		{"h_p": _hero_def(), "h_e": _hero_def()},
+		{
+			"cols": 8,
+			"rows": 8,
+			"deployment": {
+				"player": {"rows": [6, 7]},
+				"enemy": {"rows": [0, 1]},
+			},
+			"hero_start": {
+				"player": {"col": 3, "row": 7},
+				"enemy": {"col": 4, "row": 0},
+			},
+		}
+	)
+	assert_true(ok, "state re-setup")
+	assert_eq(state.pending_merge, {}, "setup clears pending head")
+	assert_eq(state.pending_merge_queue, [], "setup clears pending queue")
+	assert_eq(state.pending_merge_count(), 0, "count 0 after setup")
+	assert_false(state.is_pending_merge(), "not pending after setup")
+	# 复用同一 state 调 MatchFlow.start_match 也防御性清空 head + 队列。
+	state.pending_merge = {"side": "player", "piece_id": "ink_blade", "star": 2}
+	state.pending_merge_queue = [{"side": "player", "piece_id": "jade_spirit", "star": 2}]
+	assert_true(state.is_pending_merge(), "pending before start_match")
+	assert_eq(state.pending_merge_count(), 2, "count 2 before start_match")
+	MatchFlowScript.start_match(state)
+	assert_eq(state.pending_merge, {}, "start_match clears pending head")
+	assert_eq(state.pending_merge_queue, [], "start_match clears pending queue")
+	assert_eq(state.pending_merge_count(), 0, "count 0 after start_match")
+	assert_false(state.is_pending_merge(), "not pending after start_match")

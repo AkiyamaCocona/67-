@@ -188,3 +188,79 @@ func test_shen_wang_uses_kidney_motif_and_keeps_vector_fallback() -> void:
 	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector kidney emblem")
 	assert_eq(PieceArtAssets.shop_head_texture(synthetic), null, "shop head falls back to vector kidney emblem")
 	assert_eq(Emblems.motif_for(synthetic), "kidney", "fallback still dispatches to kidney motif")
+
+
+func _beining() -> Dictionary:
+	return _piece_json("res://data/pieces/juan_wang/beining.json")
+
+
+func _xiyu() -> Dictionary:
+	return _piece_json("res://data/pieces/juan_wang/xiyu.json")
+
+
+## 贝宁（beining）：专属 motif `shell`（扇贝 + 珍珠，theme earth）；无外部 4 图，全部走缺图回退矢量。
+func test_beining_uses_own_shell_motif_and_falls_back_to_vector() -> void:
+	var piece := _beining()
+	assert_false(piece.is_empty(), "beining data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "shell", "beining motif is the dedicated shell")
+	assert_false(EXISTING_MOTIFS.has(motif), "shell does not reuse an existing emblem")
+	assert_false(["guard", "penguin", "kidney", "ink_eye", "egg_stone", "rhino_jade"].has(motif),
+		"shell is distinct from other dedicated motifs")
+	assert_eq(Emblems.motif_for(piece), "shell", "dispatcher resolves the shell motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "earth", "earth theme kept")
+	var shell_script = load("res://scripts/art/piece_emblem_shell.gd")
+	assert_true(shell_script != null, "shell emblem draw module loads")
+	assert_true((shell_script as Script).can_instantiate(), "shell emblem draw module instantiates")
+	var has_draw := false
+	for method in (shell_script as Script).get_script_method_list():
+		if str(method.get("name", "")) == "draw":
+			has_draw = true
+	assert_true(has_draw, "shell emblem exposes draw(canvas, center, r, pal)")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"beining has no external PNG: all four slots fall back"
+	)
+	var synthetic := {
+		"id": "synthetic_shell_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "shell", "theme": "earth"},
+	}
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector shell emblem")
+	assert_eq(Emblems.motif_for(synthetic), "shell", "fallback still dispatches to shell motif")
+
+
+## 犀玉（xiyu）：专属 motif `rhino_jade`（玉璧 + 犀角，theme jade）；无外部 4 图，全部走缺图回退矢量。
+func test_xiyu_uses_own_rhino_jade_motif_and_falls_back_to_vector() -> void:
+	var piece := _xiyu()
+	assert_false(piece.is_empty(), "xiyu data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "rhino_jade", "xiyu motif is the dedicated rhino_jade")
+	assert_false(EXISTING_MOTIFS.has(motif), "rhino_jade does not reuse an existing emblem")
+	assert_false(["guard", "penguin", "kidney", "ink_eye", "egg_stone", "shell"].has(motif),
+		"rhino_jade is distinct from other dedicated motifs")
+	assert_eq(Emblems.motif_for(piece), "rhino_jade", "dispatcher resolves the rhino_jade motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "jade", "jade theme kept")
+	var rhino_script = load("res://scripts/art/piece_emblem_rhino_jade.gd")
+	assert_true(rhino_script != null, "rhino_jade emblem draw module loads")
+	assert_true((rhino_script as Script).can_instantiate(), "rhino_jade emblem draw module instantiates")
+	var has_draw := false
+	for method in (rhino_script as Script).get_script_method_list():
+		if str(method.get("name", "")) == "draw":
+			has_draw = true
+	assert_true(has_draw, "rhino_jade emblem exposes draw(canvas, center, r, pal)")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"xiyu has no external PNG: all four slots fall back"
+	)
+	var synthetic := {
+		"id": "synthetic_rhino_jade_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "rhino_jade", "theme": "jade"},
+	}
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector rhino_jade emblem")
+	assert_eq(Emblems.motif_for(synthetic), "rhino_jade", "fallback still dispatches to rhino_jade motif")

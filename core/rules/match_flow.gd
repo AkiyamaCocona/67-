@@ -27,6 +27,7 @@ const MisTargetRulesScript := preload("res://core/rules/mis_target_rules.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
 const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
 const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
+const HpAuraRulesScript := preload("res://core/rules/hp_aura_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -47,10 +48,16 @@ static func start_match(
 	state.winner = ""
 	state.turns_completed_this_round.clear()
 	state.phase = PHASE_TURN_START
+	# 防御性清理：复用同一 state 调 start_match 时不留待放置三合（head + 队列）。
+	state.pending_merge = {}
+	state.pending_merge_queue = []
 	# 重赛 / 开局：清空分身与公开事件（施法者身份随对局重置）。
 	ShenwaiRulesScript.clear_all(state, "rematch")
 	state.shenwai_events = []
 	state.shenwai_seq = 0
+	# 召唤公开事件（贝宁「唤犀」）：开局 / 重赛清空（与 setup 同口径）。
+	state.summon_events = []
+	state.summon_seq = 0
 	# 卵神抛硬币公开事件与独立 RNG：开局 / 重赛统一清空（属性 + meta），
 	# 下一局从对局种子重新派生，旧事件不残留。
 	CoinFlipRulesScript.clear_events(state)
@@ -151,6 +158,11 @@ static func end_turn(
 	var gold_cap_events: Array = GoldCapBonusRulesScript.resolve_turn_end(
 		state, side, abilities
 	)
+	# 犀玉被动「玉润」：肾王被动之后、身外化身与持续效果倒计之前，
+	# 对周围友方普通棋子永久 +N 生命上限与当前生命（不是治疗、无随机）。
+	var hp_aura_events: Array = HpAuraRulesScript.resolve_turn_end(
+		state, side, abilities
+	)
 	# 身外化身：回合结束被动之后、持续效果倒计之前，分身按 entry_seq 升序自动攻击。
 	# 房主 effect_rng 掷目标；不写 attack_events[]，只写顶层 shenwai_events[]。
 	ShenwaiRulesScript.record_events(
@@ -169,6 +181,8 @@ static func end_turn(
 	for event in passive_events:
 		events.append(event)
 	for event in gold_cap_events:
+		events.append(event)
+	for event in hp_aura_events:
 		events.append(event)
 	for event in duration_events:
 		events.append(event)

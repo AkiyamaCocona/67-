@@ -8,7 +8,7 @@ const ModeCard := preload("res://scenes/lobby/lobby_mode_card.gd")
 const LobbyTitle := preload("res://scenes/lobby/lobby_title.gd")
 const LobbyFooter := preload("res://scenes/lobby/lobby_footer.gd")
 const PanelLayer := preload("res://scenes/lobby/lobby_panel_layer.gd")
-const LobbyWipe := preload("res://scenes/lobby/lobby_wipe.gd")
+const MatchLoadingOverlay := preload("res://scripts/ui/match_loading_overlay.gd")
 const QuickBar := preload("res://scenes/lobby/lobby_quick_bar.gd")
 const QuitButton := preload("res://scenes/lobby/lobby_quit_button.gd")
 const LobbyIntro := preload("res://scenes/lobby/lobby_intro.gd")
@@ -30,7 +30,6 @@ var _quick_bar: Control
 var _footer: Control
 var _quit_button: Control
 var _panel_layer: Control
-var _wipe: ColorRect
 var _transitioning := false
 
 
@@ -45,7 +44,6 @@ func _ready() -> void:
 	_build_footer()
 	_build_quit_button()
 	_build_panel_layer()
-	_build_wipe()
 	NetSession.match_started.connect(_on_match_started)
 	resized.connect(_layout)
 	_layout()
@@ -165,12 +163,6 @@ func _build_panel_layer() -> void:
 	add_child(_panel_layer)
 
 
-func _build_wipe() -> void:
-	_wipe = LobbyWipe.new()
-	_wipe.name = "InkWipe"
-	add_child(_wipe)
-
-
 func _layout() -> void:
 	var s := size
 	if s.x < 2.0 or s.y < 2.0:
@@ -286,10 +278,18 @@ func _on_match_started(_info: Dictionary) -> void:
 	_transition_to(MATCH_SCENE)
 
 
+## 转场统一交给 /root 上的加载层（水墨盖场 → 宣纸加载页 + 真实进度 → 墨迹揭示 → 写回 current_scene）。
+## 已有加载层在跑时 start 返回 false（幂等），保持 _transitioning 不重复触发；
+## 加载层取消/中止（断线 / 超时 / 场景被改走 / 加载失败）时通过回调复位 _transitioning，避免大厅卡死。
 func _transition_to(path: String) -> void:
 	if _transitioning:
 		return
 	_transitioning = true
-	_wipe.play(func() -> void:
-		get_tree().change_scene_to_file(path)
-	)
+	if not MatchLoadingOverlay.start(get_tree(), path, _on_loading_cancelled):
+		_transitioning = false
+
+
+func _on_loading_cancelled(reason: String) -> void:
+	_transitioning = false
+	if reason != "":
+		push_warning("[Lobby] 转场加载已取消：%s" % reason)

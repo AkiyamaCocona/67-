@@ -119,3 +119,11 @@ piece.shen_wang.name,肾王,
 piece.shen_wang.desc,卷王阵营。回合结束时若攻击力达标，你的每回合金币上限永久提升。,
 ability.shen_wang_gold_cap.name,补肾,
 ability.shen_wang_gold_cap.desc,回合结束时，若攻击力 ≥ 6（1★）/ 12（2★）/ 18（3★），你的每回合金币上限永久 +1 / +2 / +3。,At turn end, if Attack is at least 6 (1-star) / 12 (2-star) / 18 (3-star), your per-turn gold cap permanently increases by 1 / 2 / 3.
+piece.beining.name,贝宁,
+piece.beining.desc,卷王阵营。位于己方最下两行时可召唤犀玉。,
+ability.beining_huanxi.name,唤犀,
+ability.beining_huanxi.desc,1★ 3 金 / 2★ 2 金 / 3★ 1 金 + 本回合行动（每回合限一次）：当贝宁位于己方最下两行时，在紧邻右侧的格子召唤一枚 1★ 犀玉；右侧格被占用、出界或棋盘已满时失败，不扣金不耗行动。,Spend 3 gold (1-star) / 2 gold (2-star) / 1 gold (3-star) and your action once per turn: while in your bottom two rows, summon a 1-star Xiyu on the cell immediately to your right. Fails with no gold or action spent if that cell is occupied/out of bounds or the board is at its piece cap.
+piece.xiyu.name,犀玉,
+piece.xiyu.desc,贝宁召唤的犀玉。回合结束时滋养周围友方普通棋子的生命上限。,
+ability.xiyu_yurun.name,玉润,
+ability.xiyu_yurun.desc,回合结束时，周围友方普通棋子（不含英雄与自身）生命上限 +1 / +2 / +3（1★ / 2★ / 3★），范围 1C / 1C / 2C；当前生命同步增加、永久累加。,At turn end, friendly normal pieces around it (excluding heroes and itself) gain +1 / +2 / +3 max HP (1-star / 2-star / 3-star) within 1C / 1C / 2C; current HP increases by the same amount and stacks permanently.

@@ -3,14 +3,18 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 33
-## format 33 对 32 缺省兼容：旧快照（format 32）仍可通过校验并 apply。
-## 本版新增 players[].gold_cap_bonus（0..GOLD_CAP_BONUS_MAX，公开信息；肾王被动永久金币上限加成，
-## 无新命令 / 无新 signal / 无新事件数组 / 无隐藏信息）；format 32 缺该字段时按 0 回落并清残留。
-## format 32（旧）：顶层公开 misdirect_seq/misdirect_events、confusion_seq/confusion_events、
+const FORMAT_VERSION := 34
+## format 34 对 33 缺省兼容：旧快照（format 33）仍可通过校验并 apply。
+## 本版新增顶层公开 summon_seq/summon_events（召唤公开事件，恰好 8 字段，全量累积、
+## seq == events.size()、上限 4096）与 pending_merge_queue（三合排队，形状同 pending_merge、
+## 上限 32）；公开信息、无新命令 / 无新 signal / 无新隐藏信息；旧 33 缺这些字段按
+## [] / 0 / [] 回落并清残留（叶子常量与读写见 match_snapshot_format_xiyu.gd；
+## 校验 / 捕获 / 应用见 match_snapshot_*_xiyu.gd）。旧 32 及更早被拒。
+## format 33（旧）：players[].gold_cap_bonus（肾王被动永久金币上限加成）。
+## format 32（更早）：misdirect_seq/misdirect_events、confusion_seq/confusion_events、
 ## dodge_seq/dodge_events、players[].confusion_turns、units/bench/pending_merge 的 limited_used
 ## （小雪：误打误撞 / 雪中迷途 / 闪避，全量累积、seq == events.size()，公开事件无隐藏信息）。
-const ACCEPTED_FORMATS := [32, 33]
+const ACCEPTED_FORMATS := [33, 34]
 ## players[].gold_cap_bonus 上限（防御性校验 / clamp；正常对局远低于此）。
 const GOLD_CAP_BONUS_MAX := 999
 const SIDES := ["player", "enemy"]

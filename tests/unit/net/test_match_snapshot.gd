@@ -18,6 +18,8 @@ const TargetConfusionRulesScript = preload("res://core/rules/target_confusion_ru
 const TargetConfusionRulesDataScript = preload("res://core/rules/target_confusion_rules_data.gd")
 const DodgeRulesScript = preload("res://core/rules/dodge_rules.gd")
 const LimitedSkillRulesScript = preload("res://core/rules/limited_skill_rules.gd")
+const XiyuFormatScript = preload("res://core/net/match_snapshot_format_xiyu.gd")
+const XiyuApplyScript = preload("res://core/net/match_snapshot_apply_xiyu.gd")
 
 const HUADI_ID := "monkey_enhance_huadi"
 const SANTOU_ID := "monkey_enhance_santou"
@@ -770,7 +772,7 @@ func test_treasure_state_is_copied_publicly() -> void:
 	}]
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "snapshot format 33")
+	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "treasure snapshot valid")
 	var unit_info: Dictionary = {}
 	for info in snapshot.get("units", []):
@@ -852,7 +854,7 @@ func test_protection_shield_state_and_events_roundtrip() -> void:
 	assert_true(bool(result.get("ok", false)), "host shield cast ok")
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "shield snapshot format 33")
+	assert_eq(int(snapshot.get("format", 0)), 34, "shield snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "shield snapshot valid")
 	var shields: Array = snapshot.get("protection_shields", [])
 	assert_eq(shields.size(), 1, "one active shield captured")
@@ -1159,7 +1161,7 @@ func test_santou_action_quotas_and_skill_used_roundtrip() -> void:
 
 	# 回合中段：只用了移动额度；配额类别仍公开为三个 true。
 	var mid := SnapshotScript.capture(state)
-	assert_eq(int(mid.get("format", 0)), 33, "santou snapshot format 33")
+	assert_eq(int(mid.get("format", 0)), 34, "santou snapshot format 34")
 	assert_true(SnapshotScript.is_valid(mid), "mid-turn santou snapshot valid")
 	var mid_info := _find_unit_info(mid, "p_santou")
 	assert_eq(mid_info.get("action_quotas", {}),
@@ -1477,7 +1479,7 @@ func test_immobilize_state_and_events_roundtrip() -> void:
 	_immobilize(state, target)
 
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "immobilize snapshot format 33")
+	assert_eq(int(snapshot.get("format", 0)), 34, "immobilize snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "immobilize snapshot valid")
 	var target_info := _find_unit_info(snapshot, "e_ds")
 	assert_eq(int(target_info.get("immobilized_turns", 0)), 1, "immobilized_turns captured")
@@ -1649,7 +1651,7 @@ func test_haomao_state_and_event_roundtrip() -> void:
 	MatchFlowScript.start_match(state)
 	_add_haomao_fixture(state)
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 33, "haomao snapshot format 33")
+	assert_eq(int(snapshot.get("format", 0)), 34, "haomao snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot), "haomao snapshot valid")
 	var info := _find_unit_info(snapshot, "p_haomao")
 	assert_eq(str((info.get("enhancement_origins", {}) as Dictionary).get(HAOMAO_ID, "")),
@@ -1793,8 +1795,8 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	}]
 
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("thorns_seq", 0)), 3, "thorns seq captured")
 	assert_eq((snapshot.get("thorns_events", []) as Array).size(), 1, "thorns event captured")
 	assert_eq(
@@ -1804,7 +1806,7 @@ func test_format24_status_seals_and_thorns_roundtrip() -> void:
 	)
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34")
 	var copied = mirror.find_unit("p_jg")
 	assert_true(copied != null, "unit recreated")
 	if copied != null:
@@ -1860,8 +1862,8 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 		"target_cell": Vector2i(3, 1),
 	}])
 	var snapshot: Dictionary = SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "snapshot format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("attack_seq", 0)), 3, "attack seq captured")
 	var events: Array = snapshot.get("attack_events", [])
 	assert_eq(events.size(), 1, "one attack event captured")
@@ -1871,7 +1873,7 @@ func test_format27_attack_events_roundtrip_with_target_cell() -> void:
 	assert_eq(event.get("target_cell", {}), {"col": 3, "row": 1}, "target_cell Vector2i -> {col,row}")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34")
 	assert_eq(int(mirror.get_meta("attack_seq", 0)), 3, "attack seq mirrored")
 	var mirrored_events: Array = mirror.get_meta("attack_events", [])
 	assert_eq(mirrored_events.size(), 1, "attack events mirrored")
@@ -1895,7 +1897,7 @@ func test_format28_missing_fields_default_and_compatible_with_30() -> void:
 	}])
 	var full := SnapshotScript.capture(state)
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 33 fields")
+	assert_true(SnapshotScript.apply(full, mirror), "seed mirror with format 34 fields")
 	assert_eq(int(mirror.get_meta("attack_seq", 0)), 2, "seeded attack seq")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 2, "seeded shenwai seq")
 
@@ -1913,16 +1915,16 @@ func test_format28_missing_fields_default_and_compatible_with_30() -> void:
 		if typeof(entry) == TYPE_DICTIONARY:
 			(entry as Dictionary).erase("shenwai_caster_id")
 			(entry as Dictionary).erase("shenwai_born_turn")
-	stripped["format"] = 32
+	stripped["format"] = 33
 	assert_true(SnapshotScript.is_valid(stripped), "legacy format 32 (no shenwai/wall fields) valid")
 	assert_true(SnapshotScript.apply(stripped, mirror), "apply legacy format 32 snapshot")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 0, "stale shenwai seq cleared")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 0, "stale shenwai events cleared")
 	assert_eq(int(FormatScript.wall_seq_of(mirror)), 0, "legacy snapshot wall seq cleared")
-	# format 30 已被 [32,33] 拒收。
+	# format 30 已被 [33,34] 拒收。
 	var too_old := stripped.duplicate(true)
-	too_old["format"] = 30
-	assert_false(SnapshotScript.is_valid(too_old), "format 30 rejected by ACCEPTED [32,33]")
+	too_old["format"] = 32
+	assert_false(SnapshotScript.is_valid(too_old), "format 30 rejected by ACCEPTED [33,34]")
 
 
 func test_format27_default_no_events_and_invalid_fields_rejected() -> void:
@@ -2023,8 +2025,8 @@ func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
 	var state = _state()
 	MatchFlowScript.start_match(state)
 	var snapshot := _shenwai_snapshot(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "snapshot format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("shenwai_seq", 0)), 4, "shenwai seq captured")
 	var events: Array = snapshot.get("shenwai_events", [])
 	assert_eq(events.size(), 4, "four public shenwai events captured")
@@ -2052,7 +2054,7 @@ func test_format28_shenwai_events_and_unit_fields_roundtrip() -> void:
 	assert_eq(str(_find_unit_info(snapshot, "p_caster").get("shenwai_caster_id", "")), "", "normal unit default")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34")
 	assert_eq(int(FormatScript.shenwai_seq_of(mirror)), 4, "shenwai seq mirrored")
 	assert_eq(FormatScript.shenwai_events_of(mirror).size(), 4, "shenwai events mirrored")
 	var mirrored_event: Dictionary = FormatScript.shenwai_events_of(mirror)[0]
@@ -2075,7 +2077,7 @@ func test_format28_missing_fields_default_and_clear_stale() -> void:
 
 	# 旧快照（format 32）无 shenwai 字段 → 回落 seq 0 / 空事件 / 字段空串 + 0，清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	legacy.erase("shenwai_seq")
 	legacy.erase("shenwai_events")
 	legacy.erase("counterattack_seq")
@@ -2198,8 +2200,8 @@ func test_format29_coinflip_events_roundtrip_and_public_fields() -> void:
 		_coinflip_event("coin_flip_in", "tails", "e_blade", "e_blade", "p_luan", 3, 1, 12, 4, {"col": 3, "row": 2}),
 		_coinflip_event("coin_flip_out", "tails", "p_luan", "p_luan", "e_blade", 1, 3, 9, 3, Vector2i(4, 5)),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 33, "snapshot format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("coinflip_seq", 0)), 3, "coinflip seq = cumulative event count")
 	var events: Array = snapshot.get("coinflip_events", [])
 	assert_eq(events.size(), 3, "three public coinflip events captured")
@@ -2230,7 +2232,7 @@ func test_format29_coinflip_events_roundtrip_and_public_fields() -> void:
 	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34 snapshot")
 	assert_eq(int(FormatScript.coinflip_seq_of(mirror)), 3, "coinflip seq mirrored")
 	var mirrored: Array = FormatScript.coinflip_events_of(mirror)
 	assert_eq(mirrored.size(), 3, "coinflip events mirrored")
@@ -2249,7 +2251,7 @@ func test_format29_coinflip_missing_fields_default_and_clear_stale() -> void:
 
 	# format 32 旧快照无 coinflip 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")
@@ -2497,8 +2499,8 @@ func test_format30_counterattack_events_roundtrip_and_public_fields() -> void:
 			0, 0, true, 10, 1, false
 		),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 33, "snapshot format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	# 共享常量字段表必须与实际公开的 12 个字段一致（capture/validate 同源，无未用常量）。
 	assert_eq(FormatScript.COUNTERATTACK_EVENT_FIELDS.size(), 12, "EVENT_FIELDS lists 12 fields")
 	var sorted_const: Array = FormatScript.COUNTERATTACK_EVENT_FIELDS.duplicate()
@@ -2549,7 +2551,7 @@ func test_format30_counterattack_events_roundtrip_and_public_fields() -> void:
 	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34 snapshot")
 	assert_eq(int(FormatScript.counterattack_seq_of(mirror)), 3, "seq mirrored")
 	var mirrored: Array = FormatScript.counterattack_events_of(mirror)
 	assert_eq(mirrored.size(), 3, "events mirrored")
@@ -2569,7 +2571,7 @@ func test_format30_counterattack_missing_fields_default_and_clear_stale() -> voi
 
 	# format 32 旧快照无 counterattack 字段 → 合法、回落 seq 0 / 空事件、清理镜像残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
 	legacy.erase("walls")
@@ -2816,8 +2818,8 @@ func test_format31_walls_and_events_roundtrip_and_public_fields() -> void:
 		_wall_spawn_event(),
 		_wall_damaged_event(Vector2i(3, 5), 50, 40, 90, false),
 	])
-	assert_eq(int(snapshot.get("format", 0)), 33, "snapshot format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "snapshot format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("wall_seq", 0)), 2, "wall_seq == wall_events.size()")
 	var walls: Array = snapshot.get("walls", [])
 	assert_eq(walls.size(), 1, "one active wall captured")
@@ -2868,7 +2870,7 @@ func test_format31_walls_and_events_roundtrip_and_public_fields() -> void:
 	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
 
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34 snapshot")
 	assert_eq(mirror.wall_seq, 2, "wall_seq mirrored")
 	assert_eq(mirror.wall_events.size(), 2, "wall events mirrored")
 	var mirrored_wall: Dictionary = mirror.board.wall_info("wall_1")
@@ -2931,7 +2933,7 @@ func test_format31_legacy_format30_clears_wall_state() -> void:
 
 	# 旧快照（format 32）无 walls / wall_seq / wall_events → 合法、无墙 / seq 0 / 空事件、清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
@@ -3253,9 +3255,9 @@ func test_format31_walls_overlap_rejected_and_legal_non_overlap_ok() -> void:
 	(disjoint_walls["walls"] as Array).append(wall2_ok)
 	assert_true(SnapshotScript.is_valid(disjoint_walls), "two non-overlapping walls valid")
 
-	# 旧 format 32（无新 format 33 事件字段）仍合法。
+	# 旧 format 33（缺省可选字段）仍合法。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")
@@ -3319,7 +3321,7 @@ const STAR3_WALL_CELLS := [
 
 func test_format31_star3_wall_five_cells_roundtrip_and_bounds() -> void:
 	assert_eq(FormatScript.WALL_CELLS_MAX, 5, "WALL_CELLS_MAX is 5")
-	assert_eq(FormatScript.FORMAT_VERSION, 33, "format version is 33")
+	assert_eq(FormatScript.FORMAT_VERSION, 34, "format version is 34")
 	var expected_cells_public: Array = []
 	for cell in STAR3_WALL_CELLS:
 		expected_cells_public.append({"col": cell.x, "row": cell.y})
@@ -3330,7 +3332,7 @@ func test_format31_star3_wall_five_cells_roundtrip_and_bounds() -> void:
 		_wall_spawn_event(STAR3_WALL_CELLS, 300, 300),
 		_wall_damaged_event(Vector2i(4, 5), 100, 200, 300, true, STAR3_WALL_CELLS),
 	], true, 200, 300, -1, STAR3_WALL_CELLS)
-	assert_eq(int(snapshot5.get("format", 0)), 33, "3★ wall snapshot format 33")
+	assert_eq(int(snapshot5.get("format", 0)), 34, "3★ wall snapshot format 34")
 	assert_true(SnapshotScript.is_valid(snapshot5), "5-cell 300hp wall snapshot valid")
 	assert_eq(int(snapshot5.get("wall_seq", 0)), 2, "3★ wall seq 2")
 	var walls5: Array = snapshot5.get("walls", [])
@@ -3496,7 +3498,7 @@ func _seed_xiaoxue_snapshot(state) -> Dictionary:
 		_dodge_event(), _dodge_event("p_xue", "", "skill", Vector2i(5, 5)),
 	])
 	var snapshot := SnapshotScript.capture(state)
-	assert_true(SnapshotScript.is_valid(snapshot), "seeded format 33 snapshot valid")
+	assert_true(SnapshotScript.is_valid(snapshot), "seeded format 34 snapshot valid")
 	return snapshot
 
 
@@ -3507,7 +3509,7 @@ func test_format32_misdirect_events_roundtrip_and_public_fields() -> void:
 	core_event["extra_secret"] = "drop"  # 核心额外字段不进公开快照（白名单捕获）
 	MisTargetRulesScript.record_events(state, [core_event])
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "format 33")
+	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
 	assert_eq(int(snapshot.get("misdirect_seq", -1)), 1, "capture seq == events size")
 	assert_eq(snapshot.get("misdirect_seq"), (snapshot.get("misdirect_events") as Array).size(),
 		"seq == events.size()")
@@ -3675,7 +3677,7 @@ func test_format32_limited_used_units_bench_pending_roundtrip_and_clearing() -> 
 			(raw as Dictionary).erase("limited_used")
 	((((stripped["players"] as Dictionary)["player"] as Dictionary)["bench"] as Array)[0] as Dictionary) 		.erase("limited_used")
 	(stripped["pending_merge"] as Dictionary).erase("limited_used")
-	stripped["format"] = 32
+	stripped["format"] = 33
 	assert_true(SnapshotScript.is_valid(stripped), "stripped legacy 31 valid without limited_used")
 	assert_true(SnapshotScript.apply(stripped, mirror), "apply stripped legacy snapshot")
 	assert_false(LimitedSkillRulesScript.is_used(mirror.find_unit("p_xue"), "xiaoxue_xuezhongmitu"),
@@ -3724,7 +3726,7 @@ func test_format32_legacy_format31_defaults_and_clears_new_residue() -> void:
 	LimitedSkillRulesScript.mark_used(state.find_unit("p_xue"), "xiaoxue_xuezhongmitu")
 	var snapshot := _seed_xiaoxue_snapshot(state)
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with format 33 fields")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with format 34 fields")
 	assert_eq(XiaoxueFormatScript.misdirect_seq_of(mirror), 2, "seeded misdirect seq")
 	assert_eq(XiaoxueFormatScript.confusion_seq_of(mirror), 3, "seeded confusion seq")
 	assert_eq(XiaoxueFormatScript.dodge_seq_of(mirror), 2, "seeded dodge seq")
@@ -3734,7 +3736,7 @@ func test_format32_legacy_format31_defaults_and_clears_new_residue() -> void:
 
 	# 旧 format 32（已接受旧格式）缺小雪字段 → 合法 + 清残留（0 / [] / 无效果）。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	for key in ["misdirect_seq", "misdirect_events", "confusion_seq", "confusion_events",
 		"dodge_seq", "dodge_events"]:
 		legacy.erase(key)
@@ -3758,20 +3760,20 @@ func test_format32_legacy_format31_defaults_and_clears_new_residue() -> void:
 
 	# 拒收格式：30 / 31（过旧）与 34（未来）都拒绝。
 	var old := snapshot.duplicate(true)
-	old["format"] = 30
-	assert_false(SnapshotScript.is_valid(old), "format 30 rejected by ACCEPTED [32,33]")
+	old["format"] = 32
+	assert_false(SnapshotScript.is_valid(old), "format 30 rejected by ACCEPTED [33,34]")
 	var future := snapshot.duplicate(true)
-	future["format"] = 34
-	assert_false(SnapshotScript.is_valid(future), "format 34 rejected by ACCEPTED [32,33]")
+	future["format"] = 35
+	assert_false(SnapshotScript.is_valid(future), "format 35 rejected by ACCEPTED [33,34]")
 	var too_old_31 := snapshot.duplicate(true)
-	too_old_31["format"] = 31
-	assert_false(SnapshotScript.is_valid(too_old_31), "format 31 rejected by ACCEPTED [32,33]")
+	too_old_31["format"] = 32
+	assert_false(SnapshotScript.is_valid(too_old_31), "format 31 rejected by ACCEPTED [33,34]")
 
 
 func test_format32_events_and_player_turns_negative_validation() -> void:
 	var state = _state()
 	var snapshot := _seed_xiaoxue_snapshot(state)
-	assert_true(SnapshotScript.is_valid(snapshot), "base format 33 snapshot valid")
+	assert_true(SnapshotScript.is_valid(snapshot), "base format 34 snapshot valid")
 
 	# 成对 / seq == size 契约。
 	for pair in [["misdirect_seq", "misdirect_events"], ["confusion_seq", "confusion_events"],
@@ -3899,8 +3901,8 @@ func test_format33_gold_cap_bonus_roundtrip_public_field_and_clamp() -> void:
 	state.get_player("player").gold_cap_bonus = 3
 	state.get_player("enemy").gold_cap_bonus = 0
 	var snapshot := SnapshotScript.capture(state)
-	assert_eq(int(snapshot.get("format", 0)), 33, "format 33")
-	assert_true(SnapshotScript.is_valid(snapshot), "format 33 snapshot valid")
+	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	var players: Dictionary = snapshot.get("players", {})
 	assert_eq(
 		int((players["player"] as Dictionary).get("gold_cap_bonus", -1)), 3,
@@ -3911,7 +3913,7 @@ func test_format33_gold_cap_bonus_roundtrip_public_field_and_clamp() -> void:
 		"enemy gold_cap_bonus public"
 	)
 	var mirror = _state()
-	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 33 snapshot")
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34 snapshot")
 	assert_eq(mirror.get_player("player").gold_cap_bonus, 3, "mirror player bonus restored")
 	assert_eq(mirror.get_player("enemy").gold_cap_bonus, 0, "mirror enemy bonus restored")
 	# capture clamp：过高 / 负数被钳到 0..GOLD_CAP_BONUS_MAX。
@@ -3942,7 +3944,7 @@ func test_format33_legacy_format32_defaults_and_clears_gold_cap_bonus_residue() 
 	assert_eq(mirror.get_player("player").gold_cap_bonus, 5, "seeded bonus")
 	# 旧 format 32 缺字段 → 合法 + 按 0 回落并清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 32
+	legacy["format"] = 33
 	for side in ["player", "enemy"]:
 		((legacy["players"] as Dictionary)[side] as Dictionary).erase("gold_cap_bonus")
 	assert_true(SnapshotScript.is_valid(legacy), "legacy format 32 valid")
@@ -3950,11 +3952,11 @@ func test_format33_legacy_format32_defaults_and_clears_gold_cap_bonus_residue() 
 	assert_eq(mirror.get_player("player").gold_cap_bonus, 0, "legacy clears stale bonus")
 	# 拒收：31（过旧）与 34（未来）。
 	var old := snapshot.duplicate(true)
-	old["format"] = 31
-	assert_false(SnapshotScript.is_valid(old), "format 31 rejected by ACCEPTED [32,33]")
+	old["format"] = 32
+	assert_false(SnapshotScript.is_valid(old), "format 31 rejected by ACCEPTED [33,34]")
 	var future := snapshot.duplicate(true)
-	future["format"] = 34
-	assert_false(SnapshotScript.is_valid(future), "format 34 rejected by ACCEPTED [32,33]")
+	future["format"] = 35
+	assert_false(SnapshotScript.is_valid(future), "format 35 rejected by ACCEPTED [33,34]")
 
 
 func test_format33_gold_cap_bonus_negative_validation() -> void:
@@ -3975,3 +3977,382 @@ func test_format33_gold_cap_bonus_negative_validation() -> void:
 	var missing := snapshot.duplicate(true)
 	((missing["players"] as Dictionary)["player"] as Dictionary).erase("gold_cap_bonus")
 	assert_true(SnapshotScript.is_valid(missing), "missing gold_cap_bonus tolerated")
+
+
+# ---------------------------------------------------------------------------
+# format 34 · 贝宁 / 犀玉：summon_seq/summon_events（公开召唤事件 8 字段）
+# 与 pending_merge_queue（三合排队，形状同 pending_merge）；公开信息、无新隐藏信息。
+# ---------------------------------------------------------------------------
+
+const SUMMON_EVENT_FIELDS_LIST := [
+	"type", "caster_id", "ability_id", "unit_id", "def_id", "star", "side", "cell",
+]
+
+
+func _summon_event(
+	caster_id := "p_bn", ability_id := "beining_huanxi", unit_id := "player_xiyu_1",
+	def_id := "xiyu", star := 1, side := "player", cell = {"col": 4, "row": 6}
+) -> Dictionary:
+	return {
+		"type": "summon",
+		"caster_id": caster_id,
+		"ability_id": ability_id,
+		"unit_id": unit_id,
+		"def_id": def_id,
+		"star": star,
+		"side": side,
+		"cell": cell,
+	}
+
+
+func _seed_xiyu_snapshot(state) -> Dictionary:
+	MatchFlowScript.start_match(state)
+	var e1 := _summon_event()
+	e1["cell"] = Vector2i(4, 6)  # 核心 / 夹具若写 Vector2i，capture 时归一成 {col,row}
+	e1["secret_extra"] = "drop"  # 核心额外字段不进公开快照（白名单捕获）
+	var e2 := _summon_event("e_bn", "beining_huanxi", "enemy_xiyu_1", "xiyu", 1, "enemy",
+		{"col": 2, "row": 1})
+	XiyuFormatScript.set_summon_events(state, 2, [e1, e2])
+	# 不变量（G1）：三合队列非空时顶层 head pending_merge 必须非空。
+	state.pending_merge = {
+		"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {},
+	}
+	XiyuFormatScript.set_pending_merge_queue(state, [
+		{
+			"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {},
+			"limited_used": ["xiaoxue_xuezhongmitu"],
+		},
+		{
+			"side": "enemy", "piece_id": "xiyu", "star": 3, "bonuses": {"hp": 1},
+			"unit_id": "enemy_xiyu_3", "keywords": {"thorns": 2},
+		},
+	])
+	return SnapshotScript.capture(state)
+
+
+func test_format34_summon_events_and_queue_roundtrip_and_public_fields() -> void:
+	var state = _state()
+	var snapshot := _seed_xiyu_snapshot(state)
+	assert_eq(int(snapshot.get("format", 0)), 34, "format 34")
+	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
+	assert_eq(int(snapshot.get("summon_seq", -1)), 2, "summon_seq == events size")
+	assert_eq(snapshot.get("summon_seq"), (snapshot.get("summon_events", []) as Array).size(),
+		"seq == events.size()")
+	var events: Array = snapshot.get("summon_events", [])
+	assert_eq(events.size(), 2, "two summon events captured")
+	var first: Dictionary = events[0]
+	assert_eq(first.size(), 8, "summon event exactly 8 public fields")
+	for field in SUMMON_EVENT_FIELDS_LIST:
+		assert_true(first.has(field), "summon field %s present" % field)
+	assert_false(first.has("secret_extra"), "extra core field not captured")
+	assert_eq(str(first.get("type", "")), "summon", "event type summon")
+	assert_eq(str(first.get("caster_id", "")), "p_bn", "caster_id public")
+	assert_eq(str(first.get("ability_id", "")), "beining_huanxi", "ability_id public")
+	assert_eq(str(first.get("unit_id", "")), "player_xiyu_1", "unit_id public")
+	assert_eq(str(first.get("def_id", "")), "xiyu", "def_id public")
+	assert_eq(first.get("star"), 1, "star public int")
+	assert_eq(str(first.get("side", "")), "player", "side public")
+	assert_eq(first.get("cell", {}), {"col": 4, "row": 6}, "Vector2i cell -> {col,row}")
+	assert_eq((events[1] as Dictionary).get("cell", {}), {"col": 2, "row": 1},
+		"dict cell kept as {col,row}")
+	assert_eq(str((events[1] as Dictionary).get("side", "")), "enemy", "enemy side public")
+	# 三合排队：元素形状与 pending_merge 相同、limited_used 规范化。
+	var queue: Array = snapshot.get("pending_merge_queue", [])
+	assert_eq(queue.size(), 2, "two queued pending merges captured")
+	var q1: Dictionary = queue[0]
+	assert_eq(str(q1.get("piece_id", "")), "xiyu", "queue entry piece_id")
+	assert_eq(int(q1.get("star", 0)), 2, "queue entry star")
+	assert_eq(q1.get("limited_used", []), ["xiaoxue_xuezhongmitu"], "queue limited_used kept")
+	# 顶层 head pending_merge 一同公开（队列非空 ⇒ head 非空不变量）。
+	assert_eq(str((snapshot["pending_merge"] as Dictionary).get("side", "")), "player",
+		"head pending_merge captured")
+	assert_eq(str((queue[1] as Dictionary).get("unit_id", "")), "enemy_xiyu_3",
+		"queue unit_id kept")
+	# 无新隐藏信息：按视角裁剪的快照仍带同一份公开事件 / 排队，池余量仍私有。
+	var online := SnapshotScript.capture(state, "enemy")
+	assert_true(online.has("summon_seq") and online.has("summon_events"),
+		"online snapshot carries public summon events")
+	assert_eq(online.get("summon_events"), events, "both sides see identical summon events")
+	assert_eq(online.get("pending_merge_queue"), queue, "both sides see identical merge queue")
+	assert_false(online.has("shop_pool_remaining"), "online snapshot hides pool counts")
+
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "apply format 34 snapshot")
+	assert_eq(XiyuFormatScript.summon_seq_of(mirror), 2, "summon seq accessor mirrored")
+	assert_eq(XiyuFormatScript.summon_events_of(mirror).size(), 2, "summon events accessor")
+	assert_eq(mirror.summon_seq, 2, "mirror state.summon_seq property")
+	assert_eq((mirror.summon_events as Array).size(), 2, "mirror state.summon_events property")
+	var mirrored: Dictionary = mirror.summon_events[0]
+	assert_eq(mirrored.size(), 8, "mirror event exactly 8 fields")
+	assert_eq(mirrored.get("cell", {}), {"col": 4, "row": 6}, "mirror cell stays {col,row}")
+	assert_eq(str(mirrored.get("def_id", "")), "xiyu", "mirror def_id")
+	assert_eq(int((mirror.summon_events[1] as Dictionary).get("star", 0)), 1, "mirror star")
+	assert_eq(int(mirror.get_meta("summon_seq", -1)), 2, "meta seq synced")
+	assert_eq((mirror.pending_merge_queue as Array).size(), 2, "mirror pending_merge_queue property")
+	var mq: Dictionary = mirror.pending_merge_queue[0]
+	assert_eq(str(mq.get("side", "")), "player", "mirror queue side")
+	assert_eq(mq.get("limited_used", []), ["xiaoxue_xuezhongmitu"], "mirror queue limited_used")
+	assert_eq(XiyuFormatScript.pending_merge_queue_of(mirror).size(), 2, "queue accessor mirrored")
+	assert_eq(str((mirror.pending_merge as Dictionary).get("piece_id", "")), "xiyu",
+		"mirror head pending_merge restored")
+	# 未知额外字段容忍（前向兼容）。
+	var with_extras := snapshot.duplicate(true)
+	((with_extras["summon_events"] as Array)[0] as Dictionary)["future_field"] = 1
+	((with_extras["pending_merge_queue"] as Array)[0] as Dictionary)["future_field"] = true
+	assert_true(SnapshotScript.is_valid(with_extras), "unknown extra fields tolerated")
+
+
+func test_format34_legacy_format33_defaults_and_clears_residue() -> void:
+	var state = _state()
+	var snapshot := _seed_xiyu_snapshot(state)
+	var mirror = _state()
+	assert_true(SnapshotScript.apply(snapshot, mirror), "seed mirror with format 34 fields")
+	assert_eq(mirror.summon_seq, 2, "seeded summon seq")
+	assert_eq((mirror.pending_merge_queue as Array).size(), 2, "seeded merge queue")
+	# 旧 format 33（缺三字段）→ 合法 + 清残留（seq 0 / [] / []）。
+	var legacy := snapshot.duplicate(true)
+	legacy["format"] = 33
+	for key in ["summon_seq", "summon_events", "pending_merge_queue"]:
+		legacy.erase(key)
+	assert_true(SnapshotScript.is_valid(legacy), "legacy format 33 (missing new fields) valid")
+	assert_true(SnapshotScript.apply(legacy, mirror), "apply legacy format 33 snapshot")
+	assert_eq(mirror.summon_seq, 0, "legacy clears stale summon seq")
+	assert_eq((mirror.summon_events as Array).size(), 0, "legacy clears stale summon events")
+	assert_eq((mirror.pending_merge_queue as Array).size(), 0, "legacy clears stale merge queue")
+	# 旧 33 缺省清残留后 head 仍在、不出现「待三合但 side 为空」软锁。
+	assert_eq(str(mirror.pending_merge.get("side", "")), "player", "legacy keeps head pending_merge")
+	assert_eq(XiyuFormatScript.summon_seq_of(mirror), 0, "legacy clears meta seq")
+	assert_eq(int(mirror.get_meta("summon_seq", -1)), 0, "legacy clears meta seq value")
+	assert_eq(XiyuFormatScript.pending_merge_queue_of(mirror).size(), 0, "legacy clears meta queue")
+	# 拒收格式：32 / 31（过旧）与 35（未来）。
+	for bad_format in [32, 31, 35]:
+		var old := snapshot.duplicate(true)
+		old["format"] = bad_format
+		assert_false(SnapshotScript.is_valid(old),
+			"format %d rejected by ACCEPTED [33,34]" % bad_format)
+
+
+func test_format34_summon_events_negative_validation() -> void:
+	var state = _state()
+	MatchFlowScript.start_match(state)
+	XiyuFormatScript.set_summon_events(state, 1, [_summon_event()])
+	var snapshot := SnapshotScript.capture(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "base format 34 summon snapshot valid")
+
+	# 成对 / seq == size / 上限。
+	var no_events := snapshot.duplicate(true)
+	no_events.erase("summon_events")
+	assert_false(SnapshotScript.is_valid(no_events), "seq without events rejected")
+	var no_seq := snapshot.duplicate(true)
+	no_seq.erase("summon_seq")
+	assert_false(SnapshotScript.is_valid(no_seq), "events without seq rejected")
+	var mismatch := snapshot.duplicate(true)
+	mismatch["summon_seq"] = 2
+	assert_false(SnapshotScript.is_valid(mismatch), "seq != events size rejected")
+	for bad_seq in [-1, 1.5, "1", true, null]:
+		var bad := snapshot.duplicate(true)
+		bad["summon_seq"] = bad_seq
+		assert_false(SnapshotScript.is_valid(bad), "invalid summon_seq rejected: %s" % str(bad_seq))
+	var not_array := snapshot.duplicate(true)
+	not_array["summon_events"] = {}
+	assert_false(SnapshotScript.is_valid(not_array), "non-array summon events rejected")
+	var not_dict := snapshot.duplicate(true)
+	not_dict["summon_events"] = ["summon"]
+	assert_false(SnapshotScript.is_valid(not_dict), "non-dict summon event rejected")
+
+	# 必填 8 字段缺一拒绝。
+	for field in SUMMON_EVENT_FIELDS_LIST:
+		var missing := snapshot.duplicate(true)
+		((missing["summon_events"] as Array)[0] as Dictionary).erase(field)
+		assert_false(SnapshotScript.is_valid(missing), "missing summon field rejected: %s" % field)
+
+	# type 非 summon 拒绝。
+	for bad_type in ["summon_unit", "", 7]:
+		var bad_event := snapshot.duplicate(true)
+		((bad_event["summon_events"] as Array)[0] as Dictionary)["type"] = bad_type
+		assert_false(SnapshotScript.is_valid(bad_event), "invalid summon type rejected: %s" % str(bad_type))
+
+	# 字符串字段：空 / 超长 / 非字符串拒绝。
+	for field in ["caster_id", "ability_id", "unit_id", "def_id"]:
+		for bad_value in ["", "x".repeat(65), 7, null]:
+			var bad_str := snapshot.duplicate(true)
+			((bad_str["summon_events"] as Array)[0] as Dictionary)[field] = bad_value
+			assert_false(SnapshotScript.is_valid(bad_str),
+				"invalid %s rejected: %s" % [field, str(bad_value)])
+
+	# star：整数 1..3；拒 0/4/float/string/bool/null。
+	for bad_star in [0, 4, 1.0, "1", true, null]:
+		var bad_s := snapshot.duplicate(true)
+		((bad_s["summon_events"] as Array)[0] as Dictionary)["star"] = bad_star
+		assert_false(SnapshotScript.is_valid(bad_s), "invalid summon star rejected: %s" % str(bad_star))
+	for ok_star in [1, 2, 3]:
+		var ok := snapshot.duplicate(true)
+		((ok["summon_events"] as Array)[0] as Dictionary)["star"] = ok_star
+		assert_true(SnapshotScript.is_valid(ok), "summon star %d valid" % ok_star)
+
+	# side 枚举。
+	for bad_side in ["draw", "", 1]:
+		var bad_side_snap := snapshot.duplicate(true)
+		((bad_side_snap["summon_events"] as Array)[0] as Dictionary)["side"] = bad_side
+		assert_false(SnapshotScript.is_valid(bad_side_snap),
+			"invalid summon side rejected: %s" % str(bad_side))
+	var ok_side := snapshot.duplicate(true)
+	((ok_side["summon_events"] as Array)[0] as Dictionary)["side"] = "enemy"
+	assert_true(SnapshotScript.is_valid(ok_side), "enemy side valid")
+
+	# cell：严格 {col:int,row:int} 0..7；拒越界 / 缺键 / float / 非字典。
+	var bad_cells: Array = [
+		{"col": 8, "row": 0}, {"col": 0, "row": 8}, {"col": -1, "row": 0}, {"col": 0, "row": -1},
+		{"col": 1.0, "row": 0}, {"col": "1", "row": 0}, {"col": 1}, {"row": 1}, {}, "cell",
+		Vector2i(1, 1),
+	]
+	for bad_cell in bad_cells:
+		var bad_c := snapshot.duplicate(true)
+		((bad_c["summon_events"] as Array)[0] as Dictionary)["cell"] = bad_cell
+		assert_false(SnapshotScript.is_valid(bad_c),
+			"invalid summon cell rejected: %s" % str(bad_cell))
+	for ok_cell in [{"col": 0, "row": 0}, {"col": 7, "row": 7}]:
+		var ok_c := snapshot.duplicate(true)
+		((ok_c["summon_events"] as Array)[0] as Dictionary)["cell"] = ok_cell
+		assert_true(SnapshotScript.is_valid(ok_c), "cell %s valid" % str(ok_cell))
+
+	# 未知额外字段容忍。
+	var extras := snapshot.duplicate(true)
+	((extras["summon_events"] as Array)[0] as Dictionary)["extra"] = {"any": true}
+	assert_true(SnapshotScript.is_valid(extras), "extra summon fields tolerated")
+
+	# 条数上限 4096：4097 条拒绝。
+	var many: Array = []
+	for i in 4097:
+		many.append(_summon_event("p_bn", "beining_huanxi", "player_xiyu_%d" % (i + 1)))
+	var too_many := snapshot.duplicate(true)
+	too_many["summon_events"] = many
+	too_many["summon_seq"] = many.size()
+	assert_false(SnapshotScript.is_valid(too_many), "4097 summon events rejected (max 4096)")
+
+
+func test_format34_pending_merge_queue_validation() -> void:
+	var state = _state()
+	var snapshot := _seed_xiyu_snapshot(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "base queue snapshot valid")
+
+	# 缺失（旧 33 兼容）/ 空数组合法。
+	var missing := snapshot.duplicate(true)
+	missing.erase("pending_merge_queue")
+	assert_true(SnapshotScript.is_valid(missing), "missing pending_merge_queue tolerated")
+	var empty := snapshot.duplicate(true)
+	empty["pending_merge_queue"] = []
+	assert_true(SnapshotScript.is_valid(empty), "empty pending_merge_queue valid")
+
+	# 非数组 / 非法条目拒绝。
+	for bad_queue in [{}, "q", 7]:
+		var bad := snapshot.duplicate(true)
+		bad["pending_merge_queue"] = bad_queue
+		assert_false(SnapshotScript.is_valid(bad),
+			"non-array pending_merge_queue rejected: %s" % str(bad_queue))
+	for bad_item in ["x", 7, []]:
+		var bad_item_snap := snapshot.duplicate(true)
+		bad_item_snap["pending_merge_queue"] = [bad_item, _queue_entry()]
+		assert_false(SnapshotScript.is_valid(bad_item_snap),
+			"non-dict queue entry rejected: %s" % str(bad_item))
+	var empty_item := snapshot.duplicate(true)
+	empty_item["pending_merge_queue"] = [{}]
+	assert_false(SnapshotScript.is_valid(empty_item), "empty dict queue entry rejected")
+
+	# 逐字段非法条目拒绝（复用 pending_merge 形状校验）。
+	var bad_entries: Array = [
+		{"side": "draw", "piece_id": "xiyu", "star": 2, "bonuses": {}},
+		{"side": "player", "piece_id": "", "star": 2, "bonuses": {}},
+		{"side": "player", "piece_id": 7, "star": 2, "bonuses": {}},
+		{"side": "player", "piece_id": "xiyu", "star": "2", "bonuses": {}},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": []},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {"hp": "1"}},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "enhancements": ["a", "a"]},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "stealth": -1},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "stealth": 100},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "keywords": {"thorns": 0}},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "treasure_id": 7},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {},
+			"enhancement_origins": {"k": 7}},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "haomao_spent": 1},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}, "unit_id": ""},
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {},
+			"limited_used": [""]},
+	]
+	for bad_entry in bad_entries:
+		var bad_snap := snapshot.duplicate(true)
+		bad_snap["pending_merge_queue"] = [bad_entry]
+		assert_false(SnapshotScript.is_valid(bad_snap),
+			"invalid queue entry rejected: %s" % str(bad_entry))
+
+	# 长度上限 32：32 项合法、33 项拒绝。
+	var exactly_32: Array = []
+	for i in 32:
+		exactly_32.append(_queue_entry())
+	var ok_32 := snapshot.duplicate(true)
+	ok_32["pending_merge_queue"] = exactly_32
+	assert_true(SnapshotScript.is_valid(ok_32), "32 queue entries valid")
+	var too_many: Array = exactly_32.duplicate(true)
+	too_many.append(_queue_entry())
+	var bad_33 := snapshot.duplicate(true)
+	bad_33["pending_merge_queue"] = too_many
+	assert_false(SnapshotScript.is_valid(bad_33), "33 queue entries rejected (max 32)")
+
+	# 顶层 pending_merge 仍走同一套条目校验（不回归）。
+	var bad_top := snapshot.duplicate(true)
+	bad_top["pending_merge"] = {"side": "player", "piece_id": "", "star": 2, "bonuses": {}}
+	assert_false(SnapshotScript.is_valid(bad_top), "invalid top-level pending_merge still rejected")
+
+
+func _queue_entry() -> Dictionary:
+	return {"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}}
+
+
+## G1：队列非空 ⇒ 顶层 head pending_merge 非空（校验拒绝孤儿队列）；
+## 客机 apply 对畸形快照直接拒绝且不改状态；防御路径把队首晋升为 head，避免软锁。
+func test_format34_queue_requires_head_and_apply_never_softlocks() -> void:
+	var state = _state()
+	var snapshot := _seed_xiyu_snapshot(state)
+	assert_true(SnapshotScript.is_valid(snapshot), "non-empty head + non-empty queue valid")
+	assert_false((snapshot["pending_merge"] as Dictionary).is_empty(), "head pending_merge non-empty")
+
+	# 负例：queue 非空 + pending_merge 缺失 / {} / 非字典 → 校验失败。
+	var no_head := snapshot.duplicate(true)
+	no_head.erase("pending_merge")
+	assert_false(SnapshotScript.is_valid(no_head), "queue without pending_merge head rejected")
+	var empty_head := snapshot.duplicate(true)
+	empty_head["pending_merge"] = {}
+	assert_false(SnapshotScript.is_valid(empty_head), "queue with empty pending_merge head rejected")
+	var bad_head := snapshot.duplicate(true)
+	bad_head["pending_merge"] = []
+	assert_false(SnapshotScript.is_valid(bad_head), "queue with non-dict pending_merge rejected")
+	# 空队列 + 空 head 仍合法（正常无待三合状态）。
+	var both_empty := snapshot.duplicate(true)
+	both_empty["pending_merge"] = {}
+	both_empty["pending_merge_queue"] = []
+	assert_true(SnapshotScript.is_valid(both_empty), "empty head + empty queue valid")
+
+	# 客机 apply：畸形快照被校验拒绝且镜像状态不变（不会进入软锁态）。
+	var mirror = _state()
+	MatchFlowScript.start_match(mirror)
+	mirror.pending_merge = {"side": "enemy", "piece_id": "xiyu", "star": 1, "bonuses": {}}
+	assert_false(SnapshotScript.apply(no_head, mirror), "apply rejects queue-without-head snapshot")
+	assert_false(SnapshotScript.apply(empty_head, mirror), "apply rejects queue-with-empty-head snapshot")
+	assert_eq(str(mirror.pending_merge.get("side", "")), "enemy", "mirror state unchanged after rejected apply")
+	assert_true((mirror.pending_merge_queue as Array).is_empty(), "mirror queue unchanged after rejected apply")
+
+	# 防御路径：若绕过校验直接写镜像且 head 为空 + queue 非空，apply 把队首晋升为 head（移出队列），
+	# 保证 is_pending_merge()==true 时 pending_merge_side() 永不为空。
+	var orphan = _state()
+	MatchFlowScript.start_match(orphan)
+	assert_false(orphan.is_pending_merge(), "fresh state has no pending merge")
+	XiyuApplyScript.apply_pending_merge_queue(orphan, {"pending_merge_queue": [
+		{"side": "player", "piece_id": "xiyu", "star": 2, "bonuses": {}},
+	]})
+	assert_true(orphan.is_pending_merge(), "defensive promote makes state pending")
+	assert_eq(orphan.pending_merge_side(), "player", "pending_merge_side never empty after promote")
+	assert_eq(str((orphan.pending_merge as Dictionary).get("piece_id", "")), "xiyu",
+		"orphan queue front promoted to head")
+	assert_true((orphan.pending_merge_queue as Array).is_empty(),
+		"promoted entry removed from queue")
+	assert_eq(int(orphan.pending_merge_count()), 1, "promoted head counted once")

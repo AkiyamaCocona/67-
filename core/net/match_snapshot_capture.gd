@@ -6,6 +6,7 @@ extends RefCounted
 const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const EventsScript := preload("res://core/net/match_snapshot_capture_events.gd")
 const XiaoxueScript := preload("res://core/net/match_snapshot_capture_xiaoxue.gd")
+const XiyuScript := preload("res://core/net/match_snapshot_capture_xiyu.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
@@ -149,6 +150,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	}
 	# 小雪（format 32）：三组全量累积公开事件（误打误撞 / 雪中迷途 / 闪避，seq == size）。
 	snapshot.merge(XiaoxueScript.capture_event_block(state))
+	# 贝宁 / 犀玉（format 34）：召唤公开事件（恰好 8 字段，seq == size）与三合排队
+	# pending_merge_queue（形状同 pending_merge）；公开信息、无随机、无隐藏信息。
+	snapshot.merge(XiyuScript.capture_event_block(state))
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
 		snapshot["shop_pool_remaining"] = state.shop_pool.duplicate_remaining()

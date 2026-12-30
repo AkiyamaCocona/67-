@@ -602,3 +602,13 @@ func _set_label_size(label: Label, base_size: float, ui: float) -> void:
 
 func _finish_entrance() -> void:
 	_style_control.finish_entrance()
+
+
+## 加载页在墨迹盖满后触发入场（由 MatchLoadingOverlay 回调；复位到入场起始态再播放）。
+func play_loading_entrance() -> void:
+	if _style_control == null:
+		return
+	if not is_instance_valid(_board) or not is_instance_valid(_left_group) \
+		or not is_instance_valid(_right_group) or not is_instance_valid(_hint_group):
+		return
+	_style_control.restart_entrance()

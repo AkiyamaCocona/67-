@@ -5,6 +5,7 @@ extends RefCounted
 
 const ONLINE_STATUS_SCRIPT := preload("res://scenes/match/online_match_status.gd")
 const ONLINE_TURN_FLOW_SCRIPT := preload("res://scripts/match/online_turn_flow.gd")
+const LOADING_OVERLAY_SCRIPT := preload("res://scripts/ui/match_loading_overlay.gd")
 const LOBBY_SCENE := "res://scenes/lobby/Lobby.tscn"
 
 var _m = null
@@ -65,25 +66,35 @@ func leave_to_lobby() -> void:
 	if _m._online_leaving:
 		return
 	_m._online_leaving = true
+	var tree = _m.get_tree()
+	if tree == null:
+		return
+	# 先取消任何加载中的加载层，避免它随后把 current_scene 写回旧 Main 与新大厅竞争。
+	LOADING_OVERLAY_SCRIPT.cancel_active(tree, "leave_to_lobby")
 	if _m._net != null:
 		_m._net.leave_session()
-	_m.get_tree().change_scene_to_file(LOBBY_SCENE)
+	tree.change_scene_to_file(LOBBY_SCENE)
+
+
+## 场景仍有效且未被加载层丢弃（丢弃时 process_mode 置 DISABLED，本帧信号回调不再触发离开流程）。
+func _session_alive() -> bool:
+	return is_instance_valid(_m) and _m.is_inside_tree() and _m.can_process()
 
 
 func on_peer_left(reason: String) -> void:
-	if _m._online_leaving or _m._peer_left_pending:
+	if _m._online_leaving or _m._peer_left_pending or not _session_alive():
 		return
 	_m._peer_left_pending = true
 	if is_instance_valid(_m._online_status):
 		_m._online_status.show_banner("%s · 2 秒后返回大厅" % reason)
 	_m._settings.set_lobby_button_disabled(true)
 	await _m.get_tree().create_timer(2.0).timeout
-	if not _m.is_inside_tree():
+	if not _session_alive():
 		return
 	_m._return_to_lobby()
 
 
 func on_session_ended() -> void:
-	if _m._online_leaving or _m._peer_left_pending:
+	if _m._online_leaving or _m._peer_left_pending or not _session_alive():
 		return
 	_m._return_to_lobby()

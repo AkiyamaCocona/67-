@@ -159,7 +159,10 @@ static func place_pending(
 	if not state.board.place(unit_id, cell):
 		return _fail(ERR_OCCUPIED)
 	player.add_unit(unit)
+	# 队首已放置：队列头部晋升为新的 head（不变量：队列非空 ⇒ head 非空）。
 	state.pending_merge = {}
+	if not state.pending_merge_queue.is_empty():
+		state.pending_merge = state.pending_merge_queue.pop_front()
 
 	var follow := try_merge(state, side, piece_id, star, pieces)
 	return {
@@ -294,16 +297,21 @@ static func _place_merged(
 			"star": star, "returned": returned}
 
 	var pending_unit_id := AnjianWallRulesScript.reserve_merge_unit_id(state, player, old_wall_ids, piece_id)
-	state.pending_merge = {"side": side, "piece_id": piece_id, "star": star,
+	var pending: Dictionary = {"side": side, "piece_id": piece_id, "star": star,
 		"bonuses": bonuses.duplicate(true), "enhancements": enhancements.duplicate(),
 		"stealth": int(stealth)}
-	if pending_unit_id != "": state.pending_merge["unit_id"] = pending_unit_id
+	if pending_unit_id != "": pending["unit_id"] = pending_unit_id
 	if not keywords.is_empty():
-		state.pending_merge["keywords"] = keywords.duplicate(true)
+		pending["keywords"] = keywords.duplicate(true)
 	if str(treasure_id) != "":
-		state.pending_merge["treasure_id"] = str(treasure_id)
+		pending["treasure_id"] = str(treasure_id)
 	if not limited_used.is_empty():
-		state.pending_merge["limited_used"] = limited_used.duplicate()
+		pending["limited_used"] = limited_used.duplicate()
+	# 已有待放置：追加队尾（不再覆写 head），保持 head 恒为队列首项。
+	if state.pending_merge.is_empty():
+		state.pending_merge = pending
+	else:
+		state.pending_merge_queue.append(pending)
 	return {"ok": true, "error_code": "", "kind": "pending", "piece_id": piece_id,
 		"star": star, "enhancements": enhancements.duplicate(), "stealth": int(stealth),
 		"keywords": keywords.duplicate(true), "treasure_id": str(treasure_id),

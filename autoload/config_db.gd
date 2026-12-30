@@ -12,6 +12,7 @@ const ShenwaiRulesDataScript := preload("res://core/rules/shenwai_rules_data.gd"
 const CoinFlipRulesDataScript := preload("res://core/rules/coin_flip_rules_data.gd")
 const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
 const XiaoxueValidationScript := preload("res://core/validation/xiaoxue_validation.gd")
+const SummonHpAuraValidationScript := preload("res://core/validation/summon_hp_aura_validation.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -224,6 +225,9 @@ func _validate() -> void:
 		_validate_wall_placement_effects(abilities[id], "ability '%s'" % id)
 		_validate_attack_misdirect_effects(abilities[id], "ability '%s'" % id)
 		_validate_target_confusion_effects(abilities[id], "ability '%s'" % id)
+		_validate_summon_unit_effects(abilities[id], "ability '%s'" % id)
+		_validate_friendly_stat_buff_effects(abilities[id], "ability '%s'" % id)
+		_validate_gold_cost_by_star(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
 
 	for id in keywords:
@@ -1032,6 +1036,21 @@ func _validate_attack_misdirect_effects(data: Dictionary, label: String) -> void
 
 func _validate_target_confusion_effects(data: Dictionary, label: String) -> void:
 	for message in XiaoxueValidationScript.validate_target_confusion_effects(data, label):
+		_error(message)
+
+
+func _validate_summon_unit_effects(data: Dictionary, label: String) -> void:
+	for message in SummonHpAuraValidationScript.validate_summon_unit_effects(data, label):
+		_error(message)
+
+
+func _validate_friendly_stat_buff_effects(data: Dictionary, label: String) -> void:
+	for message in SummonHpAuraValidationScript.validate_friendly_stat_buff_effects(data, label):
+		_error(message)
+
+
+func _validate_gold_cost_by_star(data: Dictionary, label: String) -> void:
+	for message in SummonHpAuraValidationScript.validate_gold_cost_by_star(data, label):
 		_error(message)
 
 

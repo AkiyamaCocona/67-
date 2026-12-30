@@ -1,4 +1,4 @@
-# 小雪（format 32 引入 / 当前快照 format 33：误打误撞 / 闪避 / 雪中迷途）双进程协议验收：
+# 小雪（format 32 引入 / 当前快照 format 34：误打误撞 / 闪避 / 雪中迷途）双进程协议验收：
 # 房主权威 / 公开事件（15/5/6-9-4 字段）/ confusion_turns / limited_used / 客机真实命令 / 越权拒绝 / 断线
 # 用法：pwsh -File tests/net/run_lan_xiaoxue_pair.ps1
 # 可选：-Godot "F:\godot\Godot_v4.7-stable_win64_console.exe"

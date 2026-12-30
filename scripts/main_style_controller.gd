@@ -78,3 +78,24 @@ func finish_entrance() -> void:
 		_m._bench.finish_entrance()
 	if is_instance_valid(_m._gold_purse):
 		_m._gold_purse.finish_entrance()
+
+
+## 加载页路径专用：墨迹盖满后在遮罩下把主场景复位到与直载一致的入场起始态并启动入场。
+## 先在 finish_entrance 预热（α=1 真实渲染过）之后调用；直载同步路径仍只调 play_entrance()。
+func restart_entrance() -> void:
+	if not is_instance_valid(_m._board) or not is_instance_valid(_m._left_group) \
+		or not is_instance_valid(_m._right_group) or not is_instance_valid(_m._hint_group):
+		return
+	if is_instance_valid(_m._entrance_tween) and _m._entrance_tween.is_valid():
+		_m._entrance_tween.kill()
+	_m._board.modulate.a = 0.0
+	_m._left_group.modulate.a = 0.0
+	_m._right_group.modulate.a = 0.0
+	_m._hint_group.modulate.a = 0.0
+	play_entrance()
+	if is_instance_valid(_m._shop):
+		_m._shop.play_entrance()
+	if is_instance_valid(_m._bench):
+		_m._bench.play_entrance()
+	if is_instance_valid(_m._gold_purse):
+		_m._gold_purse.play_entrance()

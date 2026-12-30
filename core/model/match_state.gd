@@ -30,6 +30,8 @@ var shop_pool_seed := 0           # 房主抽取种子（调试/复现用）
 var star_scaling: Dictionary = {}
 ## 合成后等待玩家选落点的棋子；{} 表示没有待放置合成。
 var pending_merge: Dictionary = {}
+## 三合待放置队列（队尾等待；head 恒为 pending_merge）：同批次多个三合且备战席满时排队。
+var pending_merge_queue: Array = []
 ## 已打开、等待玩家选奖励的宝箱；{side, index}；{} 表示没有强制选择。
 var pending_chest: Dictionary = {}
 ## 最近一次三合事件（供本地/联机一次性播放动画；snapshot 带 seq 防止重播）。
@@ -96,6 +98,10 @@ var confusion_seq := 0
 ## 由 DodgeRules 写入，dodge_seq == dodge_events.size()；setup / 开局 / 重赛清空。
 var dodge_events: Array = []
 var dodge_seq := 0
+## 本局全量召唤公开事件（summon，恰好 8 字段；由 SummonUnitRules 写入）。
+## summon_seq == summon_events.size()；setup / start_match 清空；format 34 快照公开。
+var summon_events: Array = []
+var summon_seq := 0
 ## 安检墙 wall_id 递增序号（确定性生成，创建顺序一致）。
 var next_wall_serial := 1
 ## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
@@ -130,6 +136,7 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	shop_pool_seed = 0
 	star_scaling = MatchStateDataScript.star_scaling_from_data(match_data)
 	pending_merge = {}
+	pending_merge_queue = []
 	pending_chest = {}
 	merge_events = []
 	merge_seq = 0
@@ -165,6 +172,8 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	confusion_seq = 0
 	dodge_events = []
 	dodge_seq = 0
+	summon_events = []
+	summon_seq = 0
 	next_wall_serial = 1
 	shenwai_clone_seq = 0
 	shenwai_cast_turn = {}
@@ -297,7 +306,12 @@ func is_sandbox() -> bool:
 
 
 func is_pending_merge() -> bool:
-	return not pending_merge.is_empty()
+	return not pending_merge.is_empty() or not pending_merge_queue.is_empty()
+
+
+## 待放置三合总数：head + 队列（head 为空时队列天然为空）。
+func pending_merge_count() -> int:
+	return (0 if pending_merge.is_empty() else 1) + pending_merge_queue.size()
 
 
 func pending_merge_side() -> String:
