@@ -173,7 +173,7 @@ static func apply_ability(
 	var target_cell: Vector2i = target.pos
 	var hp_before: int = target.hp
 	# 护罩 / 圣盾优先不掷闪避；否则掷闪避（source_kind=skill），成功则伤害实例完全无效。
-	var hit: Dictionary = _apply_skill_damage(state, target, caster, damage)
+	var hit: Dictionary = _apply_skill_damage(state, target, caster, damage, abilities)
 	var blocked := bool(hit.get("blocked", false))
 	# 技能伤害同样吃目标「金刚不坏」减半：用 UnitDamage.apply 的结算值（旧数据回退 damage）。
 	var applied: int = 0 if blocked else int(hit.get("applied", damage))
@@ -214,7 +214,7 @@ static func apply_ability(
 
 ## 技能伤害实例：护罩 / 圣盾优先（不掷骰，交给 UnitDamage 挡 / 破盾）；
 ## 否则掷闪避（source_kind=skill）：成功 → 伤害 0、不破盾、不触发反击/金刚/毫毛。
-static func _apply_skill_damage(state, target, caster, damage: int) -> Dictionary:
+static func _apply_skill_damage(state, target, caster, damage: int, abilities: Dictionary = {}) -> Dictionary:
 	if not ProtectionShieldRulesScript.blocks_damage(target) \
 		and not KeywordRulesScript.has_divine_shield(target) \
 		and DodgeRulesScript.roll(state, target, caster, DodgeRulesScript.SOURCE_SKILL):
@@ -222,7 +222,7 @@ static func _apply_skill_damage(state, target, caster, damage: int) -> Dictionar
 			"blocked": false, "hp_lost": 0, "applied": 0, "dodged": true,
 			"immune": false, "shield_broken": false, "halved": false,
 		}
-	return UnitDamageScript.apply(target, damage)
+	return UnitDamageScript.apply(target, damage, state, abilities)
 
 
 ## 技能掉血 > 0 → 受击者反击施法者（trigger=skill，无链）；嵌套荆棘写 state.thorns_events。

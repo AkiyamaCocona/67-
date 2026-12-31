@@ -128,7 +128,7 @@ static func resolve_basic_attack(
 			"damage": 0, "reported_damage": 0, "raw_damage": raw, "damage_cut": 0,
 			"true_damage": true_damage, "blocked": false, "immune": false,
 			"shield_broken": false, "reflected": 0, "reflected_value": 0, "healed": 0,
-			"coin_flip_events": [], "events": events,
+			"coin_flip_events": [], "echo_events": [], "events": events,
 			"counterattack_events": counterattack_events, "dodged": true,
 		}
 	var mods := _damage_modifiers(
@@ -140,7 +140,9 @@ static func resolve_basic_attack(
 	if not flip_events.is_empty():
 		CoinFlipRulesScript.record_events(state, flip_events)
 		events.append_array(flip_events)
-	var hit: Dictionary = UnitDamageScript.apply(target, effective_damage)
+	var hit: Dictionary = UnitDamageScript.apply(target, effective_damage, state, abilities)
+	var echo_events: Array = hit.get("echo_events", [])
+	events.append_array(echo_events)
 	var blocked := bool(hit.get("blocked", false))
 	var hp_lost := int(hit.get("hp_lost", 0))
 	# 实际展示/结算的伤害值：圣盾完全挡住为 0，否则为减伤/真伤后再吃金刚不坏减半的
@@ -165,6 +167,7 @@ static func resolve_basic_attack(
 		"reflected_value": int(post.get("reflected_value", 0)),
 		"healed": int(post.get("healed", 0)),
 		"coin_flip_events": flip_events,
+		"echo_events": echo_events,
 		"events": events,
 		"counterattack_events": counterattack_events,
 		"dodged": false,
@@ -235,7 +238,8 @@ static func _apply_thorns_reflect(
 			"dodged": true,
 		})
 		return {"value": reflected_value, "reflected": 0}
-	var reflect_hit: Dictionary = UnitDamageScript.apply(attacker, reflected_value)
+	var reflect_hit: Dictionary = UnitDamageScript.apply(attacker, reflected_value, state, abilities)
+	events.append_array(reflect_hit.get("echo_events", []))
 	var reflected := int(reflect_hit.get("hp_lost", 0))
 	events.append({
 		"type": "thorns_triggered",

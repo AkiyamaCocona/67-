@@ -42,6 +42,10 @@ var player_name := "棋手"
 var remote_name := ""
 var room_name := ""
 var room_port := LanBackend.DEFAULT_PORT
+## S19：房间经济与模式标签；仅新酒馆 LAN 房间设置 battlegrounds_economy / bg_economy。
+var active_economy_id := ""
+var lan_mode_tag := LanBackend.STANDARD_MODE_TAG
+var _join_mode_tag := LanBackend.STANDARD_MODE_TAG
 var match_id := ""
 var match_seed := 0
 var match_running := false
@@ -160,16 +164,20 @@ func _save_profile() -> void:
 # LAN / Steam public API (delegates)
 # ---------------------------------------------------------------------------
 
-func host_lan(port := LanBackend.DEFAULT_PORT, requested_room_name := "") -> Dictionary:
-	return lan_flow.host_lan(port, requested_room_name)
+func host_lan(
+	port := LanBackend.DEFAULT_PORT, requested_room_name := "", economy_id := ""
+) -> Dictionary:
+	return lan_flow.host_lan(port, requested_room_name, economy_id)
 
 
-func join_lan(ip: String, port := LanBackend.DEFAULT_PORT) -> Dictionary:
-	return lan_flow.join_lan(ip, port)
+func join_lan(
+	ip: String, port := LanBackend.DEFAULT_PORT, mode_tag := LanBackend.STANDARD_MODE_TAG
+) -> Dictionary:
+	return lan_flow.join_lan(ip, port, mode_tag)
 
 
-func start_lan_browse() -> void:
-	lan_flow.start_browse()
+func start_lan_browse(mode_tag := LanBackend.STANDARD_MODE_TAG) -> void:
+	lan_flow.start_browse(mode_tag)
 
 
 func stop_lan_browse() -> void:
@@ -248,6 +256,9 @@ func _teardown_session() -> void:
 	local_side = ""
 	remote_side = ""
 	room_name = ""
+	active_economy_id = ""
+	lan_mode_tag = LanBackend.STANDARD_MODE_TAG
+	_join_mode_tag = LanBackend.STANDARD_MODE_TAG
 	match_id = ""
 	match_seed = 0
 	match_running = false
@@ -321,6 +332,7 @@ func _on_connected_to_server() -> void:
 		"game_version": GAME_VERSION,
 		"player_name": player_name,
 		"player_uid": NetUtils.local_uid(multiplayer),
+		"mode_tag": _join_mode_tag,
 	})
 
 
@@ -363,6 +375,8 @@ func _start_match() -> void:
 		"match_id": match_id,
 		"seed": match_seed,
 		"host_name": player_name,
+		"mode_tag": lan_mode_tag,
+		"economy_id": active_economy_id,
 	})
 	_emit_lobby()
 	match_started.emit(info)
@@ -440,6 +454,8 @@ func _match_info() -> Dictionary:
 		"local_side": local_side,
 		"local_name": player_name,
 		"remote_name": remote_name,
+		"mode_tag": lan_mode_tag,
+		"economy_id": active_economy_id,
 	}
 
 

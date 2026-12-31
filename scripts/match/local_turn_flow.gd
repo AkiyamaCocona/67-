@@ -36,7 +36,9 @@ func setup(board: Control, sandbox := false) -> bool:
 	director = DIRECTOR_SCRIPT.new()
 	director.name = "MatchDirector"
 	add_child(director)
-	if not director.setup(0, true, "sandbox" if sandbox else "standard"):
+	var net = get_node_or_null("/root/NetSession")
+	var economy_id := str(net.active_economy_id) if net != null else ""
+	if not director.setup(0, true, "sandbox" if sandbox else "standard", economy_id):
 		director.queue_free()
 		director = null
 		return false

@@ -159,7 +159,7 @@ func test_apply_mirrors_xiyu_state_and_clears_legacy_residue() -> void:
 	]
 	var host = _seed_host_state(events, queue)
 	var snapshot := SnapshotScript.capture(host, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 35, "format 34 snapshot")
+	assert_eq(int(snapshot.get("format", 0)), 36, "format 34 snapshot")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 34 snapshot valid")
 	assert_eq(int(snapshot.get("summon_seq", -1)), 2, "capture summon seq")
 	assert_eq((snapshot.get("summon_events", []) as Array).size(), 2, "capture summon events")
@@ -191,7 +191,7 @@ func test_apply_mirrors_xiyu_state_and_clears_legacy_residue() -> void:
 
 	# 旧 format 33 缺三字段 → 合法、清残留（0 / [] / []）。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 34
+	legacy["format"] = 35
 	for key in ["summon_seq", "summon_events", "pending_merge_queue"]:
 		legacy.erase(key)
 	assert_true(SnapshotScript.is_valid(legacy), "legacy format 33 valid")

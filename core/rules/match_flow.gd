@@ -29,6 +29,7 @@ const DodgeRulesScript := preload("res://core/rules/dodge_rules.gd")
 const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.gd")
 const HpAuraRulesScript := preload("res://core/rules/hp_aura_rules.gd")
 const TurnStartRulesScript := preload("res://core/rules/turn_start_rules.gd")
+const DivineShieldEchoRulesScript := preload("res://core/rules/divine_shield_echo_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -84,6 +85,7 @@ static func start_match(
 	state.turn_start_seq = 0
 	state.heal_events = []
 	state.heal_seq = 0
+	DivineShieldEchoRulesScript.clear_events(state)
 
 	for side in SIDES:
 		var player = state.get_player(side)

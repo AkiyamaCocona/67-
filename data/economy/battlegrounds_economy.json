@@ -1,0 +1,13 @@
+{
+  "id": "battlegrounds_economy",
+  "schema_version": 4,
+  "mode": "ramp_reset",
+  "first_turn_grant": 3,
+  "grant_increment": 1,
+  "grant_cap": 15,
+  "reset_on_turn_start": true,
+  "carry_over": false,
+  "holding_cap": null,
+  "max_turns_per_side": 30,
+  "timeout_result": "draw"
+}

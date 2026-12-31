@@ -110,6 +110,8 @@ var turn_start_seq := 0
 ## heal_seq == heal_events.size()；setup / start_match 清空；公开无隐藏信息。
 var heal_events: Array = []
 var heal_seq := 0
+var divine_shield_events: Array = []  # 峰哥「援盾」破盾回盾公开事件（恰好 8 字段）；seq == size。
+var divine_shield_seq := 0
 ## 安检墙 wall_id 递增序号（确定性生成，创建顺序一致）。
 var next_wall_serial := 1
 ## 分身 unit_id 专用递增序号（确定性生成，随事件 unit_id 公开）。
@@ -186,6 +188,10 @@ func setup(match_data: Dictionary, hero_defs: Dictionary, board_data: Dictionary
 	turn_start_seq = 0
 	heal_events = []
 	heal_seq = 0
+	divine_shield_events = []
+	divine_shield_seq = 0
+	set_meta("divine_shield_events", [])
+	set_meta("divine_shield_seq", 0)
 	next_wall_serial = 1
 	shenwai_clone_seq = 0
 	shenwai_cast_turn = {}

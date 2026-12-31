@@ -4,7 +4,8 @@ extends RefCounted
 ## 包格式：magic(4) + protocol_version(u16) + type(u8) + body_length(u32) + body(var_to_bytes)
 
 const MAGIC := "ZQ67"
-const VERSION := 3
+## v4（S19 酒馆经济局域网入口）：仅提升版本号；消息枚举、命令、快照契约不变。
+const VERSION := 4
 const HEADER_SIZE := 11
 const MAX_PACKET_SIZE := 256 * 1024
 

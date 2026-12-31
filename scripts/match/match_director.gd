@@ -79,6 +79,8 @@ const QUERIES_SCRIPT := preload("res://scripts/match/match_director_queries.gd")
 const MATCH_ID := "standard_match"
 
 var state = null
+## 当前对局实际采用的经济 id（S19：重赛复用，避免联机房主回落 test_economy）。
+var active_economy_id := ""
 var economy: Dictionary = {}
 var shop_pool: Dictionary = {}
 var chest_reward: Dictionary = {}
@@ -115,7 +117,8 @@ func _init() -> void:
 ## 读取配置并开局；失败返回 false，state 保持 null。
 ## seed = 0 时优先用联机会话种子，否则生成新的；run_start=false 供客机建空状态。
 ## match_mode = "sandbox" 时启用破解棋子库/自由摆放（仅单机）。
-func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
+## economy_id 非空时优先于 match_data.economy_id（S19 酒馆经济随房间广播）。
+func setup(seed := 0, run_start := true, match_mode := "standard", economy_id := "") -> bool:
 	var config = get_node_or_null("/root/ConfigDB")
 	if config == null:
 		return false
@@ -124,7 +127,17 @@ func setup(seed := 0, run_start := true, match_mode := "standard") -> bool:
 	if match_data.is_empty():
 		return false
 	var board_data: Dictionary = config.get_board(str(match_data.get("board_id", "standard_8x8")))
-	economy = config.get_economy(str(match_data.get("economy_id", "test_economy")))
+	var requested_economy := str(economy_id).strip_edges()
+	if requested_economy == "":
+		requested_economy = active_economy_id.strip_edges()
+	if requested_economy == "":
+		requested_economy = str(match_data.get("economy_id", "test_economy"))
+	economy = config.get_economy(requested_economy)
+	if economy.is_empty():
+		push_error("[MatchDirector] unknown economy '%s'" % requested_economy)
+		return false
+	# 仅在 ConfigDB 校验通过后记录，失败不污染已生效的 active_economy_id。
+	active_economy_id = requested_economy
 	shop_pool = config.get_shop_pool(str(match_data.get("shop_pool_id", "standard_pool")))
 	chest_reward = config.get_reward(str(match_data.get("chest_reward_id", "chest_reward")))
 	pieces = config.pieces
@@ -169,7 +182,7 @@ func restart(seed_value := 0) -> bool:
 	var mode := "standard"
 	if state != null:
 		mode = str(state.match_mode)
-	if not setup(seed_value, true, mode):
+	if not setup(seed_value, true, mode, active_economy_id):
 		return false
 	_last_merge_seq = int(state.merge_seq)
 	return true

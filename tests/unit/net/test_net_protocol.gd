@@ -27,12 +27,17 @@ func test_bad_magic_rejected() -> void:
 
 
 func test_version_mismatch_rejected() -> void:
+	assert_eq(int(Protocol.VERSION), 4, "protocol VERSION is 4")
 	var packed := Protocol.pack_message(Protocol.Message.WELCOME, {"side": "enemy"})
 	packed.encode_u16(4, Protocol.VERSION + 1)
 	var result := Protocol.unpack_message(packed)
 	assert_false(bool(result.get("ok", true)), "version mismatch must fail")
 	assert_eq(int(result.get("code", 0)), Protocol.ErrorCode.VERSION_MISMATCH, "error code")
 	assert_eq(int(result.get("type", 0)), Protocol.Message.WELCOME, "type survives version error")
+	packed.encode_u16(4, 3)
+	var old := Protocol.unpack_message(packed)
+	assert_false(bool(old.get("ok", true)), "legacy version 3 must fail")
+	assert_eq(int(old.get("code", 0)), Protocol.ErrorCode.VERSION_MISMATCH, "legacy mismatch code")
 
 
 func test_length_mismatch_rejected() -> void:

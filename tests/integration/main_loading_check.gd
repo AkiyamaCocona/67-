@@ -7,7 +7,7 @@ extends SceneTree
 ## 联机断线（peer_left / session_ended / 静默离线意图 / 外部改走 current_scene）取消加载回大厅且无残留；
 ## 新顺序：加载页先可见且在动（盖场末帧不加载目标场景），异步预载/分帧预热期间页面持续动效、
 ## 进度在预热区间 <100% 停住并持续推进；首次进 vs 二次进 headless 计时（总耗时 / 最大单帧间隔）；
-## 快照 format 仍为 35。
+## 快照 format 现为 36（旧 35 仍兼容）。
 ## 用法：godot --headless --path . -s tests/integration/main_loading_check.gd
 
 const Overlay := preload("res://scripts/ui/match_loading_overlay.gd")
@@ -47,9 +47,9 @@ func _expect(cond: bool, message: String) -> bool:
 
 func _run() -> void:
 	await process_frame
-	if not _expect(SnapshotFormat.FORMAT_VERSION == 35, "snapshot format must stay 35"):
+	if not _expect(SnapshotFormat.FORMAT_VERSION == 36, "snapshot format must stay 36"):
 		return
-	if not _expect(SnapshotFormat.ACCEPTED_FORMATS.has(35), "format 35 accepted"):
+	if not _expect(SnapshotFormat.ACCEPTED_FORMATS.has(35), "legacy format 35 accepted"):
 		return
 	if not _expect(Overlay.find_active(self) == null, "no overlay at startup"):
 		return

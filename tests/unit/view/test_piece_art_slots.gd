@@ -292,7 +292,7 @@ func test_shen_wang_art_set_is_complete() -> void:
 	)
 
 
-func test_missing_report_lists_only_the_remaining_eleven_pieces() -> void:
+func test_missing_report_lists_only_the_remaining_twelve_pieces() -> void:
 	var pieces := {}
 	_collect_piece_data("res://data/pieces", pieces)
 	var report := PieceArtAssets.missing_report(pieces)
@@ -302,11 +302,11 @@ func test_missing_report_lists_only_the_remaining_eleven_pieces() -> void:
 	assert_eq(
 		ids,
 		[
-			"beining", "huge_root", "ink_blade", "ink_dragon", "ink_scribe",
+			"beining", "feng_ge", "huge_root", "ink_blade", "ink_dragon", "ink_scribe",
 			"jade_spirit", "jade_warden", "mu_nie", "nai_cha_mei", "pang_zi",
 			"xiyu",
 		],
-		"only the eleven pieces without external art remain in the missing report"
+		"only the twelve pieces without external art remain in the missing report"
 	)
 
 
@@ -391,6 +391,32 @@ func test_pang_zi_nai_cha_mei_art_falls_back_to_vector() -> void:
 			str(piece.get("visual", {}).get("theme", "")), "earth",
 			"%s keeps the earth theme" % str(spec[1])
 		)
+
+
+## 峰哥（feng_ge）：无外部 4 图，全部走缺图回退矢量 peak 徽记（缺图提醒 11 → 12 枚）。
+func test_feng_ge_art_falls_back_to_vector() -> void:
+	var file := FileAccess.open("res://data/pieces/juan_wang/feng_ge.json", FileAccess.READ)
+	assert_true(file != null, "feng_ge data readable")
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	assert_true(typeof(parsed) == TYPE_DICTIONARY, "feng_ge parses")
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var piece: Dictionary = parsed
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"feng_ge has no external PNG: all four slots fall back to vector"
+	)
+	assert_eq(PieceArtAssets.token_texture(piece), null, "feng_ge token falls back")
+	assert_eq(PieceArtAssets.shop_head_texture(piece), null, "feng_ge head falls back")
+	assert_eq(PieceArtAssets.showcase_texture(piece), null, "feng_ge showcase falls back")
+	var report := PieceArtAssets.missing_report({"feng_ge": piece})
+	assert_eq(report.size(), 1, "feng_ge appears in missing-art report")
+	assert_eq(str(piece.get("visual", {}).get("motif", "")), "peak", "feng_ge keeps peak motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "earth", "feng_ge keeps earth theme")
 
 
 func _collect_piece_data(dir_path: String, out: Dictionary) -> void:

@@ -1,11 +1,11 @@
 extends Node
 
-## 局域网贝宁 / 犀玉（format 34：summon_seq/summon_events 公开召唤事件 + pending_merge_queue）双进程协议验收（真实命令链路）：
+## 局域网贝宁 / 犀玉（format 34 引入、当前快照 format 36：summon_seq/summon_events 公开召唤事件 + pending_merge_queue）双进程协议验收（真实命令链路）：
 ##   godot --headless --path . res://tests/net/lan_xiyu_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_xiyu_pair.tscn -- --role=client --delay=0.8
-## 期望（format 34 契约，无新命令 / 无新 signal / 无新隐藏信息）：
+## 期望（format 36 契约，无新命令 / 无新 signal / 无新隐藏信息）：
 ##   1) 房主 setup：测试态玩家/对手金币 100；p_bn（贝宁 1★）在 (3,6)、p_ally（墨刀客 1★ hp 70）在 (5,6)、
-##      e_bn（敌方贝宁 1★）在 (5,1)；英雄 player (3,7) / enemy (4,0)；快照 format 34、
+##      e_bn（敌方贝宁 1★）在 (5,1)；英雄 player (3,7) / enemy (4,0)；快照 format 36、
 ##      summon_seq=0 / summon_events=[] / pending_merge_queue=[]、无 shop_pool_remaining / 不泄露对手商店；
 ##   2) 房主真实 request_use_ability(p_bn, beining_huanxi, "")：金 100→97、p_bn acted/action_skill_used、
 ##      右格 (4,6) 出现 1★ 犀玉 player_xiyu_1（entered/summoned=true）；summon_events 恰好 8 字段、
@@ -187,8 +187,8 @@ func _host_tick(state, delta: float) -> void:
 
 
 func _host_setup(state) -> void:
-	if int(SnapshotFormatScript.FORMAT_VERSION) < 35:
-		_fail("host expected snapshot format 35, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 36:
+		_fail("host expected snapshot format >= 36, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
 		return
 	if str(state.active_side) != "player" or int(state.round) != 1:
 		_fail("host expected player round 1 at setup, got active=%s round=%d" % [
@@ -227,7 +227,7 @@ func _host_setup(state) -> void:
 	if not _host_check_snapshot(state, 0, 0):
 		return
 	_broadcast()
-	print("LAN_XIYU_HOST_SETUP active=player gold=%d p_bn_hp=%d p_ally_hp=%d e_bn_hp=%d format=35" % [
+	print("LAN_XIYU_HOST_SETUP active=player gold=%d p_bn_hp=%d p_ally_hp=%d e_bn_hp=%d format=36" % [
 		INITIAL_GOLD, BEINING_BASE_HP, ALLY_BASE_HP, BEINING_BASE_HP
 	])
 
@@ -514,18 +514,18 @@ func _host_check_summon_event(state, index: int, expected: Dictionary) -> bool:
 
 func _host_check_snapshot(state, expected_seq: int, expected_queue: int) -> bool:
 	var snapshot: Dictionary = SnapshotScript.capture(state, "enemy")
-	if int(snapshot.get("format", 0)) < 35:
-		_fail("host snapshot format expected 34, got %d" % int(snapshot.get("format", 0)))
+	if int(snapshot.get("format", 0)) < 36:
+		_fail("host snapshot format expected >= 36, got %d" % int(snapshot.get("format", 0)))
 		return false
 	if not SnapshotScript.is_valid(snapshot):
-		_fail("host captured format 35 snapshot invalid")
+		_fail("host captured format 36 snapshot invalid")
 		return false
 	if snapshot.has("shop_pool_remaining"):
 		_fail("host online snapshot must not leak shop pool remaining")
 		return false
 	if not snapshot.has("summon_seq") or not snapshot.has("summon_events") \
 		or not snapshot.has("pending_merge_queue"):
-		_fail("host format 35 snapshot missing summon_seq / summon_events / pending_merge_queue")
+		_fail("host format 36 snapshot missing summon_seq / summon_events / pending_merge_queue")
 		return false
 	if int(snapshot.get("summon_seq", -1)) != expected_seq \
 		or (snapshot.get("summon_events", []) as Array).size() != expected_seq:
@@ -617,7 +617,7 @@ func _broadcast() -> void:
 
 
 # ---------------------------------------------------------------------------
-# 客机：只读公开快照（format 34 + summon + queue），不本地执行规则
+# 客机：只读公开快照（format 36 + summon + queue），不本地执行规则
 # ---------------------------------------------------------------------------
 
 func _on_snapshot_received(snapshot: Dictionary) -> void:
@@ -632,18 +632,18 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format < 35:
-		return "client expected format 35, got %d" % format
+	if format < 36:
+		return "client expected format >= 36, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	if not snapshot.has("summon_seq") or not snapshot.has("summon_events"):
-		return "format 35 snapshot missing summon_seq / summon_events"
+		return "format 36 snapshot missing summon_seq / summon_events"
 	if typeof(snapshot.get("pending_merge_queue")) != TYPE_ARRAY:
-		return "format 35 snapshot missing pending_merge_queue array"
+		return "format 36 snapshot missing pending_merge_queue array"
 	if int(snapshot.get("summon_seq", -1)) != (snapshot.get("summon_events", []) as Array).size():
-		return "format 35 snapshot summon_seq != summon_events.size()"
+		return "format 36 snapshot summon_seq != summon_events.size()"
 	if not SnapshotScript.is_valid(snapshot):
-		return "format 35 snapshot failed validation"
+		return "format 36 snapshot failed validation"
 	var players = snapshot.get("players", {})
 	if typeof(players) != TYPE_DICTIONARY:
 		return "snapshot missing players"
@@ -668,7 +668,7 @@ func _client_tick(state, delta: float) -> void:
 			if not _client_check_setup(state):
 				return
 			_client_saw_setup = true
-			print("LAN_XIYU_CLIENT_SAW_SETUP format=35 summon_seq=0 gold=100")
+			print("LAN_XIYU_CLIENT_SAW_SETUP format=%d summon_seq=0 gold=100" % int(_client_last_snapshot.get("format", 0)))
 		return
 	if not _client_saw_summon1:
 		if int(state.summon_seq) >= 1 and state.find_unit(XIYU1_ID) != null:
@@ -784,7 +784,7 @@ func _client_check_setup(state) -> bool:
 		or not _expect_hero(state, "enemy", HERO_BASE_HP):
 		return false
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) < 35 or int(snapshot.get("summon_seq", -1)) != 0 \
+	if int(snapshot.get("format", 0)) < 36 or int(snapshot.get("summon_seq", -1)) != 0 \
 		or not (snapshot.get("summon_events", []) as Array).is_empty() \
 		or not (snapshot.get("pending_merge_queue", []) as Array).is_empty():
 		return _fail_bool("client setup snapshot fields mismatch: %s" % str(snapshot))
@@ -1048,7 +1048,7 @@ func _client_check_final(state) -> bool:
 	if not (state.pending_merge_queue as Array).is_empty():
 		return _fail_bool("client final pending_merge_queue should stay empty")
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) < 35 or int(snapshot.get("summon_seq", -1)) != 3:
+	if int(snapshot.get("format", 0)) < 36 or int(snapshot.get("summon_seq", -1)) != 3:
 		return _fail_bool("client final snapshot fields mismatch")
 	return true
 

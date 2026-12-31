@@ -9,6 +9,11 @@ signal validation_failed(message: String)
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 
+const CLASSIC_GAME_PORT := 27015
+const BG_GAME_PORT := 27017
+const CLASSIC_MODE_NAME := "经典局域网"
+const BG_MODE_NAME := "酒馆联机"
+
 var _font: Font
 var _room_name_edit: LineEdit
 var _create_button: Button
@@ -19,17 +24,70 @@ var _ip_edit: LineEdit
 var _port_edit: LineEdit
 var _join_button: Button
 var _refresh_button: Button
+var _manual_hint: Label
 
 var _labels: Array[Label] = []
 var _buttons: Array[Button] = []
 var _ui := 1.0
+
+## 当前面板对应的游戏端口 / 模式提示（经典 LAN 27015；酒馆联机 27017）。
+var game_port := CLASSIC_GAME_PORT
+var port_hint := "默认端口 27015"
+var mode_name := ""
+var _port_note: Label
+var _net = null
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 8)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_font = LobbyTheme.make_font()
+	if _net == null:
+		_net = get_node_or_null("/root/NetSession")
 	_build()
+	_refresh_mode_hints()
+
+
+## 在 add_child（触发 _ready）之前设置，使创建/加入栏按当前入口模式初始化。
+func configure_for_mode(port: int, hint_text: String, mode_label := "") -> void:
+	game_port = port
+	port_hint = hint_text
+	mode_name = mode_label
+	_refresh_mode_hints()
+
+
+func reconfigure(port: int, hint_text: String, mode_label := "") -> void:
+	configure_for_mode(port, hint_text, mode_label)
+	if is_instance_valid(_port_edit):
+		_port_edit.text = str(port)
+
+
+func _current_mode_name() -> String:
+	if mode_name != "":
+		return mode_name
+	return BG_MODE_NAME if game_port == BG_GAME_PORT else CLASSIC_MODE_NAME
+
+
+func _empty_rooms_text() -> String:
+	return "%s（端口 %d）正在搜索同网段房间…\n暂未发现请点「刷新」，同机双开可填 127.0.0.1:%d 手动加入" % [
+		_current_mode_name(), game_port, game_port,
+	]
+
+
+func _manual_hint_text() -> String:
+	return "同机双开请用 127.0.0.1:%d 手动加入 · 两端必须选同一入口（%s）" % [
+		game_port, _current_mode_name(),
+	]
+
+
+func _refresh_mode_hints() -> void:
+	if is_instance_valid(_empty_rooms):
+		_empty_rooms.text = "" if _rooms_box != null and not _rooms_box.get_children().is_empty() \
+			else _empty_rooms_text()
+	if is_instance_valid(_manual_hint):
+		_manual_hint.text = _manual_hint_text()
+	if is_instance_valid(_port_note):
+		_port_note.text = "%s · %s · 最大 2 人" % [_current_mode_name(), port_hint]
 
 
 func _build() -> void:
@@ -56,7 +114,7 @@ func _build_create_column(parent: HBoxContainer) -> void:
 
 	_add_label(col, "房 间 名", 13, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.70))
 	_room_name_edit = LobbyTheme.make_line_edit(_font, "例如：墨玉棋局")
-	_room_name_edit.text = "%s 的棋局" % NetSession.get_profile_name()
+	_room_name_edit.text = "%s 的棋局" % _net.get_profile_name()
 	_room_name_edit.max_length = 24
 	_room_name_edit.custom_minimum_size = Vector2(0, 38)
 	col.add_child(_room_name_edit)
@@ -67,7 +125,8 @@ func _build_create_column(parent: HBoxContainer) -> void:
 	_create_button.pressed.connect(func() -> void: create_requested.emit(_room_name_edit.text))
 
 	col.add_child(_spacer(10))
-	_add_label(col, "默认端口 27015 · 最大 2 人", 12, Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.42))
+	_port_note = _add_label(col, "%s · 最大 2 人" % port_hint, 12,
+		Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.42))
 	_add_label(col, "客机加入后立即开局，无需准备。", 12,
 		Color(LobbyTheme.SEAL_RED.r, LobbyTheme.SEAL_RED.g, LobbyTheme.SEAL_RED.b, 0.78))
 
@@ -98,8 +157,9 @@ func _build_join_column(parent: HBoxContainer) -> void:
 
 	_build_room_list(col)
 	_build_manual_row(col)
-	_add_label(col, "同机双实例请用 127.0.0.1 手动加入。", 11,
+	_manual_hint = _add_label(col, _manual_hint_text(), 11,
 		Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.40))
+	_manual_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _build_room_list(col: VBoxContainer) -> void:
@@ -113,8 +173,9 @@ func _build_room_list(col: VBoxContainer) -> void:
 	_rooms_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rooms_scroll.add_child(_rooms_box)
 
-	_empty_rooms = _add_label(col, "正在搜索同网段房间…", 12,
+	_empty_rooms = _add_label(col, _empty_rooms_text(), 12,
 		Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.42))
+	_empty_rooms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_spacer(4))
 
 
@@ -127,8 +188,8 @@ func _build_manual_row(col: VBoxContainer) -> void:
 	_ip_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip_edit.custom_minimum_size = Vector2(0, 36)
 	manual.add_child(_ip_edit)
-	_port_edit = LobbyTheme.make_line_edit(_font, "27015")
-	_port_edit.text = "27015"
+	_port_edit = LobbyTheme.make_line_edit(_font, str(game_port))
+	_port_edit.text = str(game_port)
 	_port_edit.custom_minimum_size = Vector2(78, 36)
 	manual.add_child(_port_edit)
 	_join_button = _add_button(manual, "加 入", 14)
@@ -161,7 +222,7 @@ func set_rooms(rooms: Array) -> void:
 		child.queue_free()
 
 	_empty_rooms.visible = rooms.is_empty()
-	_empty_rooms.text = "正在搜索同网段房间…" if rooms.is_empty() else ""
+	_empty_rooms.text = _empty_rooms_text() if rooms.is_empty() else ""
 	for room in rooms:
 		var players := int(room.get("players", 1))
 		var max_players := int(room.get("max_players", 2))
@@ -178,7 +239,7 @@ func set_rooms(rooms: Array) -> void:
 		button.add_theme_font_size_override("font_size", maxi(1, int(round(13.0 * _ui))))
 		button.disabled = players >= max_players
 		var ip := str(room.get("ip", ""))
-		var port := int(room.get("game_port", 27015))
+		var port := int(room.get("game_port", game_port))
 		button.pressed.connect(_on_room_row_pressed.bind(ip, port))
 		_rooms_box.add_child(button)
 

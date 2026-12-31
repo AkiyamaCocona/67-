@@ -8,6 +8,7 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const XiaoxueApplyScript := preload("res://core/net/match_snapshot_apply_xiaoxue.gd")
 const XiyuApplyScript := preload("res://core/net/match_snapshot_apply_xiyu.gd")
 const DanchaApplyScript := preload("res://core/net/match_snapshot_apply_dancha.gd")
+const FengGeApplyScript := preload("res://core/net/match_snapshot_apply_feng_ge.gd")
 const WallApplyScript := preload("res://core/net/match_snapshot_apply_wall.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
@@ -212,6 +213,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	# 胖子 / 奶茶妹（format 35）：回合开始被动 / 主动治疗公开事件镜像（seq == size）；
 	# 缺字段（旧 34）→ 0 / [] 清残留；客机只镜像、不本地执行规则 / 不预测 / 不回滚。
 	DanchaApplyScript.apply(state, snapshot)
+	# 峰哥「援盾」（format 36）：破盾回盾公开事件镜像（seq == size）；
+	# 缺字段（旧 35）→ 0 / [] 清残留；客机只镜像、不本地执行规则 / 不预测 / 不回滚。
+	FengGeApplyScript.apply(state, snapshot)
 
 	for side in FORMAT.SIDES:
 		var hero = state.get_hero(side)

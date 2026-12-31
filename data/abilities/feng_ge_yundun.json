@@ -1,0 +1,20 @@
+{
+  "id": "feng_ge_yundun",
+  "schema_version": 3,
+  "name_key": "ability.feng_ge_yundun.name",
+  "description_key": "ability.feng_ge_yundun.desc",
+  "type": "passive",
+  "trigger": "on_ally_divine_shield_lost",
+  "effects": [
+    {
+      "type": "gain_keyword_on_ally_keyword_lost",
+      "keyword": "divine_shield",
+      "amount": 1,
+      "exclude_self": true,
+      "side": "ally",
+      "location": "board",
+      "include_hero": true
+    }
+  ],
+  "visual": { "skill": "yundun" }
+}

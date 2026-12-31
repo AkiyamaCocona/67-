@@ -1,13 +1,19 @@
 extends RefCounted
 
 ## 局域网 UDP 广播发现。
-## 房主向 255.255.255.255:27016 广播房间；客机监听同端口。
+## 经典房主向 255.255.255.255:27016 广播、客机监听同端口；
+## 酒馆经济房间（S19）用 27018 + mode_tag 过滤双保险隔离。
 ## 同机双实例时广播端口可能冲突，测试保留手动 IP 入口。
 
 const MAGIC := "ZQ67D"
 const DISCOVERY_PORT := 27016
 const BROADCAST_INTERVAL := 1.0
 const ROOM_EXPIRE_SEC := 3.0
+const LanBackend := preload("res://autoload/net/lan_backend.gd")
+
+## 由 LanFlow 按当前房间/浏览模式配置；缺省兼容经典 LAN。
+var discovery_port: int = DISCOVERY_PORT
+var expected_mode_tag: String = LanBackend.STANDARD_MODE_TAG
 
 var _udp: PacketPeerUDP = null
 var _broadcasting := false
@@ -18,11 +24,16 @@ var _now := 0.0
 var _rooms: Dictionary = {}
 
 
+func configure(port: int, mode_tag: String) -> void:
+	discovery_port = port
+	expected_mode_tag = mode_tag
+
+
 func start_broadcast(info: Dictionary) -> Error:
 	stop()
 	_udp = PacketPeerUDP.new()
 	_udp.set_broadcast_enabled(true)
-	var error := _udp.set_dest_address("255.255.255.255", DISCOVERY_PORT)
+	var error := _udp.set_dest_address("255.255.255.255", discovery_port)
 	if error != OK:
 		stop()
 		return error
@@ -39,7 +50,7 @@ func update_room_info(info: Dictionary) -> void:
 func start_listen() -> Error:
 	stop()
 	_udp = PacketPeerUDP.new()
-	var error := _udp.bind(DISCOVERY_PORT, "0.0.0.0")
+	var error := _udp.bind(discovery_port, "0.0.0.0")
 	if error != OK:
 		stop()
 		return error
@@ -99,6 +110,9 @@ func get_rooms() -> Array:
 	var result: Array = []
 	for key in _rooms:
 		var room: Dictionary = (_rooms[key] as Dictionary).duplicate(true)
+		# 双保险 ①：读取时再按当前 mode_tag 过滤，切换浏览模式也即时生效。
+		if str(room.get("mode_tag", LanBackend.STANDARD_MODE_TAG)) != expected_mode_tag:
+			continue
 		room.erase("last_seen")
 		result.append(room)
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -128,6 +142,9 @@ func _read_packets() -> void:
 			continue
 		var data: Dictionary = parsed
 		if str(data.get("magic", "")) != MAGIC:
+			continue
+		# 双保险 ①：发现列表按 mode_tag 过滤；无 mode_tag 的旧广播视为 standard_lan。
+		if str(data.get("mode_tag", LanBackend.STANDARD_MODE_TAG)) != expected_mode_tag:
 			continue
 		data["ip"] = source_ip
 		data["last_seen"] = _now

@@ -6,6 +6,7 @@ extends RefCounted
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const AbilityUnlockRulesScript := preload("res://core/rules/ability_unlock_rules.gd")
 const MoveThresholdRulesScript := preload("res://core/rules/move_threshold_rules.gd")
+const ECHO_HELPER := preload("res://scripts/ui/divine_shield_echo_skill_helper.gd")
 
 const STAT_LABELS := {
 	"hp": "生命",
@@ -65,10 +66,14 @@ static func skill_summary(config, piece: Dictionary, star := 1) -> Dictionary:
 	for id in ids:
 		var ability: Dictionary = config.get_ability(id) if config != null else {}
 		var display := localized_name(ability, id)
+		if display == id and ECHO_HELPER.is_echo_passive(ability):
+			display = ECHO_HELPER.name_for(ability, id)
 		var desc := ""
 		var desc_key := _description_key_for_star(ability, star)
 		if desc_key != "" and not bool(ability.get("placeholder", false)):
 			desc = str(TranslationServer.translate(desc_key))
+			if (desc == "" or desc == desc_key) and ECHO_HELPER.is_echo_passive(ability):
+				desc = ECHO_HELPER.description(ability)
 		var is_basic: bool = id == "basic_attack" \
 			or str(ability.get("type", "")) == "basic"
 		if is_basic:

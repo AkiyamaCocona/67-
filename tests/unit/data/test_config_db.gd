@@ -52,6 +52,7 @@ func test_required_data_exists() -> void:
 	assert_true(db.heroes.has("hero_jade_sovereign"), "hero_jade_sovereign missing")
 	assert_true(db.economies.has("test_economy"), "test_economy missing")
 	assert_true(db.economies.has("standard_economy"), "standard_economy missing")
+	assert_true(db.economies.has("battlegrounds_economy"), "battlegrounds_economy missing")
 	assert_true(db.boards.has("standard_8x8"), "standard_8x8 missing")
 	assert_true(db.matches.has("standard_match"), "standard_match missing")
 	assert_true(db.keywords.has("first_strike"), "first_strike keyword missing")
@@ -233,7 +234,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 15, "fifteen shop pieces after pang_zi and nai_cha_mei")
+	assert_eq(ids.size(), 16, "sixteen shop pieces after pang_zi, nai_cha_mei and feng_ge")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)

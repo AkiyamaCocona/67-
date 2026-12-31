@@ -1,4 +1,4 @@
-# 奶茶妹（format 35：heal_seq/heal_events 主动治疗 heal_unit 11 字段 +
+# 奶茶妹（format 35 引入、当前快照 format 36：heal_seq/heal_events 主动治疗 heal_unit 11 字段 +
 # units[].free_ability_used）双进程协议验收：
 # 房主权威 / 客机真实 request_use_ability（target=友方 unit_id）/ 1★ 治疗友方非英雄 +5 /
 # 2★ 治疗英雄 +2 / 1★ 对英雄 ERR_HERO_NOT_ALLOWED / 敌方目标 ERR_INVALID_TARGET 零副作用 /
@@ -42,8 +42,8 @@ if ($hostCode -ne 0 -or $clientCode -ne 0) {
 
 # 客机输出检查：真实链路各阶段 + 正常收尾。
 $clientText = ($clientOutput | Out-String)
-if ($clientText -notmatch "LAN_NCM_CLIENT_SAW_SETUP format=35 heal_seq=0") {
-    throw "LAN ncm client did not observe format 35 setup snapshot"
+if ($clientText -notmatch "LAN_NCM_CLIENT_SAW_SETUP format=36 heal_seq=0") {
+    throw "LAN ncm client did not observe format 36 setup snapshot"
 }
 if ($clientText -notmatch "LAN_NCM_CLIENT_SAW_HEAL seq=1 target=e_ally healed=5 hp=55") {
     throw "LAN ncm client did not observe 1★ heal (ally +5)"

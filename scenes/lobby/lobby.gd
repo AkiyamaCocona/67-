@@ -1,6 +1,6 @@
 extends Control
 
-## 启动后的大厅主界面：水墨宣纸底、泼墨飞溅、三种入口。
+## 启动后的大厅主界面：水墨宣纸底、泼墨飞溅、五种入口（含 S19 酒馆联机）。
 
 const LobbyTheme := preload("res://scenes/lobby/lobby_theme.gd")
 const Background := preload("res://scenes/lobby/lobby_background.gd")
@@ -18,6 +18,16 @@ const SteamPanel := preload("res://scenes/lobby/steam_panel.gd")
 const MAIN_SCENE := "res://main.tscn"
 const MATCH_SCENE := MAIN_SCENE
 
+## 大厅模式卡：编号 + 标题 + 副题（第 5 张为 S19 酒馆经济局域网入口）。
+const CARD_DEFINITIONS: Array = [
+	["壹", "单 机 对 弈", "进入棋盘，一人推演"],
+	["贰", "沙 盒 推 演", "破解棋子库 · 任意星级 · 自由摆放"],
+	["叁", "局 域 网 联 机", "同网段建房 · 满二人即刻开局"],
+	["肆", "S t e a m  联 机", "好友房 · 双方准备 · 房主开始"],
+	["伍", "酒馆联机", "3 金起，每回合 +1 至 15"],
+]
+const BG_LAN_CARD_INDEX := 4
+
 var _font: SystemFont
 var _background: Control
 var _title: Control
@@ -31,20 +41,20 @@ var _footer: Control
 var _quit_button: Control
 var _panel_layer: Control
 var _transitioning := false
+var _net = null
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_net = get_node_or_null("/root/NetSession")
 	_font = LobbyTheme.make_font()
-	_build_background()
-	_build_title()
+	_build_shell()
 	_build_cards()
-	_build_hint()
 	_build_quick_bar()
-	_build_footer()
-	_build_quit_button()
-	_build_panel_layer()
-	NetSession.match_started.connect(_on_match_started)
+	# Godot 4.7 Control GUI 命中测试按子节点树序倒序，忽略 z_index：
+	# 面板层必须排在模式卡 / 快捷条之后，否则模式卡抢走 LAN 面板按钮点击。
+	move_child(_panel_layer, -1)
+	_net.match_started.connect(_on_match_started)
 	resized.connect(_layout)
 	_layout()
 	_play_entrance()
@@ -84,18 +94,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _build_background() -> void:
-	_background = Background.new()
-	_background.name = "LobbyBackground"
-	_background.modulate.a = 0.0
-	add_child(_background)
+func _add_fading(node: Control, node_name: String) -> Control:
+	node.name = node_name
+	node.modulate.a = 0.0
+	add_child(node)
+	return node
 
 
-func _build_title() -> void:
-	_title = LobbyTitle.new()
-	_title.name = "Title"
-	_title.modulate.a = 0.0
-	add_child(_title)
+func _build_shell() -> void:
+	_background = _add_fading(Background.new(), "LobbyBackground")
+	_title = _add_fading(LobbyTitle.new(), "Title")
+	_hint = LobbyTheme.make_label(_font, "↑ ↓ 选择   ·   Enter 进入   ·   Esc 返回", 11,
+		Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.40))
+	add_child(_hint)
+	_footer = _add_fading(LobbyFooter.new(), "Footer")
+	_quit_button = _add_fading(QuitButton.new(), "QuitButton")
+	_panel_layer = PanelLayer.new()
+	_panel_layer.name = "PanelLayer"
+	add_child(_panel_layer)
 
 
 func _build_cards() -> void:
@@ -105,16 +121,10 @@ func _build_cards() -> void:
 	_section_rule.color = Color(LobbyTheme.GOLD.r, LobbyTheme.GOLD.g, LobbyTheme.GOLD.b, 0.38)
 	add_child(_section_rule)
 
-	var definitions := [
-		["壹", "单 机 对 弈", "进入棋盘，一人推演"],
-		["贰", "沙 盒 推 演", "破解棋子库 · 任意星级 · 自由摆放"],
-		["叁", "局 域 网 联 机", "同网段建房 · 满二人即刻开局"],
-		["肆", "S t e a m  联 机", "好友房 · 双方准备 · 房主开始"],
-	]
-	for i in definitions.size():
+	for i in CARD_DEFINITIONS.size():
 		var card = ModeCard.new()
 		card.name = "ModeCard%d" % i
-		card.setup(i, definitions[i][0], definitions[i][1], definitions[i][2], _font)
+		card.setup(i, CARD_DEFINITIONS[i][0], CARD_DEFINITIONS[i][1], CARD_DEFINITIONS[i][2], _font)
 		card.pressed.connect(_on_card_pressed.bind(i))
 		card.focus_entered.connect(_on_card_focused.bind(i))
 		card.modulate.a = 0.0
@@ -128,39 +138,10 @@ func _build_cards() -> void:
 	_cards[0].grab_focus()
 
 
-func _build_hint() -> void:
-	_hint = LobbyTheme.make_label(_font, "↑ ↓ 选择   ·   Enter 进入   ·   Esc 返回", 11,
-		Color(LobbyTheme.INK.r, LobbyTheme.INK.g, LobbyTheme.INK.b, 0.40))
-	add_child(_hint)
-
-
 func _build_quick_bar() -> void:
-	_quick_bar = QuickBar.new()
-	_quick_bar.name = "QuickLanBar"
-	_quick_bar.modulate.a = 0.0
+	_quick_bar = _add_fading(QuickBar.new(), "QuickLanBar")
 	_quick_bar.host_requested.connect(_quick_lan_host)
 	_quick_bar.join_requested.connect(_quick_lan_join)
-	add_child(_quick_bar)
-
-
-func _build_footer() -> void:
-	_footer = LobbyFooter.new()
-	_footer.name = "Footer"
-	_footer.modulate.a = 0.0
-	add_child(_footer)
-
-
-func _build_quit_button() -> void:
-	_quit_button = QuitButton.new()
-	_quit_button.name = "QuitButton"
-	_quit_button.modulate.a = 0.0
-	add_child(_quit_button)
-
-
-func _build_panel_layer() -> void:
-	_panel_layer = PanelLayer.new()
-	_panel_layer.name = "PanelLayer"
-	add_child(_panel_layer)
 
 
 func _layout() -> void:
@@ -175,9 +156,11 @@ func _layout() -> void:
 	_title.position = Vector2(content_x + 12.0 * ui, content_y + 18.0 * ui)
 	_title.call("apply_ui", ui)
 
+	# 5 卡时略收紧卡高与行距，保证提示行、快捷联机条与底部页脚不重叠；4 卡布局保持不变。
+	var compact_cards := _cards.size() >= 5
 	var card_w := content_w * 0.56
-	var card_h := 116.0 * ui
-	var card_gap := 18.0 * ui
+	var card_h := (108.0 if compact_cards else 116.0) * ui
+	var card_gap := (14.0 if compact_cards else 18.0) * ui
 	var card_x := content_x + content_w - card_w
 	var card_y := content_y + 52.0 * ui
 
@@ -221,17 +204,33 @@ func _on_card_pressed(index: int) -> void:
 		return
 	match index:
 		0:
-			NetSession.leave_session()
-			NetSession.set_local_match_mode("standard")
+			_net.leave_session()
+			_clear_active_economy()
+			_net.set_local_match_mode("standard")
 			_transition_to(MAIN_SCENE)
 		1:
-			NetSession.leave_session()
-			NetSession.set_local_match_mode("sandbox")
+			_net.leave_session()
+			_clear_active_economy()
+			_net.set_local_match_mode("sandbox")
 			_transition_to(MAIN_SCENE)
 		2:
+			LanPanel.configure_mode(LanPanel.MODE_STANDARD)
 			_panel_layer.open(LanPanel)
 		3:
 			_panel_layer.open(SteamPanel)
+		BG_LAN_CARD_INDEX:
+			LanPanel.configure_mode(LanPanel.MODE_BG_ECONOMY)
+			_panel_layer.open(LanPanel)
+
+
+## 本地模式 / 经典快捷栏不继承此前酒馆联机房间的经济 id（随 NetSession 公开状态复位）。
+func _clear_active_economy() -> void:
+	if _net == null:
+		return
+	for prop in _net.get_property_list():
+		if str(prop.get("name", "")) == "active_economy_id":
+			_net.set("active_economy_id", "")
+			return
 
 
 func _on_card_focused(index: int) -> void:
@@ -245,17 +244,26 @@ func _focus_card(index: int) -> void:
 	_cards[_focused_card].grab_focus()
 
 
+## F1 / F2 始终指向经典 LAN；酒馆面板已打开时原地切回经典配置后执行快捷操作。
+func _classic_lan_panel() -> Control:
+	if _net != null and int(_net.mode) == 0:
+		_clear_active_economy()
+	if _panel_layer.is_open():
+		var current: Control = _panel_layer.get_panel()
+		if current != null and current.get_script() == LanPanel:
+			current.call("reconfigure_mode", LanPanel.MODE_STANDARD)
+			return current
+		return null
+	LanPanel.configure_mode(LanPanel.MODE_STANDARD)
+	_panel_layer.open(LanPanel)
+	return _panel_layer.get_panel()
+
+
 func _quick_lan_host() -> void:
 	if _transitioning:
 		return
-	var room_name := "%s 的快速房" % NetSession.get_profile_name()
-	if _panel_layer.is_open():
-		var current: Control = _panel_layer.get_panel()
-		if current != null and current.has_method("quick_host"):
-			current.call("quick_host", room_name)
-		return
-	_panel_layer.open(LanPanel)
-	var panel: Control = _panel_layer.get_panel()
+	var room_name := "%s 的快速房" % _net.get_profile_name()
+	var panel := _classic_lan_panel()
 	if panel != null:
 		panel.call("quick_host", room_name)
 
@@ -263,15 +271,9 @@ func _quick_lan_host() -> void:
 func _quick_lan_join() -> void:
 	if _transitioning:
 		return
-	if _panel_layer.is_open():
-		var current: Control = _panel_layer.get_panel()
-		if current != null and current.has_method("quick_join_local"):
-			current.call("quick_join_local", 27015)
-		return
-	_panel_layer.open(LanPanel)
-	var panel: Control = _panel_layer.get_panel()
+	var panel := _classic_lan_panel()
 	if panel != null:
-		panel.call("quick_join_local", 27015)
+		panel.call("quick_join_local", LanPanel.STANDARD_GAME_PORT)
 
 
 func _on_match_started(_info: Dictionary) -> void:

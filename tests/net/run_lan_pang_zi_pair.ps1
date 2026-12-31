@@ -1,4 +1,4 @@
-# 胖子（format 35：turn_start_seq/turn_start_events 回合开始被动 self_damage_gold 13 字段 +
+# 胖子（format 35 引入、当前快照 format 36：turn_start_seq/turn_start_events 回合开始被动 self_damage_gold 13 字段 +
 # players[].temp_turn_gold）双进程协议验收：
 # 房主权威 / 回合开始自伤 + 临时金币 / 自伤致死仍发金币并移除单位 / end_turn 清临时金币 /
 # 客机镜像 turn_start 事件与 temp_turn_gold / 伪造命令拒绝 + resync 3 次 / 断线 v1
@@ -41,8 +41,8 @@ if ($hostCode -ne 0 -or $clientCode -ne 0) {
 
 # 客机输出检查：真实链路各阶段 + 正常收尾。
 $clientText = ($clientOutput | Out-String)
-if ($clientText -notmatch "LAN_PANGZI_CLIENT_SAW_SETUP format=35 turn_start_seq=0 temp=0") {
-    throw "LAN pang_zi client did not observe format 35 setup snapshot"
+if ($clientText -notmatch "LAN_PANGZI_CLIENT_SAW_SETUP format=36 turn_start_seq=0 temp=0") {
+    throw "LAN pang_zi client did not observe format 36 setup snapshot"
 }
 if ($clientText -notmatch "LAN_PANGZI_CLIENT_SAW_TURN_START seq=1 side=enemy temp=1 gold=101") {
     throw "LAN pang_zi client did not observe enemy turn-start self damage + temp gold"

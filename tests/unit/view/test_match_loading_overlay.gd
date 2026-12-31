@@ -119,6 +119,11 @@ func test_timeout_forces_completion_and_reveal() -> void:
 
 
 func test_wipe_curves_and_percent_text() -> void:
+	# 2026-12-31：黑幕调慢 50%（速度 ×0.5 → 时长 ×2），四段 ink_wipe 时长锁定。
+	assert_almost_eq(Logic.COVER_SECONDS, 0.68, 0.0001, "cover duration doubled from 0.34")
+	assert_almost_eq(Logic.PAGE_REVEAL_SECONDS, 0.40, 0.0001, "page reveal duration doubled from 0.20")
+	assert_almost_eq(Logic.HIDE_COVER_SECONDS, 0.40, 0.0001, "hide cover duration doubled from 0.20")
+	assert_almost_eq(Logic.REVEAL_SECONDS, 0.60, 0.0001, "reveal duration doubled from 0.30")
 	assert_almost_eq(Logic.cover_wipe_at(0.0), 0.0, 0.0001, "cover starts transparent")
 	assert_almost_eq(Logic.cover_wipe_at(1.0), 1.0, 0.0001, "cover ends full ink")
 	assert_lt(Logic.cover_wipe_at(0.5), 0.5, "cover eases in")

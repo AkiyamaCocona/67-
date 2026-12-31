@@ -8,6 +8,7 @@ const EventsValidateScript := preload("res://core/net/match_snapshot_validate_ev
 const XiaoxueValidateScript := preload("res://core/net/match_snapshot_validate_xiaoxue.gd")
 const XiyuValidateScript := preload("res://core/net/match_snapshot_validate_xiyu.gd")
 const DanchaValidateScript := preload("res://core/net/match_snapshot_validate_dancha.gd")
+const FengGeValidateScript := preload("res://core/net/match_snapshot_validate_feng_ge.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
@@ -225,6 +226,9 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		return false
 	# 胖子 / 奶茶妹（format 35）：回合开始被动 / 主动治疗公开事件（成对 + seq == size + 字段校验）。
 	if not DanchaValidateScript.is_valid(snapshot):
+		return false
+	# 峰哥「援盾」（format 36）：破盾回盾公开事件（成对 + seq == size + 8 字段）。
+	if not FengGeValidateScript.is_valid(snapshot):
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})

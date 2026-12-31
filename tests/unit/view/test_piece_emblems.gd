@@ -342,3 +342,40 @@ func test_xiyu_uses_own_rhino_jade_motif_and_falls_back_to_vector() -> void:
 	}
 	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector rhino_jade emblem")
 	assert_eq(Emblems.motif_for(synthetic), "rhino_jade", "fallback still dispatches to rhino_jade motif")
+
+
+## 峰哥（feng_ge）：专属 motif `peak`（墨峰 + 金线 + 圣盾意象，theme earth）；无外部 4 图走缺图回退矢量。
+func test_feng_ge_uses_own_peak_motif_and_falls_back_to_vector() -> void:
+	var piece := _piece_json("res://data/pieces/juan_wang/feng_ge.json")
+	assert_false(piece.is_empty(), "feng_ge data is readable")
+	var motif := str(piece.get("visual", {}).get("motif", ""))
+	assert_eq(motif, "peak", "feng_ge motif is the dedicated peak")
+	assert_false(EXISTING_MOTIFS.has(motif), "peak does not reuse an existing emblem")
+	assert_false(
+		["guard", "penguin", "kidney", "ink_eye", "egg_stone", "shell",
+			"rhino_jade", "chubby", "milk_tea"].has(motif),
+		"peak is distinct from other dedicated motifs"
+	)
+	assert_eq(Emblems.motif_for(piece), "peak", "dispatcher resolves the peak motif")
+	assert_eq(str(piece.get("visual", {}).get("theme", "")), "earth", "earth theme kept")
+	var peak_script = load("res://scripts/art/piece_emblem_peak.gd")
+	assert_true(peak_script != null, "peak emblem draw module loads")
+	assert_true((peak_script as Script).can_instantiate(), "peak emblem draw module instantiates")
+	var has_draw := false
+	for method in (peak_script as Script).get_script_method_list():
+		if str(method.get("name", "")) == "draw":
+			has_draw = true
+	assert_true(has_draw, "peak emblem exposes draw(canvas, center, r, pal)")
+	PieceArtAssets.clear_cache()
+	assert_eq(
+		PieceArtAssets.missing_slots(piece),
+		["head", "shop_bg", "token", "full"],
+		"feng_ge has no external PNG: all four slots fall back"
+	)
+	var synthetic := {
+		"id": "synthetic_peak_tmp",
+		"faction": "synthetic",
+		"visual": {"motif": "peak", "theme": "earth"},
+	}
+	assert_eq(PieceArtAssets.token_texture(synthetic), null, "token falls back to vector peak emblem")
+	assert_eq(Emblems.motif_for(synthetic), "peak", "fallback still dispatches to peak motif")

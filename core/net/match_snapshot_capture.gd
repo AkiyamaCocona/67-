@@ -8,6 +8,7 @@ const EventsScript := preload("res://core/net/match_snapshot_capture_events.gd")
 const XiaoxueScript := preload("res://core/net/match_snapshot_capture_xiaoxue.gd")
 const XiyuScript := preload("res://core/net/match_snapshot_capture_xiyu.gd")
 const DanchaScript := preload("res://core/net/match_snapshot_capture_dancha.gd")
+const FengGeScript := preload("res://core/net/match_snapshot_capture_feng_ge.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
@@ -159,6 +160,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	# 胖子 / 奶茶妹（format 35）：回合开始被动 / 主动治疗公开事件（13 / 11 字段，seq == size）；
 	# 公开信息、无随机、无隐藏信息。
 	snapshot.merge(DanchaScript.capture_event_block(state))
+	# 峰哥「援盾」（format 36）：破盾回盾公开事件（恰好 8 字段，seq == size）；
+	# 公开信息、无随机、无隐藏信息。
+	snapshot.merge(FengGeScript.capture_event_block(state))
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
 		snapshot["shop_pool_remaining"] = state.shop_pool.duplicate_remaining()

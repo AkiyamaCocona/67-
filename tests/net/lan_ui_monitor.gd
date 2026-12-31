@@ -48,7 +48,8 @@ func _process(delta: float) -> void:
 			var current := get_tree().current_scene
 			if current != null and current.name == "Main":
 				_verify_main(current)
-			elif _elapsed > 4.0:
+			# S18 加载页首次预载约 3.4s，放宽到 8s 避免环境抖动误判。
+			elif _elapsed > 8.0:
 				_fail("match scene did not load; current=%s" % (current.name if current else "<null>"))
 
 

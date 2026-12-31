@@ -139,3 +139,7 @@ ability.nai_cha_mei_xubei.name,续杯,Refill
 ability.nai_cha_mei_xubei.desc,0 金，不占本回合行动，每回合 1 次：为场上 1 枚友方非英雄棋子恢复 5 点生命（不超过生命上限）。,Costs 0 gold and no action, once per turn: restore 5 HP to a friendly non-hero piece on the board (up to its max HP).
 ability.nai_cha_mei_xubei.desc_star2,0 金，不占本回合行动，每回合 1 次：为场上 1 枚友方棋子恢复 12 点生命；英雄恢复 2 点生命（不超过生命上限）。,Costs 0 gold and no action, once per turn: restore 12 HP to a friendly piece on the board; a hero restores 2 HP (up to its max HP).
 ability.nai_cha_mei_xubei.desc_star3,0 金，不占本回合行动，每回合 1 次：为场上 1 枚友方普通棋子回满生命；英雄恢复 5 点生命（不超过生命上限）。,Costs 0 gold and no action, once per turn: fully heal a friendly normal piece on the board; a hero restores 5 HP (up to its max HP).
+piece.feng_ge.name,峰哥,Feng Ge
+piece.feng_ge.desc,自带圣盾；当除自己以外的友方棋子失去圣盾时，获得圣盾。,Starts with Divine Shield. Gains Divine Shield whenever another friendly piece loses its Divine Shield.
+ability.feng_ge_yundun.name,援盾,Shield Relay
+ability.feng_ge_yundun.desc,当除自己以外的友方棋子失去圣盾时，获得圣盾。,Gains Divine Shield whenever another friendly piece on the board loses its Divine Shield.

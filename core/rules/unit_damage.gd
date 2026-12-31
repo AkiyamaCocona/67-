@@ -14,14 +14,16 @@ extends RefCounted
 const KeywordRulesScript := preload("res://core/rules/keyword_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const JingangRulesDataScript := preload("res://core/rules/jingang_rules_data.gd")
+const DivineShieldEchoRulesScript := preload("res://core/rules/divine_shield_echo_rules.gd")
 
 
-## 返回 {blocked, hp_lost, shield_broken, immune, applied, halved}。
+## 返回 {blocked, hp_lost, shield_broken, immune, applied, halved, echo_events}。
 ## 圣盾全额挡下一次伤害并破碎；hp_lost 是目标实际失去的生命（过量伤害不算）。
 ## applied = 减半后交给 take_damage 的结算值（护盾挡下时为 0）；halved = 本次是否触发减半。
 ## 通用保护罩（画地为牢等）：优先于圣盾，完全免疫伤害且不消耗圣盾/减伤
 ## （读取 payload.immune_to_damage，缺省 true）。
-static func apply(target, amount: int) -> Dictionary:
+## 圣盾实际破碎后立即触发援盾钩子（state != null 时）；echo_events 为本次新增公开事件。
+static func apply(target, amount: int, state = null, abilities: Dictionary = {}) -> Dictionary:
 	var result := {
 		"blocked": false,
 		"hp_lost": 0,
@@ -29,6 +31,7 @@ static func apply(target, amount: int) -> Dictionary:
 		"immune": false,
 		"applied": 0,
 		"halved": false,
+		"echo_events": [],
 	}
 	if target == null or amount <= 0:
 		return result
@@ -37,7 +40,10 @@ static func apply(target, amount: int) -> Dictionary:
 		result["immune"] = true
 		return result
 	if KeywordRulesScript.has_divine_shield(target):
-		KeywordRulesScript.break_divine_shield(target)
+		if KeywordRulesScript.break_divine_shield(target) and state != null:
+			result["echo_events"] = DivineShieldEchoRulesScript.resolve_after_break(
+				state, target, abilities
+			)
 		result["blocked"] = true
 		result["shield_broken"] = true
 		return result

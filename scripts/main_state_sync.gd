@@ -59,6 +59,9 @@ func sync_all() -> void:
 	# 奶茶妹「续杯」：公开 heal_seq/events 到达即入队治疗光环 / 绿色 +N（早于棋盘同步）。
 	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_heal"):
 		_m._combat_visuals.check_heal(current_match_state())
+	# 峰哥「援盾」：公开 divine_shield_seq/events 驱动轻金盾纹（不锁输入，早于棋盘同步）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_divine_shield_echo"):
+		_m._combat_visuals.check_divine_shield_echo(current_match_state())
 	# 安检墙：公开 walls / wall_events 切片回放（生成/受击/摧毁与输入锁由 wall_presentation 管理）。
 	var wall_presentation = _m.get("_wall_presentation")
 	if wall_presentation != null:

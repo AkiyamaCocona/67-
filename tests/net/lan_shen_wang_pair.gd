@@ -1,12 +1,12 @@
 extends Node
 
-## 局域网肾王（format 34：被动「补肾」永久金币上限加成）双进程协议验收（真实命令链路）：
+## 局域网肾王（format 33 引入、当前快照 format 36：被动「补肾」永久金币上限加成）双进程协议验收（真实命令链路）：
 ##   godot --headless --path . res://tests/net/lan_shen_wang_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_shen_wang_pair.tscn -- --role=client --delay=0.8
-## 期望（decisions/0048 / format 34 契约，无新命令 / 无新 signal / 无新事件数组 / 无隐藏信息）：
+## 期望（decisions/0048 / format 36 契约，无新命令 / 无新 signal / 无新事件数组 / 无隐藏信息）：
 ##   1) 房主 setup：1★ 达标肾王 p_kidney_a（1★ atk 1 + bonuses.atk 5 = 6，阈值 6）在盘、
 ##      1★ 不达标 p_kidney_low（atk 1）在盘、备战席 1 只达标肾王（不触发）；
-##      快照 format 34、players.player.gold_cap_bonus=0 / players.enemy.gold_cap_bonus=0
+##      快照 format 36、players.player.gold_cap_bonus=0 / players.enemy.gold_cap_bonus=0
 ##      （双方公开字段均存在）、玩家初始金币 100（测试模式 test_economy）；
 ##   2) 房主 end_turn 1：仅 1 只达标 → players.player.gold_cap_bonus=1；不达标 / 备战席不触发；
 ##      房主金币仍 100（回合结束不重置）、enemy 回合开始金币 100、enemy bonus=0；
@@ -210,8 +210,8 @@ func _host_tick(state, delta: float) -> void:
 
 
 func _host_setup(state) -> void:
-	if int(SnapshotFormatScript.FORMAT_VERSION) < 35:
-		_fail("host expected snapshot format 35, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 36:
+		_fail("host expected snapshot format >= 36, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
 		return
 	if str(state.active_side) != "player" or int(state.round) != 1:
 		_fail("host expected player round 1 at setup, got active=%s round=%d" % [
@@ -564,8 +564,8 @@ func _host_check_snapshot(
 	state, player_gold: int, player_bonus: int, enemy_gold: int, enemy_bonus: int
 ) -> bool:
 	var snapshot: Dictionary = SnapshotScript.capture(state, "enemy")
-	if int(snapshot.get("format", 0)) < 35:
-		_fail("host snapshot format expected 34, got %d" % int(snapshot.get("format", 0)))
+	if int(snapshot.get("format", 0)) < 36:
+		_fail("host snapshot format expected >= 36, got %d" % int(snapshot.get("format", 0)))
 		return false
 	if snapshot.has("shop_pool_remaining"):
 		_fail("host online snapshot must not leak shop pool remaining")
@@ -580,7 +580,7 @@ func _host_check_snapshot(
 			_fail("host snapshot missing players.%s" % side)
 			return false
 		if not (info as Dictionary).has("gold_cap_bonus"):
-			_fail("format 35 snapshot missing players.%s.gold_cap_bonus" % side)
+			_fail("format 36 snapshot missing players.%s.gold_cap_bonus" % side)
 			return false
 		var bonus = (info as Dictionary).get("gold_cap_bonus")
 		if typeof(bonus) != TYPE_INT and typeof(bonus) != TYPE_FLOAT:
@@ -673,7 +673,7 @@ func _broadcast() -> void:
 
 
 # ---------------------------------------------------------------------------
-# 客机：只读公开快照（format 34 + players[].gold_cap_bonus），不本地执行规则
+# 客机：只读公开快照（format 36 + players[].gold_cap_bonus），不本地执行规则
 # ---------------------------------------------------------------------------
 
 func _on_snapshot_received(snapshot: Dictionary) -> void:
@@ -688,8 +688,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format < 35:
-		return "client expected format 35, got %d" % format
+	if format < 36:
+		return "client expected format >= 36, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	if typeof(snapshot.get("players", null)) != TYPE_DICTIONARY:
@@ -700,7 +700,7 @@ func _validate_snapshot(snapshot: Dictionary) -> String:
 		if typeof(info) != TYPE_DICTIONARY:
 			return "snapshot missing players.%s" % side
 		if not (info as Dictionary).has("gold_cap_bonus"):
-			return "format 35 snapshot missing players.%s.gold_cap_bonus" % side
+			return "format 36 snapshot missing players.%s.gold_cap_bonus" % side
 		var bonus = (info as Dictionary).get("gold_cap_bonus")
 		if typeof(bonus) != TYPE_INT and typeof(bonus) != TYPE_FLOAT:
 			return "players.%s.gold_cap_bonus not numeric: %s" % [side, str(bonus)]
@@ -731,7 +731,7 @@ func _client_tick(state, delta: float) -> void:
 			if not _client_check_setup(state, player, enemy):
 				return
 			_client_saw_setup = true
-			print("LAN_SHENWANG_CLIENT_SAW_SETUP format=35 gold=100 bonus=0")
+			print("LAN_SHENWANG_CLIENT_SAW_SETUP format=%d gold=100 bonus=0" % int(_client_last_snapshot.get("format", 0)))
 		return
 	if not _client_saw_first_trigger:
 		if str(state.active_side) == "enemy" and int(state.round) == 1:
@@ -856,7 +856,7 @@ func _client_tick(state, delta: float) -> void:
 
 func _client_check_setup(state, player, enemy) -> bool:
 	if not _client_saw_format33:
-		return _fail_bool("client never saw format 35 snapshot")
+		return _fail_bool("client never saw format >= 36 snapshot")
 	if int(state.round) != 1 or str(state.active_side) != "player":
 		return _fail_bool("client setup expected player round 1, got %s round %d" % [
 			str(state.active_side), int(state.round)
@@ -881,7 +881,7 @@ func _client_check_setup(state, player, enemy) -> bool:
 			player.bench_entry(BENCH_INDEX)
 		))
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) < 35:
+	if int(snapshot.get("format", 0)) < 36:
 		return _fail_bool("client last snapshot format mismatch")
 	var snap_players: Dictionary = snapshot.get("players", {})
 	if int((snap_players["player"] as Dictionary).get("gold_cap_bonus", -1)) != 0 \
@@ -1087,8 +1087,8 @@ func _client_check_last_snapshot(
 	expected_enemy_gold: int, expected_enemy_bonus: int, label: String
 ) -> bool:
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) < 35:
-		return _fail_bool("client %s last snapshot format expected 35" % label)
+	if int(snapshot.get("format", 0)) < 36:
+		return _fail_bool("client %s last snapshot format expected >= 36" % label)
 	var players = snapshot.get("players", null)
 	if typeof(players) != TYPE_DICTIONARY:
 		return _fail_bool("client %s last snapshot missing players" % label)

@@ -137,7 +137,7 @@ func setup(board: Control) -> bool:
 	director.name = "MatchDirector"
 	add_child(director)
 	var seed_value := int(_net.match_seed) if _host else 0
-	if not director.setup(seed_value, _host):
+	if not director.setup(seed_value, _host, "standard", str(_net.active_economy_id)):
 		director.queue_free()
 		director = null
 		return false

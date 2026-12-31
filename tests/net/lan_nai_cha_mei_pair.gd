@@ -1,13 +1,13 @@
 extends Node
 
-## 局域网奶茶妹（format 35：heal_seq/heal_events 主动治疗 heal_unit 恰好 11 字段 +
+## 局域网奶茶妹（format 35 引入、当前快照 format 36：heal_seq/heal_events 主动治疗 heal_unit 恰好 11 字段 +
 ## units[].free_ability_used 免费技能本回合已用记录）双进程协议验收（真实命令链路）：
 ##   godot --headless --path . res://tests/net/lan_nai_cha_mei_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_nai_cha_mei_pair.tscn -- --role=client --delay=0.8
-## 期望（format 35 契约，无新命令（复用 use_ability {caster, ability, target}）/ 无新 signal / 无新隐藏信息）：
+## 期望（format 36 契约，无新命令（复用 use_ability {caster, ability, target}）/ 无新 signal / 无新隐藏信息）：
 ##   1) 房主 setup（测试态金币 100）：敌方 e_ncm1（奶茶妹 1★ hp 5）(3,1)、e_ncm2（2★ hp 10）(5,1)、
 ##      e_ncm3（1★ hp 5）(6,1)、e_ally（墨刀客 hp 50/70）(4,1)、敌方英雄 hp 26/30 (4,0)；
-##      玩家 p_ally（墨刀客 hp 70/70）(4,6)；heal_seq=0、free_ability_used 空、快照 format 35；
+##      玩家 p_ally（墨刀客 hp 70/70）(4,6)；heal_seq=0、free_ability_used 空、快照 format 36；
 ##   2) 房主真实 end_turn（玩家回合 1 结束）→ 客机回合 1；
 ##   3) 客机真实 request_use_ability(e_ncm1, 「续杯」, e_ally)：房主执行 → 友方非英雄 +5
 ##      （50→55）、heal_seq=1、事件 11 字段、units[].free_ability_used 公开 key；客机镜像一致；
@@ -184,8 +184,8 @@ func _host_tick(state, delta: float) -> void:
 
 
 func _host_setup(state) -> void:
-	if int(SnapshotFormatScript.FORMAT_VERSION) < 35:
-		_fail("host expected snapshot format >= 35, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 36:
+		_fail("host expected snapshot format >= 36, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
 		return
 	if str(state.active_side) != "player" or int(state.round) != 1:
 		_fail("host expected player round 1 at setup, got active=%s round=%d" % [
@@ -226,7 +226,7 @@ func _host_setup(state) -> void:
 	if not _host_check_snapshot(state, 0, false):
 		return
 	_broadcast()
-	print("LAN_NCM_HOST_SETUP active=player heal_seq=0 e_ally=%d e_hero=%d format=35" % [
+	print("LAN_NCM_HOST_SETUP active=player heal_seq=0 e_ally=%d e_hero=%d format=36" % [
 		E_ALLY_START_HP, HERO_START_HP
 	])
 
@@ -395,18 +395,18 @@ func _host_check_heal_event(state, index: int, expected: Dictionary) -> bool:
 func _host_check_snapshot(state, expected_heal_seq: int, expect_used: bool) -> bool:
 	var snapshot: Dictionary = SnapshotScript.capture(state, "enemy")
 	var format := int(snapshot.get("format", 0))
-	if format < 35:
-		_fail("host snapshot format expected >= 35, got %d" % format)
+	if format < 36:
+		_fail("host snapshot format expected >= 36, got %d" % format)
 		return false
 	if not SnapshotScript.is_valid(snapshot):
-		_fail("host captured format 35 snapshot invalid")
+		_fail("host captured format 36 snapshot invalid")
 		return false
 	if snapshot.has("shop_pool_remaining"):
 		_fail("host online snapshot must not leak shop pool remaining")
 		return false
 	if not snapshot.has("heal_seq") or not snapshot.has("heal_events") \
 		or not snapshot.has("turn_start_seq") or not snapshot.has("turn_start_events"):
-		_fail("host format 35 snapshot missing heal / turn_start fields")
+		_fail("host format 36 snapshot missing heal / turn_start fields")
 		return false
 	if int(snapshot.get("heal_seq", -1)) != expected_heal_seq \
 		or (snapshot.get("heal_events", []) as Array).size() != expected_heal_seq:
@@ -531,7 +531,7 @@ func _broadcast() -> void:
 
 
 # ---------------------------------------------------------------------------
-# 客机：只读公开快照（format 35 + heal 事件 + free_ability_used），不本地执行规则
+# 客机：只读公开快照（format 36 + heal 事件 + free_ability_used），不本地执行规则
 # ---------------------------------------------------------------------------
 
 func _on_snapshot_received(snapshot: Dictionary) -> void:
@@ -546,29 +546,29 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format < 35:
-		return "client expected format >= 35, got %d" % format
+	if format < 36:
+		return "client expected format >= 36, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	for key in ["heal_seq", "heal_events", "turn_start_seq", "turn_start_events"]:
 		if not snapshot.has(key):
-			return "format 35 snapshot missing %s" % key
+			return "format 36 snapshot missing %s" % key
 	if int(snapshot.get("heal_seq", -1)) != (snapshot.get("heal_events", []) as Array).size():
-		return "format 35 snapshot heal_seq != heal_events.size()"
+		return "format 36 snapshot heal_seq != heal_events.size()"
 	for raw in snapshot.get("heal_events", []):
 		if typeof(raw) != TYPE_DICTIONARY or (raw as Dictionary).size() != 11:
-			return "format 35 snapshot heal event should expose exactly 11 fields"
+			return "format 36 snapshot heal event should expose exactly 11 fields"
 	var players = snapshot.get("players", {})
 	if typeof(players) != TYPE_DICTIONARY:
 		return "snapshot missing players"
 	for side in ["player", "enemy"]:
 		if not (players[side] as Dictionary).has("temp_turn_gold"):
-			return "format 35 snapshot missing players.%s.temp_turn_gold" % side
+			return "format 36 snapshot missing players.%s.temp_turn_gold" % side
 	if (players["player"] as Dictionary).has("shop_slots") \
 		or (players["player"] as Dictionary).has("shop_locked"):
 		return "snapshot leaked opponent shop to viewer=enemy"
 	if not SnapshotScript.is_valid(snapshot):
-		return "format 35 snapshot failed validation"
+		return "format 36 snapshot failed validation"
 	return ""
 
 
@@ -586,7 +586,7 @@ func _client_tick(state, delta: float) -> void:
 			if not _client_check_setup(state):
 				return
 			_client_saw_setup = true
-			print("LAN_NCM_CLIENT_SAW_SETUP format=35 heal_seq=0")
+			print("LAN_NCM_CLIENT_SAW_SETUP format=%d heal_seq=0" % int(_client_last_snapshot.get("format", 0)))
 		return
 	if not _client_sent_heal1:
 		if str(state.active_side) == "enemy" and int(state.round) == 1:
@@ -697,7 +697,7 @@ func _client_check_setup(state) -> bool:
 		if state.find_unit(unit_id).has_free_ability_used(ABILITY_NCM):
 			return _fail_bool("client setup %s should not be marked used" % unit_id)
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) < 35 or int(snapshot.get("heal_seq", -1)) != 0 \
+	if int(snapshot.get("format", 0)) < 36 or int(snapshot.get("heal_seq", -1)) != 0 \
 		or not (snapshot.get("heal_events", []) as Array).is_empty():
 		return _fail_bool("client setup snapshot fields mismatch: %s" % str(snapshot))
 	return true

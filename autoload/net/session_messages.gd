@@ -5,6 +5,7 @@ extends RefCounted
 
 const Protocol := preload("res://core/net/net_protocol.gd")
 const NetUtils := preload("res://autoload/net/net_utils.gd")
+const LanBackend := preload("res://autoload/net/lan_backend.gd")
 const MatchSnapshot := preload("res://core/net/match_snapshot.gd")
 
 var session = null
@@ -73,6 +74,11 @@ func _on_hello(sender: int, body: Dictionary) -> void:
 	if int(body.get("protocol", 0)) != Protocol.VERSION:
 		session._reject_peer(sender, Protocol.ErrorCode.VERSION_MISMATCH, "协议版本不一致")
 		return
+	# 双保险 ②：握手校验 mode_tag，防止手动 IP 直连串房；缺字段兼容经典标记。
+	var guest_mode_tag := str(body.get("mode_tag", LanBackend.STANDARD_MODE_TAG))
+	if guest_mode_tag != session.lan_mode_tag:
+		session._reject_peer(sender, Protocol.ErrorCode.CONTENT_MISMATCH, "联机模式不一致")
+		return
 	if str(body.get("content_hash", "")) != NetUtils.content_hash(session):
 		session._reject_peer(sender, Protocol.ErrorCode.CONTENT_MISMATCH, "玩法数据不一致")
 		return
@@ -96,6 +102,8 @@ func _on_hello(sender: int, body: Dictionary) -> void:
 		"room_name": session.room_name,
 		"protocol": Protocol.VERSION,
 		"content_hash": NetUtils.content_hash(session),
+		"mode_tag": session.lan_mode_tag,
+		"economy_id": session.active_economy_id,
 	})
 	session._broadcast_lobby()
 	session.lan_flow.refresh_broadcast()
@@ -115,10 +123,15 @@ func _on_welcome(body: Dictionary) -> void:
 	session.match_seed = int(body.get("seed", 0))
 	session.room_name = str(body.get("room_name", session.room_name))
 	session.remote_name = NetUtils.sanitize_name(str(body.get("host_name", "房主")))
+	session.lan_mode_tag = str(body.get("mode_tag", LanBackend.STANDARD_MODE_TAG))
+	session.active_economy_id = str(body.get("economy_id", ""))
 	session.lan_flow.join_timeout = 0.0
 
 	session.lobby_state.setup_host(1, session.remote_name)
-	session.lobby_state.add_player(session.multiplayer.get_unique_id(), session.player_name, false)
+	if session.multiplayer != null:
+		session.lobby_state.add_player(
+			session.multiplayer.get_unique_id(), session.player_name, false
+		)
 	session._emit_lobby()
 
 
@@ -144,6 +157,8 @@ func _on_start(body: Dictionary) -> void:
 		return
 	session.match_id = str(body.get("match_id", session.match_id))
 	session.match_seed = int(body.get("seed", session.match_seed))
+	session.lan_mode_tag = str(body.get("mode_tag", session.lan_mode_tag))
+	session.active_economy_id = str(body.get("economy_id", session.active_economy_id))
 	session.match_running = true
 	session.match_started.emit(session._match_info())
 

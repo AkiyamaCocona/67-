@@ -4,7 +4,17 @@ extends RefCounted
 
 const DEFAULT_PORT := 27015
 const DISCOVERY_PORT := 27016
+## S19 酒馆经济局域网入口：独立游戏/发现端口 + mode_tag 双保险隔离（decisions/0054）。
+const BG_GAME_PORT := 27017
+const BG_DISCOVERY_PORT := 27018
+const STANDARD_MODE_TAG := "standard_lan"
+const BG_MODE_TAG := "bg_economy"
+const BG_ECONOMY_ID := "battlegrounds_economy"
 const MAX_CLIENTS := 1
+
+
+static func discovery_port_for(mode_tag: String) -> int:
+	return BG_DISCOVERY_PORT if mode_tag == BG_MODE_TAG else DISCOVERY_PORT
 
 
 static func create_host(api: MultiplayerAPI, port := DEFAULT_PORT) -> Error:

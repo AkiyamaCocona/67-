@@ -249,9 +249,8 @@ func configure_shop() -> void:
 	var pool: Dictionary = config.get_shop_pool(
 		str(match_data.get("shop_pool_id", "standard_pool"))
 	)
-	var economy: Dictionary = config.get_economy(
-		str(match_data.get("economy_id", "test_economy"))
-	)
+	# S19 酒馆联机：NetSession.active_economy_id 非空时优先于 match_data（经典 / 单机 / 热座 / Steam 仍走原逻辑）。
+	var economy: Dictionary = config.get_economy(_economy_id_for_match(match_data))
 	_m._shop_pool = pool
 	_m._economy = economy
 	_m._shop.set_refresh_cost(int(pool.get("refresh_cost", 0)))
@@ -260,3 +259,26 @@ func configure_shop() -> void:
 	# 开局 1 星；拿到对局状态后由 _sync_shop_from_state() 覆盖。
 	_m._shop.set_level(1)
 	_m._shop.set_upgrade_cost(_m.ShopRulesScript.base_upgrade_cost(pool, 1), false)
+
+
+func _economy_id_for_match(match_data: Dictionary) -> String:
+	var active := _net_active_economy_id()
+	if active != "":
+		return active
+	return str(match_data.get("economy_id", "test_economy"))
+
+
+func _net_active_economy_id() -> String:
+	if _m == null:
+		return ""
+	# 活动场景树走 /root/NetSession 自动加载；无树单测允许假 main 注入同名相对子节点。
+	var net = _m.get_node_or_null("/root/NetSession") if _m.is_inside_tree() \
+		else _m.get_node_or_null("NetSession")
+	if net == null:
+		return ""
+	for prop in net.get_property_list():
+		if str(prop.get("name", "")) == "active_economy_id":
+			var value = net.get("active_economy_id")
+			if typeof(value) == TYPE_STRING:
+				return value
+	return ""

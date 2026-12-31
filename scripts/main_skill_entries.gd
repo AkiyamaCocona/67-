@@ -27,6 +27,7 @@ const SUMMON_HELPER := preload("res://scripts/ui/summon_unit_skill_helper.gd")
 const HP_AURA_HELPER := preload("res://scripts/ui/hp_aura_skill_helper.gd")
 const PANG_ZI_HELPER := preload("res://scripts/ui/pang_zi_skill_helper.gd")
 const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
+const ECHO_HELPER := preload("res://scripts/ui/divine_shield_echo_skill_helper.gd")
 const DETAIL_TEXT := preload("res://scripts/ui/piece_skill_detail_text.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
@@ -168,6 +169,10 @@ func piece_skill_entries(unit) -> Array:
 		# 犀玉被动「玉润」（数据驱动：HpAuraRules.is_hp_aura_passive）：不可点击的被动行。
 		if HP_AURA_HELPER.is_hp_aura_passive(ability):
 			entries.append(hp_aura_passive_entry(ability, str(ability_id)))
+			continue
+		# 峰哥被动「援盾」（数据驱动：DivineShieldEchoRules.is_echo_passive）：不可点击的被动行。
+		if ECHO_HELPER.is_echo_passive(ability):
+			entries.append(echo_passive_entry(ability, str(ability_id)))
 			continue
 		# 安检（保安 2★/3★ 主动技能；数据驱动：含 wall_placement 效果；1★ 技能列表没有此能力）。
 		# 绝不显示「未接入」；可用性由核心 can_cast_any 权威校验（含墙未毁/无空位/金币/行动）。
@@ -434,6 +439,24 @@ func hp_aura_passive_entry(ability: Dictionary, ability_id: String) -> Dictionar
 		"cost": 0,
 		"desc": HP_AURA_HELPER.description(ability),
 		"detail": HP_AURA_HELPER.detail_for(ability),
+		"subtext": "",
+		"kind": "passive",
+		"passive": true,
+		"available": false,
+	}
+
+
+## 峰哥被动「援盾」行：不可点击、无价签、悬停可看描述、绝不显示「未接入」。
+func echo_passive_entry(ability: Dictionary, ability_id: String) -> Dictionary:
+	var display := ECHO_HELPER.name_for(
+		ability, _m._piece_display_name(ability, ability_id)
+	)
+	return {
+		"id": ability_id,
+		"name": display,
+		"cost": 0,
+		"desc": ECHO_HELPER.description(ability),
+		"detail": ECHO_HELPER.detail_for(ability),
 		"subtext": "",
 		"kind": "passive",
 		"passive": true,

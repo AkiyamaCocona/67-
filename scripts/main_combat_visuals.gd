@@ -13,6 +13,7 @@ const COUNTERATTACK_PRESENTATION := preload("res://scripts/match/counterattack_p
 const SUMMON_PRESENTATION := preload("res://scripts/match/summon_presentation.gd")
 const TURN_START_PRESENTATION := preload("res://scripts/match/turn_start_presentation.gd")
 const HEAL_PRESENTATION := preload("res://scripts/match/heal_presentation.gd")
+const DIVINE_SHIELD_ECHO_PRESENTATION := preload("res://scripts/match/divine_shield_echo_presentation.gd")
 const XIAOXUE_VISUALS := preload("res://scripts/match/xiaoxue_visual_controller.gd")
 const COMBAT_HELPERS := preload("res://scripts/match/combat_visual_helpers.gd")
 const MERGE_BUILDER := preload("res://scripts/match/merge_animation_builder.gd")
@@ -51,6 +52,8 @@ var _summon_presentation = null
 var _turn_start_presentation = null
 ## 奶茶妹「续杯」治疗：只读公开 heal_seq/events，绿色 +N 飘字 / 回血光环入队。
 var _heal_presentation = null
+## 峰哥「援盾」：只读公开 divine_shield_seq/events，轻金盾纹 + 「盾」印（不锁输入 / 不入队）。
+var _divine_shield_echo_presentation = null
 ## 小雪总控：误打准星 / 闪避 / 迷途（公开事件切片回放，与攻击共用同一队列与全锁）。
 var _xiaoxue_visuals = null
 ## 本地/房主刚提交的攻击指定格（信号未带 target_cell 时兜底；提交失败立即清掉）。
@@ -73,6 +76,8 @@ func setup(main) -> void:
 	_turn_start_presentation.setup(main, Callable(self, "_enqueue"))
 	_heal_presentation = HEAL_PRESENTATION.new()
 	_heal_presentation.setup(main, Callable(self, "_enqueue"))
+	_divine_shield_echo_presentation = DIVINE_SHIELD_ECHO_PRESENTATION.new()
+	_divine_shield_echo_presentation.setup(main)
 	_xiaoxue_visuals = XIAOXUE_VISUALS.new()
 	_xiaoxue_visuals.setup(main, Callable(self, "_enqueue"))
 
@@ -119,6 +124,8 @@ func reset() -> void:
 		_turn_start_presentation.reset()
 	if _heal_presentation != null:
 		_heal_presentation.reset()
+	if _divine_shield_echo_presentation != null:
+		_divine_shield_echo_presentation.reset()
 	if _xiaoxue_visuals != null:
 		_xiaoxue_visuals.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
@@ -825,6 +832,12 @@ func check_turn_start(state) -> void:
 func check_heal(state) -> void:
 	if _heal_presentation != null:
 		_heal_presentation.check(state)
+
+
+## 峰哥「援盾」：公开 divine_shield_seq/events 驱动轻金盾纹（不入队 / 不锁输入，无新信号）。
+func check_divine_shield_echo(state) -> void:
+	if _divine_shield_echo_presentation != null:
+		_divine_shield_echo_presentation.check(state)
 
 
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。

@@ -14,11 +14,12 @@ const PROGRESS_SMOOTH_RATE := 2.4
 const INCOMPLETE_CEIL := 0.999999
 const PROGRESS_EPSILON := 0.000001
 
-## 转场时长（秒）。
-const COVER_SECONDS := 0.34
-const PAGE_REVEAL_SECONDS := 0.20
-const HIDE_COVER_SECONDS := 0.20
-const REVEAL_SECONDS := 0.30
+## 转场时长（秒）；四个阶段均驱动 ink_wipe.gdshader 的 progress（墨幕扫过 / 揭开）。
+## 2026-12-31 用户反馈「黑幕速度太快，调慢 50%」→ 各阶段时长统一 ×2（速度 ×0.5）。
+const COVER_SECONDS := 0.68
+const PAGE_REVEAL_SECONDS := 0.40
+const HIDE_COVER_SECONDS := 0.40
+const REVEAL_SECONDS := 0.60
 
 ## 异步预载（worker 线程加载 main.tscn / 首次脚本编译）在总进度里的权重。
 const PRELOAD_WEIGHT := 2.0
