@@ -17,3 +17,7 @@ tests/visual/out/
 
 # Local agent task ledger (secretary/manager runtime state)
 .opencode/state/
+
+# Local visual preview snapshots & private opencode agent config
+/preview/
+/.opencode/opencode.json
