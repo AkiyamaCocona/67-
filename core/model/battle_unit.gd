@@ -66,6 +66,9 @@ var action_skill_used_this_turn := false
 ## 免费技能（如奶茶妹「续杯」）本回合已使用记录：ability_id -> true（每己方回合开始重置；
 ## 不进七十二变形态快照，变身/变回不重置）。
 var free_ability_used_this_turn: Dictionary = {}
+## 3★「炎之三分」本回合下一次普攻覆盖（90% 命中 / ×3.0；不跨回合、出手含打铁即消耗）。
+## 快照 units[].next_shot_buff 公开；不进七十二变形态快照（变身/变回不重置）。
+var three_point_buff_active := false
 ## 该棋子是否允许「移动后仍可普攻」（数据开关，默认关闭）。
 var move_then_attack := false
 ## HP 已降到 0 以下、但本批次尚未统一死亡检查；吸血可以把它救回来。
@@ -202,6 +205,7 @@ func setup_from_data(
 	cloud_used_this_turn = false
 	huoyan_used_this_turn = false
 	free_ability_used_this_turn.clear()
+	three_point_buff_active = false
 	attacks_made_this_turn = 0
 	moved_this_turn = false
 	action_quotas.clear()
@@ -294,6 +298,7 @@ func begin_turn() -> void:
 	cloud_used_this_turn = false
 	huoyan_used_this_turn = false
 	free_ability_used_this_turn.clear()
+	three_point_buff_active = false
 	attacks_made_this_turn = 0
 	moved_this_turn = false
 	action_skill_used_this_turn = false

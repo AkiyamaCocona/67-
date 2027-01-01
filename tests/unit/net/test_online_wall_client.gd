@@ -296,7 +296,7 @@ func test_star3_wall_five_cells_capture_apply_and_slice_replay() -> void:
 	for cell in STAR3_WALL_CELLS:
 		expected_public.append({"col": cell.x, "row": cell.y})
 
-	assert_eq(int(snapshot1.get("format", 0)), 36, "3★ snapshot format stays 33")
+	assert_eq(int(snapshot1.get("format", 0)), 37, "3★ snapshot format stays 33")
 	assert_eq(int(snapshot1.get("wall_seq", 0)), 1, "3★ cast wall_seq 1")
 	var walls: Array = snapshot1.get("walls", [])
 	assert_eq(walls.size(), 1, "one 3★ public wall")
@@ -375,7 +375,7 @@ func test_apply_wall_state_events_and_slice_replay() -> void:
 	var mirror = _state()
 
 	# 1) 施放后：walls[] 1 面 1×3 墙、wall_seq=1、spawn 事件；apply 后镜像墙体/事件/seq 正确。
-	assert_eq(int(snapshot1.get("format", 0)), 36, "snapshot format 33")
+	assert_eq(int(snapshot1.get("format", 0)), 37, "snapshot format 33")
 	assert_eq(int(snapshot1.get("wall_seq", 0)), 1, "cast snapshot wall_seq=1")
 	assert_true(SnapshotScript.apply(snapshot1, mirror), "apply cast snapshot")
 	assert_eq(mirror.wall_seq, 1, "mirror wall_seq 1")
@@ -450,7 +450,7 @@ func test_legacy_format30_and_rematch_clear_wall_residue() -> void:
 
 	# 旧 format 31 快照（无 format 32 新事件字段）→ 清残留、无新事件。
 	var legacy := snapshot1.duplicate(true)
-	legacy["format"] = 35
+	legacy["format"] = 36
 	legacy.erase("walls")
 	legacy.erase("wall_seq")
 	legacy.erase("wall_events")

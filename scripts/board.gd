@@ -51,6 +51,7 @@ const FATIAN_HIGHLIGHT_SCRIPT := preload("res://scripts/board/fatian_highlight_v
 const FatianArtScript := preload("res://scripts/art/fatian_art.gd")
 const FatianDataScript := preload("res://core/rules/fatian_rules_data.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const FreezeRulesScript := preload("res://core/rules/freeze_rules.gd")
 
 const DEFAULT_BOARD_ID := "standard_8x8"
 const DEFAULT_MATCH_ID := "standard_match"
@@ -815,6 +816,7 @@ func sync_hero_cells(cells: Dictionary) -> void:
 func sync_units(units: Array, star_scaling: Dictionary = {}) -> void:
 	_units.sync_units(units, star_scaling)
 	_sync_immobilized(units)
+	sync_frozen_units(units)
 
 
 ## 从公开 immobilized_turns 同步黄框；到期/移除时触发一次 0.25s 墨屑淡出。
@@ -853,6 +855,31 @@ func clear_immobilize_state() -> void:
 		var view = _unit_views[unit_id]
 		if is_instance_valid(view) and view.has_method("reset_immobilize"):
 			view.reset_immobilize()
+
+
+## 从公开 units[].frozen_turns 同步通用冻结冰蓝霜框与小「冻」印（Q13 B）；
+## 只读公开状态，英雄与普通棋子同一套；到期 / 三合 / 出售 / 死亡 / 救回后自动清除。
+func sync_frozen_units(units) -> void:
+	for unit in units:
+		if unit == null:
+			continue
+		var unit_id := str(unit.battle_unit_id)
+		var turns: int = maxi(0, FreezeRulesScript.frozen_turns(unit))
+		var view = unit_view(unit_id)
+		if is_instance_valid(view) and view.has_method("set_frozen"):
+			view.set_frozen(turns > 0, turns)
+
+
+## 重赛 / 返回大厅：静默清空全部冻结霜框。
+func clear_freeze_state() -> void:
+	for unit_id in _unit_views.keys():
+		var view = _unit_views[unit_id]
+		if is_instance_valid(view) and view.has_method("set_frozen"):
+			view.set_frozen(false, 0)
+	for side in _hero_views.keys():
+		var hero_view = _hero_views[side]
+		if is_instance_valid(hero_view) and hero_view.has_method("set_frozen"):
+			hero_view.set_frozen(false, 0)
 
 
 ## 同步地面宝器（定海神针亡语）立绘：entries 为 Vector2i -> {treasure_id, enhancements}。

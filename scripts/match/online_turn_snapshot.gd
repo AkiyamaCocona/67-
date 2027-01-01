@@ -9,8 +9,11 @@ const FORMAT := preload("res://core/net/match_snapshot_format.gd")
 const XFORMAT := preload("res://core/net/match_snapshot_format_xiaoxue.gd")
 const AttackInferScript := preload("res://scripts/match/online_turn_attack_infer.gd")
 const RedirectScript := preload("res://scripts/match/online_turn_redirect_infer.gd")
+const ZheyuPresentationScript := preload("res://scripts/match/zheyu_presentation.gd")
 
 var _f = null
+## 哲宇 / 冻结客机状态驱动表现（无新同步 signal；只读公开事件按新切片回放）。
+var _zheyu_presentation = null
 ## 客机已回放到的公开攻击事件序号（从原始快照 dict 读取，与镜像 state 无关）。
 ## 重赛首帧按新快照 seq 重置，避免旧局序号压住新局。
 var _attack_seq_seen := 0
@@ -19,6 +22,13 @@ var _attack_seq_seen := 0
 ## flow 是 online_turn_flow.gd 实例。
 func setup(flow) -> void:
 	_f = flow
+	if _zheyu_presentation == null:
+		_zheyu_presentation = ZheyuPresentationScript.new()
+	# 单元测试最小 flow 替身可能是没有 get_parent 的 RefCounted（如 test_dinghai 的
+	# FakeFlow）：先 has_method 守卫，避免 setup 阶段刷 Nonexistent function
+	# 'get_parent' SCRIPT ERROR；真实 OnlineTurnFlow 是 Node，行为不变（接主场景父节点）。
+	if _f != null and _f.has_method("get_parent"):
+		_zheyu_presentation.setup(_f.get_parent())
 
 
 func on_snapshot_received(snapshot: Dictionary) -> void:
@@ -60,6 +70,13 @@ func on_snapshot_received(snapshot: Dictionary) -> void:
 
 	var suppress_visual: bool = _f._suppress_rematch_visual
 	_f._suppress_rematch_visual = false
+	# 哲宇 / 通用冻结（format 37）：客机按公开事件新切片回放（无新同步 signal）；
+	# 重赛首帧只推进游标、不重播旧局事件。
+	if _zheyu_presentation != null:
+		if suppress_visual:
+			_zheyu_presentation.sync_without_play(state)
+		else:
+			_zheyu_presentation.check(state)
 	# 小雪（format 32）：emit 前预入队迷途/误打准星（主场景 check_xiaoxue_before_events，缺失安全跳过；
 	# 重赛首帧抑制不调用）。
 	if not suppress_visual:

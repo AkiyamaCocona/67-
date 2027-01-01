@@ -19,6 +19,7 @@ const MergeRulesScript := preload("res://core/rules/merge_rules.gd")
 const ShopPoolRulesScript := preload("res://core/rules/shop_pool_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
+const FreezeRulesScript := preload("res://core/rules/freeze_rules.gd")
 const ShenwaiRulesScript := preload("res://core/rules/shenwai_rules.gd")
 
 const SOURCE_BOARD := "board"
@@ -72,6 +73,7 @@ static func sell_unit(
 	# 被出售的棋子若在护罩内，护罩立即结束；定身状态同时清理（新上阵不受连续限制）。
 	ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "sold")
 	ImmobilizeRulesScript.end_on_unit(state, unit, "sold")
+	FreezeRulesScript.clear_on_unit(state, unit, "sold")
 	if state.board.unit_at(cell) == unit.battle_unit_id:
 		state.board.remove_at(cell)
 	player.remove_unit(unit.battle_unit_id)

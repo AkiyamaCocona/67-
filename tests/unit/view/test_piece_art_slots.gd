@@ -292,7 +292,7 @@ func test_shen_wang_art_set_is_complete() -> void:
 	)
 
 
-func test_missing_report_lists_only_the_remaining_twelve_pieces() -> void:
+func test_missing_report_lists_only_the_remaining_thirteen_pieces() -> void:
 	var pieces := {}
 	_collect_piece_data("res://data/pieces", pieces)
 	var report := PieceArtAssets.missing_report(pieces)
@@ -304,9 +304,9 @@ func test_missing_report_lists_only_the_remaining_twelve_pieces() -> void:
 		[
 			"beining", "feng_ge", "huge_root", "ink_blade", "ink_dragon", "ink_scribe",
 			"jade_spirit", "jade_warden", "mu_nie", "nai_cha_mei", "pang_zi",
-			"xiyu",
+			"xiyu", "zhe_yu",
 		],
-		"only the twelve pieces without external art remain in the missing report"
+		"only the thirteen pieces without external art remain in the missing report"
 	)
 
 

@@ -5,7 +5,7 @@ extends Node
 ## 2) 客机先点「加入」制造首次手动加入失败；
 ## 3) 房主点「创建房间」；
 ## 4) 客机点「刷新」→  discovering 房间行 → 真实点击房间行加入；
-## 5) 双方进入 main.tscn 并核对模式 / 经济 / 视角 / format 36。
+## 5) 双方进入 main.tscn 并核对模式 / 经济 / 视角 / format 37（快照当前版本）。
 
 const LanBackend := preload("res://autoload/net/lan_backend.gd")
 const SnapshotFormat := preload("res://core/net/match_snapshot_format.gd")
@@ -273,10 +273,10 @@ func _check_main(delta: float) -> void:
 	if str(economy.get("id", "")) != str(_cfg["main_economy"]) \
 		or str(NetSession.active_economy_id) != str(_cfg["economy_id"]) \
 		or str(NetSession.lan_mode_tag) != str(_cfg["mode_tag"]) \
-		or int(SnapshotFormat.FORMAT_VERSION) != 36:
-		_fail("main mode/economy/format mismatch: main=%s active=%s tag=%s" % [
+		or int(SnapshotFormat.FORMAT_VERSION) < 37:
+		_fail("main mode/economy/format mismatch: main=%s active=%s tag=%s format=%d" % [
 			str(economy.get("id", "")), str(NetSession.active_economy_id),
-			str(NetSession.lan_mode_tag)
+			str(NetSession.lan_mode_tag), int(SnapshotFormat.FORMAT_VERSION)
 		])
 		return
 	var side := "player" if role == "host" else "enemy"
@@ -289,8 +289,9 @@ func _check_main(delta: float) -> void:
 		_fail("board flip mismatch")
 		return
 	_done = true
-	print("LAN_BUTTON_MAIN role=%s mode=%s economy=%s gold=%d flip=%s format=36" % [
-		role, mode, str(_cfg["main_economy"]), expected_gold, str(expected_flip)
+	print("LAN_BUTTON_MAIN role=%s mode=%s economy=%s gold=%d flip=%s format=%d" % [
+		role, mode, str(_cfg["main_economy"]), expected_gold, str(expected_flip),
+		int(SnapshotFormat.FORMAT_VERSION)
 	])
 	print("LAN_BUTTON_OK role=%s mode=%s first_join_failed=%s" % [
 		role, mode, str(_first_join_failed).to_upper()

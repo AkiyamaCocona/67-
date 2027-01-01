@@ -6,6 +6,7 @@ extends RefCounted
 ## shell（贝宁：海贝 + 珍珠）在 piece_emblem_shell.gd；rhino_jade（犀玉：玉璧 + 犀角）在 piece_emblem_rhino_jade.gd；
 ## chubby（胖子：圆胖身躯 + 软尺 + 方孔钱）在 piece_emblem_chubby.gd；milk_tea（奶茶妹：奶茶杯 + 吸管 + 珍珠）在 piece_emblem_milk_tea.gd。
 ## peak（峰哥：墨峰 + 金线 + 圣盾意象）在 piece_emblem_peak.gd。
+## basketball（哲宇·炎之男：水墨朱砂篮球 + 炎之弧线）在 piece_emblem_basketball.gd。
 ## jade_sword / dragon / monkey / root 在 piece_emblems_exotic.gd。
 ## 只被 piece_art.gd 调用来画中央图案；颜色由 piece_art 的 palette 提供。
 
@@ -21,6 +22,7 @@ const RHINO_JADE := preload("res://scripts/art/piece_emblem_rhino_jade.gd")
 const CHUBBY := preload("res://scripts/art/piece_emblem_chubby.gd")
 const MILK_TEA := preload("res://scripts/art/piece_emblem_milk_tea.gd")
 const PEAK := preload("res://scripts/art/piece_emblem_peak.gd")
+const BASKETBALL := preload("res://scripts/art/piece_emblem_basketball.gd")
 ## 支持抛硬币形变的 motif（按 motif 分发，不按棋子 id 硬编码；七十二变复制体同样适用）。
 const COIN_FLIP_MORPH_MOTIFS := ["egg_stone"]
 
@@ -78,6 +80,8 @@ static func draw(
 			MILK_TEA.draw(canvas, center, r, pal)
 		"peak":
 			PEAK.draw(canvas, center, r, pal)
+		"basketball":
+			BASKETBALL.draw(canvas, center, r, pal)
 		_:
 			_draw_blade(canvas, center, r, pal)
 

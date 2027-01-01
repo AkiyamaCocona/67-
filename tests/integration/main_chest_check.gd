@@ -227,8 +227,8 @@ func _run() -> void:
 		return
 
 	# 选 1 张 → 宝箱格变成所选 1★ 奖励，状态解除。
-	# 稀有度 2 现有玉灵、目涅、保安与肾王四枚，候选为其中 3 枚不重复（最多 3 张，按份数加权随机）。
-	var rarity_two := ["jade_spirit", "mu_nie", "bao_an", "shen_wang"]
+	# 稀有度 2 现有玉灵、目涅、保安、肾王与哲宇五枚，候选为其中 3 枚不重复（最多 3 张，按份数加权随机）。
+	var rarity_two := ["jade_spirit", "mu_nie", "bao_an", "shen_wang", "zhe_yu"]
 	var choices: Array = player.bench_chest_choices(0)
 	var distinct: Array = []
 	for raw_choice in choices:

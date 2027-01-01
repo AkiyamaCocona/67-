@@ -82,19 +82,24 @@ func _session_alive() -> bool:
 
 
 func on_peer_left(reason: String) -> void:
-	if _m._online_leaving or _m._peer_left_pending or not _session_alive():
+	# 存活短路必须在最前：2 秒定时器窗口内玩家可能已 F10 返回大厅并释放 main，
+	# 且 net 为长生命周期节点，其信号在 main 释放后仍可能触发本槽；
+	# 先读 _m._online_leaving / _m._peer_left_pending 会打到已释放实例报 SCRIPT ERROR。
+	if not _session_alive() or _m._online_leaving or _m._peer_left_pending:
 		return
 	_m._peer_left_pending = true
 	if is_instance_valid(_m._online_status):
 		_m._online_status.show_banner("%s · 2 秒后返回大厅" % reason)
 	_m._settings.set_lobby_button_disabled(true)
 	await _m.get_tree().create_timer(2.0).timeout
+	# await 恢复后场景可能已切换：这里必须再次检查（定时器不随 main 释放）。
 	if not _session_alive():
 		return
 	_m._return_to_lobby()
 
 
 func on_session_ended() -> void:
-	if _m._online_leaving or _m._peer_left_pending or not _session_alive():
+	# 同理：先做 freed/在树/可处理检查，再读 main 上的离开标记。
+	if not _session_alive() or _m._online_leaving or _m._peer_left_pending:
 		return
 	_m._return_to_lobby()

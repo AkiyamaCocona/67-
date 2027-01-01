@@ -11,7 +11,8 @@ extends RefCounted
 ##   · action_skill：消耗行动的主动技能合计 1 次（隐身法/画地为牢/七十二变等）。
 ##   不消耗行动的技能（筋斗云/火眼金睛）不占类别额度，行为不变。
 ##   `has_acted_this_turn` 仍表示本回合做过任意行动（用于“未行动”判定等）。
-## - 冻结/眩晕（N16）尚未实装，实装后在 _base_ready 预留。
+## - 冻结（Q13 B 现行权威，decisions/0055 §6）：什么都不能动、英雄与普通棋子同一套，
+##   禁移动 / 普攻 / 耗行动技能 / 免费技能 / 英雄技能 / 独立额度动作；自动消耗本回合行动。
 ## - 默认不反击（反击不在这里实现）。
 ## - 没有速度队列；行动顺序由玩家决定。
 ##
@@ -26,6 +27,12 @@ const WINDFURY_TRAIT := "windfury"
 const EFFECT_IMMOBILIZE := "immobilize"
 ## payload.blocks 缺省四类别全封锁（与 ImmobilizeRulesData.DEFAULT_BLOCKS 一致）。
 const DEFAULT_IMMOBILIZE_BLOCKS := ["move", "attack", "action_skill", "free_skill"]
+## 通用冻结状态（FreezeRules.EFFECT_KIND）：与定身术独立、效果集合一致。
+const EFFECT_FREEZE := "freeze"
+## Q13 B 全禁动作集合；定身术可共用此常量但不合并状态。
+const FREEZE_BLOCKED_ACTIONS := [
+	"move", "attack", "action_skill", "free_skill", "hero_skill", "quota_actions",
+]
 
 
 static func is_summoning_sick(unit) -> bool:
@@ -50,13 +57,21 @@ static func has_action_quota(unit, category: String) -> bool:
 	return bool((raw as Dictionary).get(category, false))
 
 
-## 基础可行动条件：存活、未召唤失调、在当前行动窗口内（阵营由调用方检查）。
-## 冻结/眩晕（N16）实装后在这里追加拒绝。定身按类别在 can_move / can_attack /
-## can_use_action_skill 内判定（读 payload.blocks），不在此处一刀切。
+## 单位是否处于通用冻结（Q13 B；七十二变按当前形态判定）。
+static func is_frozen(unit) -> bool:
+	return unit != null and unit.has_method("has_timed_effect") \
+		and bool(unit.has_timed_effect(EFFECT_FREEZE))
+
+
+## 基础可行动条件：存活、未冻结、未召唤失调（阵营由调用方检查）。
+## 冻结一律拒绝全部行动（含英雄技能与三头六臂额度）；定身按类别在
+## can_move / can_attack / can_use_action_skill 内判定（读 payload.blocks）。
 static func _base_ready(unit) -> bool:
 	if unit == null:
 		return false
 	if not unit.is_alive():
+		return false
+	if is_frozen(unit):
 		return false
 	if bool(unit.entered_board_this_turn):
 		return false
@@ -206,6 +221,9 @@ static func can_activate(unit) -> bool:
 ## 独立额度下移动或施放技能后剩余的普攻额度）。
 static func can_attack_extra(unit) -> bool:
 	if unit == null or not unit.is_alive():
+		return false
+	# Q13 B 冻结全禁（含风怒第二击 / 三头六臂剩余攻击额度），与 _base_ready 同口径。
+	if is_frozen(unit):
 		return false
 	if bool(unit.entered_board_this_turn):
 		return false

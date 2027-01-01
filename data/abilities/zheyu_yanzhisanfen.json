@@ -1,0 +1,32 @@
+{
+  "id": "zheyu_yanzhisanfen",
+  "schema_version": 3,
+  "name_key": "ability.zheyu_yanzhisanfen.name",
+  "description_key": "ability.zheyu_yanzhisanfen.desc",
+  "type": "active",
+  "gold_cost": 3,
+  "action_cost": "none",
+  "effects": [
+    {
+      "type": "next_shot_buff",
+      "chance": 0.9,
+      "damage_multiplier": 3.0,
+      "own_hero_hp_lte": 15,
+      "self_hp_percent_lte": 25,
+      "once_per_turn": true
+    },
+    {
+      "type": "three_point_strike",
+      "override_passives": true,
+      "chance_min": 0.0,
+      "chance_max": 1.0
+    },
+    {
+      "type": "freeze_on_kill",
+      "target": "caster",
+      "remaining_turns": 2,
+      "trigger": "enemy_board_unit_pending_death"
+    }
+  ],
+  "visual": { "skill": "yanzhisanfen" }
+}

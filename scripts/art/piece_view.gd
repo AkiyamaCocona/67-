@@ -16,6 +16,7 @@ const FEEDBACK := preload("res://scripts/art/piece_feedback.gd")
 const INPUT := preload("res://scripts/art/piece_input.gd")
 const IMMOBILIZE_ART := preload("res://scripts/art/immobilize_art.gd")
 const STATUS_SEAL_VIEW := preload("res://scripts/art/status_seal_view.gd")
+const FREEZE_ART := preload("res://scripts/art/freeze_art.gd")
 
 enum Mode { TOKEN, BANNER }
 
@@ -47,6 +48,9 @@ var transform_turns := 0
 var keywords: Dictionary = {}
 ## 定身术：赭金黄框 + 细金锁链 + 朱印「定」覆盖绿/红/先攻边框；只做显示。
 var immobilized := false
+## 通用冻结（Q13 B）：冰蓝霜框 + 小「冻」印，与定身术黄框并存互不覆盖；只做显示。
+var frozen := false
+var frozen_turns := 0
 ## 解除时锁链淡出（1 → 0）；>0 表示处于 0.25s 解除动画中。
 var immobilize_fade := 0.0
 var _immobilize_clear_left := 0.0
@@ -397,6 +401,16 @@ func set_immobilized(value: bool) -> void:
 	queue_redraw()
 
 
+## 通用冻结：冰蓝霜框 + 小「冻」印（纯表现，不参与规则/不接管输入）。
+func set_frozen(value: bool, turns := 0) -> void:
+	var next_turns := maxi(0, turns) if value else 0
+	if frozen == value and frozen_turns == next_turns:
+		return
+	frozen = value
+	frozen_turns = next_turns
+	queue_redraw()
+
+
 ## 重赛/返回大厅：静默清空黄框与解除动画，不播任何表现。
 func reset_immobilize() -> void:
 	immobilized = false
@@ -597,7 +611,7 @@ func edge_point(direction: Vector2) -> Vector2:
 ## 状态印章（定身/金刚不坏）的绘制分层顺序（同时供测试断言，_draw 与此处共用唯一来源）：
 ## 令牌底图（黄框覆盖绿/红/先攻边框）→ 黄框/锁链 → 状态印章容器 → 关键词印章 → HP/ATK 等前景层。
 func immobilize_draw_plan() -> Array:
-	var has_state_seal := immobilized or _immobilize_clear_left > 0.0 \
+	var has_state_seal := immobilized or frozen or _immobilize_clear_left > 0.0 \
 		or jingang or _jingang_flash_left >= 0.0
 	if has_state_seal and mode != Mode.BANNER:
 		return ["base", "frame", "keywords", "foreground"]
@@ -611,7 +625,7 @@ func _draw() -> void:
 		match step:
 			"base":
 				# 黄框覆盖绿/红/先攻边框：绘制期间临时关闭这些状态色，绘制后立即还原。
-				var suppress := immobilized
+				var suppress := immobilized or frozen
 				var was_active := active
 				var was_highlighted := highlighted
 				var was_enemy := enemy
@@ -632,6 +646,10 @@ func _draw() -> void:
 					IMMOBILIZE_ART.draw_token_frame(self, size, _immobilize_time, immobilize_fade)
 					IMMOBILIZE_ART.draw_token_chains(self, size, _immobilize_time, immobilize_fade)
 				PIECE_VIEW_ART.draw_status_seals(self)
+				if frozen:
+					FREEZE_ART.draw_token_frost(
+						self, size, PIECE_VIEW_ART.badge_font(), frozen_turns
+					)
 			"keywords":
 				PIECE_VIEW_ART.draw_keywords(self)
 			"foreground":

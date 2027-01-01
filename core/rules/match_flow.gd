@@ -30,6 +30,8 @@ const GoldCapBonusRulesScript := preload("res://core/rules/gold_cap_bonus_rules.
 const HpAuraRulesScript := preload("res://core/rules/hp_aura_rules.gd")
 const TurnStartRulesScript := preload("res://core/rules/turn_start_rules.gd")
 const DivineShieldEchoRulesScript := preload("res://core/rules/divine_shield_echo_rules.gd")
+const ThreePointRulesScript := preload("res://core/rules/three_point_rules.gd")
+const FreezeRulesScript := preload("res://core/rules/freeze_rules.gd")
 
 const PHASE_TURN_START := "TURN_START"
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
@@ -86,6 +88,10 @@ static func start_match(
 	state.heal_events = []
 	state.heal_seq = 0
 	DivineShieldEchoRulesScript.clear_events(state)
+	# 三分球公开事件与独立 RNG、冻结公开事件：开局 / 重赛清空，从种子重新派生。
+	ThreePointRulesScript.clear_events(state)
+	ThreePointRulesScript.reset_rng(state)
+	FreezeRulesScript.clear_events(state)
 
 	for side in SIDES:
 		var player = state.get_player(side)
@@ -178,6 +184,8 @@ static func end_turn(
 
 	# 回合结束先清掉结束方本回合临时金币（胖子「减肥」；不参与上限 / 不结转）。
 	TurnStartRulesScript.clear_temp_gold(state.get_player(side))
+	# 3★「炎之三分」buff 不跨回合：本回合结束未出手即失效。
+	ThreePointRulesScript.clear_turn_buffs(state, side)
 
 	# 回合结束：该方当前商店星级的升级价 -1（最低 0），升星后重新按原价。
 	ShopRulesScript.apply_turn_end(state.get_player(side), shop_pool)
@@ -204,6 +212,8 @@ static func end_turn(
 	# 持续效果统一倒计（拥有者相对，只扣拥有者对手方的效果）：
 	# 位于回合结束被动之后、死亡检查之前。
 	var duration_events: Array = DurationRulesScript.tick_turn_end(state, side)
+	# 通用冻结（Q13 B）：在拥有者自己的回合结束 -1（不走 DurationRules 的对手回合倒计）。
+	var freeze_events: Array = FreezeRulesScript.tick_turn_end(state, side)
 	var transform_events_this_turn: Array = []
 	var shield_events_this_turn: Array = []
 	var immobilize_events_this_turn: Array = []
@@ -239,6 +249,8 @@ static func end_turn(
 		ImmobilizeRulesScript.record_events(state, immobilize_events_this_turn)
 	if not confusion_events_this_turn.is_empty():
 		TargetConfusionRulesScript.record_events(state, confusion_events_this_turn)
+	for event in freeze_events:
+		events.append(event)
 
 	# T1 未确认：状态 tick 留空接口。
 	check_match_end(state, abilities, treasures, rng)
@@ -296,6 +308,7 @@ static func resolve_deaths(
 			if unit.is_hero:
 				ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "target_died")
 				ImmobilizeRulesScript.end_on_unit(state, unit, "target_died")
+				FreezeRulesScript.clear_on_unit(state, unit, "target_died")
 				unit.alive = false
 				unit.pending_death = false
 				state.set_hero_dead(side)
@@ -304,6 +317,7 @@ static func resolve_deaths(
 
 			ProtectionShieldRulesScript.end_shield_on_unit(state, unit, "target_died")
 			ImmobilizeRulesScript.end_on_unit(state, unit, "target_died")
+			FreezeRulesScript.clear_on_unit(state, unit, "target_died")
 			var deathrattle: Dictionary = TreasureRulesScript.deathrattle_drop(
 				unit, abilities, treasures, rng
 			)

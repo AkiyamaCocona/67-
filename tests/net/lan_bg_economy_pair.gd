@@ -3,7 +3,7 @@ extends Node
 ## S19 酒馆经济局域网入口（decisions/0054）双进程协议验收，真实大厅 UI + main.tscn：
 ##   godot --headless --path . res://tests/net/lan_bg_economy_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_bg_economy_pair.tscn -- --role=client --delay=0.8
-## 验证（协议 VERSION=4 / 快照 format 36 不变 / 无新命令 / 无新快照字段 / 隐藏信息不变）：
+## 验证（协议 VERSION=4 / 快照 format 37 不变 / 无新命令 / 无新快照字段 / 隐藏信息不变）：
 ##   1) 大厅第 5 张卡进入酒馆房间（27017/27018），双方进入 main.tscn，房主/客机经济一致：
 ##      T1 双方 3/3，逐回合 +1 至基础 15（T12=14、T13=15、T14=15）；
 ##   2) 房主在 T12 放达标 1★ 肾王并真实 end_turn 触发 gold_cap_bonus=1，

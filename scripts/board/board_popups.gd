@@ -29,6 +29,8 @@ func spawn_damage_number_at(
 	label.name = "DamageNumber"
 	label.text = "-%d" % amount
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 伤害数字始终盖在篮架 / 垂网与常规 FX 之上（z 12 > three_point_fx Z_INDEX 8）。
+	label.z_index = 12
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font", _damage_number_font())

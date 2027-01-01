@@ -124,6 +124,8 @@ static func can_use(state, caster, ability: Dictionary) -> bool:
 		return false
 	if not caster.is_alive() or str(caster.side) != str(state.active_side):
 		return false
+	if ActionRulesScript.is_frozen(caster):
+		return false
 	if ActionRulesScript.immobilize_blocks_action(caster, FREE_SKILL_BLOCK):
 		return false
 	var ability_id := str(ability.get("id", ""))
@@ -184,7 +186,7 @@ static func _check_cast(
 	var ability_id := str(ability.get("id", ""))
 	if ability_id == "" or not caster.abilities.has(ability_id):
 		return ERR_NO_ABILITY
-	if not caster.is_alive() \
+	if not caster.is_alive() or ActionRulesScript.is_frozen(caster) \
 		or ActionRulesScript.immobilize_blocks_action(caster, FREE_SKILL_BLOCK):
 		return ERR_CANNOT_ACT
 	if caster.has_free_ability_used(ability_id):

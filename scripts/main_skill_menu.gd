@@ -18,6 +18,8 @@ const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const XIAOXUE_HELPER := preload("res://scripts/ui/xiaoxue_skill_helper.gd")
 const SUMMON_HELPER := preload("res://scripts/ui/summon_unit_skill_helper.gd")
 const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
+const ZHEYU_HELPER := preload("res://scripts/ui/zheyu_skill_helper.gd")
+const FreezeRulesScript := preload("res://core/rules/freeze_rules.gd")
 const MENU_TEXT := preload("res://scripts/ui/skill_menu_error_text.gd")
 
 var _m = null
@@ -465,6 +467,10 @@ func activate(skill_id: String, carry_press: bool) -> void:
 	var player = state.get_player(side)
 	if player == null:
 		return
+	# Q13 B：冻结中英雄与普通棋子同禁全部行动（含免费技能与英雄技能）。
+	if FreezeRulesScript.is_frozen(unit):
+		_m._show_toast(ZHEYU_HELPER.FROZEN_DETAIL)
+		return
 
 	if actor_kind == "piece":
 		activate_piece_skill(unit, entry, carry_press)
@@ -606,6 +612,8 @@ func activate_piece_skill(unit, entry: Dictionary, carry_press: bool) -> void:
 			_cast_confusion(unit, entry)
 		SUMMON_HELPER.KIND_SUMMON:
 			_cast_summon(unit, entry)
+		ZHEYU_HELPER.KIND_ACTIVE:
+			_cast_zheyu(unit, entry)
 		"fatian":
 			_cast_fatian(unit, entry)
 		"shenwai":
@@ -675,6 +683,36 @@ func _cast_summon(unit, entry: Dictionary) -> void:
 		var result: Dictionary = _m._local_turn_flow.use_ability(unit_id, ability_id, "")
 		if not bool(result.get("ok", false)):
 			_m._show_toast(SUMMON_HELPER.error_text(str(result.get("error_code", "")), unit))
+		_m._sync_all()
+
+
+## 哲宇 3★ 主动「炎之三分」：3 金免费技能、无目标自施放（不进入选目标手势）。
+## 核心 ThreePointRules 权威校验/扣金/挂下一普攻覆盖与公开 cast 事件；失败零副作用只弹 toast。
+func _cast_zheyu(unit, entry: Dictionary) -> void:
+	var state = _m._current_match_state()
+	var config = _m.get_node_or_null("/root/ConfigDB")
+	var ability_id := str(entry.get("id", ""))
+	var ability: Dictionary = (config.get_ability(ability_id) if config != null else {}).duplicate()
+	if str(ability.get("id", "")) == "":
+		ability["id"] = ability_id
+	var code: String = ZHEYU_HELPER.Rules.can_cast(state, unit, ability)
+	if code != "":
+		_m._show_toast(ZHEYU_HELPER.error_text(code))
+		return
+	var unit_id := str(unit.battle_unit_id)
+	if _m._online:
+		if is_instance_valid(_m._online_turn_flow) \
+			and not _m._online_turn_flow.request_use_ability(
+				unit_id, ability_id, "", Vector2i(-1, -1)
+			):
+			_m._show_toast(ZHEYU_HELPER.TOAST_FALLBACK)
+		else:
+			_m._sync_all()
+		return
+	if is_instance_valid(_m._local_turn_flow):
+		var result: Dictionary = _m._local_turn_flow.use_ability(unit_id, ability_id, "")
+		if not bool(result.get("ok", false)):
+			_m._show_toast(ZHEYU_HELPER.error_text(str(result.get("error_code", ""))))
 		_m._sync_all()
 
 

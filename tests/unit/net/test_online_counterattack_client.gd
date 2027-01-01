@@ -159,7 +159,7 @@ func test_missing_seq_defaults_to_zero() -> void:
 func test_snapshot_format_is_31() -> void:
 	var state = _state()
 	var snapshot := _seed_host(state, [_event()])
-	assert_eq(int(snapshot.get("format", 0)), 36, "format 34 snapshot")
+	assert_eq(int(snapshot.get("format", 0)), 37, "format 34 snapshot")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 32 valid")
 	assert_eq(int(snapshot.get("counterattack_seq", 0)), 1, "capture seq == events size")
 
@@ -256,7 +256,7 @@ func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 
 	# 旧快照（format 31）无 counterattack 字段 → 回落 0 / 空事件、清残留、不回放。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 35
+	legacy["format"] = 36
 	legacy.erase("counterattack_seq")
 	legacy.erase("counterattack_events")
 	legacy.erase("walls")

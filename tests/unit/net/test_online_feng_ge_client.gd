@@ -76,8 +76,8 @@ func _seed_state(events: Array):
 
 ## 1) format 36 契约 + capture→validate→apply roundtrip（8 字段白名单、属性 + meta 镜像）。
 func test_format36_divine_shield_echo_roundtrip_public_fields_and_mirror() -> void:
-	assert_eq(FormatScript.FORMAT_VERSION, 36, "FORMAT_VERSION is 36")
-	assert_eq(FormatScript.ACCEPTED_FORMATS, [35, 36], "ACCEPTED_FORMATS is [35, 36]")
+	assert_eq(FormatScript.FORMAT_VERSION, 37, "FORMAT_VERSION is 37")
+	assert_eq(FormatScript.ACCEPTED_FORMATS, [36, 37], "ACCEPTED_FORMATS is [36, 37]")
 	assert_eq(FengGeFormat.DIVINE_SHIELD_EVENT_FIELDS.size(), 8, "8 event fields")
 
 	var state = _seed_state([
@@ -85,7 +85,7 @@ func test_format36_divine_shield_echo_roundtrip_public_fields_and_mirror() -> vo
 		_echo_event("e_feng", Vector2i(4, 1), "e_ally", Vector2i(3, 1), "enemy", "enemy"),
 	])
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 36, "format 36 snapshot")
+	assert_eq(int(snapshot.get("format", 0)), 37, "format 36 snapshot")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 36 snapshot valid")
 	assert_eq(snapshot.get("divine_shield_seq"), 2, "divine_shield_seq == events size")
 	var events: Array = snapshot.get("divine_shield_events", [])
@@ -135,7 +135,7 @@ func test_format36_divine_shield_echo_roundtrip_public_fields_and_mirror() -> vo
 	assert_true(SnapshotScript.is_valid(with_extras), "unknown extra fields tolerated")
 
 
-## 2) 旧 format 35 缺省兼容 + 清残留；旧 34 / 未来 37 拒收。
+## 2) 旧 format 36 缺省兼容 + 清残留；旧 35 / 未来 38 拒收。
 func test_format35_legacy_defaults_and_clears_residue() -> void:
 	var state = _seed_state([_echo_event()])
 	var snapshot := SnapshotScript.capture(state, "enemy")
@@ -144,7 +144,7 @@ func test_format35_legacy_defaults_and_clears_residue() -> void:
 	assert_eq(int(mirror.divine_shield_seq), 1, "seeded mirror seq")
 
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 35
+	legacy["format"] = 36
 	legacy.erase("divine_shield_seq")
 	legacy.erase("divine_shield_events")
 	assert_true(SnapshotScript.is_valid(legacy), "legacy format 35 (missing new fields) valid")
@@ -162,12 +162,12 @@ func test_format35_legacy_defaults_and_clears_residue() -> void:
 	assert_true(SnapshotScript.apply(fresh_snap, mirror), "apply fresh game snapshot")
 	assert_eq(int(mirror.divine_shield_seq), 0, "fresh game clears seq")
 
-	# 拒收：34（过旧）、37（未来）；35 / 36 接受。
-	for bad_format in [34, 37]:
+	# 拒收：35（过旧）、38（未来）；36 / 37 接受。
+	for bad_format in [35, 38]:
 		var bad := snapshot.duplicate(true)
 		bad["format"] = bad_format
 		assert_false(SnapshotScript.is_valid(bad),
-			"format %d rejected by ACCEPTED [35,36]" % bad_format)
+			"format %d rejected by ACCEPTED [36,37]" % bad_format)
 
 
 ## 3) 负向校验：成对 / seq == size / 上限 / 8 字段 / 类型 / 枚举 / 格。

@@ -330,8 +330,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 	_client_snapshot_count += 1
 	_client_last_snapshot = snapshot.duplicate(true)
 	var format := int(snapshot.get("format", 0))
-	if format < 36:
-		_fail("client expected format >= 36, got %d" % format)
+	if format < 37:
+		_fail("client expected format >= 37, got %d" % format)
 		return
 	if not snapshot.has("walls") or typeof(snapshot.get("walls")) != TYPE_ARRAY:
 		_fail("format 35 snapshot missing walls array")
@@ -371,7 +371,7 @@ func _client_tick(state, delta: float) -> void:
 	if not _client_saw_setup:
 		if state.find_unit(P_BAO_ID) != null and state.find_unit(E_PROBE_ID) != null:
 			if _client_snapshot_count <= 0:
-				_fail("client never saw format >= 36 snapshot")
+				_fail("client never saw format >= 37 snapshot")
 				return
 			if SnapshotFormatScript.wall_seq_of(state) != 0 \
 				or not state.board.wall_ids().is_empty():

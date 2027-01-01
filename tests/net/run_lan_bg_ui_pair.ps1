@@ -50,8 +50,8 @@ foreach ($pattern in @(
     "LAN_BG_UI_PANEL role=client mode=bg_economy",
     "LAN_BG_UI_HOST_READY port=27017 tag=bg_economy economy=battlegrounds_economy",
     "LAN_BG_UI_DISCOVERED role=client room=BG_UI_ROOM port=27017 retry_ok=TRUE",
-    "LAN_BG_UI_MAIN role=host economy=battlegrounds_economy gold=3 format=36",
-    "LAN_BG_UI_MAIN role=client economy=battlegrounds_economy gold=0 format=36",
+    "LAN_BG_UI_MAIN role=host economy=battlegrounds_economy gold=3 format=37",
+    "LAN_BG_UI_MAIN role=client economy=battlegrounds_economy gold=0 format=37",
     "LAN_BG_UI_OK role=host listen_error=FALSE retry_ok=FALSE tag=bg_economy economy=battlegrounds_economy",
     "LAN_BG_UI_OK role=client listen_error=FALSE retry_ok=TRUE tag=bg_economy economy=battlegrounds_economy"
 )) {

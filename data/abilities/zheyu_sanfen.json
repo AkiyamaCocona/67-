@@ -1,0 +1,21 @@
+{
+  "id": "zheyu_sanfen",
+  "schema_version": 3,
+  "name_key": "ability.zheyu_sanfen.name",
+  "description_key": "ability.zheyu_sanfen.desc",
+  "type": "passive",
+  "trigger": "on_basic_attack",
+  "effects": [
+    {
+      "type": "three_point_shot",
+      "chance_bands": [
+        { "hp_gt_percent": 50, "chance": 0.4 },
+        { "hp_gt_percent": 25, "chance": 0.5 },
+        { "hp_gt_percent": 0, "chance": 0.6 }
+      ],
+      "extra_chance_when_hero_behind": 0.1,
+      "damage_multiplier_when_hero_behind": 1.5
+    }
+  ],
+  "visual": { "skill": "sanfen" }
+}

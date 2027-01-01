@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 online_turn_flow.gd 持有；借用它的 director / net / hud 与 pending 状态。
 
 const ActionGateRulesScript := preload("res://core/rules/action_gate_rules.gd")
+const PARSERS := preload("res://scripts/match/online_command_parsers.gd")
 
 var _f = null
 
@@ -352,7 +353,9 @@ func _encode_place_target(target: Dictionary) -> Dictionary:
 	var kind := str(target.get("kind", ""))
 	if kind == "bench":
 		var index = target.get("index", null)
-		if not _f._is_number(index):
+		# _is_number 是 online_command_parsers.gd 的静态方法；_f 是 OnlineTurnFlow(Control)，
+		# 拆分后 flow 上不再有该方法（客机商店→备战席拖拽曾因此报错中断）。
+		if not PARSERS._is_number(index):
 			return {}
 		return {"kind": "bench", "index": int(index)}
 	if kind == "board":

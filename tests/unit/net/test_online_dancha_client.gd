@@ -344,7 +344,7 @@ func _seed_snapshot(state) -> Dictionary:
 	(state.turn_start_events[0] as Dictionary)["secret_extra"] = "drop"
 	(state.heal_events[0] as Dictionary)["secret_extra"] = "drop"
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 36, "format 35 snapshot")
+	assert_eq(int(snapshot.get("format", 0)), 37, "format 35 snapshot")
 	assert_true(SnapshotScript.is_valid(snapshot), "format 35 snapshot valid")
 	return snapshot
 
@@ -377,8 +377,8 @@ func _cleanup(main: Node) -> void:
 
 ## 1) capture→validate→apply：13 / 11 字段白名单、公开视角一致、镜像属性 + meta 双写。
 func test_format35_turn_start_and_heal_events_roundtrip_public_fields_and_mirror() -> void:
-	assert_eq(FormatScript.FORMAT_VERSION, 36, "FORMAT_VERSION is 36")
-	assert_eq(FormatScript.ACCEPTED_FORMATS, [35, 36], "ACCEPTED_FORMATS is [35, 36]")
+	assert_eq(FormatScript.FORMAT_VERSION, 37, "FORMAT_VERSION is 37")
+	assert_eq(FormatScript.ACCEPTED_FORMATS, [36, 37], "ACCEPTED_FORMATS is [36, 37]")
 	assert_eq(DanchaFormat.TURN_START_EVENT_FIELDS.size(), 13, "13 turn_start fields")
 	assert_eq(DanchaFormat.HEAL_EVENT_FIELDS.size(), 11, "11 heal fields")
 
@@ -534,7 +534,7 @@ func test_format35_core_self_damage_death_still_grants_gold_and_clears_on_end_tu
 	assert_eq(int(second.get("temp_gold_after", 0)), 2, "event 1 temp_gold_after 2")
 
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 36, "format 35")
+	assert_eq(int(snapshot.get("format", 0)), 37, "format 35")
 	assert_true(SnapshotScript.is_valid(snapshot), "death event snapshot valid (hp_after <=0 allowed)")
 	assert_eq(_unit_entry(snapshot, "p_pz_weak"), {}, "dead unit absent from snapshot")
 	assert_eq((snapshot["players"]["player"] as Dictionary).get("gold"), 102,
@@ -578,7 +578,7 @@ func test_format35_legacy_format34_defaults_and_clears_residue() -> void:
 
 	# 旧 format 34 快照（缺 format 35 全部新字段）→ 合法 + 清残留。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 35
+	legacy["format"] = 36
 	for key in ["turn_start_seq", "turn_start_events", "heal_seq", "heal_events"]:
 		legacy.erase(key)
 	for side in ["player", "enemy"]:
@@ -608,7 +608,7 @@ func test_format35_legacy_format34_defaults_and_clears_residue() -> void:
 	assert_true(mirror.find_unit("player_ncm").has_free_ability_used(ABILITY_NCM),
 		"re-seeded unit free_ability_used")
 	var stripped_unit := snapshot.duplicate(true)
-	stripped_unit["format"] = 35
+	stripped_unit["format"] = 36
 	for raw in stripped_unit.get("units", []):
 		if typeof(raw) == TYPE_DICTIONARY:
 			(raw as Dictionary).erase("free_ability_used")
@@ -630,11 +630,11 @@ func test_format35_legacy_format34_defaults_and_clears_residue() -> void:
 	assert_true(mirror.find_unit("player_ncm") == null, "new game removes old units")
 
 	# 拒收格式：34 / 33（过旧）与 37（未来）都拒绝；35 / 36 接受。
-	for bad_format in [34, 37]:
+	for bad_format in [35, 38]:
 		var bad := snapshot.duplicate(true)
 		bad["format"] = bad_format
 		assert_false(SnapshotScript.is_valid(bad),
-			"format %d rejected by ACCEPTED [35,36]" % bad_format)
+			"format %d rejected by ACCEPTED [36,37]" % bad_format)
 
 
 ## 4) 负向校验：成对 / seq / 上限 / 逐字段类型范围枚举 cell / temp_turn_gold / free_ability_used。
@@ -1005,7 +1005,7 @@ func test_format35_core_heal_rules_validation_and_turn_reset() -> void:
 
 	# 捕获校验：3 条 heal 事件、public 字段、valid。
 	var snapshot := SnapshotScript.capture(state, "enemy")
-	assert_eq(int(snapshot.get("format", 0)), 36, "format 35")
+	assert_eq(int(snapshot.get("format", 0)), 37, "format 35")
 	assert_true(SnapshotScript.is_valid(snapshot), "heal snapshot valid")
 	assert_eq(int(snapshot.get("heal_seq", -1)), 3, "heal_seq 3")
 	var heal_events: Array = snapshot.get("heal_events", [])

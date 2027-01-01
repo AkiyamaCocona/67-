@@ -21,6 +21,9 @@ const MAX_TURNS := 12
 const IMMOBILIZE_KIND := "immobilize"
 ## 雪中迷途（TargetConfusionRules.EFFECT_KIND）：同一口径，直接字面量。
 const TARGET_CONFUSION_KIND := "target_confusion"
+## 通用冻结（Q13 B）由 FreezeRules.tick_turn_end 在拥有者自己回合结束独立倒计，
+## 不走本文件的对手回合倒计；跳过以免双重递减。
+const FREEZE_KIND := "freeze"
 
 
 ## 数据效果声明的完整回合数：优先 duration_turns；旧字段 own_turns/enemy_turns 兼容换算。
@@ -50,6 +53,8 @@ static func tick_turn_end(state, ending_side: String) -> Array:
 			if typeof(effect) != TYPE_DICTIONARY:
 				continue
 			var kind := str(effect.get("kind", ""))
+			if kind == FREEZE_KIND:
+				continue
 			var owner_side := str(effect.get("owner_side", unit.side))
 			# 先清理失效标记（目标死亡 / 离场 / 变成友方），不等待倒计。
 			if kind == "mark" and not _mark_target_valid(state, unit, effect):

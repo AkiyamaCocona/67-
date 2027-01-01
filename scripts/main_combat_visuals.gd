@@ -14,6 +14,8 @@ const SUMMON_PRESENTATION := preload("res://scripts/match/summon_presentation.gd
 const TURN_START_PRESENTATION := preload("res://scripts/match/turn_start_presentation.gd")
 const HEAL_PRESENTATION := preload("res://scripts/match/heal_presentation.gd")
 const DIVINE_SHIELD_ECHO_PRESENTATION := preload("res://scripts/match/divine_shield_echo_presentation.gd")
+const THREE_POINT_PRESENTATION := preload("res://scripts/match/three_point_presentation.gd")
+const FREEZE_PRESENTATION := preload("res://scripts/match/freeze_presentation.gd")
 const XIAOXUE_VISUALS := preload("res://scripts/match/xiaoxue_visual_controller.gd")
 const COMBAT_HELPERS := preload("res://scripts/match/combat_visual_helpers.gd")
 const MERGE_BUILDER := preload("res://scripts/match/merge_animation_builder.gd")
@@ -54,6 +56,10 @@ var _turn_start_presentation = null
 var _heal_presentation = null
 ## 峰哥「援盾」：只读公开 divine_shield_seq/events，轻金盾纹 + 「盾」印（不锁输入 / 不入队）。
 var _divine_shield_echo_presentation = null
+## 哲宇「三分出手」：只读公开 three_point_seq/events，篮球单弧飞行 / 入网 / 打铁弹框（入队全锁）。
+var _three_point_presentation = null
+## 通用冻结（Q13 B）：只读公开 freeze_seq/events + units[].frozen_turns，冰蓝霜框 + 小「冻」印。
+var _freeze_presentation = null
 ## 小雪总控：误打准星 / 闪避 / 迷途（公开事件切片回放，与攻击共用同一队列与全锁）。
 var _xiaoxue_visuals = null
 ## 本地/房主刚提交的攻击指定格（信号未带 target_cell 时兜底；提交失败立即清掉）。
@@ -78,6 +84,10 @@ func setup(main) -> void:
 	_heal_presentation.setup(main, Callable(self, "_enqueue"))
 	_divine_shield_echo_presentation = DIVINE_SHIELD_ECHO_PRESENTATION.new()
 	_divine_shield_echo_presentation.setup(main)
+	_three_point_presentation = THREE_POINT_PRESENTATION.new()
+	_three_point_presentation.setup(main, Callable(self, "_enqueue"))
+	_freeze_presentation = FREEZE_PRESENTATION.new()
+	_freeze_presentation.setup(main, Callable(self, "_enqueue"))
 	_xiaoxue_visuals = XIAOXUE_VISUALS.new()
 	_xiaoxue_visuals.setup(main, Callable(self, "_enqueue"))
 
@@ -126,6 +136,10 @@ func reset() -> void:
 		_heal_presentation.reset()
 	if _divine_shield_echo_presentation != null:
 		_divine_shield_echo_presentation.reset()
+	if _three_point_presentation != null:
+		_three_point_presentation.reset()
+	if _freeze_presentation != null:
+		_freeze_presentation.reset()
 	if _xiaoxue_visuals != null:
 		_xiaoxue_visuals.reset()
 	if is_instance_valid(_m._board) and _m._board.has_method("clear_haomao_suppressed"):
@@ -213,6 +227,16 @@ func on_unit_attacked(
 	# 卵神被动：若本次攻击的公开抛币事件已在状态中，先入队铜钱再入队命中数字。
 	# 幂等（seq 去重）：sync_all 里的 check_coinflip 不会重复播放。
 	_check_coinflip_state()
+	# 哲宇三分：统一篮架（空心入网 / 打铁）；命中与打铁均抑制普通远程红弹，
+	# 命中由入网帧统一复用 unit_attack_fx._impact 出红闪 / 伤害数字 / HP 解锁，一并解决 G7。
+	var immune_units: Array = _current_immune_units()
+	if _three_point_presentation != null:
+		_three_point_presentation.set_pending_immune(immune_units)
+	_check_three_point_state()
+	if _three_point_presentation != null \
+		and not _three_point_presentation.consume_shot(attacker_id, target_id).is_empty():
+		_m._sync_all()
+		return
 	# 小雪：先消费迷途/误打事件（入队准星），并把动画目标纠正为公开事件里的实际目标。
 	var redirected: Dictionary = _xiaoxue_consume_actions(attacker_id, ["attack"])
 	if not redirected.is_empty():
@@ -220,7 +244,6 @@ func on_unit_attacked(
 		var rcell = redirected.get("target_cell", Vector2i(-1, -1))
 		if typeof(rcell) == TYPE_VECTOR2I and rcell != Vector2i(-1, -1):
 			target_cell = rcell
-	var immune_units: Array = _current_immune_units()
 	var cell := _public_cell(target_cell)
 	if cell == Vector2i(-1, -1):
 		cell = _pending_attack_cell
@@ -267,6 +290,21 @@ func on_client_attack_visual(
 	_m._cancel_result_wait()
 	# 客机快照确认后同样先播公开抛币事件，保证双方顺序一致。
 	_check_coinflip_state()
+	# 客机：三分公开事件先入队统一篮架；命中与打铁都跳过普通弹道（不本地掷命中）。
+	var immune_units: Array = []
+	var online_flow = _m.get("_online_turn_flow")
+	if is_instance_valid(online_flow):
+		var raw = online_flow.get("last_client_attack_immune_units")
+		if typeof(raw) == TYPE_ARRAY:
+			immune_units = (raw as Array).duplicate()
+		online_flow.last_client_attack_immune_units = []
+	if _three_point_presentation != null:
+		_three_point_presentation.set_pending_immune(immune_units)
+	_check_three_point_state()
+	if _three_point_presentation != null \
+		and not _three_point_presentation.consume_shot(attacker_id, target_id).is_empty():
+		_m._sync_all()
+		return
 	# 客机：迷途/误打事件已由 online_turn_snapshot 的 check_xiaoxue_before_events 预入队；幂等兜底。
 	_check_xiaoxue_state()
 	var target_hp := -1
@@ -276,13 +314,6 @@ func on_client_attack_visual(
 			var before_hp = target_view.get("hp")
 			if typeof(before_hp) == TYPE_INT or typeof(before_hp) == TYPE_FLOAT:
 				target_hp = maxi(0, int(before_hp) - damage)
-	var immune_units: Array = []
-	var online_flow = _m.get("_online_turn_flow")
-	if is_instance_valid(online_flow):
-		var raw = online_flow.get("last_client_attack_immune_units")
-		if typeof(raw) == TYPE_ARRAY:
-			immune_units = (raw as Array).duplicate()
-		online_flow.last_client_attack_immune_units = []
 	_enqueue_attack(
 		attacker_id, target_id, damage, ranged, target_hp, huoyan_bonus,
 		true_damage, attack_fx, immune_units, _public_cell(target_cell)
@@ -838,6 +869,25 @@ func check_heal(state) -> void:
 func check_divine_shield_echo(state) -> void:
 	if _divine_shield_echo_presentation != null:
 		_divine_shield_echo_presentation.check(state)
+
+
+## 哲宇「三分出手」：公开 three_point_seq/events 驱动篮球飞行 / 入网 / 打铁（本地/房主/客机同一路径）。
+## 唯一权威表现路径；online_turn_snapshot 的 zheyu_presentation 检测到本入口即让位，不双播。
+func check_three_point(state) -> void:
+	if _three_point_presentation != null:
+		_three_point_presentation.check(state)
+
+
+func _check_three_point_state() -> void:
+	if _m == null or not _m.has_method("_current_match_state"):
+		return
+	check_three_point(_m._current_match_state())
+
+
+## 通用冻结（Q13 B）：公开 freeze_seq/events + units[].frozen_turns 驱动冰蓝霜框 / 小「冻」印。
+func check_freeze(state) -> void:
+	if _freeze_presentation != null:
+		_freeze_presentation.check(state)
 
 
 ## 攻击手势：200ms 长按、箭头瞄准、松手提交都走这里。

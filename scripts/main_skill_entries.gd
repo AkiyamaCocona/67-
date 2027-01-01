@@ -28,6 +28,8 @@ const HP_AURA_HELPER := preload("res://scripts/ui/hp_aura_skill_helper.gd")
 const PANG_ZI_HELPER := preload("res://scripts/ui/pang_zi_skill_helper.gd")
 const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
 const ECHO_HELPER := preload("res://scripts/ui/divine_shield_echo_skill_helper.gd")
+const ZHEYU_HELPER := preload("res://scripts/ui/zheyu_skill_helper.gd")
+const FreezeRulesScript := preload("res://core/rules/freeze_rules.gd")
 const DETAIL_TEXT := preload("res://scripts/ui/piece_skill_detail_text.gd")
 
 const QUOTA_SPENT_DETAIL := "技能已用"
@@ -102,6 +104,20 @@ func hero_skill_entries(side: String) -> Array:
 		if cost < 0:
 			cost = maxi(0, int(ability.get("gold_cost", 0)))
 		entries.append(hero_skill_entry(hero, ability, skill_id, cost))
+	return _freeze_disable_entries(entries, FreezeRulesScript.is_frozen(hero))
+
+
+## Q13 B：冻结单位的技能栏所有行灰置并提示「已 被 冰 封」（英雄 / 普通棋子同一套）。
+func _freeze_disable_entries(entries: Array, is_frozen: bool) -> Array:
+	if not is_frozen:
+		return entries
+	for raw in entries:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var entry: Dictionary = raw
+		entry["available"] = false
+		entry["dimmed"] = true
+		entry["detail"] = ZHEYU_HELPER.FROZEN_DETAIL
 	return entries
 
 
@@ -131,6 +147,11 @@ func hero_skill_entry(hero, ability: Dictionary, skill_id: String, cost: int) ->
 ## 纯被动强化（action_quota，如三头六臂）显示为不可点击的被动行；
 ## 尚未接入的占位强化只显示名称并提示；不做任何数值改动。
 func piece_skill_entries(unit) -> Array:
+	var entries := _piece_skill_entries_inner(unit)
+	return _freeze_disable_entries(entries, FreezeRulesScript.is_frozen(unit))
+
+
+func _piece_skill_entries_inner(unit) -> Array:
 	var state = _m._current_match_state()
 	var config = _m.get_node_or_null("/root/ConfigDB")
 	if state == null or config == null or unit == null:
@@ -173,6 +194,16 @@ func piece_skill_entries(unit) -> Array:
 		# 峰哥被动「援盾」（数据驱动：DivineShieldEchoRules.is_echo_passive）：不可点击的被动行。
 		if ECHO_HELPER.is_echo_passive(ability):
 			entries.append(echo_passive_entry(ability, str(ability_id)))
+			continue
+		# 哲宇 1★「三分出手」/ 2★「落后追分」被动 + 3★ 免费主动「炎之三分」（数据驱动效果类型）。
+		if ZHEYU_HELPER.is_shot_passive(ability):
+			entries.append(zheyu_shot_entry(state, unit, ability, str(ability_id)))
+			continue
+		if ZHEYU_HELPER.is_chase_passive(ability):
+			entries.append(zheyu_chase_entry(state, unit, ability, str(ability_id)))
+			continue
+		if ZHEYU_HELPER.is_active(ability):
+			entries.append(zheyu_active_entry(state, unit, ability, str(ability_id)))
 			continue
 		# 安检（保安 2★/3★ 主动技能；数据驱动：含 wall_placement 效果；1★ 技能列表没有此能力）。
 		# 绝不显示「未接入」；可用性由核心 can_cast_any 权威校验（含墙未毁/无空位/金币/行动）。
@@ -443,6 +474,55 @@ func hp_aura_passive_entry(ability: Dictionary, ability_id: String) -> Dictionar
 		"kind": "passive",
 		"passive": true,
 		"available": false,
+	}
+
+
+## 哲宇被动「三分出手」行：不可点击、无价签、右侧显示当前血量档命中率。
+func zheyu_shot_entry(state, unit, ability: Dictionary, ability_id: String) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": ZHEYU_HELPER.description(ability),
+		"detail": ZHEYU_HELPER.shot_detail(state, unit, ability),
+		"subtext": "",
+		"kind": ZHEYU_HELPER.KIND_SHOT,
+		"passive": true,
+		"available": false,
+	}
+
+
+## 哲宇被动「落后追分」行：不可点击、无价签、右侧显示落后追分是否生效。
+func zheyu_chase_entry(state, unit, ability: Dictionary, ability_id: String) -> Dictionary:
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": 0,
+		"desc": ZHEYU_HELPER.description(ability),
+		"detail": ZHEYU_HELPER.chase_detail(state, unit, ability),
+		"subtext": "",
+		"kind": ZHEYU_HELPER.KIND_CHASE,
+		"passive": true,
+		"available": false,
+	}
+
+
+## 哲宇 3★ 主动「炎之三分」行：3 金免费（不消耗行动）、每己方回合 1 次；
+## 可用性由 core ThreePointRules.can_cast 权威校验，已挂增益时显示覆盖详情。
+func zheyu_active_entry(state, unit, ability: Dictionary, ability_id: String) -> Dictionary:
+	var check_ability: Dictionary = ability.duplicate()
+	if str(check_ability.get("id", "")) == "":
+		check_ability["id"] = ability_id
+	var code := ZHEYU_HELPER.Rules.can_cast(state, unit, check_ability)
+	return {
+		"id": ability_id,
+		"name": _m._piece_display_name(ability, ability_id),
+		"cost": maxi(0, int(ability.get("gold_cost", 0))),
+		"desc": ZHEYU_HELPER.description(ability),
+		"detail": ZHEYU_HELPER.active_detail(state, unit, check_ability),
+		"subtext": "",
+		"kind": ZHEYU_HELPER.KIND_ACTIVE,
+		"available": code == "",
 	}
 
 

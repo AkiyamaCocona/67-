@@ -9,6 +9,7 @@ const XiaoxueApplyScript := preload("res://core/net/match_snapshot_apply_xiaoxue
 const XiyuApplyScript := preload("res://core/net/match_snapshot_apply_xiyu.gd")
 const DanchaApplyScript := preload("res://core/net/match_snapshot_apply_dancha.gd")
 const FengGeApplyScript := preload("res://core/net/match_snapshot_apply_feng_ge.gd")
+const ZheyuApplyScript := preload("res://core/net/match_snapshot_apply_zheyu.gd")
 const WallApplyScript := preload("res://core/net/match_snapshot_apply_wall.gd")
 const VALIDATE := preload("res://core/net/match_snapshot_validate.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
@@ -160,6 +161,9 @@ static func apply(snapshot: Dictionary, state) -> bool:
 	var fatian_events = snapshot.get("fatian_events", [])
 	state.fatian_events = fatian_events.duplicate(true) \
 		if typeof(fatian_events) == TYPE_ARRAY else []
+	# 哲宇 / 通用冻结（format 37）：三分球与冻结公开事件镜像（旧 36 缺字段 → 0 / [] 清残留）；
+	# 先于 units 恢复，供「冻结」镜像效果从公开事件取 reason / caster_id。
+	ZheyuApplyScript.apply(state, snapshot)
 
 	# 全部单位以 units 为准；缺失的单位（普通棋子死亡/移除）从镜像中删除。
 	var seen: Dictionary = {}
@@ -410,6 +414,8 @@ static func _apply_unit(info: Dictionary, unit, state) -> void:
 		)
 	# 免费技能本回合已用记录（format 35）：先清后按公开字典恢复（缺失 = 清空）。
 	DanchaApplyScript.apply_unit_free_ability_used(unit, info)
+	# 哲宇 / 通用冻结（format 37）：先清后恢复 next_shot_buff / frozen_turns 镜像。
+	ZheyuApplyScript.apply_unit_fields(unit, info, state)
 
 
 ## 定身术恢复 payload：只从公开施放事件取真实 effect_id / enhancement_id。

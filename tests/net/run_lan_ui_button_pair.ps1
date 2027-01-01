@@ -79,8 +79,8 @@ $expected = @(
     "LAN_BUTTON_CLICK role=client mode=$Mode target=room_row",
     "LAN_BUTTON_HOST_READY role=host mode=$Mode port=$gamePort tag=$modeTag",
     "LAN_BUTTON_FIRST_JOIN_FAILED role=client mode=$Mode",
-    "LAN_BUTTON_MAIN role=host mode=$Mode economy=$economy gold=$hostGold flip=False format=36",
-    "LAN_BUTTON_MAIN role=client mode=$Mode economy=$economy gold=0 flip=True format=36",
+    "LAN_BUTTON_MAIN role=host mode=$Mode economy=$economy gold=$hostGold flip=False format=37",
+    "LAN_BUTTON_MAIN role=client mode=$Mode economy=$economy gold=0 flip=True format=37",
     "LAN_BUTTON_OK role=host mode=$Mode first_join_failed=FALSE",
     "LAN_BUTTON_OK role=client mode=$Mode first_join_failed=TRUE"
 )

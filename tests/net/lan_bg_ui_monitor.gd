@@ -99,8 +99,11 @@ func _tick_main(delta: float) -> void:
 	if str(economy.get("id", "")) != LanBackend.BG_ECONOMY_ID \
 		or str(NetSession.active_economy_id) != LanBackend.BG_ECONOMY_ID \
 		or str(NetSession.lan_mode_tag) != LanBackend.BG_MODE_TAG \
-		or int(SnapshotFormat.FORMAT_VERSION) != 36:
-		_fail("main economy/mode/format mismatch")
+		or int(SnapshotFormat.FORMAT_VERSION) < 37:
+		_fail("main economy/mode/format mismatch: main=%s active=%s tag=%s format=%d" % [
+			str(economy.get("id", "")), str(NetSession.active_economy_id),
+			str(NetSession.lan_mode_tag), int(SnapshotFormat.FORMAT_VERSION)
+		])
 		return
 	var side := "player" if role == "host" else "enemy"
 	var gold := int(flow.director.state.get_player(side).gold)
@@ -109,8 +112,8 @@ func _tick_main(delta: float) -> void:
 		_fail("initial gold mismatch: %d expected %d" % [gold, expected_gold])
 		return
 	_done = true
-	print("LAN_BG_UI_MAIN role=%s economy=%s gold=%d format=36" % [
-		role, str(economy.get("id", "")), gold
+	print("LAN_BG_UI_MAIN role=%s economy=%s gold=%d format=%d" % [
+		role, str(economy.get("id", "")), gold, int(SnapshotFormat.FORMAT_VERSION)
 	])
 	print("LAN_BG_UI_OK role=%s listen_error=%s retry_ok=%s tag=%s economy=%s" % [
 		role, str(_saw_listen_error).to_upper(), str(_saw_retry_ok).to_upper(),

@@ -11,6 +11,7 @@ const DataScript := preload("res://core/rules/haomao_rules_data.gd")
 ## 状态印章清理（纯逻辑）：救回会清掉定身，需同步注销「定」印章；「金」随原身强化保留。
 const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const FreezeRulesScript := preload("res://core/rules/freeze_rules.gd")
 
 const SIDES := ["player", "enemy"]
 const EVENT_RESCUE := "haomao_rescue"
@@ -73,6 +74,7 @@ static func _rescue_to_bench(state, player, unit, bench_index: int) -> Dictionar
 	if from_cell == Vector2i.ZERO:
 		from_cell = Vector2i(unit.pos)
 	_apply_save(unit)
+	FreezeRulesScript.clear_on_unit(state, unit, "haomao_rescue")
 	if state.board != null and state.board.unit_at(from_cell) == unit.battle_unit_id:
 		state.board.remove_at(from_cell)
 	player.remove_unit(unit.battle_unit_id)

@@ -272,8 +272,8 @@ func test_match_info_carries_mode_and_economy() -> void:
 	assert_eq(str(info.get("economy_id", "")), LanBackend.BG_ECONOMY_ID, "_match_info economy_id")
 
 
-func test_format_version_unchanged_at_36() -> void:
-	assert_eq(int(SnapshotFormat.FORMAT_VERSION), 36, "snapshot format stays 36")
+func test_format_version_is_37() -> void:
+	assert_eq(int(SnapshotFormat.FORMAT_VERSION), 37, "snapshot format is 37")
 
 
 func test_browse_retries_when_discovery_port_busy() -> void:

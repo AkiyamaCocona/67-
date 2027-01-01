@@ -19,6 +19,7 @@ const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
 const TargetConfusionRulesDataScript := preload("res://core/rules/target_confusion_rules_data.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 const PHASE_TURN_ACTIONS := "TURN_ACTIONS"
 
 ## 3 回合（拥有者相对，完整回合数；含施放当回合）。
@@ -92,8 +93,10 @@ static func check_caster(state, caster, ability: Dictionary) -> String:
 		return ERR_NO_CASTER
 	if caster.side != state.active_side:
 		return ERR_NOT_YOUR_TURN
-	# 不占行动：召唤失调也允许；冻结实现后普通棋子冻结不能放技能（N16）。
-	# 定身术例外：定身期间免费技能也被禁；被动真视不受影响（只挡主动标记）。
+	# 不占行动：召唤失调也允许；Q13 B 冻结全禁（含免费技能）；被动真视不受影响。
+	if ActionRulesScript.is_frozen(caster):
+		return ERR_CANNOT_ACT
+	# 定身术独立状态：定身期间免费技能也被禁（只挡主动标记）。
 	if ImmobilizeRulesScript.blocks(caster, "free_skill"):
 		return ERR_CANNOT_ACT
 	if bool(caster.huoyan_used_this_turn):

@@ -195,7 +195,7 @@ func test_legacy_format30_clears_public_fields_and_no_replay() -> void:
 
 	# 旧快照（format 31）无 coinflip 字段 → 回落 0 / 空事件、清残留、不回放。
 	var legacy := snapshot.duplicate(true)
-	legacy["format"] = 35
+	legacy["format"] = 36
 	legacy.erase("coinflip_seq")
 	legacy.erase("coinflip_events")
 	legacy.erase("counterattack_seq")

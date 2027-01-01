@@ -58,11 +58,13 @@ func set_actionable_units(unit_ids: Array, highlight_ids: Array = []) -> void:
 		if not is_instance_valid(view) or not view.has_method("set_active"):
 			continue
 		var reverting: bool = _b._transform_reverts.has(unit_id)
-		# 分身不可操控：即使导演误把它列入可行动集合，也不亮绿框、不接收左键。
+		# 分身 / 冻结单位不可操控：即使导演误把它列入可行动集合，也不亮绿框、不接收左键（Q13 B）。
 		var clone: bool = shenwai_clone_ids.has(unit_id)
-		view.set_active(false if reverting or clone else unit_ids.has(unit_id))
+		var frozen: bool = view.get("frozen") == true
+		var blocked: bool = reverting or clone or frozen
+		view.set_active(false if blocked else unit_ids.has(unit_id))
 		if view.has_method("set_highlighted"):
-			view.set_highlighted(false if reverting or clone else highlighted.has(unit_id))
+			view.set_highlighted(false if blocked else highlighted.has(unit_id))
 
 
 ## 宝箱强制选择期间：只保留 hover 放大，不点亮可行动边框、不接收点击。

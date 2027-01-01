@@ -11,16 +11,15 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const AnjianWallRulesScript := preload("res://core/rules/anjian_wall_rules.gd")
 const HealUnitRulesScript := preload("res://core/rules/heal_unit_rules.gd")
 const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
+## 错误文案纯函数叶子（无状态、不回指 targeting）：断开与 main_skill_targeting 的引用环。
+const ErrorText := preload("res://scripts/ui/skill_target_error_text.gd")
 
 var _m = null
-## main_skill_targeting.gd 实例：仅复用它的错误文案纯函数（huoyan/qishier/shield/immobilize/通用）。
-var _targeting = null
 
 
-## main 是 main.gd 实例；targeting 提供错误文案函数。
-func setup(main, targeting) -> void:
+## main 是 main.gd 实例。错误文案走无状态 ErrorText 叶子，不持有 targeting 引用。
+func setup(main) -> void:
 	_m = main
-	_targeting = targeting
 
 
 ## 技能选完目标后的提交入口：按技能类型决定是否走「强化」命令与表现。
@@ -95,17 +94,17 @@ func _commit_local(
 func _show_cast_error(result: Dictionary, target_id: String, flags: Dictionary) -> void:
 	var code := str(result.get("error_code", ""))
 	if bool(flags.get("heal", false)):
-		_m._show_toast(_targeting.heal_error_text(code))
+		_m._show_toast(ErrorText.heal_error_text(code))
 		return
 	if bool(flags.get("immobilize", false)) \
 		and code == ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
 		_m._combat_visuals.on_immobilize_blocked(target_id)
 		return
-	var message: String = _targeting.huoyan_error_text(code) if bool(flags.get("mark", false)) \
-		else (_targeting.qishier_error_text(code) if bool(flags.get("qishier", false)) \
-			else (_targeting.immobilize_error_text(code) if bool(flags.get("immobilize", false)) \
-				else (_targeting.shield_error_text(code) if bool(flags.get("shield", false)) \
-					else _targeting.error_text(code))))
+	var message: String = ErrorText.huoyan_error_text(code) if bool(flags.get("mark", false)) \
+		else (ErrorText.qishier_error_text(code) if bool(flags.get("qishier", false)) \
+			else (ErrorText.immobilize_error_text(code) if bool(flags.get("immobilize", false)) \
+				else (ErrorText.shield_error_text(code) if bool(flags.get("shield", false)) \
+					else ErrorText.error_text(code))))
 	_m._show_toast(message)
 
 

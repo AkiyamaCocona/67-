@@ -1,4 +1,4 @@
-# 贝宁 / 犀玉（format 34 引入、当前快照 format 36：summon_seq/summon_events 公开召唤事件 + pending_merge_queue）双进程协议验收：
+# 贝宁 / 犀玉（format 34 引入、当前快照 format 37：summon_seq/summon_events 公开召唤事件 + pending_merge_queue）双进程协议验收：
 # 房主权威 / 召唤 1★ 犀玉（side-aware 右格）/ 客机镜像 summon 事件与犀玉单位 /
 # 客机真实 use_ability（空 target 自施放）/ 回合结束玉润永久 +max_hp/+hp（英雄与自身排除）/
 # 双犀玉叠加 / 客机真实 end_turn / 伪造命令拒绝 + resync / 召唤失败零副作用 / 断线 v1
@@ -41,8 +41,8 @@ if ($hostCode -ne 0 -or $clientCode -ne 0) {
 
 # 客机输出检查：真实链路各阶段 + 正常收尾。
 $clientText = ($clientOutput | Out-String)
-if ($clientText -notmatch "LAN_XIYU_CLIENT_SAW_SETUP format=36 summon_seq=0 gold=100") {
-    throw "LAN xiyu client did not observe format 36 setup snapshot"
+if ($clientText -notmatch "LAN_XIYU_CLIENT_SAW_SETUP format=37 summon_seq=0 gold=100") {
+    throw "LAN xiyu client did not observe format 37 setup snapshot"
 }
 if ($clientText -notmatch "LAN_XIYU_CLIENT_SAW_SUMMON seq=1 unit=player_xiyu_1 cell=4,6") {
     throw "LAN xiyu client did not observe first summon (seq=1)"

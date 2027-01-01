@@ -3,31 +3,20 @@ extends RefCounted
 ## 联机快照的共享格式常量与极小工具；不碰节点/RPC/文件。
 ## 捕获、校验、应用三个模块都从这里取同一份格式定义。
 
-const FORMAT_VERSION := 36
-## format 36 对 35 缺省兼容：旧快照（format 35）仍可通过校验并 apply。
-## 本版新增顶层公开全量累积 divine_shield_seq / divine_shield_events
-## （峰哥「援盾」破盾回盾，恰好 8 字段，seq == events.size()、上限 4096、格 0..7）；
-## 破盾与获盾均为公开结算结果、无新隐藏信息；无新命令 / 无新同步 signal / 无随机；
-## 旧 35 缺这些字段按 0 / [] 回落并清残留（叶子常量与读写见
-## match_snapshot_format_feng_ge.gd；校验 / 捕获 / 应用见 match_snapshot_*_feng_ge.gd）。
-## 旧 34 及更早被拒。
-## format 35（旧）：turn_start_seq/turn_start_events（13 字段）、heal_seq/heal_events（11 字段）、
-## players[].temp_turn_gold、units[].free_ability_used（叶子 match_snapshot_*_dancha.gd）。
-## 本版新增顶层公开全量累积 turn_start_seq/turn_start_events（回合开始被动 self_damage_gold，
-## 恰好 13 字段）与 heal_seq/heal_events（主动治疗 heal_unit，恰好 11 字段）、
-## players[].temp_turn_gold（本回合临时金币，可选 int 0..999）、
-## units[].free_ability_used（免费技能本回合已用记录，可选 ability_id -> true）；
-## 公开信息、无新命令 / 无新 signal / 无新隐藏信息；旧 34 缺这些字段按 0 / [] 回落并清残留
-## （叶子常量与读写见 match_snapshot_format_dancha.gd；校验 / 捕获 / 应用见
-## match_snapshot_*_dancha.gd）。旧 33 及更早被拒。
-## format 34（旧）：summon_seq/summon_events（贝宁「唤犀」召唤事件，8 字段，全量累积、
-## seq == events.size()、上限 4096）与 pending_merge_queue（三合排队，形状同 pending_merge、
-## 上限 32，叶子 match_snapshot_*_xiyu.gd）。
-## format 33（更早）：players[].gold_cap_bonus（肾王被动永久金币上限加成）。
-## format 32（更早）：misdirect_seq/misdirect_events、confusion_seq/confusion_events、
-## dodge_seq/dodge_events、players[].confusion_turns、units/bench/pending_merge 的 limited_used
-## （小雪：误打误撞 / 雪中迷途 / 闪避，全量累积、seq == events.size()，公开事件无隐藏信息）。
-const ACCEPTED_FORMATS := [35, 36]
+const FORMAT_VERSION := 37
+## format 37 对 36 缺省兼容：旧快照（format 36）仍可通过校验并 apply。
+## 本版新增顶层公开全量累积 three_point_seq / three_point_events（17 字段）与
+## freeze_seq / freeze_events（9 字段），以及 units[].next_shot_buff (bool) /
+## units[].frozen_turns (int 0..12)（哲宇「三分球」+ Q13 B 通用冻结）；
+## 均为公开结算结果、无新隐藏信息；无新命令 / 无新同步 signal / 随机归房主
+## three_point_rng；旧 36 缺这些字段按 0 / [] / false / 0 回落并清残留
+## （叶子常量与读写见 match_snapshot_format_zheyu.gd；捕获 / 校验 / 应用见
+## match_snapshot_*_zheyu.gd）。旧 35 及更早被拒。
+## 历史阶段兼容：format 36 divine_shield_seq/events（feng_ge 叶）、
+## 35 turn_start/heal/temp_turn_gold/free_ability_used（dancha 叶）、
+## 34 summon/pending_merge_queue（xiyu 叶）、33 gold_cap_bonus、
+## 32 misdirect/confusion/dodge/limited_used（xiaoxue 叶）及更早，细节见 docs/11 §6.1。
+const ACCEPTED_FORMATS := [36, 37]
 ## players[].gold_cap_bonus 上限（防御性校验 / clamp；正常对局远低于此）。
 const GOLD_CAP_BONUS_MAX := 999
 const SIDES := ["player", "enemy"]

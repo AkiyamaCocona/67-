@@ -62,6 +62,12 @@ func sync_all() -> void:
 	# 峰哥「援盾」：公开 divine_shield_seq/events 驱动轻金盾纹（不锁输入，早于棋盘同步）。
 	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_divine_shield_echo"):
 		_m._combat_visuals.check_divine_shield_echo(current_match_state())
+	# 哲宇「三分出手」：公开 three_point_seq/events 驱动篮球飞行 / 打铁（早于棋盘同步）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_three_point"):
+		_m._combat_visuals.check_three_point(current_match_state())
+	# 通用冻结（Q13 B）：公开 freeze_seq/events + units[].frozen_turns 驱动冰蓝霜框（早于棋盘同步）。
+	if _m._combat_visuals != null and _m._combat_visuals.has_method("check_freeze"):
+		_m._combat_visuals.check_freeze(current_match_state())
 	# 安检墙：公开 walls / wall_events 切片回放（生成/受击/摧毁与输入锁由 wall_presentation 管理）。
 	var wall_presentation = _m.get("_wall_presentation")
 	if wall_presentation != null:

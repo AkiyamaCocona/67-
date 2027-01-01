@@ -111,7 +111,10 @@ static func targets(state, caster, ability: Dictionary) -> Dictionary:
 static func can_target(state, caster, target, ability: Dictionary) -> bool:
 	if state == null or caster == null or target == null or ability.is_empty():
 		return false
-	# 定身术例外：被定身的英雄也不能放主动技能（N16 冻结基线不变）；按 payload.blocks 判定。
+	# Q13 B 冻结：英雄与普通棋子同一套，全禁行动（含英雄技能与免费技能）。
+	if ActionRulesScript.is_frozen(caster):
+		return false
+	# 定身术独立状态：按 payload.blocks 判定。
 	if ImmobilizeRulesScript.blocks(caster, "action_skill"):
 		return false
 	if not _can_act_now(state, caster):
@@ -349,7 +352,10 @@ static func _can_use_free_now(state, unit) -> bool:
 		return false
 	if not unit.is_alive() or unit.side != state.active_side:
 		return false
-	# 定身术例外：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
+	# Q13 B 冻结：冻结中英雄与普通棋子同禁全部行动（含免费技能）。
+	if ActionRulesScript.is_frozen(unit):
+		return false
+	# 定身术独立状态：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
 	if ImmobilizeRulesScript.blocks(unit, "free_skill"):
 		return false
 	return true
@@ -361,6 +367,8 @@ static func _can_act_now(state, unit) -> bool:
 	if state.is_match_over() or state.phase != MatchFlowScript.PHASE_TURN_ACTIONS:
 		return false
 	if unit.side != state.active_side:
+		return false
+	if ActionRulesScript.is_frozen(unit):
 		return false
 	if ImmobilizeRulesScript.blocks(unit, "action_skill"):
 		return false

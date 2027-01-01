@@ -14,6 +14,8 @@ const WALL_HELPER := preload("res://scripts/ui/wall_skill_helper.gd")
 const HEAL_HELPER := preload("res://scripts/ui/heal_unit_skill_helper.gd")
 const TargetingFocusOverlay := preload("res://scripts/ui/targeting_focus_overlay.gd")
 const SkillTargetCommit := preload("res://scripts/ui/skill_target_commit.gd")
+## 错误文案纯函数叶子（实现已拆出，本文件仅保留薄包装维持 main.gd 既有调用面）。
+const ErrorText := preload("res://scripts/ui/skill_target_error_text.gd")
 
 var _m = null
 ## 选完目标后的本地/联机提交分支（叶子模块，保持本文件低于拆分阈值）。
@@ -24,7 +26,8 @@ var _commit = null
 func setup(main) -> void:
 	_m = main
 	_commit = SkillTargetCommit.new()
-	_commit.setup(main, self)
+	# 只传 main：commit 不再回指本对象，避免 RefCounted 双向引用环导致进出主场景泄漏。
+	_commit.setup(main)
 
 
 func setup_skill_target_gesture() -> void:
@@ -132,8 +135,39 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 	if AnjianWallRulesScript.is_anjian_ability(ability):
 		return _begin_wall(caster_id, caster, ability, carry_press)
 
+	var plan := _resolve_target_plan(ability, caster)
+	var targets: Dictionary = plan["targets"]
+	var validator: Callable = plan["validator"]
+	var prompt_text: String = plan["prompt_text"]
+	var focus_kind: String = plan["focus_kind"]
+	if targets.is_empty():
+		_m._show_toast("没 有 可 释 放 的 目 标")
+		return false
+	setup_skill_target_gesture()
+	if not is_instance_valid(_m._skill_target_gesture):
+		return false
+	_m._clear_board_selection()
+	_m._cancel_attack_gesture()
+	_m._hide_piece_info()
+	_m._hide_wall_info(true)
+	_m._hide_ground_treasure_info(true)
+	return _m._skill_target_gesture.begin(
+		caster.battle_unit_id,
+		ability,
+		targets,
+		carry_press,
+		_m.get_global_mouse_position(),
+		validator,
+		prompt_text,
+		focus_kind
+	)
+
+
+## 按技能类型解析选目标方案：目标表 / 合法性校验 / 提示语 / 聚焦样式（从 begin 拆出）。
+func _resolve_target_plan(ability: Dictionary, caster) -> Dictionary:
+	var state = _m._current_match_state()
 	var targets: Dictionary = {}
-	var validator: Callable = Callable()
+	var validator := Callable()
 	var prompt_text := "请选择一个目标"
 	var focus_kind := "skill"
 	if ProtectionShieldRulesScript.is_shield_ability(ability):
@@ -168,27 +202,12 @@ func begin(caster_id: String, skill_id: String, carry_press := false) -> bool:
 		targets = AbilityRulesScript.targets(state, caster, ability)
 		validator = func(target) -> bool:
 			return AbilityRulesScript.can_target(state, caster, target, ability)
-	if targets.is_empty():
-		_m._show_toast("没 有 可 释 放 的 目 标")
-		return false
-	setup_skill_target_gesture()
-	if not is_instance_valid(_m._skill_target_gesture):
-		return false
-	_m._clear_board_selection()
-	_m._cancel_attack_gesture()
-	_m._hide_piece_info()
-	_m._hide_wall_info(true)
-	_m._hide_ground_treasure_info(true)
-	return _m._skill_target_gesture.begin(
-		caster.battle_unit_id,
-		ability,
-		targets,
-		carry_press,
-		_m.get_global_mouse_position(),
-		validator,
-		prompt_text,
-		focus_kind
-	)
+	return {
+		"targets": targets,
+		"validator": validator,
+		"prompt_text": prompt_text,
+		"focus_kind": focus_kind,
+	}
 
 
 ## 手势松手命中目标：提交分支委托叶子模块（本地/联机命令与公开事件回放）。
@@ -235,92 +254,24 @@ func on_wall_targeted(caster_id: String, ability_id: String, cell: Vector2i) -> 
 
 
 func shield_error_text(code: String) -> String:
-	match code:
-		ProtectionShieldRulesScript.ERR_SHIELD_EXISTS:
-			return "护 罩 仍 在 场 上"
-		ProtectionShieldRulesScript.ERR_ALREADY_USED:
-			return "本 回 合 已 用 过 画 地 为 牢"
-		ProtectionShieldRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		ProtectionShieldRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		ProtectionShieldRulesScript.ERR_NO_TARGET, ProtectionShieldRulesScript.ERR_INVALID_TARGET:
-			return "目 标 不 合 法"
-		ProtectionShieldRulesScript.ERR_NO_CASTER:
-			return "施 法 者 不 在 场"
-		ProtectionShieldRulesScript.ERR_NOT_YOUR_TURN, ProtectionShieldRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 使 用 画 地 为 牢"
+	return ErrorText.shield_error_text(code)
 
 
 func immobilize_error_text(code: String) -> String:
-	match code:
-		ImmobilizeRulesScript.ERR_ALREADY_USED:
-			return "本 回 合 已 施 放 过 定 身 术"
-		ImmobilizeRulesScript.ERR_CONSECUTIVE_TARGET:
-			return "不 能 连 续 定 身 同 一 目 标"
-		ImmobilizeRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		ImmobilizeRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		ImmobilizeRulesScript.ERR_NO_TARGET, ImmobilizeRulesScript.ERR_INVALID_TARGET:
-			return "没 有 可 选 的 敌 方 目 标"
-		ImmobilizeRulesScript.ERR_PENDING_MERGE, ImmobilizeRulesScript.ERR_PENDING_CHEST:
-			return "请 先 处 理 当 前 选 择"
-		ImmobilizeRulesScript.ERR_NOT_YOUR_TURN, ImmobilizeRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 使 用 定 身 术"
+	return ErrorText.immobilize_error_text(code)
 
 
 func huoyan_error_text(code: String) -> String:
-	match code:
-		HuoyanRulesScript.ERR_ALREADY_USED:
-			return "本 回 合 已 用 过 火 眼 金 睛"
-		HuoyanRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		HuoyanRulesScript.ERR_NO_TARGET, HuoyanRulesScript.ERR_INVALID_TARGET:
-			return "目 标 不 合 法"
-		HuoyanRulesScript.ERR_NO_CASTER:
-			return "施 法 者 不 在 场"
-		HuoyanRulesScript.ERR_NOT_YOUR_TURN, HuoyanRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 使 用 火 眼 金 睛"
+	return ErrorText.huoyan_error_text(code)
 
 
 func qishier_error_text(code: String) -> String:
-	match code:
-		QishierRulesScript.ERR_ALREADY_TRANSFORMED:
-			return "变 身 中 · 不 能 再 次 释 放"
-		QishierRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		QishierRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		QishierRulesScript.ERR_NO_TARGET, QishierRulesScript.ERR_INVALID_TARGET:
-			return "目 标 不 合 法"
-		QishierRulesScript.ERR_NO_CASTER:
-			return "施 法 者 不 在 场"
-		QishierRulesScript.ERR_NOT_YOUR_TURN, QishierRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 使 用 七 十 二 变"
+	return ErrorText.qishier_error_text(code)
 
 
 func heal_error_text(code: String, unit = null) -> String:
-	return HEAL_HELPER.error_text(code, unit)
+	return ErrorText.heal_error_text(code, unit)
 
 
 func error_text(code: String) -> String:
-	match code:
-		AbilityRulesScript.ERR_NOT_ENOUGH_GOLD:
-			return "金 币 不 足"
-		AbilityRulesScript.ERR_CANNOT_ACT:
-			return "该 棋 子 本 回 合 已 行 动"
-		AbilityRulesScript.ERR_INVALID_TARGET, AbilityRulesScript.ERR_NO_TARGET:
-			return "目 标 不 合 法"
-		AbilityRulesScript.ERR_NOT_YOUR_TURN, AbilityRulesScript.ERR_PHASE:
-			return "现 在 不 是 你 的 回 合"
-		_:
-			return "无 法 释 放 技 能"
+	return ErrorText.error_text(code)

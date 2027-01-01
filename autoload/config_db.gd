@@ -15,6 +15,7 @@ const XiaoxueValidationScript := preload("res://core/validation/xiaoxue_validati
 const SummonHpAuraValidationScript := preload("res://core/validation/summon_hp_aura_validation.gd")
 const TurnStartHealValidationScript := preload("res://core/validation/turn_start_heal_validation.gd")
 const DivineShieldEchoValidationScript := preload("res://core/validation/divine_shield_echo_validation.gd")
+const ZheyuValidationScript := preload("res://core/validation/zheyu_validation.gd")
 
 var manifest: Dictionary = {}
 var pieces: Dictionary = {}
@@ -233,6 +234,9 @@ func _validate() -> void:
 		_validate_hp_threshold_move_effects(abilities[id], "ability '%s'" % id)
 		_validate_heal_unit_effects(abilities[id], "ability '%s'" % id)
 		_validate_divine_shield_echo_effects(abilities[id], "ability '%s'" % id)
+		_validate_zheyu_shot_effects(abilities[id], "ability '%s'" % id)
+		_validate_zheyu_chase_effects(abilities[id], "ability '%s'" % id)
+		_validate_zheyu_yanzhisanfen_effects(abilities[id], "ability '%s'" % id)
 		_validate_description_key_by_star(abilities[id], "ability '%s'" % id)
 		_validate_gold_cost_by_star(abilities[id], "ability '%s'" % id)
 		_validate_enhancement_pools(abilities[id], "ability '%s'" % id)
@@ -1078,6 +1082,21 @@ func _validate_heal_unit_effects(data: Dictionary, label: String) -> void:
 
 func _validate_divine_shield_echo_effects(data: Dictionary, label: String) -> void:
 	for message in DivineShieldEchoValidationScript.validate(data, label):
+		_error(message)
+
+
+func _validate_zheyu_shot_effects(data: Dictionary, label: String) -> void:
+	for message in ZheyuValidationScript.validate_shot_effects(data, label):
+		_error(message)
+
+
+func _validate_zheyu_chase_effects(data: Dictionary, label: String) -> void:
+	for message in ZheyuValidationScript.validate_chase_effects(data, label):
+		_error(message)
+
+
+func _validate_zheyu_yanzhisanfen_effects(data: Dictionary, label: String) -> void:
+	for message in ZheyuValidationScript.validate_yanzhisanfen_effects(data, label):
 		_error(message)
 
 

@@ -1,12 +1,12 @@
 extends Node
 
-## 局域网胖子（format 35 引入、当前快照 format 36：turn_start_seq/turn_start_events 回合开始被动 self_damage_gold，
+## 局域网胖子（format 35 引入、当前快照 format 37：turn_start_seq/turn_start_events 回合开始被动 self_damage_gold，
 ## 恰好 13 字段 + players[].temp_turn_gold 本回合临时金币）双进程协议验收（真实命令链路）：
 ##   godot --headless --path . res://tests/net/lan_pang_zi_pair.tscn -- --role=host
 ##   godot --headless --path . res://tests/net/lan_pang_zi_pair.tscn -- --role=client --delay=0.8
-## 期望（format 36 契约，无新命令 / 无新 signal / 无新隐藏信息）：
+## 期望（format 37 契约，无新命令 / 无新 signal / 无新隐藏信息）：
 ##   1) 房主 setup（测试态金币 100）：p_pz（胖子 1★ hp 6）(2,6)、p_pz_weak（胖子 1★ hp 3）(3,6)、
-##      e_pz（敌方胖子 1★ hp 6）(5,1)；英雄 player (3,7) / enemy (4,0)；快照 format 36、
+##      e_pz（敌方胖子 1★ hp 6）(5,1)；英雄 player (3,7) / enemy (4,0)；快照 format 37、
 ##      turn_start_seq=0 / turn_start_events=[]、players.*.temp_turn_gold=0、无 shop_pool_remaining；
 ##   2) 房主真实 end_turn（玩家回合 1 结束）：敌方回合 1 开始 → e_pz 触发（hp 6→3、金 100→101、
 ##      temp 1）；turn_start_events 1 条 13 字段；客机镜像一致；
@@ -154,8 +154,8 @@ func _host_tick(state, delta: float) -> void:
 
 
 func _host_setup(state) -> void:
-	if int(SnapshotFormatScript.FORMAT_VERSION) < 36:
-		_fail("host expected snapshot format >= 36, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 37:
+		_fail("host expected snapshot format >= 37, got %d" % int(SnapshotFormatScript.FORMAT_VERSION))
 		return
 	if str(state.active_side) != "player" or int(state.round) != 1:
 		_fail("host expected player round 1 at setup, got active=%s round=%d" % [
@@ -194,8 +194,9 @@ func _host_setup(state) -> void:
 	if not _host_check_snapshot(state, 0):
 		return
 	_broadcast()
-	print("LAN_PANGZI_HOST_SETUP active=player gold=%d p_pz_hp=%d p_pz_weak_hp=%d e_pz_hp=%d format=36" % [
-		INITIAL_GOLD, PANG_ZI_BASE_HP, PANG_ZI_WEAK_HP, PANG_ZI_BASE_HP
+	print("LAN_PANGZI_HOST_SETUP active=player gold=%d p_pz_hp=%d p_pz_weak_hp=%d e_pz_hp=%d format=%d" % [
+		INITIAL_GOLD, PANG_ZI_BASE_HP, PANG_ZI_WEAK_HP, PANG_ZI_BASE_HP,
+		int(SnapshotFormatScript.FORMAT_VERSION)
 	])
 
 
@@ -382,18 +383,18 @@ func _host_check_turn_start_event(state, index: int, expected: Dictionary) -> bo
 func _host_check_snapshot(state, expected_seq: int) -> bool:
 	var snapshot: Dictionary = SnapshotScript.capture(state, "enemy")
 	var format := int(snapshot.get("format", 0))
-	if format < 36:
-		_fail("host snapshot format expected >= 36, got %d" % format)
+	if format < 37:
+		_fail("host snapshot format expected >= 37, got %d" % format)
 		return false
 	if not SnapshotScript.is_valid(snapshot):
-		_fail("host captured format 36 snapshot invalid")
+		_fail("host captured format 37 snapshot invalid")
 		return false
 	if snapshot.has("shop_pool_remaining"):
 		_fail("host online snapshot must not leak shop pool remaining")
 		return false
 	if not snapshot.has("turn_start_seq") or not snapshot.has("turn_start_events") \
 		or not snapshot.has("heal_seq") or not snapshot.has("heal_events"):
-		_fail("host format 36 snapshot missing turn_start / heal fields")
+		_fail("host format 37 snapshot missing turn_start / heal fields")
 		return false
 	if int(snapshot.get("turn_start_seq", -1)) != expected_seq \
 		or (snapshot.get("turn_start_events", []) as Array).size() != expected_seq:
@@ -492,7 +493,7 @@ func _broadcast() -> void:
 
 
 # ---------------------------------------------------------------------------
-# 客机：只读公开快照（format 36 + turn_start 事件 + temp_turn_gold），不本地执行规则
+# 客机：只读公开快照（format 37 + turn_start 事件 + temp_turn_gold），不本地执行规则
 # ---------------------------------------------------------------------------
 
 func _on_snapshot_received(snapshot: Dictionary) -> void:
@@ -507,29 +508,29 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format < 36:
-		return "client expected format >= 36, got %d" % format
+	if format < 37:
+		return "client expected format >= 37, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	for key in ["turn_start_seq", "turn_start_events", "heal_seq", "heal_events"]:
 		if not snapshot.has(key):
-			return "format 36 snapshot missing %s" % key
+			return "format 37 snapshot missing %s" % key
 	if int(snapshot.get("turn_start_seq", -1)) \
 		!= (snapshot.get("turn_start_events", []) as Array).size():
-		return "format 36 snapshot turn_start_seq != turn_start_events.size()"
+		return "format 37 snapshot turn_start_seq != turn_start_events.size()"
 	if int(snapshot.get("heal_seq", -1)) != (snapshot.get("heal_events", []) as Array).size():
-		return "format 36 snapshot heal_seq != heal_events.size()"
+		return "format 37 snapshot heal_seq != heal_events.size()"
 	var players = snapshot.get("players", {})
 	if typeof(players) != TYPE_DICTIONARY:
 		return "snapshot missing players"
 	for side in ["player", "enemy"]:
 		if not (players[side] as Dictionary).has("temp_turn_gold"):
-			return "format 36 snapshot missing players.%s.temp_turn_gold" % side
+			return "format 37 snapshot missing players.%s.temp_turn_gold" % side
 	if (players["player"] as Dictionary).has("shop_slots") \
 		or (players["player"] as Dictionary).has("shop_locked"):
 		return "snapshot leaked opponent shop to viewer=enemy"
 	if not SnapshotScript.is_valid(snapshot):
-		return "format 36 snapshot failed validation"
+		return "format 37 snapshot failed validation"
 	return ""
 
 
@@ -623,7 +624,7 @@ func _client_check_setup(state) -> bool:
 		or not _expect_hero(state, "enemy", HERO_BASE_HP):
 		return false
 	var snapshot := _client_last_snapshot
-	if int(snapshot.get("format", 0)) < 36 or int(snapshot.get("turn_start_seq", -1)) != 0 \
+	if int(snapshot.get("format", 0)) < 37 or int(snapshot.get("turn_start_seq", -1)) != 0 \
 		or not (snapshot.get("turn_start_events", []) as Array).is_empty():
 		return _fail_bool("client setup snapshot fields mismatch: %s" % str(snapshot))
 	return true

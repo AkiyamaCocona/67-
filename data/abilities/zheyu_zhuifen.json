@@ -1,0 +1,17 @@
+{
+  "id": "zheyu_zhuifen",
+  "schema_version": 3,
+  "name_key": "ability.zheyu_zhuifen.name",
+  "description_key": "ability.zheyu_zhuifen.desc",
+  "type": "passive",
+  "trigger": "on_basic_attack",
+  "effects": [
+    {
+      "type": "three_point_chase",
+      "condition": "own_hero_hp_lt_enemy_hero_hp",
+      "chance_bonus": 0.1,
+      "damage_multiplier": 1.5
+    }
+  ],
+  "visual": { "skill": "zhuifen" }
+}

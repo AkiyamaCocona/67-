@@ -24,6 +24,7 @@ const FEEDBACK := preload("res://scripts/art/piece_feedback.gd")
 const HERO_ART := preload("res://scripts/board/hero_piece_art.gd")
 const HERO_INPUT := preload("res://scripts/board/hero_piece_input.gd")
 const IMMOBILIZE_ART := preload("res://scripts/art/immobilize_art.gd")
+const FREEZE_ART := preload("res://scripts/art/freeze_art.gd")
 
 static var _immobilize_font: SystemFont
 
@@ -37,6 +38,9 @@ var highlighted := false
 var hoverable := false
 ## 定身术：英雄用环形黄辉光代替令牌黄框（覆盖绿框/红框）；只做显示。
 var immobilized := false
+## 通用冻结（Q13 B）：英雄与普通棋子同一套；冰蓝外环 + 小「冻」印，与定身黄环并存。
+var frozen := false
+var frozen_turns := 0
 var immobilize_fade := 0.0
 var _immobilize_clear_left := 0.0
 var _immobilize_clear_total := 0.25
@@ -298,6 +302,16 @@ func set_immobilized(value: bool) -> void:
 	queue_redraw()
 
 
+## 通用冻结：冰蓝外环 + 小「冻」印（纯表现，不接管输入）。
+func set_frozen(value: bool, turns := 0) -> void:
+	var next_turns := maxi(0, turns) if value else 0
+	if frozen == value and frozen_turns == next_turns:
+		return
+	frozen = value
+	frozen_turns = next_turns
+	queue_redraw()
+
+
 func reset_immobilize() -> void:
 	immobilized = false
 	immobilize_fade = 0.0
@@ -330,7 +344,7 @@ func _gui_input(event: InputEvent) -> void:
 ## 定身状态的绘制分层顺序（供测试断言，_draw 以此为准）：
 ## 英雄底板（黄辉光覆盖绿/红边框）→ 环形黄辉光 + 小朱印 → HP/星级/受击/增益前景层。
 func immobilize_draw_plan() -> Array:
-	if immobilized or _immobilize_clear_left > 0.0:
+	if immobilized or frozen or _immobilize_clear_left > 0.0:
 		return ["base", "ring", "foreground"]
 	return ["full"]
 
@@ -340,7 +354,7 @@ func _draw() -> void:
 		match step:
 			"base":
 				# 黄辉光覆盖可行动绿框/敌方红框：绘制期间临时关闭状态色，之后还原。
-				var suppress := immobilized
+				var suppress := immobilized or frozen
 				var was_active := active
 				var was_highlighted := highlighted
 				var was_enemy := enemy
@@ -358,6 +372,8 @@ func _draw() -> void:
 					_immobilize_font = HP_BADGE.make_font()
 				IMMOBILIZE_ART.draw_hero_ring(self, size, _immobilize_time, immobilize_fade)
 				IMMOBILIZE_ART.draw_seal(self, size, _immobilize_font, immobilize_fade, true)
+				if frozen:
+					FREEZE_ART.draw_hero_frost(self, size, _immobilize_font, frozen_turns)
 			"foreground":
 				HERO_ART.draw_foreground(self)
 			"full":

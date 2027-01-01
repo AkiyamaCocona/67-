@@ -528,8 +528,8 @@ func _on_snapshot_received(snapshot: Dictionary) -> void:
 
 func _validate_snapshot(snapshot: Dictionary) -> String:
 	var format := int(snapshot.get("format", 0))
-	if format < 36:
-		return "client expected format >= 36, got %d" % format
+	if format < 37:
+		return "client expected format >= 37, got %d" % format
 	if snapshot.has("shop_pool_remaining"):
 		return "online snapshot must not leak shop pool remaining"
 	for prefix in ["misdirect", "confusion", "dodge"]:

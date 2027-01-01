@@ -65,6 +65,8 @@ static func reachable_cells(board, unit, abilities: Dictionary = {}) -> Dictiona
 	var result: Dictionary = {}
 	if board == null or unit == null or not unit.is_alive():
 		return result
+	if ActionRulesScript.is_frozen(unit):
+		return result
 
 	# 法天象地：绿格画内圈 8 格（方案乙），候选格的新 3×3 除自身占格外须全空且在盘内。
 	if FatianRulesDataScript.is_active(unit):
@@ -126,6 +128,8 @@ static func find_path(
 ) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if board == null or unit == null or not unit.is_alive():
+		return path
+	if ActionRulesScript.is_frozen(unit):
 		return path
 	if not board.is_inside(target):
 		return path

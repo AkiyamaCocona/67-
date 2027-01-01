@@ -143,3 +143,11 @@ piece.feng_ge.name,峰哥,Feng Ge
 piece.feng_ge.desc,自带圣盾；当除自己以外的友方棋子失去圣盾时，获得圣盾。,Starts with Divine Shield. Gains Divine Shield whenever another friendly piece loses its Divine Shield.
 ability.feng_ge_yundun.name,援盾,Shield Relay
 ability.feng_ge_yundun.desc,当除自己以外的友方棋子失去圣盾时，获得圣盾。,Gains Divine Shield whenever another friendly piece on the board loses its Divine Shield.
+piece.zhe_yu.name,哲宇·炎之男,Zhe Yu
+piece.zhe_yu.desc,卷王的神射手。越到危急时刻，三分越准；一旦炎之三分出手，命中便付出代价。,A sharpshooter who thrives under pressure: the more desperate the moment, the truer the three-pointer, but Flame Three-Point comes at a price.
+ability.zheyu_sanfen.name,三分出手,Three-Point Shot
+ability.zheyu_sanfen.desc,普通攻击有命中率：自身生命高于 50% 时 40%，25% < 生命 ≤ 50% 时 50%，生命 ≤ 25% 时 60%。未命中算一次攻击尝试（打铁），不造成伤害与联动。,Basic attacks have an accuracy: 40% above 50% HP, 50% between 25% and 50% HP, 60% at or below 25% HP. A miss still counts as an attack attempt and deals no damage or effects.
+ability.zheyu_zhuifen.name,落后追分,Comeback Chase
+ability.zheyu_zhuifen.desc,己方英雄当前生命低于对方英雄当前生命时，自己的普通攻击命中率 +10%、伤害 ×1.5（对英雄按稀有度点数结算也有效）。,While your hero has less current HP than the enemy hero, your basic attacks gain +10% accuracy and deal ×1.5 damage (also applies to rarity damage against heroes).
+ability.zheyu_yanzhisanfen.name,炎之三分,Flame Three-Point
+ability.zheyu_yanzhisanfen.desc,3 金、免费释放（不消耗行动）、每己方回合 1 次：己方英雄当前生命 ≤ 15 或自身当前生命 ≤ 25% 时可用；本回合的下一次普攻改为固定 90% 命中、伤害 ×3.0，覆盖「落后追分」的命中与伤害加成；若该次普攻造成敌方棋盘存活单位实际进入待死亡，则自身被冻结 2 个自己回合。,Costs 3 gold and no action, once per turn: usable while your hero has ≤ 15 HP or this unit has ≤ 25% HP. The next basic attack this turn has fixed 90% accuracy and ×3.0 damage, overriding Comeback Chase; if it causes an enemy board unit to actually enter pending death, this unit is Frozen for 2 of its own turns.

@@ -27,6 +27,7 @@ const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesDataScript := preload("res://core/rules/haomao_rules_data.gd")
 const StatusSealRulesScript := preload("res://core/rules/status_seal_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
+const ActionRulesScript := preload("res://core/rules/action_rules.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -100,8 +101,10 @@ static func check(state, caster, ability: Dictionary) -> String:
 	# 法天象地 3×3 形态期间筋斗云不可用（定稿 §3 B8）；变回 1×1 后自然恢复。
 	if FatianRulesDataScript.is_active(caster):
 		return ERR_CANNOT_ACT
-	# 不占行动：召唤失调不拦；冻结实现后普通棋子冻结不能放技能（N16）。
-	# 定身术例外：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
+	# 不占行动：召唤失调不拦；Q13 B 冻结（英雄与普通棋子同一套）全禁，含免费技能。
+	if ActionRulesScript.is_frozen(caster):
+		return ERR_CANNOT_ACT
+	# 定身术独立状态：定身期间免费技能也被禁（覆盖“免费技能无视召唤失调”通用规则）。
 	if ImmobilizeRulesScript.blocks(caster, "free_skill"):
 		return ERR_CANNOT_ACT
 	if bool(caster.cloud_used_this_turn):

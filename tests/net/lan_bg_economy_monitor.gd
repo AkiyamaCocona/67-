@@ -148,14 +148,17 @@ func _create_host() -> void:
 		or int(NetSession.lan_flow.discovery.discovery_port) != LanBackend.BG_DISCOVERY_PORT:
 		_fail("host room mode/economy/port mismatch")
 		return
-	if int(Protocol.VERSION) != 4 or int(SnapshotFormatScript.FORMAT_VERSION) != 36:
-		_fail("protocol/snapshot version mismatch")
+	if int(Protocol.VERSION) != 4 or int(SnapshotFormatScript.FORMAT_VERSION) < 37:
+		_fail("protocol/snapshot version mismatch: protocol=%d format=%d" % [
+			int(Protocol.VERSION), int(SnapshotFormatScript.FORMAT_VERSION)
+		])
 		return
 	NetSession.multiplayer.peer_packet.connect(_on_raw_packet)
 	_raw_packet_connected = true
 	_host_lan_ready = true
-	print("LAN_BG_ECONOMY_HOST_READY port=%d mode_tag=%s economy=%s protocol=4 format=36" % [
-		int(NetSession.room_port), str(NetSession.lan_mode_tag), str(NetSession.active_economy_id)
+	print("LAN_BG_ECONOMY_HOST_READY port=%d mode_tag=%s economy=%s protocol=4 format=%d" % [
+		int(NetSession.room_port), str(NetSession.lan_mode_tag), str(NetSession.active_economy_id),
+		int(SnapshotFormatScript.FORMAT_VERSION)
 	])
 
 
@@ -386,8 +389,9 @@ func _tick_main(delta: float) -> void:
 		_main_ready = true
 		_action_cooldown = 0.3
 		_stage_wait = 0.0
-		print("LAN_BG_ECONOMY_MAIN role=%s format=36 economy=%s t1_gold=3 cap=3" % [
-			role, str(main.get("_economy").get("id", ""))
+		print("LAN_BG_ECONOMY_MAIN role=%s format=%d economy=%s t1_gold=3 cap=3" % [
+			role, int(SnapshotFormatScript.FORMAT_VERSION),
+			str(main.get("_economy").get("id", ""))
 		])
 	if role == "host":
 		_host_tick(main, delta)
@@ -425,8 +429,10 @@ func _verify_main_ready(main) -> bool:
 		return false
 	if not _check_purse(main, expected_purse):
 		return false
-	if int(SnapshotFormatScript.FORMAT_VERSION) != 36 or int(Protocol.VERSION) != 4:
-		_fail("version mismatch in main")
+	if int(SnapshotFormatScript.FORMAT_VERSION) < 37 or int(Protocol.VERSION) != 4:
+		_fail("version mismatch in main: protocol=%d format=%d" % [
+			int(Protocol.VERSION), int(SnapshotFormatScript.FORMAT_VERSION)
+		])
 		return false
 	# 缓存房间经济与标签：断线 v1 复位 NetSession 后 OK 行仍反映对局内实测值。
 	_ok_economy = str(economy.get("id", ""))

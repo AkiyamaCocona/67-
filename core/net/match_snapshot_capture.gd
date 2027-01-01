@@ -9,7 +9,8 @@ const XiaoxueScript := preload("res://core/net/match_snapshot_capture_xiaoxue.gd
 const XiyuScript := preload("res://core/net/match_snapshot_capture_xiyu.gd")
 const DanchaScript := preload("res://core/net/match_snapshot_capture_dancha.gd")
 const FengGeScript := preload("res://core/net/match_snapshot_capture_feng_ge.gd")
-const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
+const ZheyuScript := preload("res://core/net/match_snapshot_capture_zheyu.gd")
+const BoardScript := preload("res://core/net/match_snapshot_capture_board.gd")
 const ImmobilizeRulesScript := preload("res://core/rules/immobilize_rules.gd")
 const HaomaoRulesScript := preload("res://core/rules/haomao_rules.gd")
 const FatianRulesDataScript := preload("res://core/rules/fatian_rules_data.gd")
@@ -67,7 +68,7 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		}
 		if viewer_side == "" or viewer_side == side:
 			info["shop_locked"] = bool(player.shop_locked)
-			info["shop_slots"] = _capture_shop_slots(player.shop_slots)
+			info["shop_slots"] = BoardScript.capture_shop_slots(player.shop_slots)
 		players[side] = info
 	# 胖子 / 奶茶妹（format 35）：players[].temp_turn_gold（本回合临时金币，公开可选字段）。
 	DanchaScript.add_temp_turn_gold(players, state)
@@ -98,9 +99,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		"heroes": heroes,
 		"players": players,
 		"units": units,
-		"ground_treasures": _capture_ground_treasures(state.board),
+		"ground_treasures": BoardScript.capture_ground_treasures(state.board),
 		# 保护罩（画地为牢等）：公开状态（绑格、剩余完整回合、是否英雄罩）。
-		"protection_shields": _capture_protection_shields(state),
+		"protection_shields": BoardScript.capture_protection_shields(state),
 		"shop_sold_out": sold_out,
 		"pending_merge": XiaoxueScript.pending_merge_public(state.pending_merge),
 		"pending_chest": state.pending_chest.duplicate(true),
@@ -133,7 +134,7 @@ static func capture(state, viewer_side := "") -> Dictionary:
 		# 无新隐藏信息；客机按公开字段镜像 3×3 占位与形态动画，不本地执行规则。
 		"fatian_seq": int(state.fatian_seq),
 		"fatian_events": state.fatian_events.duplicate(true),
-		"board_cells": _capture_board_cells(state.board),
+		"board_cells": BoardScript.capture_board_cells(state.board),
 		# 身外化身（format 28）：公开分身召唤/移动/自动攻击/消散事件，
 		# 逻辑层格子 Vector2i → 公开 {col,row}、全程保真；房主权威写入，无新隐藏信息。
 		"shenwai_seq": FORMAT.shenwai_seq_of(state),
@@ -163,6 +164,9 @@ static func capture(state, viewer_side := "") -> Dictionary:
 	# 峰哥「援盾」（format 36）：破盾回盾公开事件（恰好 8 字段，seq == size）；
 	# 公开信息、无随机、无隐藏信息。
 	snapshot.merge(FengGeScript.capture_event_block(state))
+	# 哲宇·炎之男 / 通用冻结（format 37）：三分球命中判定与冻结公开事件（seq == size）；
+	# 公开信息、随机归房主 three_point_rng、无隐藏信息。
+	snapshot.merge(ZheyuScript.capture_event_block(state))
 	# 池余量只给单机测试/调试；联机快照只公开售罄状态。
 	if viewer_side == "" and state.shop_pool != null:
 		snapshot["shop_pool_remaining"] = state.shop_pool.duplicate_remaining()
@@ -221,96 +225,6 @@ static func _capture_bench(bench: Array, include_choices: bool) -> Array:
 			out.append(piece_entry)
 		else:
 			out.append({})
-	return out
-
-
-## 地面宝器（定海神针亡语留下的中立占格）：公开信息，按格子排序。
-static func _capture_ground_treasures(board) -> Array:
-	var out: Array = []
-	if board == null:
-		return out
-	var grounds: Dictionary = board.ground_treasures()
-	var cells: Array = grounds.keys()
-	cells.sort_custom(func(a, b) -> bool:
-		if int(a.y) != int(b.y):
-			return int(a.y) < int(b.y)
-		return int(a.x) < int(b.x)
-	)
-	for key in cells:
-		var cell: Vector2i = key
-		var entry = grounds[key]
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		out.append({
-			"col": cell.x,
-			"row": cell.y,
-			"treasure_id": str((entry as Dictionary).get("treasure_id", "")),
-			"enhancements": FORMAT.string_array((entry as Dictionary).get("enhancements", [])),
-		})
-	return out
-
-
-## 活跃保护罩：公开字段 + 绑格坐标（col/row，与 units/ground_treasures 风格一致）。
-static func _capture_protection_shields(state) -> Array:
-	var out: Array = []
-	for raw in ProtectionShieldRulesScript.all_active_shields(state):
-		if typeof(raw) != TYPE_DICTIONARY:
-			continue
-		var info: Dictionary = raw
-		var cell_raw = info.get("cell", Vector2i.ZERO)
-		var cell: Vector2i = cell_raw if typeof(cell_raw) == TYPE_VECTOR2I else Vector2i.ZERO
-		out.append({
-			"caster_id": str(info.get("caster_id", "")),
-			"side": str(info.get("side", info.get("owner_side", ""))),
-			"owner_side": str(info.get("owner_side", info.get("side", ""))),
-			"target_id": str(info.get("target_id", "")),
-			"target_side": str(info.get("target_side", "")),
-			"col": cell.x,
-			"row": cell.y,
-			"remaining_turns": int(info.get("remaining_turns", 0)),
-			"max_turns": int(info.get("max_turns", 0)),
-			"is_hero_shield": bool(info.get("is_hero_shield", false)),
-			"enhancement_id": str(info.get("enhancement_id", "")),
-			"effect_id": int(info.get("effect_id", -1)),
-		})
-	return out
-
-
-static func _capture_shop_slots(slots: Array) -> Array:
-	var out: Array = []
-	for slot in slots:
-		if typeof(slot) == TYPE_DICTIONARY and not slot.is_empty():
-			out.append({
-				"piece_id": str(slot.get("piece_id", "")),
-				"star": int(slot.get("star", 1)),
-			})
-		else:
-			out.append({})
-	return out
-
-
-## 逐格占用表（format 25）：法天象地 9 格写同一 unit_id，带 fatian 标记；
-## 地面宝器仍由 ground_treasures[] 单独携带，不在此表。格子按 row/col 排序保证确定性。
-static func _capture_board_cells(board) -> Array:
-	var out: Array = []
-	if board == null:
-		return out
-	var cells: Dictionary = board.all_cells()
-	var keys: Array = cells.keys()
-	keys.sort_custom(func(a, b) -> bool:
-		if int(a.y) != int(b.y):
-			return int(a.y) < int(b.y)
-		return int(a.x) < int(b.x)
-	)
-	for key in keys:
-		var cell: Vector2i = key
-		var unit_id := str(cells[key])
-		out.append({
-			"col": cell.x,
-			"row": cell.y,
-			"unit_id": unit_id,
-			"fatian": board.has_footprint(unit_id),
-		})
 	return out
 
 
@@ -399,6 +313,8 @@ static func _capture_unit(unit) -> Dictionary:
 	XiaoxueScript.add_unit_limited_used(info, unit)
 	# 免费技能本回合已用记录（format 35）：只带 true 键、为空时不带（旧 34 缺省为空）。
 	DanchaScript.add_unit_free_ability_used(info, unit)
+	# 哲宇 / 通用冻结（format 37）：公开 next_shot_buff 与 frozen_turns（始终写，缺省 false/0）。
+	ZheyuScript.add_unit_fields(info, unit)
 	return info
 
 

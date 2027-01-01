@@ -28,6 +28,8 @@ const MisTargetRulesScript := preload("res://core/rules/mis_target_rules.gd")
 const MisTargetRulesDataScript := preload("res://core/rules/mis_target_rules_data.gd")
 const TargetConfusionRulesScript := preload("res://core/rules/target_confusion_rules.gd")
 const TargetConfusionRulesDataScript := preload("res://core/rules/target_confusion_rules_data.gd")
+const ThreePointRulesScript := preload("res://core/rules/three_point_rules.gd")
+const ThreePointRulesDataScript := preload("res://core/rules/three_point_rules_data.gd")
 
 const ERR_NO_MATCH := "ERR_NO_MATCH"
 const ERR_PHASE := "ERR_PHASE"
@@ -110,7 +112,8 @@ static func apply_attack(
 	abilities := {},
 	rng = null,
 	target_cell := Vector2i(-1, -1),
-	coin_flip_rng = null
+	coin_flip_rng = null,
+	three_point_rng = null
 ) -> Dictionary:
 	if state == null:
 		return _fail(ERR_NO_MATCH)
@@ -184,6 +187,18 @@ static func apply_attack(
 	var true_damage: bool = str(profile.get("damage_type", "physical")) == "true"
 	var huoyan_bonus := HuoyanRulesScript.bonus_for(attacker, target)
 	var damage := damage_for(state, attacker, target, treasures)
+	# 三分球命中判定：全部目标合法性校验（含迷途/误打）之后、伤害计算之前；
+	# 命中成功才进入既有伤害管线；打铁算一次攻击尝试但零伤害/零联动。
+	var shot: Dictionary = ThreePointRulesScript.resolve_shot(
+		state, attacker, target, abilities, three_point_rng
+	)
+	if not shot.is_empty():
+		damage = int(floor(float(damage) * float(shot.get("multiplier", 1.0))))
+		if not bool(shot.get("hit", false)):
+			return ThreePointRulesScript.finish_miss(
+				state, attacker, target, target_id, event_cell,
+				chosen_target_id, chosen_target_cell, misdirected, shot
+			)
 	# 战斗批次：闪避（护罩/圣盾优先）→ 伤害（圣盾优先；真伤跳过减伤，否则减伤）→ 荆棘 → 吸血 → 反击；
 	# 死亡检查在批次末尾统一做。
 	var resolution: Dictionary = CombatResolutionScript.resolve_basic_attack(
@@ -232,6 +247,22 @@ static func apply_attack(
 	# 一批最多两条：外层荆棘 + 嵌套反击内荆棘，各自自带正确 cell，字段形状不变（8 字段）。
 	_record_thorns_batch(state, resolution, attacker)
 	var counterattack_events: Array = resolution.get("counterattack_events", [])
+	# 3★ 炎之三分自冻：写入在目标 pending_death 之后、统一 DEATH_CHECK 之前；
+	# is_match_over 后不触发（由 ThreePointRules.maybe_self_freeze 守卫）。
+	var frozen_turns := 0
+	var three_point_event: Dictionary = {}
+	if not shot.is_empty():
+		var freeze_event := ThreePointRulesScript.maybe_self_freeze(
+			state, attacker, target, shot
+		)
+		if not freeze_event.is_empty():
+			frozen_turns = int(freeze_event.get("remaining_turns", 0))
+			events.append(freeze_event)
+		three_point_event = ThreePointRulesScript.build_shot_event(
+			attacker, target, shot, reported, hp_lost,
+			maxi(0, int(target.hp)), dodged, immune, frozen_turns
+		)
+		ThreePointRulesScript.record_events(state, [three_point_event])
 	var winner: String = MatchFlowScript.check_match_end(state, abilities, treasures, rng)
 	if winner != "":
 		events.append({"type": "match_end", "winner": winner})
@@ -278,6 +309,8 @@ static func apply_attack(
 		"winner": winner,
 		"events": events,
 		"counterattack_events": counterattack_events,
+		"three_point_hit": bool(shot.get("hit", true)) if not shot.is_empty() else null,
+		"three_point_event": three_point_event,
 	}
 
 

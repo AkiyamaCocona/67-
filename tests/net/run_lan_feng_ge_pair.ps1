@@ -1,4 +1,4 @@
-# 峰哥（format 36：divine_shield_seq/divine_shield_events 破盾回盾
+# 峰哥（format 37：divine_shield_seq/divine_shield_events 破盾回盾
 # divine_shield_echo 恰好 8 字段）双进程协议验收：
 # 房主权威 / 真实 attack_unit 破盾链路 / exclude_self 与已有盾不重复写事件 /
 # 客机镜像 8 字段事件 / 伪造命令拒绝 + resync >= 3 次 / 断线 v1
@@ -41,8 +41,8 @@ if ($hostCode -ne 0 -or $clientCode -ne 0) {
 
 # 客机输出检查：真实链路各阶段 + 正常收尾。
 $clientText = ($clientOutput | Out-String)
-if ($clientText -notmatch "LAN_FENGGE_CLIENT_SAW_SETUP format=36 seq=0") {
-    throw "LAN feng_ge client did not observe format 36 setup snapshot"
+if ($clientText -notmatch "LAN_FENGGE_CLIENT_SAW_SETUP format=37 seq=0") {
+    throw "LAN feng_ge client did not observe format 37 setup snapshot"
 }
 $rejectionMatch = [regex]::Match($clientText, "LAN_FENGGE_CLIENT_SAW_REJECTION resync=(\d+) seq=0")
 if (-not $rejectionMatch.Success -or [int]$rejectionMatch.Groups[1].Value -lt 3) {

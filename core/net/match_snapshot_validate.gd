@@ -9,6 +9,7 @@ const XiaoxueValidateScript := preload("res://core/net/match_snapshot_validate_x
 const XiyuValidateScript := preload("res://core/net/match_snapshot_validate_xiyu.gd")
 const DanchaValidateScript := preload("res://core/net/match_snapshot_validate_dancha.gd")
 const FengGeValidateScript := preload("res://core/net/match_snapshot_validate_feng_ge.gd")
+const ZheyuValidateScript := preload("res://core/net/match_snapshot_validate_zheyu.gd")
 const StealthRulesScript := preload("res://core/rules/stealth_rules.gd")
 const ProtectionShieldRulesScript := preload("res://core/rules/protection_shield_rules.gd")
 
@@ -229,6 +230,9 @@ static func is_valid(snapshot: Dictionary) -> bool:
 		return false
 	# 峰哥「援盾」（format 36）：破盾回盾公开事件（成对 + seq == size + 8 字段）。
 	if not FengGeValidateScript.is_valid(snapshot):
+		return false
+	# 哲宇 / 通用冻结（format 37）：三分球 17 字段 + 冻结 9 字段公开事件（成对 + seq == size）。
+	if not ZheyuValidateScript.is_valid(snapshot):
 		return false
 
 	var sold_out = snapshot.get("shop_sold_out", {})
@@ -619,6 +623,9 @@ static func _is_valid_unit(entry: Variant) -> bool:
 		return false
 	# 免费技能本回合已用记录（format 35）：可选 ability_id -> true 字典（≤16 项）。
 	if not DanchaValidateScript.is_valid_free_ability_used(entry):
+		return false
+	# 哲宇 / 通用冻结（format 37）：可选 next_shot_buff (bool) / frozen_turns (int 0..12)。
+	if not ZheyuValidateScript.is_valid_unit_fields(entry):
 		return false
 	var star_value := int(entry.get("star", 1))
 	if star_value < 1 or star_value > 3:

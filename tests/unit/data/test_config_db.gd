@@ -234,7 +234,7 @@ func test_all_shop_pieces_cost_three_and_have_motifs() -> void:
 	var ids: Array = []
 	for entry in pool.get("entries", []):
 		ids.append(str(entry.get("piece_id", "")))
-	assert_eq(ids.size(), 16, "sixteen shop pieces after pang_zi, nai_cha_mei and feng_ge")
+	assert_eq(ids.size(), 17, "seventeen shop pieces after pang_zi, nai_cha_mei, feng_ge and zhe_yu")
 	for piece_id in ids:
 		var piece: Dictionary = db.pieces.get(piece_id, {})
 		assert_eq(int(piece.get("cost", -1)), 3, "every shop piece costs 3 gold: %s" % piece_id)
