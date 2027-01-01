@@ -1,12 +1,13 @@
 extends RefCounted
 
 ## 安检墙悬停提示接线（纯被动层；不拦点击、不读隐藏信息）：
-## 悬停棋盘墙任意一格（含敌方回合 / 非当前方 / 攻击瞄准中）→ 显示墙介绍栏；
-## 离开约 80ms 收起；拖拽 / 选点聚焦 / 技能栏 / 宝箱 / 设置 / 结算时让位。
+## 纯鼠标悬停观察棋盘墙任意一格（含敌方回合 / 非当前方）→ 显示墙介绍栏；
+## 左键按下 / 瞄准 / 拖拽 / 表现锁 / 待处理态一律禁弹且立即收起；离开约 80ms 收起。
 ## 180° 视角按棋盘显示格坐标取墙包围盒（footprint_global_rect 自动映射）。
 ## 联机不新增命令或快照字段：墙状态与血量全公开，客机本地绘制。
 
 const WALL_TIP := preload("res://scripts/ui/wall_info_tip.gd")
+const HOVER_GUARD := preload("res://scripts/ui/hover_hint_guard.gd")
 
 var _m = null
 var _wall_id := ""
@@ -81,26 +82,6 @@ func refresh() -> void:
 	_m._wall_info_tip.show_info(tip_info, anchor, _m.size, _m._skill_ui())
 
 
-## 与棋子介绍框同一让位矩阵（但允许攻击瞄准期间显示，因此不检查攻击手势）。
+## 与棋子/地面宝器介绍框同一门禁矩阵（纯悬停观察）。
 func allowed() -> bool:
-	if _m._settings.is_open():
-		return false
-	if _m._drag_source != "":
-		return false
-	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
-		return false
-	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
-		return false
-	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
-		return false
-	if is_instance_valid(_m._sandbox_stat_menu) and _m._sandbox_stat_menu.is_showing():
-		return false
-	if is_instance_valid(_m._chest_reward) and _m._chest_reward.is_showing():
-		return false
-	if is_instance_valid(_m._result_view) and _m._result_view.is_showing():
-		return false
-	if _m._skill_targeting_active():
-		return false
-	if _m._cloud_targeting_active():
-		return false
-	return true
+	return HOVER_GUARD.allowed(_m)

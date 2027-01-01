@@ -1,12 +1,13 @@
 extends RefCounted
 
 ## 地面宝器悬停提示接线（纯被动层；不拦点击、不读隐藏信息）：
-## 悬停棋盘地面宝器格（含敌方回合 / 非当前方 / 攻击瞄准中）→ 显示宝器介绍栏；
-## 离开约 80ms 收起；拖拽 / 选点聚焦 / 技能栏 / 宝器栏 / 宝箱 / 设置 / 结算时让位。
+## 纯鼠标悬停观察棋盘地面宝器格（含敌方回合 / 非当前方）→ 显示宝器介绍栏；
+## 左键按下 / 瞄准 / 拖拽 / 表现锁 / 待处理态一律禁弹且立即收起；离开约 80ms 收起。
 ## 180° 视角按棋盘显示格坐标取格子矩形（cell_global_rect 自动映射），文字不旋转。
 ## 联机不新增命令或快照字段：地面宝器与保留强化来自公开 ground_treasures[]，客机本地绘制。
 
 const TIP := preload("res://scripts/ui/ground_treasure_info_tip.gd")
+const HOVER_GUARD := preload("res://scripts/ui/hover_hint_guard.gd")
 
 var _m = null
 var _cell := Vector2i(-1, -1)
@@ -98,26 +99,6 @@ func _build_info(entry: Dictionary) -> Dictionary:
 	return TIP.build_info(entry, treasure, names)
 
 
-## 与棋子/墙介绍框同一让位矩阵（允许攻击瞄准期间显示，因此不检查攻击手势）。
+## 与棋子/墙介绍框同一门禁矩阵（纯悬停观察）。
 func allowed() -> bool:
-	if _m._settings.is_open():
-		return false
-	if _m._drag_source != "":
-		return false
-	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
-		return false
-	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
-		return false
-	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
-		return false
-	if is_instance_valid(_m._sandbox_stat_menu) and _m._sandbox_stat_menu.is_showing():
-		return false
-	if is_instance_valid(_m._chest_reward) and _m._chest_reward.is_showing():
-		return false
-	if is_instance_valid(_m._result_view) and _m._result_view.is_showing():
-		return false
-	if _m._skill_targeting_active():
-		return false
-	if _m._cloud_targeting_active():
-		return false
-	return true
+	return HOVER_GUARD.allowed(_m)

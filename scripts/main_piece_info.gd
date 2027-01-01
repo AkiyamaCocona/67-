@@ -4,6 +4,7 @@ extends RefCounted
 ## 由 main.gd 持有；只读权威状态，不拦截输入。
 
 const PIECE_INFO_BUILDER := preload("res://scripts/ui/piece_info_builder.gd")
+const HOVER_GUARD := preload("res://scripts/ui/hover_hint_guard.gd")
 
 var _m = null
 ## 当前悬停来源：{kind: "board"|"bench"|"shop", unit_id / index}。
@@ -62,10 +63,14 @@ func show_info(new_source: Dictionary) -> void:
 	refresh()
 
 
-func hide_info() -> void:
+## immediate=true 跳过 80ms 延迟（左键按下 / 失焦 / 门禁拦截时立即收起）。
+func hide_info(immediate := false) -> void:
 	source = {}
 	if is_instance_valid(_m._piece_info):
-		_m._piece_info.hide_info()
+		if immediate:
+			_m._piece_info.hide_info(0.0)
+		else:
+			_m._piece_info.hide_info()
 
 
 ## 重新组装当前悬停来源的数据并刷新；来源失效或界面被遮挡时收起。
@@ -74,7 +79,7 @@ func refresh() -> void:
 	if source.is_empty() or not is_instance_valid(_m._piece_info):
 		return
 	if not allowed():
-		hide_info()
+		hide_info(true)
 		return
 	var state = _m._current_match_state()
 	var config = _m.get_node_or_null("/root/ConfigDB")
@@ -115,26 +120,6 @@ func _anchor() -> Rect2:
 	return Rect2()
 
 
-## 介绍框只在没有更高优先级操作层时出现；它本身不拦截输入。
+## 唯一弹框条件 = 纯鼠标悬停观察；门禁矩阵统一在 HOVER_GUARD，本身不拦截输入。
 func allowed() -> bool:
-	if _m._settings.is_open():
-		return false
-	if _m._drag_source != "":
-		return false
-	if is_instance_valid(_m._sell_shovel) and _m._sell_shovel.is_dragging():
-		return false
-	if is_instance_valid(_m._skill_menu) and _m._skill_menu.is_showing():
-		return false
-	if is_instance_valid(_m._treasure_menu) and _m._treasure_menu.is_showing():
-		return false
-	if is_instance_valid(_m._sandbox_stat_menu) and _m._sandbox_stat_menu.is_showing():
-		return false
-	if is_instance_valid(_m._chest_reward) and _m._chest_reward.is_showing():
-		return false
-	if is_instance_valid(_m._result_view) and _m._result_view.is_showing():
-		return false
-	if _m._skill_targeting_active():
-		return false
-	if _m._cloud_targeting_active():
-		return false
-	return true
+	return HOVER_GUARD.allowed(_m)

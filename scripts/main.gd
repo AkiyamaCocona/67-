@@ -281,6 +281,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	_input_router.on_unhandled_input(event)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _input_router != null:
+		_input_router.on_focus_out()
+
+
 func _build_fonts() -> void:
 	_kai_font = SystemFont.new()
 	_kai_font.font_names = PackedStringArray(["KaiTi", "STKaiti", "楷体", "Microsoft YaHei UI", "Microsoft YaHei", "SimSun"])
@@ -458,8 +463,17 @@ func _sync_bench_from_state() -> void:
 	_state_sync.sync_bench_from_state()
 
 
-func _hide_piece_info() -> void:
-	_piece_info_wiring.hide_info()
+## 三处宣纸悬停介绍栏统一立即收起（左键按下 / 失焦时 centrally 调用）。
+## 只清来源并隐藏被动提示层，不自动重弹；须产生新的 mouse_entered 才弹。
+func _hide_all_hover_hints() -> void:
+	_hide_piece_info(true)
+	_hide_wall_info(true)
+	_hide_ground_treasure_info(true)
+
+
+func _hide_piece_info(immediate := false) -> void:
+	if _piece_info_wiring != null:
+		_piece_info_wiring.hide_info(immediate)
 
 
 func _refresh_piece_info() -> void:

@@ -33,6 +33,9 @@ func on_drag_dropped(position: Vector2) -> void:
 	clear_drag_guides()
 	_m._drag_wiring.restore_bench_dim(source, slot)
 	reset_drag_state()
+	# 拖拽层的 _input 吞掉了左键 release，补清零左键旗标，避免纯悬停门禁长期锁死。
+	if _m._input_router != null:
+		_m._input_router.on_drag_released()
 	if target.is_empty() or not bool(target.get("valid", false)):
 		var hint := str(target.get("hint", "")) if not target.is_empty() else ""
 		if hint != "":

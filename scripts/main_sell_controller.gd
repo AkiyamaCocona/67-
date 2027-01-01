@@ -41,6 +41,9 @@ func on_dropped(position: Vector2) -> void:
 		return
 	var target := sell_target_at(position)
 	_m._sell_shovel.set_target({})
+	# 铲子视图的 _input 吞掉了左键 release，补清零左键旗标。
+	if _m._input_router != null:
+		_m._input_router.on_drag_released()
 	if target.is_empty():
 		return
 	if not bool(target.get("valid", false)):
